@@ -521,6 +521,10 @@ vuelve a pasar el mismo `UPDATE` cada cinco minutos, con un pseudónimo propio d
 que una petición en vuelo haya añadido tras el borrado (`audit-activity-log.md`, D4.2). No es una mutación
 nueva: el conjunto sancionado no cambia.
 
+*Amendment (2026-12-29).* The same statement takes one organization when somebody leaves it and keeps their account:
+`tenant_id` joins its `WHERE`, and the rows of any other organization, and of none, keep the id
+([`tenancy-model.md`](./tenancy-model.md), D22).
+
 **Por qué el borrado es por coincidencia de valor y no por enumeración de eventos.** Un `WHERE` sobre el id del
 sujeto alcanza **todo evento** que lo contenga, presente y futuro, sin que ningún productor tenga que acordarse
 de nada. Cualquier mecanismo preventivo —que el id nunca llegue a escribirse— depende de la memoria de quien

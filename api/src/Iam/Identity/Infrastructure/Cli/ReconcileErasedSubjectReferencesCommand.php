@@ -6,6 +6,8 @@ namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
 use Erpify\Iam\Identity\Application\PersonReferenceProbeFailed;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Application\StrayPersonReferences;
 use Erpify\Iam\Identity\Application\UnreconciledPersonReferences;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use LogicException;
@@ -21,6 +23,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * audit trail's resource axis: no identity may be gone from `identity_user` while one of them still names it
  * by its real id. It serves an operator on demand and a cron / monitoring check alike — the sibling of
  * `audit:gdpr:reconcile-erasures`, which does the same for crypto-shredding evidence.
+ *
+ * It asks a second question, of each organization: whether its rows name a person who exists and whom it does not have.
+ * That is what a removal from one organization leaves behind when it goes wrong, and it is reported under the
+ * organization, with a repair of its own.
  *
  * Three exit codes, because a check that reads nothing but the code needs them distinct: `SUCCESS` (every
  * axis reconciles), `FAILURE` (a person reference survived its erasure — actionable, repair below) and
@@ -69,6 +75,7 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
 {
     public function __construct(
         private readonly ReconcileErasedSubjectReferences $reconciler,
+        private readonly ReconcilePeopleOfOrganizations $organizations,
     ) {
         parent::__construct();
     }
@@ -80,13 +87,22 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
 
         try {
             $verdict = $this->reconciler->unreconciledReferences();
+            $strays = $this->organizations->strays();
         } catch (PersonReferenceProbeFailed $personReferenceProbeFailed) {
             return $this->reportBrokenProbe($io, $personReferenceProbeFailed);
         } catch (LogicException $logicException) {
             return $this->reportMiswiredControl($io, $logicException);
         }
 
-        return $verdict->isEmpty() ? $this->reportClean($io, $verdict) : $this->reportFindings($io, $verdict);
+        if ($strays->found()) {
+            $this->reportStrays($io, $strays);
+        }
+
+        if (!$verdict->isEmpty()) {
+            return $this->reportFindings($io, $verdict);
+        }
+
+        return $strays->found() ? Command::FAILURE : $this->reportClean($io, $verdict);
     }
 
     /**
@@ -99,7 +115,10 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
      */
     private function reportClean(SymfonyStyle $io, UnreconciledPersonReferences $verdict): int
     {
-        $io->success('No erased identity is still named by its real id in the axes checked.');
+        $io->success([
+            'No erased identity is still named by its real id in the axes checked.',
+            'No organization names a person it does not have.',
+        ]);
         $io->listing($verdict->axesCheckedKeys());
 
         return Command::SUCCESS;
@@ -150,6 +169,30 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
         ]);
 
         return Command::INVALID;
+    }
+
+    /**
+     * The people an organization names and does not have, under that organization, because the repair is run for it.
+     */
+    private function reportStrays(SymfonyStyle $io, StrayPersonReferences $strays): void
+    {
+        $io->error(\sprintf(
+            '%d reference(s) name a person in the rows of an organization that does not have them:',
+            $strays->total(),
+        ));
+
+        foreach ($strays->byOrganization as $organizationId => $byAxis) {
+            foreach ($byAxis as $axis => $personIds) {
+                $io->section(\sprintf('%s, organization %s', $axis, $organizationId));
+                $io->listing($personIds);
+            }
+        }
+
+        $io->note(
+            'Repair with `identity:membership:remove <id> --organization=<organization> --force`, which erases what '
+            . 'that organization still holds of them and leaves their account and every other organization alone. It refuses a person whom no organization has: '
+            . 'erase their account with `identity:gdpr:erase-subject` if nothing else keeps it.',
+        );
     }
 
     /**

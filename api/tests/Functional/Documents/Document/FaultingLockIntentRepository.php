@@ -96,8 +96,8 @@ final readonly class FaultingLockIntentRepository implements UploadIntentReposit
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
-        return $this->inner->anonymiseActor($subjectId);
+        return $this->inner->anonymiseActor($subjectId, $organizationId);
     }
 }

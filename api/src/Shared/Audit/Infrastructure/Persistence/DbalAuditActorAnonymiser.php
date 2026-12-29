@@ -42,10 +42,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * therefore need {@see \Erpify\Shared\Audit\Application\AuditSubjectRowLock} over their union. Under that lock
  * this clause is redundant and free.
  *
- * **It reaches the actor's rows whichever organization they belong to**, and those of none, through
+ * **Told no organization, it reaches the actor's rows whichever one they belong to**, and those of none, through
  * {@see RowSecurityOrganization::reachingRowsNaming()}: the policy of the table would otherwise show the caller its own
  * organization's and the erasure would report success over the rest. The pseudonym is named with the person because the
- * rewritten rows have to stay within reach.
+ * rewritten rows have to stay within reach. Told one, the statement names it as well: a person who leaves an
+ * organization stays a person, and the rows of the others are not that one's to rewrite.
  *
  * Both operations guard the id with {@see Uuid::ensure()} at this edge: the only caller (the CLI) already
  * validates, so this is defence in depth — a future caller that skips that check fails on a malformed id
@@ -74,11 +75,15 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function anonymise(string $actorId): ActorAnonymisationResult
-    {
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult {
         Uuid::ensure($actorId);
 
-        $pseudonym = Uuid::generate();
+        $pseudonym ??= Uuid::generate();
+        Uuid::ensure($pseudonym);
 
         $affectedRows = $this->rowSecurity->reachingRowsNaming(
             [$actorId, $pseudonym],
@@ -87,12 +92,15 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
                 . 'SET actor_id = CAST(:pseudonym AS UUID), ip = :redacted, user_agent = :redacted, '
                 . 'actor_erased = TRUE, correlation_id = NULL '
                 . 'WHERE id IN ('
-                . 'SELECT id FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID) ORDER BY id FOR UPDATE'
+                . 'SELECT id FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID)'
+                . (null === $organizationId ? '' : ' AND organization_id = CAST(:organization_id AS UUID)')
+                . ' ORDER BY id FOR UPDATE'
                 . ')',
                 [
                     'pseudonym' => $pseudonym,
                     'redacted' => AuditRedaction::SENTINEL,
                     'actor_id' => $actorId,
+                    ...(null === $organizationId ? [] : ['organization_id' => $organizationId]),
                 ],
             ),
         );

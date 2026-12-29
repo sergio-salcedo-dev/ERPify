@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Iam\Identity\Application;
+
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
+use Erpify\Iam\Identity\Domain\Exception\AdministratorRemovalRequiresDemotion;
+use Erpify\Iam\Identity\Domain\Exception\RemovalTimedOut;
+use Erpify\Iam\Identity\Domain\Exception\SelfRemovalForbidden;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
+use Erpify\Organization\Membership\Application\ChangeMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Shared\Audit\Application\ActorContextFactory;
+use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Shared\Uuid\Domain\Uuid;
+
+/**
+ * Removes a person from the organization in context. Its own rows stop naming them ({@see LeaveOrganization}), and when
+ * no other organization has them their account is erased as well ({@see FulfilIdentityErasure}), because an account
+ * nobody admits would keep a person's data with no reason left to.
+ *
+ * **One transaction holds all of it**, whichever of the two it turns out to be. A failure half way leaves the person a
+ * member as they were, so there is no removal to resume and no account forgotten between two steps.
+ *
+ * **Which of the two it was is never answered**, since it says whether the person works elsewhere.
+ *
+ * The locks are taken in the order of everybody else: the organization, the person's invitations, their identity, their
+ * membership, and then the rows the passes rewrite. The invitations are held before anything is known about the person,
+ * because whoever accepts one takes it before the identity. Everything the request was admitted on is asked again under
+ * them: that the caller still administers, that the person is still here, what they are here, and whether they are
+ * anywhere else. Whoever grants a membership holds the identity too, so that last answer lasts until the commit.
+ *
+ * An administrator of this organization is not removed: another takes the role from them first, which leaves in the
+ * trail who did it, and is refused for the last one. That they administer another organization is no obstacle here and
+ * is not said.
+ *
+ * The operator's command acts as `system`. It may run for a person who is not of the organization any more, to finish
+ * what left rows behind, but only while another organization has them: with none, erasing the account is another act.
+ * It has no time limit, so it is also the way out for a person with more rows than the limit allows.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals one act declares and the locks it takes
+ */
+final readonly class RemoveFromOrganization
+{
+    public function __construct(
+        private AdministrationLock $administrationLock,
+        private PurgeUserInvitations $purgeUserInvitations,
+        private UserRepository $users,
+        private AccountActPolicy $accountActs,
+        private OrganizationPeople $people,
+        private OrganizationMembers $members,
+        private ChangeMembership $changeMembership,
+        private LeaveOrganization $leaveOrganization,
+        private FulfilIdentityErasure $fulfilIdentityErasure,
+        private TimeBoundTransaction $timeBoundTransaction,
+        private TransactionManager $transactionManager,
+        private ActorContextFactory $actorContext,
+    ) {
+    }
+
+    /**
+     * @throws InvalidUuidException                 when the id is not one (400)
+     * @throws SelfRemovalForbidden                 when the acting administrator targets themselves (409)
+     * @throws AdministrationNoLongerHeld           when the acting person no longer administers the organization (403)
+     * @throws UserNotFound                         when the person is nobody of the organization (404)
+     * @throws AdministratorRemovalRequiresDemotion when the person administers the organization (409)
+     * @throws RemovalTimedOut                      when it could not finish in time; nothing was changed (503)
+     */
+    public function run(string $userId): void
+    {
+        Uuid::ensure($userId);
+
+        if ($this->actorContext->current()->isUser($userId)) {
+            throw SelfRemovalForbidden::forActor($userId);
+        }
+
+        $remove = function () use ($userId): void {
+            $this->remove($userId);
+        };
+
+        if (ActorType::SYSTEM === $this->actorContext->current()->type) {
+            $this->transactionManager->transactional($remove);
+
+            return;
+        }
+
+        $this->timeBoundTransaction->run($remove);
+    }
+
+    private function remove(string $userId): void
+    {
+        $this->administrationLock->take();
+        $this->purgeUserInvitations->hold($userId);
+
+        if (null === $this->users->findByIdForUpdate($userId)) {
+            throw UserNotFound::withId($userId);
+        }
+
+        $this->accountActs->ensureIncluded($userId);
+
+        if (true === $this->changeMembership->standingForUpdate($userId)?->holdsAdministration()) {
+            throw AdministratorRemovalRequiresDemotion::forUser($userId);
+        }
+
+        if ($this->members->belongsElsewhere($userId)) {
+            $this->leaveOrganization->leave($userId);
+
+            return;
+        }
+
+        $this->people->ensureIncludes($userId);
+        $this->fulfilIdentityErasure->execute($userId);
+    }
+}

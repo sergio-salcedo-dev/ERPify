@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Domain\Exception;
 
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
+use Erpify\Iam\Identity\Domain\Exception\SelfRemovalForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
@@ -49,6 +50,8 @@ final class SelfTargetedActForbiddenTest extends TestCase
         yield 'unlock' => [SelfUnlockForbidden::forActor(self::ACTOR_ID), 'self-unlock-forbidden'];
 
         yield 'erasure' => [SelfErasureForbidden::forActor(self::ACTOR_ID), 'self-erasure-forbidden'];
+
+        yield 'removal' => [SelfRemovalForbidden::forActor(self::ACTOR_ID), 'self-removal-forbidden'];
 
         yield 'second-factor reset' => [
             SelfSecondFactorResetForbidden::forActor(self::ACTOR_ID),

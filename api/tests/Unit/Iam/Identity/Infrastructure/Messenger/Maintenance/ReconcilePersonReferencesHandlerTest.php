@@ -6,11 +6,13 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Messenger\Maintenance;
 
 use Erpify\Iam\Identity\Application\PersonReferenceProbeFailed;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
 use Erpify\Iam\Identity\Domain\Repository\LiveIdentityDirectory;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesMessage;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Tests\Unit\Iam\Identity\Application\FixedPeopleOfOrganizations;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryLiveIdentityDirectory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPersonResourceReferences;
 use Erpify\Tests\Unit\Shared\Privacy\Infrastructure\Double\FixedPersonReferenceSource;
@@ -119,6 +121,34 @@ final class ReconcilePersonReferencesHandlerTest extends TestCase
     }
 
     #[Test]
+    public function itReportsThePeopleAnOrganizationNamesAndDoesNotHaveByCountAndNeverById(): void
+    {
+        $said = '';
+        $counts = null;
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->willReturnCallback(
+            static function (string $message, array $context) use (&$said, &$counts): void {
+                $said = $message . \json_encode($context, JSON_THROW_ON_ERROR);
+                $counts = $context['divergentByOrganization'] ?? null;
+            },
+        );
+        $organization = '0190f400-0000-7000-8000-0000000000d1';
+
+        $strays = new ReconcilePeopleOfOrganizations(
+            new FixedPeopleOfOrganizations([$organization => []]),
+            new FixedPersonResourceReferences([self::GONE_ID]),
+            [],
+            new InMemoryLiveIdentityDirectory([self::GONE_ID]),
+        );
+        $handler = new ReconcilePersonReferencesHandler($this->reconciler([], []), $strays, $logger);
+        $handler(new ReconcilePersonReferencesMessage());
+
+        $this->assertStringNotContainsString(self::GONE_ID, $said);
+        $this->assertStringContainsString('in an organization without them', $said);
+        $this->assertSame([$organization => ['audit_log.resource_id' => 1]], $counts);
+    }
+
+    #[Test]
     public function itLetsAProbeFailurePropagateInsteadOfLoggingItAsAFinding(): void
     {
         // A fault and a finding leave by different doors on purpose. An `error` line does not reach Sentry
@@ -164,6 +194,18 @@ final class ReconcilePersonReferencesHandlerTest extends TestCase
 
     private function handle(ReconcileErasedSubjectReferences $reconciler, LoggerInterface $logger): void
     {
-        (new ReconcilePersonReferencesHandler($reconciler, $logger))(new ReconcilePersonReferencesMessage());
+        $handler = new ReconcilePersonReferencesHandler($reconciler, $this->nobodyStrays(), $logger);
+
+        $handler(new ReconcilePersonReferencesMessage());
+    }
+
+    private function nobodyStrays(): ReconcilePeopleOfOrganizations
+    {
+        return new ReconcilePeopleOfOrganizations(
+            new FixedPeopleOfOrganizations([]),
+            new FixedPersonResourceReferences([]),
+            [],
+            new InMemoryLiveIdentityDirectory(),
+        );
     }
 }

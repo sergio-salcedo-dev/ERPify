@@ -377,13 +377,13 @@ Neither route takes an id — the organization is the one the session was opened
 
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 
-Four administrative writes refuse a target that is the acting administrator's own identity, and erasure a
-fifth. Each is a `Conflict` (**409**) with a `type()` of its own, raised by the use case **before its
+Four administrative writes refuse a target that is the acting administrator's own identity, erasure a
+fifth and the removal from the organization a sixth. Each is a `Conflict` (**409**) with a `type()` of its own, raised by the use case **before its
 transaction opens**, so a refused call takes no lock, touches no row and publishes no event. It does leave one
 `audit_log` row: every refusal writes a `SELF_TARGETED_ACT_REFUSED` entry at `security` level, because an
 administrator's session turning the users surface on its own identity is what a stolen session looks like, and a
 409 otherwise reaches no `audit_log` row (the generic hook records successful reads only). The row is written on the way out by `RefusedAccountActAuditListener`, which
-matches the domain interface `SelfTargetedActForbidden` rather than the five classes. It is resource-less
+matches the domain interface `SelfTargetedActForbidden` rather than the six classes. It is resource-less
 (`actor_id` already seals the target) and its `metadata` holds only the problem `type` and the route. A refused
 or failed write is never swallowed, as no `security` write is: the listener hands it to the event through
 `RequestBoundarySecurityAudit::recordOnException()`, so the responder answers a **5xx** instead of the 409 rather
@@ -400,6 +400,7 @@ the key.
 | `PATCH …/{id}/status` | **409 `self-status-change-forbidden`** | [`SelfStatusChangeForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfStatusChangeForbidden.php), for `ACTIVE`, `SUSPENDED` and `DEACTIVATED` alike. Same teardown, same race; and nobody suspended can call it, so no legitimate self-transition is lost. |
 | `POST …/{id}/unlock` | **409 `self-unlock-forbidden`** | [`SelfUnlockForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfUnlockForbidden.php). Unlocking oneself would be a second, credential-independent way into one's own account. |
 | `POST …/{id}/erase` (erasure) | **409 `self-erasure-forbidden`** | [`SelfErasureForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfErasureForbidden.php). The subject cannot also survive as the actor its own erasure evidence names. |
+| `POST …/{id}/remove` | **409 `self-removal-forbidden`** | [`SelfRemovalForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfRemovalForbidden.php). The removal takes the id of whoever leaves out of the trail, the row that says who removed them included. |
 | `POST …/{id}/second-factor/reset` | **409 `self-second-factor-reset-forbidden`** | [`SelfSecondFactorResetForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfSecondFactorResetForbidden.php). Aimed at oneself the reset would be the disable without a code of the factor it removes; one's own factor is turned off through `POST /me/second-factor/totp/disable`. |
 
 Each refusal precedes the guard its route would otherwise meet next, with one exception that is a rule rather than
@@ -408,10 +409,11 @@ self-targeted, malformed or absent target answers **403 `invalid-current-passwor
 it, and only a caller who has reaches the 409, 400 or 404 below. On the role and status routes that is
 **403 `administration-no-longer-held`**, and behind it **409 `last-active-administrator-protected`**, which no signed-in
 administrator meets (they are one themselves, and never the target): it answers the console. On erasure it is **409
-`administrator-erasure-requires-demotion`**, since erasure never raises the last-administrator guard; unlock has
+`administrator-erasure-requires-demotion`**, since erasure never raises the last-administrator guard, and on the removal **409
+`administrator-removal-requires-demotion`** for the same reason; unlock has
 no such guard behind it, and the second-factor reset meets **409 `second-factor-not-enrolled`** for a target holding
 no enabled factor. No marker
-interface is added (all five reuse `Conflict`; `SelfTargetedActForbidden` classifies the refusal for the audit
+interface is added (all six reuse `Conflict`; `SelfTargetedActForbidden` classifies the refusal for the audit
 trail and maps nothing), so the drift gate does not fire and this table is the manual NFR26 record.
 
 **What a role and a status are of decides more refusals of those routes.** Roles and the suspension belong to the
@@ -424,6 +426,19 @@ membership; deactivating, unlocking, resetting the second factor and erasing act
 | **409 `invalid-membership-transition`** | Suspending a member already suspended, or reinstating one who is not ([`InvalidMembershipTransition`](../api/src/Organization/Membership/Domain/Exception/InvalidMembershipTransition.php)). |
 | **409 `invalid-identity-transition`** | Either act on a person whose account is not `ACTIVE`: not accepted yet, or retired. Deactivating a suspended member is admitted. |
 | **409 `account-not-manageable`** | An act on the account of somebody who is also a member of another organization ([`AccountNotManageable`](../api/src/Iam/Identity/Domain/Exception/AccountNotManageable.php)). It names no organization; that it was refused is one bit it cannot hide. The refusal leaves an `ACCOUNT_ACT_REFUSED` row in the trail of the organization that tried, which does not name the person. An unlock is refused only when the account is locked: it needs no password, so refusing it for everybody would tell any administrator's session who works elsewhere. |
+
+### Removing somebody from the organization
+
+`POST /api/v1/backoffice/users/{id}/remove` ends what a person has in the caller's organization, and their account when no
+other organization has them. **The answer is 204 with no body in both cases**, because which one it was says whether the
+person works elsewhere. No marker is added.
+
+| Wire result | When |
+|-------------|------|
+| **404 `user-not-found`** | Nobody of this organization: the same answer for an id nobody has and for a person of another one. |
+| **409 `administrator-removal-requires-demotion`** | The person administers this organization, suspended or not ([`AdministratorRemovalRequiresDemotion`](../api/src/Iam/Identity/Domain/Exception/AdministratorRemovalRequiresDemotion.php)). Taking the role away is a change of roles, which is refused for the last administrator. That they administer another organization is neither an obstacle nor said. |
+| **403 `administration-no-longer-held`** | The caller no longer administers the organization when it is decided. |
+| **503 `removal-timed-out`** | It waited 5 s for a lock, or one statement took 10 s ([`RemovalTimedOut`](../api/src/Iam/Identity/Domain/Exception/RemovalTimedOut.php), a `ServiceUnavailable` with no context). **Nothing was changed.** Its title says so and what is left: send it again, or have the operator run `identity:membership:remove`, which has no such limit. |
 
 ### Changing organization, and a page of the organization left behind
 
@@ -459,7 +474,7 @@ Neither type introduces a marker interface (403 reuses `Forbidden`, 422 reuses `
 
 The re-login that follows a successful change is [`ReauthenticateDeviceBestEffort`](../api/src/Iam/Identity/Infrastructure/Security/ReauthenticateDeviceBestEffort.php), shared with the reset and invitation-accept flows. It re-reads the aggregate and applies the same `ensureActive()` wall before minting, because `Security::login()` runs only the `checkPreAuth` half of the admission wall while the session-minting listener fires regardless — so without it the window between the revoke and the login (a blocking, unrouted SMTP send wide) could mint an `ACTIVE` session for an identity just deactivated. **All three flows contain that refusal identically:** each reaches the re-login after its own transaction has committed, so none of them may let it decide the status code. The failure goes to the log at `critical` and the response keeps the status its mutation earned; a suspension alone is not logged and is answered **200** with `reason: access-suspended`, the same on the three. The re-login is a minting like any other, so [`StartSession`](../api/src/Iam/Session/Application/StartSession.php) retires the session the device's cookie still correlates — but it reads that row under its row lock and revokes it only if it is still admissible, and the change's teardown has already revoked it in bulk: the device's earlier session therefore ends **once**, under the teardown's single `erpify.iam.session.all-revoked`, with no per-row `erpify.iam.session.revoked` beside it (pinned by `ReloginRevokesPriorSessionFunctionalTest`). Every login of the `main` firewall — this re-login and `POST /login` alike — also **rotates the native session id**, the same-identity case included: the firewall's own `SessionStrategyListener` skips `migrate(true)` when a device re-signs as the identity it already was, so [`RotateSessionIdOnLogin`](../api/src/Iam/Identity/Infrastructure/Security/RotateSessionIdOnLogin.php) applies the configured strategy whenever the login left the id the request brought in place, before the minting listener runs and never twice (pinned for login, accept, reset, redeem and change by the `AssertsSessionIdRotation` functional trait).
 
-**The same proof guards five administrative writes, with no new marker.** `POST /api/v1/backoffice/invitations` (only when the requested roles carry `ADMIN`), `PATCH /api/v1/backoffice/users/{id}/roles`, `PATCH /api/v1/backoffice/users/{id}/status`, `POST /api/v1/backoffice/users/{id}/erase` and `POST /api/v1/backoffice/users/{id}/second-factor/reset` re-prove the CALLER's `currentPassword` through [`ProveActorPassword`](../api/src/Iam/Identity/Application/ProveActorPassword.php) and spend the same per-identity budget. A wrong or unreadable credential answers **403 `invalid-current-password`**, an exhausted budget **429 `rate-limited`**, and a missing `currentPassword` **422 `validation-failed`** on that field (for the invitation, only when `ADMIN` is requested), each before any row is written. The permission checks run first, so an unauthorised caller gets the 403 `forbidden` without spending the budget. Rationale: ADR [`administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D11.
+**The same proof guards six administrative writes, with no new marker.** `POST /api/v1/backoffice/invitations` (only when the requested roles carry `ADMIN`), `PATCH /api/v1/backoffice/users/{id}/roles`, `PATCH /api/v1/backoffice/users/{id}/status`, `POST /api/v1/backoffice/users/{id}/erase`, `POST /api/v1/backoffice/users/{id}/remove` and `POST /api/v1/backoffice/users/{id}/second-factor/reset` re-prove the CALLER's `currentPassword` through [`ProveActorPassword`](../api/src/Iam/Identity/Application/ProveActorPassword.php) and spend the same per-identity budget. A wrong or unreadable credential answers **403 `invalid-current-password`**, an exhausted budget **429 `rate-limited`**, and a missing `currentPassword` **422 `validation-failed`** on that field (for the invitation, only when `ADMIN` is requested), each before any row is written. The permission checks run first, so an unauthorised caller gets the 403 `forbidden` without spending the budget. Rationale: ADR [`administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D11.
 
 ### Request bodies the server itself refuses
 

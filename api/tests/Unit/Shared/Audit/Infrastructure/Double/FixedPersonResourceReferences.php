@@ -27,7 +27,7 @@ final readonly class FixedPersonResourceReferences implements PersonResourceRefe
     }
 
     #[Override]
-    public function unerasedIdsOfType(string $resourceType): array
+    public function unerasedIdsOfType(string $resourceType, ?string $organizationId = null): array
     {
         return $this->ids;
     }

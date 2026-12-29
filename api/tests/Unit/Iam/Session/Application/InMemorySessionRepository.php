@@ -294,7 +294,7 @@ final class InMemorySessionRepository implements OrganizationSessions, RetiredSe
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
         $this->deleteAllCalls[] = $userId;
 
@@ -305,7 +305,10 @@ final class InMemorySessionRepository implements OrganizationSessions, RetiredSe
         $deleted = 0;
 
         foreach ($this->byId as $key => $session) {
-            if ($session->userId() === $userId) {
+            if (
+                $session->userId() === $userId
+                && (null === $organizationId || $session->organizationId() === $organizationId)
+            ) {
                 unset($this->byId[$key]);
                 ++$deleted;
             }

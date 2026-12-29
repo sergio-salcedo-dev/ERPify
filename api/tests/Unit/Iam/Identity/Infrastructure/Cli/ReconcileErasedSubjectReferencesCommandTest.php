@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Cli;
 
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
 use Erpify\Iam\Identity\Domain\Repository\LiveIdentityDirectory;
 use Erpify\Iam\Identity\Infrastructure\Cli\ReconcileErasedSubjectReferencesCommand;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Tests\Unit\Iam\Identity\Application\FixedPeopleOfOrganizations;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryLiveIdentityDirectory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPersonResourceReferences;
 use Erpify\Tests\Unit\Shared\Privacy\Infrastructure\Double\FixedPersonReferenceSource;
@@ -105,7 +107,7 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
             [],
             $identities,
         );
-        $tester = new CommandTester(new ReconcileErasedSubjectReferencesCommand($reconciler));
+        $tester = new CommandTester(new ReconcileErasedSubjectReferencesCommand($reconciler, $this->nobodyStrays()));
 
         $tester->execute([]);
 
@@ -178,7 +180,7 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
             new FixedPersonResourceReferences([]),
             $sources,
             new InMemoryLiveIdentityDirectory(),
-        ));
+        ), $this->nobodyStrays());
     }
 
     /**
@@ -197,6 +199,16 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
             new InMemoryLiveIdentityDirectory(),
         );
 
-        return new CommandTester(new ReconcileErasedSubjectReferencesCommand($reconciler));
+        return new CommandTester(new ReconcileErasedSubjectReferencesCommand($reconciler, $this->nobodyStrays()));
+    }
+
+    private function nobodyStrays(): ReconcilePeopleOfOrganizations
+    {
+        return new ReconcilePeopleOfOrganizations(
+            new FixedPeopleOfOrganizations([]),
+            new FixedPersonResourceReferences([]),
+            [],
+            new InMemoryLiveIdentityDirectory(),
+        );
     }
 }

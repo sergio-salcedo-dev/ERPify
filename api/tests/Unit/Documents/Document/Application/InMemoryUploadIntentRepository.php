@@ -141,7 +141,7 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
         $this->anonymisedSubjects[] = $subjectId;
         $this->journal?->append('upload_intent');

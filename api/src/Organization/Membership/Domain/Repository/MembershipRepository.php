@@ -34,9 +34,11 @@ interface MembershipRepository
      *
      * Idempotent: a second pass over a user with no membership deletes nothing and returns 0.
      *
+     * @param string|null $organizationId the one organization the person leaves, instead of every one
+     *
      * @throws UnexpectedValueException when the store yields no affected-row count
      */
-    public function deleteAllForUser(string $userId): int;
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int;
 
     /**
      * Whether the user belongs to the organization, whatever other one they belong to. It answers about the one asked

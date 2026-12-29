@@ -11,6 +11,7 @@ use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
@@ -114,6 +115,7 @@ final class FulfilIdentityErasureAuditLockTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
     }
 }

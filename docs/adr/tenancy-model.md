@@ -223,6 +223,23 @@ What an organization receives is asked of a real hub by `RealtimeIsolationAtTheH
 
 **Limits.** Whoever steals the cookie of somebody with several organizations reaches all of them, as the person does. A realtime cookie a browser kept on purpose goes on being taken by the hub until it expires, 15 minutes at most.
 
+### D22 — Leaving an organization erases its rows, and the account when it was the last
+
+**An organization erases only its own data, and the account goes when no organization is left or when the person asks: the owner's.** Everything else here is the director's, under the owner's delegation, 2026-12-29.
+
+`POST /backoffice/users/{id}/remove` is one act with two ends, decided under the locks. While another organization has the person, their membership, sessions and pending invitation here go, and the rows of this organization stop naming them; the account, the sign-in and everything of the other one are not touched. When no other has them, the erasure of the account runs in the same transaction.
+
+- **One transaction for both ends.** A failure half way leaves the person a member, so there is nothing to resume and no account forgotten between two steps. It holds the organization's row meanwhile, which other acts on who administers wait for: 0.4 s for a person with a thousand rows in the trail and a thousand in the event log, 2 s with ten thousand of each, 11 to 12 s with fifty thousand, 21 to 30 s with two hundred thousand and a hundred thousand, among 700,000 rows of others and with the machine shared. A request is limited to 5 s for a lock and 10 s for a statement and then answers that nothing changed; the operator's command has no limit. *Discarded:* a queue or a second transaction for the account, which leaves somebody of no organization until it runs, and forgotten if it does not.
+- **Which end it was is answered to nobody**: the same 204, the same words on the screen, which state the rule instead. *Discarded:* saying it, which tells an administrator that the person works elsewhere.
+- **The organization can still learn it by looking.** Its own trail has the entry of an erased subject only when the account went. That bit has not been accepted by anybody ([`PRODUCTION_SECURITY_CHECKLIST.md`](../../PRODUCTION_SECURITY_CHECKLIST.md) §7).
+- **An administrator is refused until somebody takes the role from them**, suspended ones too, asked under the lock. So the last-administrator rule stays in one act, the change of roles. *Discarded:* a second guard here.
+- **Nobody removes themselves.** The row that says who did it would lose its author. Pending the owner.
+- **Every pass of the erasure takes the organization it reaches**, or none for all of them, and names it in the statement besides the policy. Evidence in an organization's trail counts its own rows; an operator's, which belongs to nobody, counts them all.
+- **Two controls compare rows with people.** One finds ids no account backs, over the whole installation. The other finds, for each organization, people who exist and whom it does not have. `identity:membership:remove` repairs what the second one reports.
+- **The locks go in this order**: the organization, the person's invitations, the person, the membership, the audit rows, the sessions, the events, the rest. Two removals, a grant, a sign-in, a switch, a change of role and an erasure of the account were each run against it in two processes.
+
+*Limits.* A realtime cookie a browser kept on purpose lives up to 15 minutes, as after a suspension (D21). What a request in flight writes afterwards is taken by the re-sweep ([`audit-activity-log.md`](./audit-activity-log.md), D4.2).
+
 ## Consequences
 
 - The application's own role can no longer change the schema or truncate: a command that does runs through `bin/as-database-owner`.

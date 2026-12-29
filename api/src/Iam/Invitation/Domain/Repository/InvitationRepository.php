@@ -75,7 +75,16 @@ interface InvitationRepository
      * Unlike its sibling on the membership port this can remove several rows: nothing constrains a user to
      * one invitation. Idempotent — a second pass over a user with none deletes nothing and returns 0.
      *
+     * @param string|null $organizationId the one organization whose invitations go, instead of every one's
+     *
      * @throws UnexpectedValueException when the store yields no affected-row count
      */
-    public function deleteAllForInvitedUser(string $userId): int;
+    public function deleteAllForInvitedUser(string $userId, ?string $organizationId = null): int;
+
+    /**
+     * Holds every invitation addressed to the person, whichever organization sent it, in one order and until the
+     * transaction ends. For an act that takes the person's identity row and may then have to delete them all:
+     * accepting and revoking take an invitation before that row, so it has to hold them first.
+     */
+    public function lockAllForInvitedUser(string $userId): void;
 }

@@ -151,7 +151,12 @@ Feature: Erase an identity (GDPR right to erasure)
     # The administrator role is the membership's, so the locked reading is two round trips: the identity's row is held and
     # then the memberships are read. And +3: whether the person is this organization's and nobody else's, asked before
     # anything that would say more about them, and again the second half once their row is held.
-    And 45 requests got executed for doctrine connection "default"
+    # An administrator's erasure counts its own organization's rows apart, so each pass that reaches several of them runs
+    # twice, over this one and then over the rest: +12, measured. +3 for the invitations (their rows are held before
+    # either pass, and this organization's lock and delete run whether or not it invited the subject), +3 for the Documents
+    # rewrites, +2 for the two resource types of the trail, and +1 for each of the owed alerts, the actor's rows, the
+    # sessions and the events. The memberships cost the same, one delete and one reading of which organizations are left.
+    And 57 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

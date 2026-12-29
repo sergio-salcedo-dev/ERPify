@@ -32,16 +32,27 @@ final readonly class OrderedAuditSubjectTrailErasure implements AuditSubjectTrai
     }
 
     #[Override]
-    public function beginForSubject(AuditResource $subject): ActorAnonymisationResult
-    {
+    public function beginForSubject(
+        AuditResource $subject,
+        ?string $organizationId = null,
+    ): ActorAnonymisationResult {
         $this->rowLock->lock($subject);
 
-        return $this->actorAnonymiser->anonymise($subject->id);
+        return $this->actorAnonymiser->anonymise($subject->id, $organizationId);
     }
 
     #[Override]
-    public function completeForSubject(AuditResource $subject, ActorAnonymisationResult $anonymisation): int
+    public function goOnForSubject(AuditResource $subject, ActorAnonymisationResult $anonymisation): int
     {
-        return $this->resourceAnonymiser->anonymise($subject, $anonymisation->pseudonym);
+        return $this->actorAnonymiser->anonymise($subject->id, null, $anonymisation->pseudonym)->affectedRows;
+    }
+
+    #[Override]
+    public function completeForSubject(
+        AuditResource $subject,
+        ActorAnonymisationResult $anonymisation,
+        ?string $organizationId = null,
+    ): int {
+        return $this->resourceAnonymiser->anonymise($subject, $anonymisation->pseudonym, $organizationId);
     }
 }

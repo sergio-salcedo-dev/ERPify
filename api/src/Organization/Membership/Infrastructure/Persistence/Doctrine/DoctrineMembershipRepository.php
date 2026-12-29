@@ -68,18 +68,18 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
         $deleted = 0;
 
-        foreach ($this->organizationsOf($userId) as $organizationId) {
+        foreach (null === $organizationId ? $this->organizationsOf($userId) : [$organizationId] as $each) {
             $deleted += AffectedRows::from($this->rowSecurity->actingFor(
-                $organizationId,
+                $each,
                 fn (): mixed => $this->entityManager->createQueryBuilder()
                     ->delete(Membership::class, 'm')
                     ->where(self::THE_MEMBERSHIP)
                     ->setParameter('userId', $userId)
-                    ->setParameter('organizationId', $organizationId)
+                    ->setParameter('organizationId', $each)
                     ->getQuery()
                     ->execute(),
             ));

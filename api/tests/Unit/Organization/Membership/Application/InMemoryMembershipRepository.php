@@ -73,13 +73,14 @@ final class InMemoryMembershipRepository implements MembershipRepository
      * to disagree with the delete about which rows exist.
      */
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
         $this->deleteAllForUserCalls[] = $userId;
 
         $remaining = \array_values(\array_filter(
             $this->saved,
-            static fn (Membership $m): bool => 0 !== \strcasecmp($m->userId(), $userId),
+            static fn (Membership $m): bool => 0 !== \strcasecmp($m->userId(), $userId)
+                || (null !== $organizationId && $m->organizationId() !== $organizationId),
         ));
         $deleted = \count($this->saved) - \count($remaining);
         $this->saved = $remaining;

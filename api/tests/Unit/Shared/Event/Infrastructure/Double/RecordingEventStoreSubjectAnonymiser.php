@@ -25,6 +25,9 @@ final class RecordingEventStoreSubjectAnonymiser implements EventStoreSubjectAno
     /** @var list<array{subjectId: string, pseudonym: string}> */
     public array $calls = [];
 
+    /** @var list<string|null> the organization each call was bounded to */
+    public array $organizations = [];
+
     /** Set when a test is asserting where the pass falls among the tables the chain locks. */
     public ?LockOrderJournal $lockOrderJournal = null;
 
@@ -34,9 +37,10 @@ final class RecordingEventStoreSubjectAnonymiser implements EventStoreSubjectAno
     }
 
     #[Override]
-    public function anonymise(SubjectPseudonymisation $pseudonymisation): int
+    public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::EVENT_STORE);
+        $this->organizations[] = $organizationId;
         $this->calls[] = [
             'subjectId' => $pseudonymisation->subjectId,
             'pseudonym' => $pseudonymisation->pseudonym,

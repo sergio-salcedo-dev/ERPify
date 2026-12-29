@@ -84,6 +84,7 @@ Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadIntentActorPers
 Iam/Identity/Infrastructure/Cli/InspectStoredIdentityIntegrityCommand.php::report => prints the statement an operator runs over every organization's rows
 Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::all => an account is of nobody only when no organization has it, so each one's memberships are read
 Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::sweep connection => the operator lists the accounts no organization has, which the memberships of one cannot tell
+Iam/Identity/Infrastructure/Persistence/Doctrine/DbalPeopleOfEveryOrganization.php::sweep connection => reads only: whom each organization has, for the control that compares it with whom its rows name
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReferences.php::sweep connection => the reconciler compares the people of every organization's invitations with the identities left, and an organization it could not see would hide a person never erased
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationOf => answers which organization an invitation is of, so there is none to name yet

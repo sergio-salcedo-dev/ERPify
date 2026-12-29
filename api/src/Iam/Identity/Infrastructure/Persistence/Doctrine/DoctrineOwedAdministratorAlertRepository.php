@@ -100,16 +100,18 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
-        $affected = $this->entityManager->createQueryBuilder()
+        $delete = $this->entityManager->createQueryBuilder()
             ->delete(OwedAdministratorAlert::class, 'a')
             ->where('a.userId = :userId')
             ->setParameter('userId', \strtolower($userId))
-            ->getQuery()
-            ->execute()
         ;
 
-        return AffectedRows::from($affected);
+        if (null !== $organizationId) {
+            $delete->andWhere('a.organizationId = :organizationId')->setParameter('organizationId', $organizationId);
+        }
+
+        return AffectedRows::from($delete->getQuery()->execute());
     }
 }

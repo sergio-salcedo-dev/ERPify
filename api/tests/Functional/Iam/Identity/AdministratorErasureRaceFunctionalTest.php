@@ -32,6 +32,7 @@ use Erpify\Shared\Images\Application\ImageAttachment;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -188,6 +189,7 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
             $this->service(ErasureResweepRepository::class),
             $this->service(PersonReferenceErasure::class),
             $this->service(AccountActPolicy::class),
+            new FixedTenantContext(),
         );
     }
 

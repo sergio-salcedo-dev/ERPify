@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
-use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Override;
@@ -36,7 +35,7 @@ final class InMemoryErasureResweepRepository implements ErasureResweepRepository
     }
 
     /**
-     * An upsert on the subject, as the production adapter's `ON CONFLICT (subject_id)`: a second scheduling
+     * An upsert on the subject and its organization, as the production adapter's `ON CONFLICT`: a second scheduling
      * restarts the window instead of adding a row, so it moves to the end of the read order.
      */
     #[Override]
@@ -44,7 +43,8 @@ final class InMemoryErasureResweepRepository implements ErasureResweepRepository
     {
         $this->resweeps = \array_values(\array_filter(
             $this->resweeps,
-            static fn (ErasureResweep $held): bool => 0 !== \strcasecmp($held->subjectId(), $resweep->subjectId()),
+            static fn (ErasureResweep $held): bool => 0 !== \strcasecmp($held->subjectId(), $resweep->subjectId())
+                || $held->organizationId() !== $resweep->organizationId(),
         ));
         $this->resweeps[] = $resweep;
 
@@ -63,14 +63,15 @@ final class InMemoryErasureResweepRepository implements ErasureResweepRepository
     }
 
     #[Override]
-    public function deleteForSubject(string $subjectId, DateTimeImmutable $scheduledAt): void
+    public function delete(ErasureResweep $scheduled): void
     {
         $this->resweeps = \array_values(\array_filter(
             $this->resweeps,
-            static fn (ErasureResweep $held): bool => $held->subjectId() !== $subjectId
-                || $held->getCreatedAt()->format('U.u') !== $scheduledAt->format('U.u'),
+            static fn (ErasureResweep $held): bool => $held->subjectId() !== $scheduled->subjectId()
+                || $held->organizationId() !== $scheduled->organizationId()
+                || $held->getCreatedAt()->format('U.u') !== $scheduled->getCreatedAt()->format('U.u'),
         ));
-        $this->deletedSubjectIds[] = $subjectId;
+        $this->deletedSubjectIds[] = $scheduled->subjectId();
 
         if ($this->onDelete instanceof Closure) {
             ($this->onDelete)();

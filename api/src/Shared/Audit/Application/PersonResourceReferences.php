@@ -28,8 +28,11 @@ interface PersonResourceReferences
      * Read in bounded pages rather than one statement, so the list is not a snapshot: a row written mid-read
      * may or may not be listed, but each id appears once.
      *
+     * @param string|null $organizationId the one organization whose rows are asked, or `null` for every
+     *                                    organization's and those of none
+     *
      * @return list<string> distinct, ascending `resource_id`s of not-yet-erased rows of this type (empty when
      *                      none)
      */
-    public function unerasedIdsOfType(string $resourceType): array;
+    public function unerasedIdsOfType(string $resourceType, ?string $organizationId = null): array;
 }

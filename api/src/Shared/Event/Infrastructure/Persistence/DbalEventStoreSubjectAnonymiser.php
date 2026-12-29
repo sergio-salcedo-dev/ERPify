@@ -54,7 +54,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * operator is leakproof and a condition that is not may only be asked of a row the policy already let through. So the
  * policy for `UPDATE` repeats the predicate over the people this statement names in {@see RowSecurityOrganization}, the
  * pseudonym among them, or the row it writes would be refused. With nobody named the statement fails and does not
- * answer zero.
+ * answer zero. The policy reaches every organization's events of those people, so an erasure bounded to one is bounded
+ * by the statement alone, which names it.
  *
  * **Both members of the pair are validated UUIDs, and both have to be.** The pattern needs it because a
  * regular expression would otherwise read metacharacters out of it; the replacement needs it because Postgres
@@ -89,7 +90,7 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
     }
 
     #[Override]
-    public function anonymise(SubjectPseudonymisation $pseudonymisation): int
+    public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
     {
         $subjectId = $pseudonymisation->subjectId;
         $pseudonym = $pseudonymisation->pseudonym;
@@ -111,13 +112,15 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
             . '|| jsonb_build_object(CAST(:correlation_key AS TEXT), CAST(:pseudonym AS UUID)) '
             . "ELSE CAST(regexp_replace(metadata::text, :subject_id, :pseudonym, 'gi') AS JSONB) "
             . '- :correlation_key END '
-            . 'WHERE aggregate_id = CAST(:subject_id AS UUID) '
+            . 'WHERE (aggregate_id = CAST(:subject_id AS UUID) '
             . 'OR event_store_uuids(payload) @> ARRAY[CAST(:subject_id AS UUID)] '
-            . 'OR event_store_uuids(metadata) @> ARRAY[CAST(:subject_id AS UUID)]',
+            . 'OR event_store_uuids(metadata) @> ARRAY[CAST(:subject_id AS UUID)])'
+            . (null === $organizationId ? '' : ' AND tenant_id = CAST(:organization_id AS UUID)'),
             [
                 'subject_id' => $subjectId,
                 'pseudonym' => $pseudonym,
                 'correlation_key' => PrimitivesDomainEventSerializer::CORRELATION_ID,
+                ...(null === $organizationId ? [] : ['organization_id' => $organizationId]),
             ],
         );
 

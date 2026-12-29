@@ -49,8 +49,10 @@ interface DocumentRepository
      * identity map, which is why the erasure path never reads through the ORM.
      *
      * Idempotent: a second pass finds no row naming the subject.
+     *
+     * @param string|null $organizationId the one organization whose rows are rewritten, instead of every one's
      */
-    public function anonymiseUploader(string $subjectId): int;
+    public function anonymiseUploader(string $subjectId, ?string $organizationId = null): int;
 
     public function findById(string $organizationId, string $id): ?Document;
 

@@ -26,7 +26,7 @@
 #       stored documents. One clause per parameter. Its owner first succeeds with the first resource; the others are
 #       rows in a state the route treats apart, so that the refusal of a state is not taken for that of an organization.
 #       `files <table> of nobody` says the owner's request leaves there a row that no organization owns, a person's
-#       image: without it such a row is a failure, and with it its absence is.
+#       image or the re-sweep owed after an erased account: without it such a row is a failure, and with it its absence is.
 #   body <property>=<resource>[,...] [answers <4xx>]
 #       The same for a value in the payload. One per UUID property `api/openapi.json` declares. The resource
 #       `elsewhereMembership` is the caller's in an organization of theirs that is neither of the two: a request that
@@ -166,7 +166,8 @@ backoffice_user_avatar_get                 => tenant-scoped :: path id=member,co
 backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee,withdrawn
 backoffice_user_change_status              => tenant-scoped :: path id=member,invitee,withdrawn
 backoffice_user_unlock                     => tenant-scoped :: path id=member
-backoffice_user_erase                      => tenant-scoped :: path id=member,withdrawn
+backoffice_user_erase                      => tenant-scoped :: path id=member,withdrawn files identity_erasure_resweep of nobody
+backoffice_user_remove                     => tenant-scoped :: path id=member,withdrawn files identity_erasure_resweep of nobody
 backoffice_user_reset_second_factor        => tenant-scoped :: path id=member,colleague
 backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee,member
 backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee,member

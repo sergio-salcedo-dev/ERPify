@@ -40,6 +40,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Documents\Document\PlantsDocumentRows;
 use Erpify\Tests\Functional\Documents\Document\PlantsUploadIntents;
 use Erpify\Tests\Functional\Documents\Document\ProbingDocumentCustodyRepository;
@@ -343,6 +344,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             $this->service(ErasureResweepRepository::class),
             $documents ?? $this->service(PersonReferenceErasure::class),
             $this->service(AccountActPolicy::class),
+            new FixedTenantContext(),
         );
     }
 

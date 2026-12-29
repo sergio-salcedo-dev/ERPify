@@ -28,6 +28,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * owner that deletes the row when the window closes, and the detective source that reports one it failed to
  * delete.
  *
+ * Somebody who left one organization and keeps their account is scheduled the same way, for that organization's rows
+ * alone. Then the id is a live person's and this row says which organization they left, for the same window.
+ *
  * It deliberately carries no pseudonym. Holding the erasure's pseudonym beside the real id would be the
  * id→pseudonym mapping table D4 vetoes by name, short-lived or not, so every re-sweep mints its own.
  *
@@ -36,7 +39,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'identity_erasure_resweep')]
-#[ORM\UniqueConstraint(name: 'uniq_identity_erasure_resweep_subject_id', columns: ['subject_id'])]
+#[ORM\UniqueConstraint(
+    name: 'uniq_identity_erasure_resweep_subject_organization',
+    columns: ['subject_id', 'organization_id'],
+)]
 final class ErasureResweep extends AggregateRoot
 {
     /**
@@ -50,24 +56,46 @@ final class ErasureResweep extends AggregateRoot
     #[PersonSubjectReference(erasedBy: 'src/Iam/Identity/Application/ResweepErasedSubjects.php')]
     private string $subjectId;
 
-    private function __construct(string $subjectId)
+    /**
+     * The organization the person left, whose rows alone are swept, or none when their account was erased and every
+     * organization's are.
+     */
+    #[ORM\Column(name: 'organization_id', type: Types::GUID, nullable: true)]
+    private ?string $organizationId;
+
+    private function __construct(string $subjectId, ?string $organizationId)
     {
         parent::__construct();
 
         Uuid::ensure($subjectId);
 
+        if (null !== $organizationId) {
+            Uuid::ensure($organizationId);
+        }
+
         $this->id = Uuid::generate();
         $this->subjectId = $subjectId;
+        $this->organizationId = $organizationId;
     }
 
     public static function scheduleFor(string $subjectId): self
     {
-        return new self($subjectId);
+        return new self($subjectId, null);
+    }
+
+    public static function scheduleForOneWhoLeft(string $subjectId, string $organizationId): self
+    {
+        return new self($subjectId, $organizationId);
     }
 
     public function subjectId(): string
     {
         return $this->subjectId;
+    }
+
+    public function organizationId(): ?string
+    {
+        return $this->organizationId;
     }
 
     /**

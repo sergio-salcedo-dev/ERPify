@@ -1266,8 +1266,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       the guards close is the exit code as an existence oracle, never the count as information — which is
       also why no separate record is owed for the count surviving on the confirmation path. **No longer
       three copies:** `identity:gdpr:erase-subject` and `bank-account:gdpr:erase-subject` inherit the
-      sequence from `ConfirmedErasureCommand` and cannot order it wrong (so does `identity:second-factor:reset`,
-      which destroys a factor's key rather than a subject); `audit:gdpr:erase` keeps its own,
+      sequence from `ConfirmedErasureCommand` and cannot order it wrong (so do `identity:second-factor:reset`,
+      which destroys a factor's key rather than a subject, and `identity:membership:remove`); `audit:gdpr:erase` keeps its own,
       because it reads the row count between the refusal and the question, and
       `ConfirmationGuardAdjacencyGateTest` holds the union of both routes to the same two guards — a text
       sweep over the shape, which never judges the semantics.
@@ -3788,9 +3788,6 @@ mitigated state. Accepting one means recording who accepted it and against which
       **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
       secret in a browser where somebody else is signed in writes the row in the trail of the person it is about,
       with the signed-in one as its actor: an id that organization cannot resolve to anybody.
-      **An erasure's evidence counts rows of every organization**, and the one it was asked from reads that count.
-      No second organization can be created until it is bounded: `identity:gdpr:erase-subject` is marked in
-      `api/.tenant-entry-points`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
@@ -3816,11 +3813,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       its trail has no `USER_ROLES_GRANTED` for them, and the answer is about 4 ms faster (medians of 92.0 and 96.4 ms;
       of a pair, the known one is the faster 70 times in 100). It learns that somebody else knows the address and not who. No second
       organization can be registered before the story that closes the three (mt-12).
-      **The evidence of an erasure counts rows of every organization.** `GDPR_ERASURE_EXECUTED` belongs to the organization
-      that asked and states `sessions_deleted`, `memberships_deleted`, `invitations_deleted` and `anonymized_event_rows`,
-      each summed over all of them. No second organization can be created until they are bounded:
-      `identity:gdpr:erase-subject` is marked in `api/.tenant-entry-points`.
-      **What reopens it:** a second organization before mt-12 and mt-14; a new caller of a read by a proven key.
+      **What reopens it:** a second organization before mt-12; a new caller of a read by a proven key.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 - [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
       **The refusal of an act on somebody's whole account tells one bit.** An
@@ -3857,6 +3850,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
       the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.
+- [ ] **What removing somebody from an organization tells, and does not close (mt-14).**
+      **The organization's own trail tells whether the account went.** The answer and the screen are the same in both cases.
+      The trail is not: an erased account leaves `GDPR_SUBJECT_ERASED` and `GDPR_ERASURE_EXECUTED`, and somebody who works
+      elsewhere leaves the second alone. An administrator who reads it after the act learns that the person is known to
+      another organization, and not to which. The size of the pause can tell it too: ending an account takes more statements.
+      **Nobody can remove themselves**, so an administrator who wants to leave asks another one. The refusal is the
+      director's, under the owner's delegation, and pending the owner.
+      **A removal can hold the organization's row for as long as it lasts**, 5 s of waiting and 10 s for each statement at
+      most from a request, and without limit from the operator's command. Changes of role, suspensions and other removals in
+      that organization wait for it meanwhile; sign-ins and everything else do not.
+      **Realtime updates can arrive for 15 minutes** to a browser that kept its cookie on purpose, as after a suspension.
+      **What reopens it:** a new table that names a person and an organization without an `OrganizationPersonReferenceSource`,
+      which the control by organization would not look at.
+      **Accepted by:** nobody yet. That an organization erases only its own data, and that the account goes when none is
+      left, is the owner's decision (2026-12-29); the rest is stated by the change that found it.
 
 ## 8. Deploy & verify
 

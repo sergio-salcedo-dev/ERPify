@@ -99,7 +99,7 @@ final class InMemoryDocumentCustodyRepository implements DocumentCustodyReposito
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
         $this->calls[] = 'anonymise-actor';
         $this->anonymisedSubjects[] = $subjectId;

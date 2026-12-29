@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Iam\Identity;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\EraseSubjectReferences;
+use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\LeaveOrganization;
+use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Application\RemoveFromOrganization;
+use Erpify\Iam\Identity\Infrastructure\Controller\UserRemoveController;
+use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
+use Erpify\Iam\Session\Domain\Entity\Session;
+use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * An administrator of one organization removes a person from it, over the real route: what of them leaves its rows, and
+ * what of another organization's and of the person's own stays as it was, column by column.
+ *
+ * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ */
+#[CoversClass(RemoveFromOrganization::class)]
+#[CoversClass(UserRemoveController::class)]
+#[CoversClass(LeaveOrganization::class)]
+#[CoversClass(EraseSubjectReferences::class)]
+#[CoversClass(FulfilIdentityErasure::class)]
+final class RemoveFromOrganizationFunctionalTest extends WebTestCase
+{
+    use AuthenticatesFunctionalRequests;
+    use PlantsRowsNamingAPerson;
+    use ResolvesContainerServices;
+
+    private const string FIRST = FixedTenantContext::ORGANIZATION_ID;
+
+    private const string SECOND = FixedTenantContext::OTHER_ORGANIZATION_ID;
+
+    private KernelBrowser $client;
+
+    private Connection $connection;
+
+    private string $person;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $this->emptyPeople();
+        $this->authenticateAdminClient($this->client);
+        $this->person = Uuid::generate();
+        $this->plantAccount($this->person);
+        $this->join($this->person, self::FIRST, Role::VIEWER);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->emptyPeople();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function theirRowsHereStopNamingThemAndTheRestStaysAsItWas(): void
+    {
+        $this->join($this->person, self::SECOND, Role::ADMIN);
+        $before = $this->rowsOutside(self::FIRST);
+        $this->assertNotSame([], $this->tablesNaming($this->person, self::FIRST));
+
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
+        $this->assertSame($before, $this->rowsOutside(self::FIRST));
+        $this->assertFalse($this->service(ReconcilePeopleOfOrganizations::class)->strays()->found());
+        $this->assertTrue($this->service(ReconcileErasedSubjectReferences::class)->unreconciledReferences()->isEmpty());
+    }
+
+    #[Test]
+    public function theEvidenceOfTheOrganizationCountsItsOwnRowsAlone(): void
+    {
+        $this->join($this->person, self::SECOND, Role::VIEWER);
+
+        $this->remove($this->person);
+
+        $evidence = $this->soleEvidence();
+        $this->assertSame(self::FIRST, $evidence['organization_id']);
+        $this->assertSame(
+            ['memberships_deleted' => 1, 'sessions_deleted' => 1, 'invitations_deleted' => 1, 'affected_rows' => 1],
+            $evidence['counts'],
+        );
+    }
+
+    #[Test]
+    public function whoIsLeftInNoOrganizationLosesTheAccountInTheSameAct(): void
+    {
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame('', (string) $this->client->getResponse()->getContent());
+        $this->assertSame([], $this->tablesNaming($this->person, null));
+        $this->assertSame(
+            0,
+            $this->owner()->fetchOne('SELECT COUNT(*) FROM identity_user WHERE id = ?', [$this->person]),
+        );
+        $this->assertSame(
+            1,
+            $this->owner()->fetchOne("SELECT COUNT(*) FROM audit_log WHERE action = 'GDPR_SUBJECT_ERASED'"),
+        );
+    }
+
+    /** What is left of an organization they are not a member of is not told to the one that acts. */
+    #[Test]
+    public function theCountsOfAnErasedAccountLeaveOutTheRowsOfAnotherOrganization(): void
+    {
+        $this->seatOrganization(self::SECOND);
+        $this->plantInvitation($this->person, self::SECOND);
+        $this->plantAuditRow($this->person, self::SECOND);
+
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame(
+            ['memberships_deleted' => 1, 'sessions_deleted' => 1, 'invitations_deleted' => 1, 'affected_rows' => 1],
+            $this->soleEvidence()['counts'],
+        );
+        $this->assertStringNotContainsString(
+            self::SECOND,
+            \json_encode($this->ofOrganization('audit_log', self::FIRST), JSON_THROW_ON_ERROR),
+        );
+    }
+
+    #[Test]
+    public function theAnswerIsTheSameWhetherOrNotTheAccountWent(): void
+    {
+        $elsewhere = Uuid::generate();
+        $this->plantAccount($elsewhere);
+        $this->join($elsewhere, self::FIRST, Role::VIEWER);
+        $this->join($elsewhere, self::SECOND, Role::VIEWER);
+
+        $answers = [];
+
+        foreach ([$this->person, $elsewhere] as $personId) {
+            $this->remove($personId);
+            $response = $this->client->getResponse();
+            $response->headers->remove('Date');
+            $answers[] = [$response->getStatusCode(), $response->getContent(), $response->headers->keys()];
+        }
+
+        $this->assertSame($answers[0], $answers[1]);
+    }
+
+    #[Test]
+    #[DataProvider('provideNobodyOfThisOrganizationIsAnAbsentOneCases')]
+    public function nobodyOfThisOrganizationIsAnAbsentOne(bool $existsElsewhere): void
+    {
+        $stranger = Uuid::generate();
+
+        if ($existsElsewhere) {
+            $this->plantAccount($stranger);
+            $this->join($stranger, self::SECOND, Role::ADMIN);
+        }
+
+        $before = $this->rowsOutside(null);
+        $this->remove($stranger);
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertStringContainsString('"user-not-found"', (string) $this->client->getResponse()->getContent());
+        $this->assertSame($before, $this->rowsOutside(null));
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function provideNobodyOfThisOrganizationIsAnAbsentOneCases(): iterable
+    {
+        yield 'a person of another organization' => [true];
+        yield 'an id nobody has' => [false];
+    }
+
+    #[Test]
+    public function anAdministratorHereIsRefusedAndOneOfAnotherOrganizationIsNot(): void
+    {
+        $this->join($this->person, self::SECOND, Role::ADMIN);
+        $peer = Uuid::generate();
+        $this->plantAccount($peer);
+        $this->join($peer, self::FIRST, Role::ADMIN);
+
+        $this->remove($peer);
+        self::assertResponseStatusCodeSame(409);
+        $this->assertStringContainsString(
+            '"administrator-removal-requires-demotion"',
+            (string) $this->client->getResponse()->getContent(),
+        );
+
+        $this->remove($this->person);
+        self::assertResponseStatusCodeSame(204);
+    }
+
+    #[Test]
+    public function nobodyRemovesThemselves(): void
+    {
+        $administrator = $this->owner()->fetchOne(
+            "SELECT user_id FROM membership WHERE organization_id = ? AND roles::text LIKE '%ADMIN%'",
+            [self::FIRST],
+        );
+        $this->assertIsString($administrator);
+
+        $this->remove($administrator);
+
+        self::assertResponseStatusCodeSame(409);
+        $this->assertStringContainsString('"self-removal-forbidden"', (string) $this->client->getResponse()->getContent());
+    }
+
+    #[Test]
+    public function aWrongPasswordRemovesNobody(): void
+    {
+        $before = $this->rowsOutside(null, ['audit_log', 'event_store']);
+
+        $this->remove($this->person, 'not-the-password');
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertStringContainsString(
+            '"invalid-current-password"',
+            (string) $this->client->getResponse()->getContent(),
+        );
+        $this->assertSame($before, $this->rowsOutside(null, ['audit_log', 'event_store']));
+    }
+
+    /** Somebody else holds the person's row for longer than a request waits. */
+    #[Test]
+    public function aRemovalThatRunsOutOfTimeChangesNothingAndSaysWhatToDo(): void
+    {
+        $before = $this->rowsOutside(null, ['audit_log', 'event_store']);
+        $holder = OwnerConnection::openBeside($this->connection);
+        $holder->beginTransaction();
+        $holder->fetchOne('SELECT id FROM identity_user WHERE id = ? FOR UPDATE', [$this->person]);
+
+        try {
+            $this->remove($this->person);
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        self::assertResponseStatusCodeSame(503);
+        $this->assertStringContainsString('"removal-timed-out"', (string) $this->client->getResponse()->getContent());
+        $this->assertSame($before, $this->rowsOutside(null, ['audit_log', 'event_store']));
+
+        $this->remove($this->person);
+        self::assertResponseStatusCodeSame(204);
+    }
+
+    /** The invitation of another organization goes with the account it was for, and its link names nobody. */
+    #[Test]
+    public function anInvitationOfAnotherOrganizationRevivesNobodyOnceTheAccountIsGone(): void
+    {
+        $this->seatOrganization(self::SECOND);
+        $token = $this->plantInvitation($this->person, self::SECOND);
+
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame([], $this->tablesNaming($this->person, self::SECOND));
+
+        try {
+            $this->service(AcceptInvitation::class)->accept(
+                $token,
+                static fn (): HashedPassword => HashedPassword::fromHash('a-hash'),
+            );
+            $this->fail('The link still let somebody in.');
+        } catch (InvalidToken) {
+        }
+
+        $this->assertSame([], $this->tablesNaming($this->person, null));
+    }
+
+    private function remove(string $personId, string $password = 'functional-password'): void
+    {
+        $this->client->request(
+            Request::METHOD_POST,
+            \sprintf('/api/v1/backoffice/users/%s/remove', $personId),
+            server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_ORIGIN' => 'http://localhost',
+            ],
+            content: \json_encode(['currentPassword' => $password], JSON_THROW_ON_ERROR),
+        );
+    }
+
+    private function join(string $personId, string $organizationId, Role $role): void
+    {
+        $this->seatMember($personId, $organizationId, [$role->value]);
+        $this->service(SessionRepository::class)->save(Session::start(
+            Uuid::generate(),
+            $personId,
+            $organizationId,
+            'A browser',
+            '127.0.0.1',
+            $this->service(Clock::class)->now()->modify('+1 day'),
+        ));
+        $this->plantRowsNaming($personId, $organizationId);
+    }
+
+    private function owner(): Connection
+    {
+        return OwnerConnection::beside($this->connection);
+    }
+}

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
+use Erpify\Shared\Privacy\Application\OrganizationPersonReferenceSource;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
@@ -21,7 +22,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * listing it would make every correctly erased uploader look like a retained id that resolves to no live
  * identity — a divergence reported for ever, which buries a real one.
  */
-final readonly class DbalDocumentUploaderPersonReferences implements PersonReferenceSource
+final readonly class DbalDocumentUploaderPersonReferences implements OrganizationPersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
@@ -47,6 +48,17 @@ final readonly class DbalDocumentUploaderPersonReferences implements PersonRefer
             'uploader_id',
             'uploader_id <> CAST(:marker AS UUID)',
             ['marker' => ErasedPersonMarker::UUID],
+        );
+    }
+
+    #[Override]
+    public function retainedPersonIdsIn(string $organizationId): array
+    {
+        return $this->ids->idsOf(
+            'document',
+            'uploader_id',
+            'uploader_id <> CAST(:marker AS UUID) AND organization_id = CAST(:organization_id AS UUID)',
+            ['marker' => ErasedPersonMarker::UUID, 'organization_id' => $organizationId],
         );
     }
 }

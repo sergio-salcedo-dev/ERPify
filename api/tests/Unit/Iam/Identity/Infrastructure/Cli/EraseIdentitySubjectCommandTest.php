@@ -15,6 +15,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
 use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
@@ -224,6 +225,7 @@ final class EraseIdentitySubjectCommandTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         ), new FindMembershipStanding($memberships ?? new InMemoryMembershipRepository()));
     }
 }

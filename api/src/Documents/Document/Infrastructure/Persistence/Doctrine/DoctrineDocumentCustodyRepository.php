@@ -99,13 +99,13 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
         Uuid::ensure($subjectId);
         RequiresActiveTransaction::ensure($this->connection, 'Anonymising the actor of a custody row');
 
         return $this->eachOrganization->sum(
-            fn (string $organizationId): int => (int) $this->connection->executeStatement(
+            fn (string $each): int => (int) $this->connection->executeStatement(
                 'UPDATE document_custody '
                 . 'SET actor_id = CAST(:marker AS UUID) '
                 . 'WHERE id IN ('
@@ -115,9 +115,10 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
                 [
                     'marker' => ErasedPersonMarker::UUID,
                     'subject_id' => $subjectId,
-                    'organization_id' => $organizationId,
+                    'organization_id' => $each,
                 ],
             ),
+            $organizationId,
         );
     }
 }

@@ -17,24 +17,33 @@ declare(strict_types=1);
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Iam\Session\Application\SessionSubjectLock;
+use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Entity\Session as LiveSession;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Kernel;
+use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\HeldMembership;
 use Erpify\Organization\Membership\Application\PersonMemberships;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
+use Erpify\Shared\Event\Domain\EventBus;
+use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Iam\Fixtures\TypedServices;
+use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -96,6 +105,18 @@ $switchTheSession = static function (string $sessionId) use ($container, $organi
     ;
 };
 
+// What signing in does once the credential is proven, without the browser that proved it.
+$signIn = static function (string $userId) use ($container, $organizationId): void {
+    (new StartSession(
+        $container->service(SessionRepository::class),
+        new RecordingCurrentSessionReference(),
+        $container->service(EventBus::class),
+        $container->service(TransactionManager::class),
+        $container->service(Clock::class),
+        $container->service(SessionSubjectLock::class),
+    ))->start($userId, $organizationId, 'A browser', null, false);
+};
+
 try {
     match ($act) {
         'invite' => $container->service(SendInvitation::class)->invite($subject, Role::EDITOR),
@@ -109,6 +130,15 @@ try {
         'unlock' => $container->service(UnlockUserAccount::class)->run($subject),
         'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
+        'remove' => $container->service(RemoveFromOrganization::class)->run($subject),
+        'join' => $container->service(TransactionManager::class)->transactional(
+            static function () use ($container, $organizationId, $subject): void {
+                $container->service(UserRepository::class)->findByIdForUpdate($subject)
+                    ?? throw UserNotFound::withId($subject);
+                $container->service(GrantMembership::class)->grantIn($organizationId, $subject, Role::VIEWER);
+            },
+        ),
+        'sign-in' => $signIn($subject),
         'switch' => $switchTheSession($subject),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };

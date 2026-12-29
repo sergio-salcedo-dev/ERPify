@@ -471,3 +471,6 @@ session that did it brings nobody back. It moved from `DELETE` to `POST` because
 shared HTTP client sends none with a `DELETE`; the proof is the controller's, so `identity:gdpr:erase-subject`,
 which drives the same use case with no session, still asks nothing. The proof precedes the id check and the lookup,
 so a malformed or absent id answers `403 invalid-current-password` to a caller who has not proved it.
+
+*Amendment (2026-12-29).* `POST /backoffice/users/{id}/remove` joins it on the same terms: it ends in that erasure when no
+other organization has the person.

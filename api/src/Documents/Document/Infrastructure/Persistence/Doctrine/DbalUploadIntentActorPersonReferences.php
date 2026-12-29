@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
+use Erpify\Shared\Privacy\Application\OrganizationPersonReferenceSource;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
@@ -18,7 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * reason {@see DbalDocumentUploaderPersonReferences} gives. An intent row an in-flight upload of an erased person
  * commits after the purge statement's snapshot is exactly what this source reports, for the re-sweep to take.
  */
-final readonly class DbalUploadIntentActorPersonReferences implements PersonReferenceSource
+final readonly class DbalUploadIntentActorPersonReferences implements OrganizationPersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
@@ -44,6 +45,17 @@ final readonly class DbalUploadIntentActorPersonReferences implements PersonRefe
             'actor_id',
             'actor_id <> CAST(:marker AS UUID)',
             ['marker' => ErasedPersonMarker::UUID],
+        );
+    }
+
+    #[Override]
+    public function retainedPersonIdsIn(string $organizationId): array
+    {
+        return $this->ids->idsOf(
+            'upload_intent',
+            'actor_id',
+            'actor_id <> CAST(:marker AS UUID) AND organization_id = CAST(:organization_id AS UUID)',
+            ['marker' => ErasedPersonMarker::UUID, 'organization_id' => $organizationId],
         );
     }
 }

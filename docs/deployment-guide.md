@@ -562,6 +562,27 @@ ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migra
 A page that was open during the deployment sends no `X-Session-Tag`. It goes on working for whoever belongs to one
 organization, and is loaded again on its first write for anybody else.
 
+### The release that removes somebody from one organization
+
+`Version20261229170533` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
+subject and the organization. The table holds the erasures of the last hour, so it takes no time.
+
+**Deploying.** Stop the workers of the previous image first; the usual deploys do. One that runs over the migrated table reads
+the re-sweep of somebody who left an organization as one of an erased account, finds the person alive and forgets it. An
+erasure asked of the previous image fails whole, because its upsert names a unique that is gone: nobody is erased, and it is
+asked again of the new one.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
+previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170533" --down --no-interaction'
+```
+
+It refuses while somebody who left an organization is still being swept, an hour at most: start the workers of this release,
+wait and ask again. It goes before the one of `Version20261229130000`.
+
 ### The release that waits for a late commit
 
 It has no migration. Until it, an event whose transaction committed after a later one had been projected was never projected, so a

@@ -25,6 +25,9 @@ final class RecordingPersonReferenceErasure implements PersonReferenceErasure
     /** @var list<string> */
     public array $erasedSubjects = [];
 
+    /** @var list<string|null> the organization each call was bounded to */
+    public array $organizations = [];
+
     /** Set when a test is asserting where the Documents purge falls among the other tables'. */
     public ?LockOrderJournal $lockOrderJournal = null;
 
@@ -36,9 +39,10 @@ final class RecordingPersonReferenceErasure implements PersonReferenceErasure
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
+    public function eraseReferencesTo(string $subjectId, ?string $organizationId = null): ErasedPersonReferences
     {
         $this->erasedSubjects[] = $subjectId;
+        $this->organizations[] = $organizationId;
         $this->lockOrderJournal?->locked(LockOrderJournal::UPLOAD_INTENT);
         $this->lockOrderJournal?->locked(LockOrderJournal::DOCUMENT);
         $this->lockOrderJournal?->locked(LockOrderJournal::DOCUMENT_CUSTODY);

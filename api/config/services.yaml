@@ -110,6 +110,10 @@ services:
         arguments:
             $personReferenceSources: !tagged_iterator erpify.person_reference_source
 
+    Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations:
+        arguments:
+            $personReferenceSources: !tagged_iterator erpify.person_reference_source
+
     # Each of these swallows a failed `security` audit projection and reports it, and the report is worth
     # nothing on the default channel: in prod that is a `fingers_crossed` handler which discards the buffer
     # unless a record at `error` or above fires it. Not one of these paths produces such a record — they end

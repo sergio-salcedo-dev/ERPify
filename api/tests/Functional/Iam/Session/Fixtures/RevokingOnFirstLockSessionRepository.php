@@ -75,9 +75,9 @@ final class RevokingOnFirstLockSessionRepository implements SessionRepository
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
-        return $this->inner->deleteAllForUser($userId);
+        return $this->inner->deleteAllForUser($userId, $organizationId);
     }
 
     public function interfered(): bool

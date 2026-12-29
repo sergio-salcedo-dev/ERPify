@@ -39,9 +39,9 @@ final readonly class ProbingMembershipRepository implements MembershipRepository
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
-        $deleted = $this->inner->deleteAllForUser($userId);
+        $deleted = $this->inner->deleteAllForUser($userId, $organizationId);
         ($this->afterTheDelete)();
 
         return $deleted;

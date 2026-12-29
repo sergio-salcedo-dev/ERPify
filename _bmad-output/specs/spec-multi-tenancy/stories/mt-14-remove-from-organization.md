@@ -1,0 +1,105 @@
+---
+title: 'mt-14: Removing a person from one organization'
+type: 'feature'
+created: '2026-12-29'
+status: 'in-review'
+baseline_commit: '0f5137bd'
+route: 'dispatch'
+context:
+  - '{project-root}/_bmad-output/specs/spec-multi-tenancy/SPEC.md'
+  - '{project-root}/_bmad-output/specs/spec-multi-tenancy/story-plan.md'
+  - '{project-root}/docs/adr/tenancy-model.md'
+  - '{project-root}/docs/adr/audit-activity-log.md'
+---
+
+## Intent
+
+An administrator takes somebody out of their organization. The organization erases only its own data. The account goes
+when no organization has the person any more (the owner's answer to OQ-6).
+
+## Decisions
+
+Of the director under the owner's delegation, 2026-12-29, except where it says the owner's. The record is ADR
+`tenancy-model.md` D22.
+
+1. `POST /backoffice/users/{id}/remove`, under `users.erase`, with the caller's password and code. One use case,
+   `RemoveFromOrganization`, and one transaction.
+2. With another organization: this one's rows alone (`LeaveOrganization`). Without: `FulfilIdentityErasure`, inside the same
+   transaction. A failure half way undoes both, so nothing has to be resumed. Discarded: a second transaction or a queue.
+3. Whoever administers this organization is refused until somebody takes the role from them. Discarded: a second guard of the
+   last administrator. That they administer another one is no obstacle and is not said.
+4. Nobody removes themselves (409). **Pending the owner.**
+5. Every pass takes the organization it reaches. An organization's evidence counts its own rows; an operator's counts all.
+6. The re-sweep may be of one organization (`identity_erasure_resweep.organization_id`).
+7. A second control finds living people an organization names and does not have; `identity:membership:remove` repairs them, and
+   does the removals that are too large for a request.
+8. Realtime ends with the sessions; a stream already open lasts 15 minutes at most, as after a suspension.
+9. Export places are already one count for each organization (`DbalAuditTimelineSnapshots`, mt-9), so nothing was needed.
+
+**The dialog says the rule and not the case**: "If they work in no other organization, their account is erased and cannot be
+recovered." The answer is 204 with no body in both.
+
+**The organization's trail tells it afterwards**, by the entry of an erased subject. It is in the checklist, section 7,
+accepted by nobody yet.
+
+### Another organization's pending invitation
+
+It is not a membership, so it does not keep the account. Today an invitation names an account, and it goes with it: its link
+answers `invalid-token`, nobody is revived, and this organization's trail does not mention it. **To settle with the third
+pull request of mt-12**, whose invitation carries an address and no account: it will survive the erasure, and accepting it has to
+create a new account with a new id. The test to change then is
+`anInvitationOfAnotherOrganizationRevivesNobodyOnceTheAccountIsGone`.
+
+## How long it holds the organization's row
+
+Measured on the real use case, among 400,000 audit rows and 300,000 events of others, with four CPUs shared:
+
+| Rows of the person (trail, events) | Stays elsewhere | Account erased |
+| --- | --- | --- |
+| 1,000 and 1,000 | 0.35 s | 0.39 s |
+| 10,000 and 10,000 | 1.8 s | 2.5 s |
+| 50,000 and 50,000 | 10.9 s | 12.4 s |
+| 200,000 and 100,000 | 21.0 s | 30.2 s |
+
+From a request: 5 s of waiting for a lock and 10 s for each statement. Then 503 `removal-timed-out`, which says that nothing was
+changed, to try again, and to ask the operator if it repeats. The command has no limit.
+
+## Acceptance and what goes red without it
+
+| Clause | Test |
+| --- | --- |
+| this organization stops naming them; the other's rows, roles, sessions and the sign-in stay byte for byte | `RemoveFromOrganizationFunctionalTest::theirRowsHereStopNamingThemAndTheRestStaysAsItWas` |
+| each organization reads its own counts | `theEvidenceOfTheOrganizationCountsItsOwnRowsAlone`, `theCountsOfAnErasedAccountLeaveOutTheRowsOfAnotherOrganization` |
+| no organization left: the account's erasure, once, in the act | `whoIsLeftInNoOrganizationLosesTheAccountInTheSameAct` |
+| a failure half way leaves nothing done | `aRemovalThatRunsOutOfTimeChangesNothingAndSaysWhatToDo` |
+| the answer does not say which it was | `theAnswerIsTheSameWhetherOrNotTheAccountWent` |
+| somebody of another organization is an absent one | `nobodyOfThisOrganizationIsAnAbsentOne`, `TenantIsolationHarnessTest` over `backoffice_user_remove` |
+| an administrator here is refused, one of elsewhere is not | `anAdministratorHereIsRefusedAndOneOfAnotherOrganizationIsNot` |
+| concurrency: removals, grant, sign-in, switch, erasure, promotion | `RemovalRacesFunctionalTest`, two processes; two administrators against each other in `AdministratorsOfTwoOrganizationsRaceFunctionalTest` |
+| the re-sweep takes a late row here and none elsewhere, and forgets who is back | `WhatARemovalLeavesBehindFunctionalTest` |
+| the reconciler reads by organization; both are clean after a removal | `aRowLeftBehindIsReportedUnderItsOrganizationAndTheCommandRepairsIt`, `ReconcilePeopleOfOrganizationsTest` |
+| credential proof | `CredentialProofGateTest`, `UserRemoveControllerTest`, `SecondStepCredentialFlowsFunctionalTest` |
+| the screen: the rule in both languages, no trigger on oneself, the keyboard | `userRemoveControl.test.tsx`, `users-remove-real-api.spec.ts` |
+
+## Verification
+
+**Mutations shown red**, one at a time, over the functional suites named above:
+
+- the reach of one organization taken out of each pass: actor, resource, events, sessions, invitations, memberships, owed alerts, documents;
+- the person not locked, the administration not locked, "elsewhere" asked before the locks, the invitations not held first;
+- an administrator not refused, the membership here not asked, oneself not refused;
+- the account kept when this was the last organization; the evidence counting every row; a timeout answered as a failure;
+- no re-sweep for whoever left, one that reaches every organization, one that runs in none, one that ignores a return or a new invitation;
+- the second control finding nobody, or finding the members;
+- the password not asked, its budget not spent.
+
+`theInvitationIsHeldBeforeThePerson` was written because the order of the invitations had no test that failed without it.
+
+**The migration** went down and up on the development database of the branch's own stack, and `make db.diff` finds nothing after it. Its `down()`
+refuses while a re-sweep of one organization waits.
+
+Not shown: the rows were removed with the policies on. The page was not driven in a browser; its keyboard specification waits for CI.
+
+## Where the review layers ran
+
+Pending: the three layers and the adversarial pass.

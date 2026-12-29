@@ -26,7 +26,7 @@ final class TypeKeyedPersonResourceReferences implements PersonResourceReference
     }
 
     #[Override]
-    public function unerasedIdsOfType(string $resourceType): array
+    public function unerasedIdsOfType(string $resourceType, ?string $organizationId = null): array
     {
         $this->asked[] = $resourceType;
 

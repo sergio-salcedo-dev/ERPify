@@ -40,10 +40,27 @@ interface AuditSubjectTrailErasure
      * **Must run inside the caller's transaction** — a lock taken outside one is released at the end of the
      * statement and protects nothing.
      *
+     * The lock covers the subject's rows in every organization whatever is rewritten, so that a pass over one and a
+     * pass over all take them in the same order.
+     *
+     * @param string|null $organizationId the one organization whose rows are rewritten, or `null` for every
+     *                                    organization's and those of none
+     *
      * @return ActorAnonymisationResult the pseudonym {@see completeForSubject()} must be given, and the
      *                                  number of rows the actor pass rewrote
      */
-    public function beginForSubject(AuditResource $subject): ActorAnonymisationResult;
+    public function beginForSubject(
+        AuditResource $subject,
+        ?string $organizationId = null,
+    ): ActorAnonymisationResult;
+
+    /**
+     * After a pass over the rows of one organization, the rest the subject authored: in every other one and in none,
+     * under the same pseudonym. It is apart so that the first can be counted by itself.
+     *
+     * @return int rows this pass rewrote
+     */
+    public function goOnForSubject(AuditResource $subject, ActorAnonymisationResult $anonymisation): int;
 
     /**
      * Anonymises the rows naming `$subject` as a resource, under the pseudonym `beginForSubject()` minted.
@@ -53,7 +70,14 @@ interface AuditSubjectTrailErasure
      * anonymous identity — a second pseudonym splits them, gains nothing, and is the failure a `string`
      * parameter would accept without complaint.
      *
+     * @param string|null $organizationId the one organization whose rows are rewritten, or `null` for every
+     *                                    organization's and those of none
+     *
      * @return int rows whose `resource_id` was rewritten
      */
-    public function completeForSubject(AuditResource $subject, ActorAnonymisationResult $anonymisation): int;
+    public function completeForSubject(
+        AuditResource $subject,
+        ActorAnonymisationResult $anonymisation,
+        ?string $organizationId = null,
+    ): int;
 }

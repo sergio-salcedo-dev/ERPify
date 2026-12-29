@@ -199,6 +199,7 @@ Erpify\Iam\Session\Domain\Entity\Session::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\PasswordResetToken::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\RecoverySecret::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\ErasureResweep::$id => non-person
+Erpify\Iam\Identity\Domain\Entity\ErasureResweep::$organizationId => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$scopeId => non-person
 Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert::$id => non-person

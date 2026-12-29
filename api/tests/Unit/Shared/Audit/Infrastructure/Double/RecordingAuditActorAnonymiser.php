@@ -27,6 +27,9 @@ final class RecordingAuditActorAnonymiser implements AuditActorAnonymiser
     /** @var list<string> */
     public array $anonymisedActorIds = [];
 
+    /** @var list<string|null> the organization each call was bounded to */
+    public array $organizations = [];
+
     /**
      * `$affectedRows` defaults to the match count because that is what the adapter answers when nothing
      * changes between the preview and the `UPDATE`. It is separable because the interesting case is the one
@@ -49,10 +52,14 @@ final class RecordingAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function anonymise(string $actorId): ActorAnonymisationResult
-    {
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult {
         $this->anonymisedActorIds[] = $actorId;
+        $this->organizations[] = $organizationId;
 
-        return new ActorAnonymisationResult($this->pseudonym, $this->affectedRows ?? $this->matchCount);
+        return new ActorAnonymisationResult($pseudonym ?? $this->pseudonym, $this->affectedRows ?? $this->matchCount);
     }
 }

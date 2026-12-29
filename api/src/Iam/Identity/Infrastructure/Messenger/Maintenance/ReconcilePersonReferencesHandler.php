@@ -6,6 +6,9 @@ namespace Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance;
 
 use Erpify\Iam\Identity\Application\PersonReferenceFinding;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Application\StrayPersonReferences;
+use Erpify\Iam\Identity\Application\UnreconciledPersonReferences;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -45,6 +48,7 @@ final readonly class ReconcilePersonReferencesHandler
 {
     public function __construct(
         private ReconcileErasedSubjectReferences $reconciler,
+        private ReconcilePeopleOfOrganizations $organizations,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -54,8 +58,12 @@ final readonly class ReconcilePersonReferencesHandler
     {
         unset($message);
 
-        $verdict = $this->reconciler->unreconciledReferences();
+        $this->reportSurvivors($this->reconciler->unreconciledReferences());
+        $this->reportStrays($this->organizations->strays());
+    }
 
+    private function reportSurvivors(UnreconciledPersonReferences $verdict): void
+    {
         if ($verdict->isEmpty()) {
             return;
         }
@@ -72,6 +80,28 @@ final readonly class ReconcilePersonReferencesHandler
                 // on a finding. The keys are registry keys, never ids, so this carries no personal data.
                 'axesCheckedKeys' => $verdict->axesCheckedKeys(),
                 'divergentByAxis' => $this->countsByAxis($verdict->findings()),
+                'repairWith' => 'identity:gdpr:reconcile-subject-references',
+            ],
+        );
+    }
+
+    /**
+     * Counts and never ids, like the other finding.
+     */
+    private function reportStrays(StrayPersonReferences $strays): void
+    {
+        if (!$strays->found()) {
+            return;
+        }
+
+        $this->logger->error(
+            'GDPR person-reference divergence: {total} reference(s) name a person in an organization without them.',
+            [
+                'total' => $strays->total(),
+                'divergentByOrganization' => \array_map(
+                    static fn (array $byAxis): array => \array_map(\count(...), $byAxis),
+                    $strays->byOrganization,
+                ),
                 'repairWith' => 'identity:gdpr:reconcile-subject-references',
             ],
         );

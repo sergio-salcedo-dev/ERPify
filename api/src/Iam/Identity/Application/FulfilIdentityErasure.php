@@ -27,6 +27,8 @@ use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Application\TenantNotInContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -108,6 +110,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * them as an administrator would say what they are in the other organization. The operator's command is outside it,
  * because it acts for the person.
  *
+ * **Each pass that reaches several organizations runs twice when an administrator of one asks**: over that one's rows,
+ * then over the rest. The result carries every row; the entry the organization reads carries its own and no other, since
+ * a count of the rest would say that the person was known elsewhere ({@see ErasedRows}).
+ *
  * Absent-id handling is deliberately delegated: this service does not throw `UserNotFound`. It returns a
  * {@see FulfilIdentityErasureResult} whose `identityErased` is `false` when nothing was live, so the HTTP
  * controller can map that to a 404 while the CLI keeps its idempotent "nothing to erase" outcome.
@@ -168,6 +174,7 @@ final readonly class FulfilIdentityErasure
         private ErasureResweepRepository $erasureResweeps,
         private PersonReferenceErasure $personReferenceErasure,
         private AccountActPolicy $accountActs,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -182,9 +189,10 @@ final readonly class FulfilIdentityErasure
     {
         Uuid::ensure($subjectId);
         $this->refuseSelfErasure($subjectId);
+        $organizationId = $this->actingOrganization();
 
         return $this->transactionManager->transactional(
-            function () use ($subjectId): FulfilIdentityErasureResult {
+            function () use ($subjectId, $organizationId): FulfilIdentityErasureResult {
                 $this->accountActs->ensureSoleOrganization($subjectId);
 
                 if ($this->administrators->holdsAdministratorRole($subjectId)) {
@@ -193,7 +201,11 @@ final readonly class FulfilIdentityErasure
 
                 // First of the three tables and last of the preconditions — see the class docblock for why
                 // this chain is the member that conforms, and why the refusal still comes first.
-                $invitationsDeleted = $this->purgeUserInvitations->purge($subjectId);
+                $this->purgeUserInvitations->hold($subjectId);
+                $invitations = ErasedRows::countedBy(
+                    fn (?string $of): int => $this->purgeUserInvitations->purge($subjectId, $of),
+                    $organizationId,
+                );
 
                 // The refusal above decides nothing — it takes no lock. This is the one that holds at
                 // commit, and it belongs HERE and nowhere earlier: see the port for both halves.
@@ -210,37 +222,53 @@ final readonly class FulfilIdentityErasure
                 // disagree about.
                 $subject = AuditResource::of(self::SUBJECT_RESOURCE_TYPE, $subjectId);
 
-                $identity = $this->eraseIdentitySubject->execute($subjectId);
+                $identity = $this->eraseIdentitySubject->execute($subjectId, $organizationId);
                 // Locks both axes as one set before rewriting either — see the port for why ordering the two
                 // statements individually cannot prevent the deadlock they can reach.
-                $anonymisation = $this->auditTrail->beginForSubject($subject);
+                $anonymisation = $this->auditTrail->beginForSubject($subject, $organizationId);
+                $auditRows = new ErasedRows(
+                    $anonymisation->affectedRows,
+                    $anonymisation->affectedRows + (null === $organizationId
+                        ? 0
+                        : $this->auditTrail->goOnForSubject($subject, $anonymisation)),
+                );
                 $pseudonymisation = $this->pseudonymisationOf($subjectId, $anonymisation);
 
                 $this->recordSubjectErasure($identity, $subject);
 
                 // Same pseudonym for both axes: one person must not split into two anonymous identities.
                 // It re-links nothing, because the original id is gone from both columns.
-                $anonymisedResourceRows = $this->anonymiseResourceRows($subjectId, $subject, $anonymisation);
-                [$sessionsDeleted, $eventRows] = $this->purgeSessionsThenBusinessLog($identity, $pseudonymisation);
-                [$membershipsDeleted, $contextReferences] = $this->purgeMembershipThenReferences($subjectId);
+                $rows = [
+                    'audit' => $auditRows,
+                    'resource' => ErasedRows::countedBy(
+                        fn (?string $of): int => $this->anonymiseResourceRows($subject, $anonymisation, $of),
+                        $organizationId,
+                    ),
+                    ...$this->purgeSessionsThenBusinessLog($identity, $pseudonymisation, $organizationId),
+                    'memberships' => ErasedRows::countedBy(
+                        fn (?string $of): int => $this->purgeUserMembership->purge($subjectId, $of),
+                        $organizationId,
+                    ),
+                    'invitations' => $invitations,
+                ];
+                [$referencesHere, $references] = $this->eraseReferences($subjectId, $organizationId);
 
-                $result = new FulfilIdentityErasureResult(
-                    $identity->identityErased,
-                    $identity->resetTokensDeleted,
-                    $identity->recoverySecretsDeleted,
-                    $anonymisation->affectedRows,
-                    $anonymisedResourceRows,
-                    $eventRows,
-                    $sessionsDeleted,
-                    $membershipsDeleted,
-                    $invitationsDeleted,
-                    $contextReferences,
-                    $identity->totpFactorsDeleted,
-                    $identity->avatarReleaseQueued,
-                    $identity->owedAdministratorAlertsDeleted,
+                $result = $this->resultOf(
+                    $identity,
+                    $rows,
+                    $references,
+                    static fn (ErasedRows $erased): int => $erased->total,
                 );
 
-                $this->recordCombinedErasure($result, $anonymisation->pseudonym);
+                if ($result->erasedAnything()) {
+                    $this->recordCombinedErasure($this->resultOf(
+                        $identity,
+                        $rows,
+                        $referencesHere,
+                        static fn (ErasedRows $erased): int => $erased->ownedHere,
+                    ), $anonymisation->pseudonym);
+                }
+
                 $this->scheduleResweep($identity, $subjectId);
 
                 return $result;
@@ -271,14 +299,15 @@ final readonly class FulfilIdentityErasure
      * its actor IS the subject, and an avatar row authored by anyone else would not be.
      */
     private function anonymiseResourceRows(
-        string $subjectId,
         AuditResource $subject,
         ActorAnonymisationResult $anonymisation,
+        ?string $organizationId,
     ): int {
-        return $this->auditTrail->completeForSubject($subject, $anonymisation)
+        return $this->auditTrail->completeForSubject($subject, $anonymisation, $organizationId)
             + $this->auditTrail->completeForSubject(
-                AuditResource::of(self::AVATAR_RESOURCE_TYPE, $subjectId),
+                AuditResource::of(self::AVATAR_RESOURCE_TYPE, $subject->id),
                 $anonymisation,
+                $organizationId,
             );
     }
 
@@ -297,21 +326,72 @@ final readonly class FulfilIdentityErasure
     }
 
     /**
-     * The membership, then every reference to the subject held by a module behind the erasure seam.
+     * Every reference to the subject held by a module behind the erasure seam.
      *
      * The seam is last of the purges, and the position is the lock order its implementations rely on: their
      * rows are taken after the identity, session, audit and business-log rows this chain already holds, and no
-     * flow of theirs takes any of those after one of its own. The membership has no foreign key and so no
-     * position of its own; it runs here because nothing else about it is order-sensitive.
+     * flow of theirs takes any of those after one of its own.
      *
-     * @return array{int, ErasedPersonReferences} memberships deleted and the references erased behind the seam
+     * @return array{ErasedPersonReferences, ErasedPersonReferences} the acting organization's, and all of them
      */
-    private function purgeMembershipThenReferences(string $subjectId): array
+    private function eraseReferences(string $subjectId, ?string $organizationId): array
     {
-        return [
-            $this->purgeUserMembership->purge($subjectId),
-            $this->personReferenceErasure->eraseReferencesTo($subjectId),
-        ];
+        if (null === $organizationId) {
+            $all = $this->personReferenceErasure->eraseReferencesTo($subjectId);
+
+            return [$all, $all];
+        }
+
+        $here = $this->personReferenceErasure->eraseReferencesTo($subjectId, $organizationId);
+
+        return [$here, $here->with($this->personReferenceErasure->eraseReferencesTo($subjectId))];
+    }
+
+    /**
+     * @param array{
+     *     audit: ErasedRows,
+     *     resource: ErasedRows,
+     *     events: ErasedRows,
+     *     sessions: ErasedRows,
+     *     memberships: ErasedRows,
+     *     invitations: ErasedRows
+     * } $rows
+     * @param callable(ErasedRows): int $reach which of the two counts the result carries
+     */
+    private function resultOf(
+        IdentityErasureResult $identity,
+        array $rows,
+        ErasedPersonReferences $references,
+        callable $reach,
+    ): FulfilIdentityErasureResult {
+        return new FulfilIdentityErasureResult(
+            $identity->identityErased,
+            $identity->resetTokensDeleted,
+            $identity->recoverySecretsDeleted,
+            $reach($rows['audit']),
+            $reach($rows['resource']),
+            $reach($rows['events']),
+            $reach($rows['sessions']),
+            $reach($rows['memberships']),
+            $reach($rows['invitations']),
+            $references,
+            $identity->totpFactorsDeleted,
+            $identity->avatarReleaseQueued,
+            $reach($identity->owedAdministratorAlertsDeleted),
+        );
+    }
+
+    /**
+     * The organization whose administrator erases, or none for the operator, who acts for the installation. Not having
+     * one is not a fault here: `identity:gdpr:erase-subject` runs for nobody in particular.
+     */
+    private function actingOrganization(): ?string
+    {
+        try {
+            return $this->tenant->organizationId();
+        } catch (TenantNotInContext) {
+            return null;
+        }
     }
 
     /**
@@ -390,12 +470,13 @@ final readonly class FulfilIdentityErasure
     private function anonymiseBusinessLog(
         IdentityErasureResult $identity,
         SubjectPseudonymisation $pseudonymisation,
+        ?string $organizationId,
     ): int {
         if (!$identity->identityErased) {
             return 0;
         }
 
-        return $this->eventStoreSubjectAnonymiser->anonymise($pseudonymisation);
+        return $this->eventStoreSubjectAnonymiser->anonymise($pseudonymisation, $organizationId);
     }
 
     /**
@@ -416,20 +497,31 @@ final readonly class FulfilIdentityErasure
      * row goes; the membership's position is free and it runs last. The invitations are purged by the same
      * chain but placed by the lock order their table belongs to.
      *
-     * @return array{int, int} sessions deleted and business-log rows anonymised, in that order
+     * @return array{sessions: ErasedRows, events: ErasedRows} sessions deleted and business-log rows anonymised
      */
     private function purgeSessionsThenBusinessLog(
         IdentityErasureResult $identity,
         SubjectPseudonymisation $pseudonymisation,
+        ?string $organizationId,
     ): array {
-        $sessionsDeleted = $this->purgeUserSessions->purge($pseudonymisation->subjectId);
+        $sessions = ErasedRows::countedBy(
+            fn (?string $of): int => $this->purgeUserSessions->purge($pseudonymisation->subjectId, $of),
+            $organizationId,
+        );
 
-        return [$sessionsDeleted, $this->anonymiseBusinessLog($identity, $pseudonymisation)];
+        return [
+            'sessions' => $sessions,
+            'events' => ErasedRows::countedBy(
+                fn (?string $of): int => $this->anonymiseBusinessLog($identity, $pseudonymisation, $of),
+                $organizationId,
+            ),
+        ];
     }
 
     /**
-     * Counts, plus the one identifier this entry is contractually required to carry: the pseudonym the actor
-     * pass minted. `docs/adr/audit-activity-log.md` D4.1 makes it part of this event's contract and builds a
+     * Counts of the acting organization's rows alone, which is who reads this entry, or of all of them when the
+     * operator acts and the entry belongs to no organization. Plus the one identifier it is contractually required to
+     * carry: the pseudonym the actor pass minted. `docs/adr/audit-activity-log.md` D4.1 makes it part of this event's contract and builds a
      * detectable integrity check on it — a row marked `actor_erased` whose pseudonym appears in no compliance
      * entry is a violation — so omitting it here left that check unsatisfiable for every erasure this path
      * fulfils, while the CLI sibling honoured it. It is not a second copy to erase: it is a fresh UUID with no
@@ -438,10 +530,6 @@ final readonly class FulfilIdentityErasure
      */
     private function recordCombinedErasure(FulfilIdentityErasureResult $result, string $pseudonym): void
     {
-        if (!$result->erasedAnything()) {
-            return;
-        }
-
         $this->auditLogger->log(self::ERASURE_ACTION, AuditLevel::SECURITY, null, [
             'affected_rows' => $result->anonymizedAuditRows,
             'anonymized_actor_id' => $pseudonym,

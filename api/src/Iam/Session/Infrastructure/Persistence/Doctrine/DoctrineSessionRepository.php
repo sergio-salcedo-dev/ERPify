@@ -208,18 +208,19 @@ final readonly class DoctrineSessionRepository implements SessionRepository
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
         return $this->affectedInEachOrganizationOf(
             $userId,
-            fn (string $organizationId): mixed => $this->entityManager->createQueryBuilder()
+            fn (string $each): mixed => $this->entityManager->createQueryBuilder()
                 ->delete(Session::class, 's')
                 ->where(self::USER_ID_FILTER)
                 ->andWhere(self::ORGANIZATION_FILTER)
                 ->setParameter('userId', $userId)
-                ->setParameter('organizationId', $organizationId)
+                ->setParameter('organizationId', $each)
                 ->getQuery()
                 ->execute(),
+            $organizationId,
         );
     }
 
@@ -262,12 +263,13 @@ final readonly class DoctrineSessionRepository implements SessionRepository
 
     /**
      * @param callable(string): mixed $statement given the organization it runs for
+     * @param string|null             $only      the one organization to run it for, instead of each of theirs
      */
-    private function affectedInEachOrganizationOf(string $userId, callable $statement): int
+    private function affectedInEachOrganizationOf(string $userId, callable $statement, ?string $only = null): int
     {
         return \array_sum(\array_map(
             AffectedRows::from(...),
-            $this->inEachOrganizationOf($userId, $statement),
+            $this->inEachOrganizationOf($userId, $statement, $only),
         ));
     }
 
@@ -278,14 +280,15 @@ final readonly class DoctrineSessionRepository implements SessionRepository
      * the person's own row, which every sign-in takes first.
      *
      * @param callable(string): mixed $statement given the organization it runs for
+     * @param string|null             $only      the one organization to run it for, instead of each of theirs
      *
      * @return list<mixed> what each run answered
      */
-    private function inEachOrganizationOf(string $userId, callable $statement): array
+    private function inEachOrganizationOf(string $userId, callable $statement, ?string $only = null): array
     {
         $answers = [];
 
-        foreach ($this->organizationsOf($userId) as $organizationId) {
+        foreach (null === $only ? $this->organizationsOf($userId) : [$only] as $organizationId) {
             $answers[] = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->actingFor(
                 $organizationId,
                 static fn (): mixed => $statement($organizationId),

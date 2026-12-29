@@ -144,7 +144,13 @@ final class InMemoryInvitationRepository implements InvitationRepository
      * flag the double sets about itself.
      */
     #[Override]
-    public function deleteAllForInvitedUser(string $userId): int
+    public function lockAllForInvitedUser(string $userId): void
+    {
+        $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
+    }
+
+    #[Override]
+    public function deleteAllForInvitedUser(string $userId, ?string $organizationId = null): int
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
@@ -154,7 +160,10 @@ final class InMemoryInvitationRepository implements InvitationRepository
         foreach ($this->byId as $id => $invitation) {
             // Case-insensitive like the Postgres `uuid` column the real adapter matches on; a `!==` here
             // would make the double stricter than production, and nothing could ever fail on the difference.
-            if (0 !== \strcasecmp($invitation->invitedUserId(), $userId)) {
+            if (
+                0 !== \strcasecmp($invitation->invitedUserId(), $userId)
+                || (null !== $organizationId && $invitation->organizationId() !== $organizationId)
+            ) {
                 continue;
             }
 

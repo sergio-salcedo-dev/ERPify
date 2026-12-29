@@ -27,10 +27,24 @@ final readonly class PurgeUserInvitations
     ) {
     }
 
-    public function purge(string $userId): int
+    /**
+     * @param string|null $organizationId the one organization whose invitations go, instead of every one's
+     */
+    public function purge(string $userId, ?string $organizationId = null): int
     {
         Uuid::ensure($userId);
 
-        return $this->invitations->deleteAllForInvitedUser($userId);
+        return $this->invitations->deleteAllForInvitedUser($userId, $organizationId);
+    }
+
+    /**
+     * Holds them all, whichever organization sent each, until the caller's transaction ends. For a caller that must hold
+     * the person's identity before it knows whose invitations go: whoever accepts one takes it before the identity.
+     */
+    public function hold(string $userId): void
+    {
+        Uuid::ensure($userId);
+
+        $this->invitations->lockAllForInvitedUser($userId);
     }
 }
