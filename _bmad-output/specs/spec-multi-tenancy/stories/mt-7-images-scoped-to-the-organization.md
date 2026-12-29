@@ -103,6 +103,9 @@ and the way back up stays open: `up()` needs no count for rows that have a holde
 | its workers: a release with no organization | bytes deleted, then an error: retried, then `failed`; a replay by this release ends it |
 | its workers: a release of an avatar | bytes deleted, **the row stays and the message reads as done**: a digest and two dimensions, no picture |
 
+Seen by running that release's own classes (`bc06f9d4`: `DeleteImage`, `CanonicalImageFinder`, `UploadImage`, the two sweep handlers)
+over the migrated schema as `erpify_app`, with and without an organization in context.
+
 No live file is deleted. The last row cannot be refused without a 500 where another's id must read as absent; workers are stopped
 before migrating. The guide's statement lists the rows nobody holds, and the backup, which already fails on a row without bytes and
 names it, tells which of them to delete.
