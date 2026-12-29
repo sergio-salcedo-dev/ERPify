@@ -64,6 +64,7 @@ export function useAuditLabels(): AuditLabels {
         STORED_IDENTITY_DRIFT_DETECTED: t("action.storedIdentityDriftDetected"),
         INVITATION_RESENT: t("action.invitationResent"),
         INVITATION_REVOKED: t("action.invitationRevoked"),
+        ORGANIZATION_PROVISIONED: t("action.organizationProvisioned"),
         PASSWORD_RECOVERY_THROTTLED: t("action.passwordRecoveryThrottled"),
         RECOVERY_SECRET_MINTED: t("action.recoverySecretMinted"),
         RECOVERY_SECRET_REDEEMED: t("action.recoverySecretRedeemed"),

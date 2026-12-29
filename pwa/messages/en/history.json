@@ -25,6 +25,7 @@
     "storedIdentityDriftDetected": "Stored Identity Drift Detected",
     "invitationResent": "Invitation Resent",
     "invitationRevoked": "Invitation Revoked",
+    "organizationProvisioned": "Organization Created",
     "passwordRecoveryThrottled": "Password Recovery Throttled",
     "recoverySecretMinted": "Recovery Secret Minted",
     "recoverySecretRedeemed": "Recovery Secret Redeemed",

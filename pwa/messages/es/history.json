@@ -25,6 +25,7 @@
     "storedIdentityDriftDetected": "Divergencia detectada en una identidad guardada",
     "invitationResent": "Invitación reenviada",
     "invitationRevoked": "Invitación revocada",
+    "organizationProvisioned": "Organización creada",
     "passwordRecoveryThrottled": "Recuperación de contraseña limitada",
     "recoverySecretMinted": "Secreto de recuperación creado",
     "recoverySecretRedeemed": "Secreto de recuperación canjeado",

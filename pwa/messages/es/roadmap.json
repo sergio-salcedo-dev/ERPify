@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Resolución del contexto de tenant",
-          "note": "La organización en contexto, los registros de tablas, rutas y puntos de entrada y el banco de pruebas con dos organizaciones están entregados, y los bancos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; el resto de los datos está pendiente (consulta docs/saas-production-roadmap.md, Fase H)"
+          "note": "Los bancos, las cuentas, los documentos, las imágenes, las personas y la auditoría están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila. Otra organización se crea desde la consola, que se niega mientras quede algo por aislar: hoy, invitar a quien ya tiene cuenta, suprimir a una persona y el registro de eventos (consulta docs/saas-production-roadmap.md, Fase H)"
         },
         "rbac": {
           "name": "Motor RBAC (roles y permisos)",
