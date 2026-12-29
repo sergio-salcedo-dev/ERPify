@@ -34,7 +34,6 @@ final class CatchUpTickOverTwoOrganizationsFunctionalTest extends KernelTestCase
         $this->rows = new TenantRows(self::getContainer());
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->rows->empty();
