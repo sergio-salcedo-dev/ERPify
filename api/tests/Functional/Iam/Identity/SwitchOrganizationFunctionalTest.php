@@ -136,9 +136,7 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $left = $jar->get($name);
         $this->assertInstanceOf(BrowserCookie::class, $left);
 
-        [$path, $payload] = $bySwitching
-            ? ['/api/v1/sessions/switch-organization', ['membershipId' => $this->membership($before, 1)]]
-            : ['/api/v1/me/password', ['currentPassword' => self::PASSWORD, 'newPassword' => 'an' . self::PASSWORD]];
+        [$path, $payload] = $this->aChange($before, $bySwitching);
         $this->send(Request::METHOD_POST, $path, $before['sessionTag'], $payload);
         self::assertResponseStatusCodeSame(204);
         $good = $jar->get($name);
@@ -161,10 +159,12 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
      * it came with, says so and touches none: asked again with the one the browser holds then, it ends that one.
      * Answered before it, the change finds no session and opens none.
      */
-    #[TestWith([true])]
-    #[TestWith([false])]
+    #[TestWith([true, true])]
+    #[TestWith([true, false])]
+    #[TestWith([false, true])]
+    #[TestWith([false, false])]
     #[Test]
-    public function signingOutBesideAChangeEndsSignedOutInEitherOrder(bool $changeFirst): void
+    public function signingOutBesideAChangeEndsSignedOutInEitherOrder(bool $changeFirst, bool $bySwitching): void
     {
         $this->signIn();
         $me = $this->me();
@@ -172,8 +172,11 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $left = $jar->get($this->client->getSession()?->getName() ?? '');
         $this->assertInstanceOf(BrowserCookie::class, $left);
 
+        [$path, $payload] = $this->aChange($me, $bySwitching);
+
         if ($changeFirst) {
-            $this->switchTo($this->membership($me, 1), $me['sessionTag']);
+            $this->send(Request::METHOD_POST, $path, $me['sessionTag'], $payload);
+            self::assertResponseStatusCodeSame(204);
             $good = $jar->get($left->getName());
             $this->assertInstanceOf(BrowserCookie::class, $good);
             $jar->set($left);
@@ -187,7 +190,7 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
 
         if (!$changeFirst) {
             $jar->set($left);
-            $this->switchTo($this->membership($me, 1), $me['sessionTag']);
+            $this->send(Request::METHOD_POST, $path, $me['sessionTag'], $payload);
             self::assertResponseStatusCodeSame(401);
         }
 
@@ -409,6 +412,18 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         );
         self::assertResponseStatusCodeSame(204);
         $this->assertTrue($this->client->getResponse()->headers->has(SessionTagHeader::NAME));
+    }
+
+    /**
+     * @param array{memberships: array<int, array{id: string}>, ...} $me
+     *
+     * @return array{string, array<string, string>}
+     */
+    private function aChange(array $me, bool $bySwitching): array
+    {
+        return $bySwitching
+            ? ['/api/v1/sessions/switch-organization', ['membershipId' => $this->membership($me, 1)]]
+            : ['/api/v1/me/password', ['currentPassword' => self::PASSWORD, 'newPassword' => 'an' . self::PASSWORD]];
     }
 
     private function switchTo(string $membershipId, string $tag): void

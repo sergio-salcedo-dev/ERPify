@@ -167,9 +167,15 @@ Built as sections 3, 4 and 5 say, with what each review left to it closed. Where
 
 `RevokeAllSessions` without its hold on the person stays green: the ordered lock of the rows is enough alone.
 
+Signing out beside a switch and beside a password change is tested in both orders, one request after the other, over the
+real routes. The runs with two processes over the running stack were a script and are not kept: that stack has one account, the
+administrator the browser suite signs in as, and changing its password would break whoever else is using it. A password change
+that was admitted before the sign-out and finishes after it still opens a session; the lock in the browser is what prevents it.
+
 ### Where the reviews ran, in part A
 
-Four reviews, launched by the coordinating session and not by the author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
+Blind Hunter, Edge Case Hunter, Acceptance Auditor and an adversarial pass, launched by the coordinating session and not by the
+author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
 Their 13 findings are applied in the same pull request.
 
 ## Intent
