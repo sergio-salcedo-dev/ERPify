@@ -761,9 +761,9 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
   administrator gets a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
-  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for
-  and when the latest was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
-  organization names the account
+  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for and when the latest
+  was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per
+  reset. The audit trail of that administrator's organization names the account
   (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
@@ -771,10 +771,11 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   it. Make sure each administrator's address is a mailbox someone reads. An owed alert whose delivery fails for a
   reason other than the mail server writes `An administrators' owed alert could not be delivered; it is put off to
   a later tick.` on the `observability` stream, with the exception's class only, and is retried on the same backoff;
-  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. An alert still
-  owed after a day, whatever the reason, writes the `error` line `An alert owed to administrators has reached none of
-  them.` there, with its age in hours and its attempts, and again each time that age doubles: alert on it, and look at
-  the mail server first. Every mail
+  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every notice
+  that has reached nobody for a day, whatever the reason — one of these alerts, or a lockout or second-step notice
+  mailed to the owner of an account — is counted in one `error` line there, `Security notices have reached nobody for a
+  day or more.`, with the age in hours and the attempts of the oldest, and is reported again each time its own age
+  doubles, so an old one never hides a new one: alert on that line, and look at the mail server first. Every mail
   sweep stops sending after 15 seconds of its tick and leaves the rest for the next one, so a slow mail server delays
   these notices rather than holding the maintenance worker.
 

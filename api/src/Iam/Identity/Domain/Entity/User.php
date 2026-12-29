@@ -122,6 +122,10 @@ final class User extends AggregateRoot
     #[ORM\Column(name: 'lockout_notified_seq', type: Types::INTEGER, options: ['default' => 0])]
     private int $lockoutNotifiedSeq = 0;
 
+    /** How mailing the owner's notice is going, so one that keeps failing is tried less and less often. */
+    #[ORM\Embedded(class: NoticeRetry::class, columnPrefix: 'lockout_notice_')]
+    private NoticeRetry $lockoutNoticeRetry;
+
     /**
      * How many lockouts have tripped: the ordinal of the latest is the identity of the lockout its owner is owed a
      * notice about and the administrators of this person's organizations may be owed an alert about. It counts
@@ -188,6 +192,7 @@ final class User extends AggregateRoot
         $this->id = $id;
         $this->email = Email::from($email)->toString();
         $this->passwordHash = $password?->toString();
+        $this->lockoutNoticeRetry = new NoticeRetry();
     }
 
     /**
@@ -321,6 +326,7 @@ final class User extends AggregateRoot
 
         $this->status = IdentityStatus::DEACTIVATED;
         $this->lockoutNotifiedSeq = $this->lockoutSeq;
+        $this->lockoutNoticeRetry->clear();
         $this->updatedAt = SystemClock::now();
 
         $this->record(new UserDeactivated($this->id(), null, $this->updatedAt));
@@ -394,7 +400,8 @@ final class User extends AggregateRoot
 
     /**
      * The ordinal of the lockout the owner still has to be told about, or `null`: one they were not told about, with
-     * the last notice out of its window (notices older than `$staleFrom` no longer count). Whether the lock still
+     * the last notice out of its window (notices older than `$staleFrom` no longer count) and none put off past
+     * `$now` by a failure. Only an `ACTIVE` identity's owner has an account to look after. Whether the lock still
      * holds does not matter here, only to what the notice says: a lock lasts fifteen minutes, and a mail server that
      * is down for longer than that would otherwise lose the news of it.
      *
@@ -402,11 +409,15 @@ final class User extends AggregateRoot
      * restates the policy, because a `WHERE` clause that quietly stops matching removes rows this method is
      * then never asked about, and no test over it could notice.
      */
-    public function lockoutOwedToOwner(DateTimeImmutable $staleFrom): ?int
+    public function lockoutOwedToOwner(DateTimeImmutable $now, DateTimeImmutable $staleFrom): ?int
     {
         $notifiedAt = $this->lockoutNotifiedAt;
 
-        if ($this->lockoutSeq <= $this->lockoutNotifiedSeq) {
+        if (IdentityStatus::ACTIVE !== $this->status || $this->lockoutSeq <= $this->lockoutNotifiedSeq) {
+            return null;
+        }
+
+        if ($this->lockoutNoticeRetry->holdsAt($now)) {
             return null;
         }
 
@@ -429,6 +440,18 @@ final class User extends AggregateRoot
     {
         $this->lockoutNotifiedSeq = \max($this->lockoutNotifiedSeq, $ordinal);
         $this->lockoutNotifiedAt = $at;
+        $this->lockoutNoticeRetry->clear();
+    }
+
+    /**
+     * Counts a notice that did not reach the owner at `$at` and puts the next one off; what is owed stays owed. Nothing
+     * is counted when a deactivation has discharged it meanwhile, or it would be reported as failing for ever.
+     */
+    public function recordUndeliveredLockoutNotice(DateTimeImmutable $at): void
+    {
+        if ($this->lockoutSeq > $this->lockoutNotifiedSeq) {
+            $this->lockoutNoticeRetry->recordFailure($at);
+        }
     }
 
     /**
@@ -453,7 +476,20 @@ final class User extends AggregateRoot
             return null;
         }
 
-        return new OwedLockouts($this->lockoutSeq, $count, $this->lastLockoutAt ?? $now);
+        return new OwedLockouts($this->lockoutSeq, $count, $this->latestLockoutAt());
+    }
+
+    /**
+     * When the latest lockout tripped, or `null` when that is not known. The expiry of a lock tells when it tripped,
+     * and is the better witness when it is the later: a release that keeps no instant of its own may have set it.
+     */
+    public function latestLockoutAt(): ?DateTimeImmutable
+    {
+        $tripped = $this->lockedUntil?->sub(new DateInterval(self::LOCK_DURATION));
+
+        return $tripped instanceof DateTimeImmutable && $tripped > $this->lastLockoutAt
+            ? $tripped
+            : $this->lastLockoutAt;
     }
 
     /**
@@ -505,9 +541,10 @@ final class User extends AggregateRoot
     }
 
     /**
-     * The instant the latest lockout expires or expired, or `null` when it was lifted. Read by
+     * The instant the latest lockout expires or expired; `null` when there was none, when it was lifted, and once a
+     * failed attempt after it lapsed starts a new run. Read by
      * {@see \Erpify\Iam\Identity\Application\NotifyLockedIdentities}, to record the expiry of the lockout the owner
-     * was told about.
+     * was told about when it is still known.
      */
     public function lockedUntil(): ?DateTimeImmutable
     {

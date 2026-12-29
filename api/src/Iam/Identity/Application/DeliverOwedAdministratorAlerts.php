@@ -209,6 +209,7 @@ final readonly class DeliverOwedAdministratorAlerts
         DateTimeImmutable $now,
         MailSweepBudget $budget,
     ): void {
+        $told = $alert->occurrences();
         $reached = $this->sendTo($recipients, $alert, $budget);
 
         if (null === $reached) {
@@ -223,11 +224,34 @@ final readonly class DeliverOwedAdministratorAlerts
             return;
         }
 
-        $this->alerts->remove($alert);
+        $this->discharge($alert, $told, $now);
 
         if (0 < $reached) {
             $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId());
         }
+    }
+
+    /**
+     * Deletes the row unless lockouts were folded into it while the mail was in flight: those were not told, so they
+     * stay owed. Read under the row's lock, which the fold takes too, so neither can miss the other.
+     */
+    private function discharge(OwedAdministratorAlert $alert, int $told, DateTimeImmutable $now): void
+    {
+        $this->transactions->transactional(function () use ($alert, $told, $now): void {
+            $current = $this->alerts->refreshForUpdate($alert);
+
+            if (!$current instanceof OwedAdministratorAlert) {
+                return;
+            }
+
+            if ($current->discharge($told, $now)) {
+                $this->alerts->remove($current);
+
+                return;
+            }
+
+            $this->alerts->save($current);
+        });
     }
 
     /**

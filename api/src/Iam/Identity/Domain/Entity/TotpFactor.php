@@ -68,6 +68,8 @@ use LogicException;
  * stands above the default threshold rather than being split into an anaemic holder and a policy around it.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same two lifecycles
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") the same two lifecycles
  * @SuppressWarnings("PHPMD.TooManyMethods") the same two lifecycles, with the recovery codes the enabled one carries
  */
 #[ORM\Entity]
@@ -134,6 +136,10 @@ final class TotpFactor extends AggregateRoot
     #[ORM\Column(name: 'recovery_codes_used_pending_notice', type: Types::INTEGER, options: ['default' => 0])]
     private int $recoveryCodesUsedPendingNotice = 0;
 
+    /** How mailing the owner's notices is going, so ones that keep failing are tried less and less often. */
+    #[ORM\Embedded(class: NoticeRetry::class, columnPrefix: 'notice_')]
+    private NoticeRetry $noticeRetry;
+
     private function __construct(
         string $id,
         string $userId,
@@ -152,6 +158,7 @@ final class TotpFactor extends AggregateRoot
         $this->id = $id;
         $this->userId = \strtolower($userId);
         $this->scopeId = \strtolower($scopeId);
+        $this->noticeRetry = new NoticeRetry();
     }
 
     /**
@@ -397,6 +404,24 @@ final class TotpFactor extends AggregateRoot
     {
         $this->clearedFailuresPendingNotice = \max(0, $this->clearedFailuresPendingNotice - $told);
         $this->updatedAt = $at;
+    }
+
+    /** Whether the notices owed are put off past `$now`, because mailing them failed. */
+    public function holdsNoticesAt(DateTimeImmutable $now): bool
+    {
+        return $this->noticeRetry->holdsAt($now);
+    }
+
+    /** Counts a try at `$at` that left something untold and puts the next one off; what is owed stays owed. */
+    public function recordUndeliveredNotice(DateTimeImmutable $at): void
+    {
+        $this->noticeRetry->recordFailure($at);
+        $this->updatedAt = $at;
+    }
+
+    public function recordNoticesDelivered(): void
+    {
+        $this->noticeRetry->clear();
     }
 
     public function secondStepLockedAt(): ?DateTimeImmutable

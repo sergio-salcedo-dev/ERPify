@@ -107,6 +107,21 @@ final class MailNamedStepsGateTest extends TestCase
                 [self::MENU, 'path: Routes.PROFILE'],
             ];
 
+            yield $locale->value . ': an account that was locked, the active sessions' => [
+                $locale, 'account_was_locked.guidance', ['profile', 'sessions.active'], self::SESSIONS,
+                [self::MENU, 'path: `${Routes.PROFILE}/sessions`'],
+            ];
+
+            yield $locale->value . ': an account that was locked, the other devices signed out' => [
+                $locale, 'account_was_locked.guidance', ['profile', 'sessions.revoke'], self::SESSIONS,
+                ['pwa/src/app/backoffice/profile/sessions/page.tsx', '<MySessions'],
+            ];
+
+            yield $locale->value . ': an account that was locked, the password changed in the profile' => [
+                $locale, 'account_was_locked.guidance', ['profile', 'title'], self::PROFILE,
+                [self::MENU, 'path: Routes.PROFILE'],
+            ];
+
             yield $locale->value . ': a reset second step, turned on again' => [
                 $locale, 'second_step.reset.again', ['profile', 'factor.title'], self::SECOND_FACTOR,
                 [self::PROFILE, '<SecondFactorPanel'],
@@ -144,6 +159,7 @@ final class MailNamedStepsGateTest extends TestCase
                 '/name: routes\("profile"\),\s+path: Routes\.PROFILE,/',
                 [
                     'account_locked.guidance',
+                    'account_was_locked.guidance',
                     'second_step.theft',
                     'second_step.lifted.contact',
                     'second_step.cleared.contact',

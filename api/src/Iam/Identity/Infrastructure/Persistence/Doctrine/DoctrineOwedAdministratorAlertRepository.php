@@ -6,7 +6,9 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
@@ -36,8 +38,7 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
     }
 
     /**
-     * Only a row {@see due()} or {@see oldest()} returned is saved, so it is already managed and the write is the
-     * flush alone. A row that is not managed (cleared, detached by {@see remove()}, or never read)
+     * Only a row read from here is saved, so it is already managed and the write is the flush alone. A row that is not managed (cleared, detached by {@see remove()}, or never read)
      * would be flushed as nothing, losing its backoff in silence, so it is refused instead of persisted as new.
      */
     #[Override]
@@ -84,16 +85,30 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
     }
 
     #[Override]
-    public function oldest(): ?OwedAdministratorAlert
+    public function refreshForUpdate(OwedAdministratorAlert $alert): ?OwedAdministratorAlert
     {
-        /** @phpstan-var OwedAdministratorAlert|null */
-        return $this->ofTheKindsKnown()
+        return $this->held($this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(OwedAdministratorAlert::class, 'a')
+            ->where('a.id = :id')
+            ->setParameter('id', $alert->getId()));
+    }
+
+    #[Override]
+    public function ofLockoutsForUpdate(string $userId, string $organizationId): ?OwedAdministratorAlert
+    {
+        return $this->held($this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(OwedAdministratorAlert::class, 'a')
+            ->where('a.userId = :userId')
+            ->andWhere('a.organizationId = :organizationId')
+            ->andWhere('a.kind = :kind')
+            ->setParameter('userId', \strtolower($userId))
+            ->setParameter('organizationId', \strtolower($organizationId))
+            ->setParameter('kind', AdministratorAlertKind::SignInLock->value)
             ->orderBy('a.createdAt', NativeSortDirection::Ascending)
             ->addOrderBy('a.id', NativeSortDirection::Ascending)
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult()
-        ;
+            ->setMaxResults(1));
     }
 
     #[Override]
@@ -131,5 +146,19 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
                 ArrayParameterType::STRING,
             )
         ;
+    }
+
+    /**
+     * Re-read under the row's lock, so what another transaction committed while this one waited is what is decided on.
+     */
+    private function held(QueryBuilder $query): ?OwedAdministratorAlert
+    {
+        $alert = $query->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult()
+        ;
+
+        return $alert instanceof OwedAdministratorAlert ? $alert : null;
     }
 }

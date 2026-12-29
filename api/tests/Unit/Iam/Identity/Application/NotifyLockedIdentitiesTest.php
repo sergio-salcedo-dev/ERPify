@@ -13,6 +13,7 @@ use Erpify\Tests\Double\Clock\FixedClock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 
 /**
@@ -28,6 +29,7 @@ use RuntimeException;
  * @internal
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per property of the sweep
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same tests
  */
 #[CoversClass(NotifyLockedIdentities::class)]
 final class NotifyLockedIdentitiesTest extends TestCase
@@ -108,8 +110,14 @@ final class NotifyLockedIdentitiesTest extends TestCase
 
         $this->assertSame($this->emailsOf($first, $second, $third), $sender->attempted);
         $this->assertSame($this->emailsOf($first, $third), $sender->sentTo);
-        $this->assertCount(2, $repository->saved, 'A send that failed must not consume the day.');
-        $this->assertNotContains($second, $this->idsOf($repository->saved));
+        $this->assertSame([$first, $second, $third], $this->idsOf($repository->saved), 'the failure is kept too');
+
+        $retry = new FixedClock($now->add(new DateInterval('PT5M')));
+        SystemClock::set($retry);
+        $sender = new RecordingAccountLockedEmailSender();
+        $this->sweep($repository, $sender, $retry, self::FIRST_ID, self::SECOND_ID, self::THIRD_ID);
+
+        $this->assertSame($this->emailsOf($second), $sender->sentTo, 'A send that failed must not consume the day.');
     }
 
     /**
@@ -233,10 +241,82 @@ final class NotifyLockedIdentitiesTest extends TestCase
 
         $this->assertSame([], $sender->sentTo, 'the notice of a lock in force was sent about one that is over');
         $this->assertSame($this->emailsOf(self::FIRST_ID), $sender->toldOfPastLock);
+        $this->assertSame([$now->format('Y-m-d H:i')], $sender->pastLocks, 'it says when the lock was');
+    }
+
+    /** The instant of a lock lifted before anybody kept it is not known, and the notice claims none in its place. */
+    #[Test]
+    public function aPastLockOfUnknownInstantIsToldWithoutOne(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $user = $this->lockedAt($now, self::FIRST_ID);
+        $user->clearLockout();
+        (new ReflectionProperty(User::class, 'lastLockoutAt'))->setValue($user, null);
+        $sender = new RecordingAccountLockedEmailSender();
+
+        $this->sweep($this->repositoryOf($user), $sender, new FixedClock($now), self::FIRST_ID);
+
+        $this->assertSame([null], $sender->pastLocks);
     }
 
     /**
-     * A failed send is put off by nothing, so in a fixed order a mailbox that hangs would be first on every tick.
+     * A notice in the past tense is owed like any other: refused, it is not tried on every tick, and it goes at the
+     * first tick after its wait.
+     */
+    #[Test]
+    public function aRefusedNoticeOfAPastLockStaysOwedAndGoesAtTheNextDueTick(): void
+    {
+        $trippedAt = new DateTimeImmutable(self::NOW);
+        $now = $trippedAt->add(new DateInterval('PT3H'));
+        SystemClock::set(new FixedClock($now));
+        $repository = $this->repositoryOf($this->lockedAt($trippedAt, self::FIRST_ID));
+        $refused = new RecordingAccountLockedEmailSender($this->emailsOf(self::FIRST_ID));
+
+        $this->sweep($repository, $refused, new FixedClock($now), self::FIRST_ID);
+        $early = new FixedClock($now->add(new DateInterval('PT4M')));
+        SystemClock::set($early);
+        $this->sweep($repository, $refused, $early, self::FIRST_ID);
+
+        $this->assertCount(1, $refused->attempted, 'tried again before its wait was over');
+
+        $due = new FixedClock($now->add(new DateInterval('PT5M')));
+        SystemClock::set($due);
+        $sender = new RecordingAccountLockedEmailSender();
+        $this->sweep($repository, $sender, $due, self::FIRST_ID);
+
+        $this->assertSame($this->emailsOf(self::FIRST_ID), $sender->toldOfPastLock);
+        $this->assertSame([$trippedAt->format('Y-m-d H:i')], $sender->pastLocks);
+    }
+
+    /**
+     * What the send comes to is written onto the row as it is afterwards, never onto the one read before it: here a
+     * second lockout trips while the notice of the first is in flight, and it stays owed.
+     */
+    #[Test]
+    public function theOutcomeIsWrittenOnTheRowReadAgainUnderItsLock(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
+        $current = $this->lockedAt($now, self::FIRST_ID);
+        $current->clearLockout();
+
+        for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+            $current->recordFailedAttempt($now);
+        }
+
+        $sender = new RecordingAccountLockedEmailSender(sample: static function () use ($repository, $current): void {
+            $repository->seeded = [$current];
+        });
+
+        $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID);
+
+        $this->assertSame([self::FIRST_ID], $repository->forUpdateCalls);
+        $this->assertSame([$current], $repository->saved);
+        $this->assertSame(2, $current->lockoutOwedToOwner($now, $now->add(new DateInterval('PT1S'))));
+    }
+
+    /**
+     * In a fixed order a mailbox that hangs would be first on every tick it is due.
      */
     #[Test]
     public function theOwnersAreServedInTheOrderOfTheTickAndNotTheDirectorys(): void
@@ -360,8 +440,8 @@ final class NotifyLockedIdentitiesTest extends TestCase
                 $user->recordFailedAttempt($instant);
             }
 
-            $this->assertNull($user->lockoutOwedToOwner($instant), 'the stamp is older than the tick');
-            $this->assertSame(2, $user->lockoutOwedToOwner($instant->add(new DateInterval('PT1S'))));
+            $this->assertNull($user->lockoutOwedToOwner($instant, $instant), 'the stamp is older than the tick');
+            $this->assertSame(2, $user->lockoutOwedToOwner($instant, $instant->add(new DateInterval('PT1S'))));
         }
     }
 

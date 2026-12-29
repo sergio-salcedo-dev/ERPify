@@ -62,8 +62,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * reports the same lock to its second audience, and the delivery of the owed alerts because it reports the
  * second-step lock to that audience. The second-step notice sweep shares that five minutes for the same reason seen
  * from the owner's side: a lock or a cleared run of refusals is news about an attack in progress, and a notice that
- * arrives a day later reports one that has finished. The overdue alarm is hourly, as the dead-letter one is: the
- * alert it reads remembers when it was last reported, so a replay repeats nothing. The session prune is daily for a
+ * arrives a day later reports one that has finished. The overdue alarm is hourly, as the dead-letter one is: each
+ * notice it reads remembers when it was last reported, so a replay repeats nothing. The session prune is daily for a
  * third reason again — not what it observes but what it removes: its windows are 30 and 90 days, so the finest
  * cadence that changes any outcome is a day, and anything shorter would re-run a DELETE that matched nothing. The
  * erasure re-sweep is the one whose period is a product decision rather than a derivation: it bounds how long a row a
@@ -138,7 +138,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new AlertAdministratorsOfLockoutsMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new DeliverOwedAdministratorAlertsMessage()))
-            ->add(RecurringMessage::every('1 hour', new ReportOverdueAdministratorAlertsMessage()))
+            ->add(RecurringMessage::every('1 hour', new ReportOverdueNoticesMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))

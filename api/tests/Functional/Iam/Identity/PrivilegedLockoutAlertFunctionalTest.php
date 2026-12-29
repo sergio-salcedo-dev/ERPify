@@ -174,6 +174,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $this->connection->executeStatement(
                 'UPDATE identity_user SET lockout_seq = lockout_seq + 2, '
                 . "last_lockout_at = TIMESTAMP '2041-03-07 10:55:20', "
+                . "locked_until = TIMESTAMP '2041-03-07 11:10:20', "
                 . "lockout_alerted_at = lockout_alerted_at - interval '59 minutes' "
                 . 'WHERE id = CAST(:id AS uuid)',
                 ['id' => $lockedId],
@@ -193,6 +194,38 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
                 'stands for 2 lockouts, the latest on 2041-03-07 10:55 UTC.',
                 $this->lastAlertText(),
             );
+        });
+    }
+
+    /**
+     * The place in the run is kept with the row: after two alerts the wait is two hours, whatever process asks next.
+     */
+    public function testTheWaitOfALastingAttackOutlivesTheTick(): void
+    {
+        $this->scene(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+
+            foreach ([61, 61, 121] as $minutes) {
+                $this->tick();
+                $this->connection->executeStatement(
+                    'UPDATE identity_user SET lockout_seq = lockout_seq + 1, '
+                    . "lockout_alerted_at = lockout_alerted_at - make_interval(mins => {$minutes}) "
+                    . 'WHERE id = CAST(:id AS uuid)',
+                    ['id' => $lockedId],
+                );
+            }
+
+            $this->assertSame(
+                [$otherEmail, $otherEmail],
+                $this->alertedAmong([$lockedEmail, $otherEmail]),
+                'the second alert waits an hour and the third two',
+            );
+
+            $this->tick();
+
+            $this->assertCount(3, $this->alertedAmong([$lockedEmail, $otherEmail]));
+            $this->assertSame(3, $this->ordinal($lockedId, 'lockout_alert_run'));
         });
     }
 

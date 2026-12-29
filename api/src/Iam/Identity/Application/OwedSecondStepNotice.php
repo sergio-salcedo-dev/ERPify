@@ -28,7 +28,7 @@ final readonly class OwedSecondStepNotice
         public ?int $noticedLock,
         public int $clearedFailures,
         public int $recoveryCodesUsed,
-        public bool $lockLifted = false,
+        public bool $lockLifted,
     ) {
     }
 
@@ -51,6 +51,14 @@ final readonly class OwedSecondStepNotice
     public function owesRecoveryCodeNotice(): bool
     {
         return 0 < $this->recoveryCodesUsed;
+    }
+
+    /** Whether this owes something `$told` did not tell. */
+    public function owesMoreThan(self $told): bool
+    {
+        return $this->owesLockNotice() && !$told->owesLockNotice()
+            || $this->clearedFailures > $told->clearedFailures
+            || $this->recoveryCodesUsed > $told->recoveryCodesUsed;
     }
 
     public function owesAnyNotice(): bool

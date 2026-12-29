@@ -14,8 +14,10 @@ use DateTimeImmutable;
  *
  * The first alert goes at once. The one after it waits an hour, and each further one twice the wait before, up to a
  * day. A run is over once {@see QUIET_HOURS} have passed since its last alert, and the next lockout starts a new one.
- * So one person's lockouts cause at most five alerts in any day, and under an attack that never stops one a day from
- * the second day on; a lockout behind a single decoy is held for an hour.
+ * So the lockouts of one person cause at most five alerts in any day in each organization they administer. That bound
+ * is per locked person and not per organization: with N administrators all locked, each reported to the other N − 1,
+ * an organization gets 5·N·(N − 1) mails in the worst day. A lockout behind a single decoy is held for an hour. Six
+ * alerts, which take some 31 hours, bring a run to its longest wait, and one lockout every 47 hours keeps it there.
  */
 final class LockoutAlertPace
 {

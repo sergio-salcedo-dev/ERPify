@@ -136,7 +136,10 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
     public function testTheNoticeOfALockThatIsOverSaysSo(): void
     {
         $email = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
-            $sender->sendPastLockNotice(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
+            $sender->sendPastLockNotice(
+                new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT),
+                new DateTimeImmutable('2041-03-07T23:15:20-05:00'),
+            );
         });
         $text = $email->getTextBody();
 
@@ -144,7 +147,31 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         $this->assertSame('Your ERPify account was temporarily locked', $email->getSubject());
         $this->assertStringContainsString('It is no longer locked.', $text);
         $this->assertStringNotContainsString('unlocks again', $text);
-        $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text, 'No count, duration, IP or timestamp.');
+        $latest = 'The latest lock was on 2041-03-08 04:15 UTC.';
+        $line = \preg_replace('/\s+/', ' ', $text) ?? '';
+        $this->assertStringContainsString($latest, $line);
+        $this->assertStringContainsString(
+            'sign in, review your active sessions and sign out other devices first, then change your password in My '
+            . 'profile.',
+            $line,
+        );
+        $this->assertMatchesRegularExpression(
+            '/^[^0-9]*$/',
+            \str_replace($latest, '', $line),
+            'No count, duration or IP.',
+        );
+    }
+
+    /** A sentence about an instant nobody kept is left out, never filled with another instant. */
+    public function testTheNoticeOfAPastLockOfUnknownInstantNamesNone(): void
+    {
+        $text = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
+            $sender->sendPastLockNotice(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT), null);
+        })->getTextBody();
+
+        $this->assertIsString($text);
+        $this->assertStringNotContainsString('latest lock', $text);
+        $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text);
     }
 
     /** The transport guard runs before anything is composed, so a discarding deploy never reaches the mailer. */

@@ -1,6 +1,6 @@
 # ADR — Optional two-step verification: where the second step sits, how it meets recovery, and how its secret is sealed and shredded
 
-> **Status:** accepted (D1–D4 mfa-1, D5 mfa-2, D7–D8 and D6's codes mfa-3, D6's reset mfa-4, D9 mfa-5, D10 mfa-7) · **Date:** 2026-11-28, amended through 2026-12-29 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
+> **Status:** accepted (D1–D4 mfa-1, D5 mfa-2, D7–D8 and D6's codes mfa-3, D6's reset mfa-4, D9 mfa-5, D10 mfa-7, D11 after the epic) · **Date:** 2026-11-28, amended through 2026-12-29 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
 
 ## Context
 
@@ -127,25 +127,15 @@ lock (mfa-5; director under the owner's delegation, 2026-12-01).** Both locks co
 tenth failed attempt counts the lockout (`lockout_seq`) in the row write the lock already takes
 — no extra statement, no mail, privilege decided at the tick from the memberships; an ordinal, since an instant stored to the second would
 miss a re-trip inside it. `AlertAdministratorsOfLockouts`, on its own five-minute `identity_maintenance`
-message, writes one owed alert (D10) for each organization where the locked person is an active administrator, **after a
-wait that doubles** (`LockoutAlertPace`): none before the first, then 1, 2, 4, 8 and 16 hours and a day from there on,
-starting again after two days without an alert. In the same transaction it discharges the lockouts it read
-(`lockout_reported_seq`) and starts the wait (`lockout_alerted_at`, `lockout_alert_run`), so one tripped in flight or
-inside the wait is held for the next alert, which says how many it stands for and when the latest was: behind one decoy
-the news of a real lockout is an hour late, not a day. The bound is five alerts in any 24 hours per locked person and
-recipient, one a day under an attack that never stops. *Discarded:* one alert a day (the decoy hides the real one for
-the day); a shorter fixed wait (an hour is 24 mails a day for ever); a number of alerts a day (spent in its first
-minutes, it holds the next as long as the day did).
-A lockout of anybody else is discharged with no mail. Privilege was read at the trip while roles were on the account;
-they are the membership's since ([`tenancy-model.md`](./tenancy-model.md) D20), and an attempt has no organization to ask. *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
+message, writes one owed alert (D10) for each organization where the locked person is an active administrator, **at most
+once per locked identity per day** (D11 replaces that pace); in the same transaction it discharges the lockout it read
+(`lockout_reported_seq`) and opens the window (`lockout_alerted_at`), so a lockout tripped in flight or inside the
+window waits for the next tick. A lockout of anybody else is discharged with no mail. Privilege was read at the trip
+while roles were on the account; they are the membership's since ([`tenancy-model.md`](./tenancy-model.md) D20), and an
+attempt has no organization to ask. *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
 audience on its own record (D10), privilege read at delivery: only a recovery code or a reset lifts it, so it cannot be
-amplified, and sharing the sign-in wait would let a cheap lockout hold back the alert about a known password. The
-owner's notice reports a lock by its ordinal (`second_step_lock_seq`), since a stored instant cannot tell two locks in
-one second apart.
-*Lifted before the tick.* An unlock, reset link, recovery secret or password change leaves the lockout counted, for its
-owner too: the sign-in notice is owed by the ordinal (`lockout_notified_seq`), not by the lock, and is worded in the past
-tense when the lock is over. *Discarded:* that notice owed only while the lock holds (fifteen minutes of a slow mail
-server lose it) and derived from `locked_until` (a lift, or the next failed attempt, clears it). A
+amplified, and sharing the sign-in window would let a cheap lockout silence the alert about a known password for a day.
+*Lifted before the tick.* An unlock, reset link, recovery secret or password change leaves the lockout counted; a
 recovery code lifting an untold lock keeps it owed to the owner (`lifted_lock_untold_at`) until one past-tense notice,
 and the administrators' alert keeps its own row (D10), which no lift, disable or reset reaches. *Discarded:* the address
 book filtering `locked_until` (whoever locks the others out would choose who hears); mail in the failing request (timing
@@ -155,7 +145,7 @@ oracle); a second call in the owners' handler (a failed commit there closes the 
 sweep is budgeted (mfa-7; the table, the lock's row written by the locking refusal and the per-send budget are the
 owner's decisions of 2026-12-02, the rest director under the owner's delegation, 2026-12-02).**
 `identity_owed_administrator_alert` holds one state-oriented row per owed alert (`id`, `user_id`, `kind` —
-`sign-in-lock`, `second-step-lock` or `factor-reset` — `created_at`, `attempts`, `next_attempt_at`, `occurrences`, `last_occurred_at`, `overdue_reported_at`, and the `organization_id` it is told to, `NULL` until
+`sign-in-lock`, `second-step-lock` or `factor-reset` — `created_at`, `attempts`, `next_attempt_at`, and the `organization_id` it is told to, `NULL` until
 it is worked out for an act that had none in context), written by the act in its unit: by
 the locking refusal for every identity (same work whatever the roles; privilege is read at delivery), by the reset of an
 `ADMIN` in its transaction (a refused reset owes nothing); the disable writes none and never touches the lock's row.
@@ -163,22 +153,50 @@ Each audience of a lock thus has its own record and no post-commit alert can be 
 on its own `identity_maintenance` message, serves the earliest due first: reaching one administrator deletes the row and
 records `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED` (`ordinary`, no
 metadata, one per owed alert); reaching nobody counts an attempt and backs off from 5 minutes, doubling to 6 hours,
-never dropping it. *An operator hears when that goes on too long:* an hourly tick
-(`ReportOverdueAdministratorAlertsHandler`) reads the alert owed for the longest and, from a day on, writes one `error`
-line on `observability`, again only each time its age doubles (`overdue_reported_at`) — a line per tick would never end.
-Nobody to tell, an identity gone or a non-`ADMIN` lock deletes it unrecorded. A throwing delivery is
+never dropping it; nobody to tell, an identity gone or a non-`ADMIN` lock deletes it unrecorded. A throwing delivery is
 backed off the same way (reported on `observability`); only a row that cannot be put off ends the tick. The identity
 erasure deletes and counts the subject's rows; `DbalOwedAdministratorAlertPersonReferences` reports any it missed.
 *Budget (owner, 2026-12-02).* Every send of the four mail sweeps is checked against a 15-second wall-clock budget
 (`MailSweepBudget`): the first refusal ends the sweep, a candidate cut short after reaching someone is discharged, one
 cut short before stays owed. The bound is four × 15 s plus one send's overrun per sweep (`MAILER_SMTP_TIMEOUT`, 3 s,
-bounds each SMTP operation, not the conversation). *Order.* The owners' two notices and the
-administrators' lockout alert stamp only on success, so they take a fresh random order each tick and one hanging mailbox
-cannot starve the rest. Residuals in §7. *Discarded:* columns on
-`identity_user` or the factor (the owner); the Messenger outbox (a person's id on a persisted transport); a separate
-worker for the mail sweeps (owner, 2026-12-02: a transport, a pairing and a replica pin more, for what a per-send budget
-bounds); a budget read only before each candidate (unbounded per candidate); an attempt cap (the owner's "retried, never
-dropped"); privilege recorded at owe time (mfa-5 D-d); a per-row claim (the replica pin is the accepted control).
+bounds each SMTP operation, not the conversation). *Order.* The owner's lockout notice serves the lock nearest to
+lapsing first (until D11); the administrators' lockout alert and the second-step notices stamp only on success, so they
+take a fresh random order each tick and one hanging mailbox cannot starve the rest. Residuals in §7. *Discarded:*
+columns on `identity_user` or the factor (the owner); the Messenger outbox (a person's id on a persisted transport); a
+separate worker for the mail sweeps (owner, 2026-12-02: a transport, a pairing and a replica pin more, for what a
+per-send budget bounds); a budget read only before each candidate (unbounded per candidate); an attempt cap (the owner's
+"retried, never dropped"); privilege recorded at owe time (mfa-5 D-d); a per-row claim (the replica pin is the accepted
+control).
+
+**D11 — No notice is lost to a slow mail server, a decoy or silence (director under the owner's delegation,
+2026-12-29).** The owner's "retried, never dropped" stands: nothing below caps the attempts.
+
+- *The administrators' alert of sign-in lockouts waits 1, 2, 4, 8 and 16 hours, then a day* (`LockoutAlertPace`; the
+  first goes at once, and 48 hours without an alert end the run). Its mail says how many lockouts it stands for and when
+  the latest was, so a real one behind a decoy is known in an hour, not a day. The bound is five alerts in any 24 hours
+  for each locked person and organization they administer; with N administrators all locked, 5·N·(N−1) mails. Six
+  alerts, about 31 hours, bring a run to its slowest, and one lockout every 47 hours keeps it there. *Discarded:* one
+  alert a day; a shorter fixed wait (an hour is 24 mails a day for ever); a number of alerts a day (spent in its first
+  minutes, it holds the next as long as the day did); a ceiling per organization (it would merge people and hide who was
+  locked).
+- *Lockouts are added to an alert that has reached nobody* for the same person and organization, whose `created_at`
+  stays so that the alarm ages: an outage of days is one mail. A delivery discharges, under the row's lock, only the
+  number it told, so one added while the mail is in flight is owed anew.
+- *The owner's sign-in notice is owed by an ordinal* (`lockout_notified_seq`), not by the lock, and is told in the past
+  tense, with when the latest lockout was, once the lock is over. The instant is the later of `last_lockout_at` and
+  `locked_until` less the lock's length; when neither is known the sentence is left out, in this mail and in the
+  administrators', rather than filled with another instant. The second-step notice likewise reports a lock by
+  `second_step_lock_seq`. *Discarded:* a notice owed only while the lock holds, or derived from `locked_until`, which a
+  lift or the next failed attempt clears.
+- *A notice to an owner that fails is put off* by the same delay as the administrators' (`NoticeRetryDelay`), kept on
+  the row that owes it (`NoticeRetry`), for the sign-in and the second-step sweeps alike. What a send came to is written
+  onto the row read again under its lock.
+- *One alarm for all of them.* An hourly tick (`ReportOverdueNoticesHandler`) reads every notice that has reached nobody
+  for a day and has not been reported since its age doubled, writes one `error` line on `observability` and marks them
+  all. *Discarded:* reading only the oldest (one already reported hides every newer one); a line per tick (as endless as
+  the retries).
+- *Discarded:* `second_step_lock_notified_seq` in place of `second_step_lock_notified_at` and `lifted_lock_untold_at`.
+  Dropping them breaks the image that still serves during a deploy.
 
 ## Consequences
 

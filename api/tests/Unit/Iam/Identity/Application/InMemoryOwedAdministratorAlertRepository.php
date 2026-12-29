@@ -86,18 +86,20 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
     }
 
     #[Override]
-    public function oldest(): ?OwedAdministratorAlert
+    public function refreshForUpdate(OwedAdministratorAlert $alert): ?OwedAdministratorAlert
     {
-        $rows = \array_values($this->rows);
-        \usort(
-            $rows,
-            static fn (OwedAdministratorAlert $left, OwedAdministratorAlert $right): int => [
-                $left->createdAt(),
-                $left->getId(),
-            ] <=> [$right->createdAt(), $right->getId()],
-        );
+        return $this->rows[(string) $alert->getId()] ?? null;
+    }
 
-        return $rows[0] ?? null;
+    #[Override]
+    public function ofLockoutsForUpdate(string $userId, string $organizationId): ?OwedAdministratorAlert
+    {
+        return \array_find(
+            $this->rows,
+            static fn (OwedAdministratorAlert $alert): bool => $alert->userId() === \strtolower($userId)
+                && $alert->organizationId() === \strtolower($organizationId)
+                && AdministratorAlertKind::SignInLock === $alert->kind(),
+        );
     }
 
     #[Override]

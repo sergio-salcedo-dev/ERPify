@@ -73,6 +73,7 @@ trait BuildsLockoutNotifier
                 new NullLogger(),
             ),
             new Randomizer(new Mt19937(1)),
+            new InlineTransactionManager(),
         );
     }
 

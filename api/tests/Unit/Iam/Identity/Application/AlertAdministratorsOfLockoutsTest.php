@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use DateInterval;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
@@ -135,25 +136,55 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $users = new InMemoryUserRepository($user);
 
         $this->sweep($users, self::NOW);
+        $first = $this->alerts->all()[0] ?? $this->fail('the decoy owed nothing');
+        $this->assertSame([1, self::NOW], $this->told($first));
+        $this->alerts->remove($first);
         $this->lock($user, '2041-03-07T10:35:00+00:00');
         $this->lock($user, '2041-03-07T10:55:00+00:00');
         $this->sweep($users, '2041-03-07T11:15:20+00:00');
 
-        $this->assertCount(1, $this->alerts->all(), 'nothing more inside the wait');
+        $this->assertSame([], $this->alerts->all(), 'nothing more inside the wait');
 
         $this->sweep($users, '2041-03-07T11:20:00+00:00');
         $this->sweep($users, '2041-03-07T11:25:00+00:00');
 
         $this->assertSame(
-            [[1, self::NOW], [2, '2041-03-07T10:55:00+00:00']],
-            \array_map(
-                static fn (OwedAdministratorAlert $alert): array => [
-                    $alert->occurrences(),
-                    $alert->lastOccurredAt()->format(DateTimeInterface::ATOM),
-                ],
-                $this->alerts->all(),
-            ),
+            [[2, '2041-03-07T10:55:00+00:00']],
+            \array_map($this->told(...), $this->alerts->all()),
         );
+    }
+
+    /**
+     * An outage of days under an attack is one mail in each organization once it ends, for every lockout there was and
+     * owed since the first, and not one mail for each wait that went by.
+     */
+    #[Test]
+    public function whileAnAlertReachesNobodyTheNextLockoutsAreAddedToIt(): void
+    {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        $user = UserMother::create();
+        $users = new InMemoryUserRepository($user);
+        $start = new DateTimeImmutable(self::NOW);
+
+        for ($hour = 0; $hour <= 24 * 4; ++$hour) {
+            $at = $start->add(new DateInterval("PT{$hour}H"))->format(DateTimeInterface::ATOM);
+            $user->clearLockout();
+            $this->lock($user, $at);
+            $this->sweep($users, $at);
+        }
+
+        $rows = $this->alerts->all();
+        $this->assertSame(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            $this->organizationsOwed(),
+        );
+        $this->assertSame([self::NOW, self::NOW], \array_map(
+            static fn (OwedAdministratorAlert $alert): string => $alert->createdAt()->format(DateTimeInterface::ATOM),
+            $rows,
+        ));
+        // With one lockout an hour, hour 86 is the last at which a wait was over; the later ones are held for the next.
+        $this->assertSame(\array_fill(0, 2, [87, '2041-03-11T00:15:20+00:00']), \array_map($this->told(...), $rows));
     }
 
     /**
@@ -226,6 +257,14 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
             FixedClock::at($at),
             $this->randomizer(),
         ))->oweAlerts();
+    }
+
+    /**
+     * @return array{int, string|null} how many lockouts the alert stands for and when it says the latest was
+     */
+    private function told(OwedAdministratorAlert $alert): array
+    {
+        return [$alert->occurrences(), $alert->lastOccurredAt()?->format(DateTimeInterface::ATOM)];
     }
 
     private function randomizer(): Randomizer

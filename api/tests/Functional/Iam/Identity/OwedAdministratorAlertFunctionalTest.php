@@ -20,6 +20,7 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
@@ -253,40 +254,51 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The alarm reads the row owed for the longest whether it is due or put off, never one of a kind this release does
-     * not know — it could not say anything about it — and the mark it leaves survives the unit.
+     * The delivery discharges what is on the row by then, and the sweep that owes lockouts adds them to what is: both
+     * read past the copy this process already holds.
      */
-    public function testTheOldestAlertOwedIsReadThoughItIsPutOffAndKeepsThatItWasReported(): void
+    public function testARowIsReadAgainAsItStandsBeforeItIsChanged(): void
     {
         [$subjectId] = $this->seed();
         $alerts = $this->service(OwedAdministratorAlertRepository::class);
-        $oldest = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId);
-        $alerts->owe($oldest);
-        $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId));
-        $this->connection->executeStatement(
-            "UPDATE identity_owed_administrator_alert SET created_at = TIMESTAMP '1990-01-01 00:00:00', "
-            . "next_attempt_at = TIMESTAMP '2999-01-01 00:00:00' WHERE id = CAST(:id AS uuid)",
-            ['id' => $oldest->getId()],
+        $latest = new DateTimeImmutable('2041-03-07T10:15:20+00:00');
+        $held = OwedAdministratorAlert::oweOfLockouts(
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(2, 2, $latest),
         );
+        $alerts->owe($held);
+        $alerts->owe(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
         $this->connection->executeStatement(
-            'INSERT INTO identity_owed_administrator_alert (id, user_id, kind, created_at, attempts, next_attempt_at) '
-            . "VALUES (CAST(:id AS uuid), CAST(:user AS uuid), 'a-kind-from-a-later-release', "
-            . "TIMESTAMP '1980-01-01 00:00:00', 0, TIMESTAMP '1980-01-01 00:00:00')",
-            ['id' => Uuid::generate(), 'user' => $subjectId],
+            'UPDATE identity_owed_administrator_alert SET occurrences = 5 WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
         );
-        $this->entityManager->clear();
-        $now = new DateTimeImmutable('1990-01-02T00:00:00+00:00');
 
-        $read = $alerts->oldest();
-        $this->assertSame($oldest->getId(), $read?->getId());
-        $this->assertInstanceOf(OwedAdministratorAlert::class, $read);
-        $this->assertTrue($read->isOverdueToReportAt($now));
-        $read->markOverdueReported($now);
-        $alerts->save($read);
-        $this->entityManager->clear();
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held, $subjectId): void {
+            $this->assertSame(5, $alerts->refreshForUpdate($held)?->occurrences());
+            $this->connection->executeStatement(
+                'UPDATE identity_owed_administrator_alert SET occurrences = 6 WHERE id = CAST(:id AS uuid)',
+                ['id' => $held->getId()],
+            );
+            $found = $alerts->ofLockoutsForUpdate(\strtoupper($subjectId), FixedTenantContext::ORGANIZATION_ID);
+            $this->assertSame([$held->getId(), 6], [$found?->getId(), $found?->occurrences()]);
+            $this->assertNotInstanceOf(
+                OwedAdministratorAlert::class,
+                $alerts->ofLockoutsForUpdate($subjectId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+        });
 
-        $this->assertFalse($alerts->oldest()?->isOverdueToReportAt(new DateTimeImmutable('1990-01-02T23:59:59+00:00')));
-        $this->assertTrue($alerts->oldest()?->isOverdueToReportAt(new DateTimeImmutable('1990-01-03T00:00:00+00:00')));
+        $this->connection->executeStatement(
+            'DELETE FROM identity_owed_administrator_alert WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
+        );
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held): void {
+            $this->assertNotInstanceOf(OwedAdministratorAlert::class, $alerts->refreshForUpdate($held));
+        });
     }
 
     private function tick(): void

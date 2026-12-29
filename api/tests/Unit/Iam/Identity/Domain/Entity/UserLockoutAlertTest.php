@@ -122,6 +122,31 @@ final class UserLockoutAlertTest extends TestCase
         $this->assertSame(2, $user->lockoutsOwedToAdministrators($now)?->latestOrdinal);
     }
 
+    /**
+     * The aggregate keeps the place in the run, so an attack that lasts is alerted at the hours the pace gives: a
+     * lockout every minute, and the wait doubles after each alert up to a day.
+     */
+    #[Test]
+    public function aLastingAttackIsAlertedAtAWaitThatDoubles(): void
+    {
+        $user = UserMother::create();
+        $hours = [];
+
+        for ($minute = 0; $minute < 60 * 60; ++$minute) {
+            $now = $this->now()->add(new DateInterval("PT{$minute}M"));
+            $user->clearLockout();
+            $this->lock($user, $now);
+            $owed = $user->lockoutsOwedToAdministrators($now);
+
+            if ($owed instanceof OwedLockouts) {
+                $user->markLockoutAlertOwed($owed->latestOrdinal, $now);
+                $hours[] = \intdiv($minute, 60);
+            }
+        }
+
+        $this->assertSame([0, 1, 3, 7, 15, 31, 55], $hours);
+    }
+
     /** A late stamp never rolls the reported lockout back below one an earlier alert already discharged. */
     #[Test]
     public function aStaleReportNeverReopensALockoutAlreadyReported(): void
@@ -146,7 +171,7 @@ final class UserLockoutAlertTest extends TestCase
     {
         $this->assertInstanceOf(OwedLockouts::class, $owed, 'the lockout was lost');
         $this->assertSame([$latestOrdinal, $count], [$owed->latestOrdinal, $owed->count]);
-        $this->assertSame($latestAt->format('U.u'), $owed->latestAt->format('U.u'));
+        $this->assertSame($latestAt->format('U.u'), $owed->latestAt?->format('U.u'));
     }
 
     private function lock(User $user, DateTimeImmutable $at): void

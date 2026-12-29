@@ -35,7 +35,8 @@ use Random\Randomizer;
  * **One transaction per person, with their row held.** So the alerts and the mark that they are owed commit together,
  * and an erasure, which takes that row first, either deletes the alerts or runs before them. A lockout tripped inside
  * the wait after the last alert stays as it is, so the first tick after the wait reports it, with how many there were
- * and when the latest was. A lockout of anybody who administers nothing is discharged and starts no wait.
+ * and when the latest was. While an alert has reached nobody, further lockouts are added to it instead of owing
+ * another. A lockout of anybody who administers nothing is discharged and starts no wait.
  *
  * **Served in a fresh random order each tick**, because a fault ends the tick: a failed flush closes Doctrine's unit of
  * work, as {@see NotifyLockedIdentities} records. In a fixed order one row that cannot be read would keep every lockout
@@ -88,10 +89,24 @@ final readonly class AlertAdministratorsOfLockouts
         }
 
         foreach ($administered as $organizationId) {
-            $this->alerts->owe(OwedAdministratorAlert::oweOfLockouts($userId, $organizationId, $lockouts));
+            $this->owe($userId, $organizationId, $lockouts);
         }
 
         $user->markLockoutAlertOwed($lockouts->latestOrdinal, $now);
         $this->users->save($user);
+    }
+
+    private function owe(string $userId, string $organizationId, OwedLockouts $lockouts): void
+    {
+        $undelivered = $this->alerts->ofLockoutsForUpdate($userId, $organizationId);
+
+        if (!$undelivered instanceof OwedAdministratorAlert) {
+            $this->alerts->owe(OwedAdministratorAlert::oweOfLockouts($userId, $organizationId, $lockouts));
+
+            return;
+        }
+
+        $undelivered->fold($lockouts);
+        $this->alerts->save($undelivered);
     }
 }

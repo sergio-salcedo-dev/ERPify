@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -11,6 +12,7 @@ use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\UntoldLockoutDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Persistence\Application\TransactionManager;
 use Random\Randomizer;
 use SensitiveParameter;
 
@@ -36,6 +38,8 @@ use SensitiveParameter;
  * same reason {@see RecordLockoutAuditBestEffort} is split from {@see LoginAttemptRegistrar}: the sweep's own
  * orchestration and its audit projection are separate concerns with separate failure shapes, and folding both
  * into one class pushed it past the object-coupling threshold.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the read model, the row, the mail and its evidence, under one budget
  */
 final readonly class NotifyLockedIdentities
 {
@@ -53,6 +57,7 @@ final readonly class NotifyLockedIdentities
         private Clock $clock,
         private RecordLockoutNoticeAuditBestEffort $noticeAudit,
         private Randomizer $randomizer,
+        private TransactionManager $transactions,
     ) {
     }
 
@@ -63,9 +68,10 @@ final readonly class NotifyLockedIdentities
      * the owners left are not reached and stay unstamped.
      *
      * **What is owed is the lockout counted, not the lock**, so one the budget leaves behind, or a mail server that is
-     * down for longer than the lock lasts, delays the notice and never loses it. A failed send is not put off, so the
-     * owners are served in a fresh random order each tick: in a fixed one, an owner whose mailbox hangs for the whole
-     * budget would be first on every tick and nobody behind them would be told.
+     * down for longer than the lock lasts, delays the notice and never loses it. A failed send is put off for longer
+     * each time ({@see \Erpify\Iam\Identity\Domain\NoticeRetryDelay}), and the owners are served in a fresh random
+     * order each tick: in a fixed one, an owner whose mailbox hangs for the whole budget would be first whenever they
+     * are due and nobody behind them would be told.
      */
     public function notifyLockedOwners(): void
     {
@@ -99,12 +105,10 @@ final readonly class NotifyLockedIdentities
      * The one failure that genuinely is per-row is the send, and it never reaches here — the mailer sits
      * behind {@see SendAccountLockedEmailBestEffort}, which swallows it and reports `false`.
      *
-     * **A GDPR erasure racing this method writes no row naming its subject.** `User` carries no
-     * `#[ORM\Version]`, so an erasure deleting this identity between the `findById()` below and `save()` makes
-     * that `UPDATE` affect zero rows without raising, and `save()` returns as if it had succeeded. What keeps the
-     * notice's audit row from then naming the erased subject is not here but in
-     * {@see RecordLockoutNoticeAuditBestEffort}, which writes under the subject's `identity_user` row lock and
-     * finds the row gone. The mail itself may still have gone out in that span — to the address of a person being
+     * **A GDPR erasure racing this method writes no row naming its subject.** An erasure deleting this identity
+     * while the mail is in flight leaves no row to stamp. What keeps the notice's audit row from then naming the
+     * erased subject is not here but in {@see RecordLockoutNoticeAuditBestEffort}, which writes under the subject's
+     * `identity_user` row lock and finds the row gone. The mail itself may still have gone out in that span — to the address of a person being
      * erased, about a lock on their account — which is a notification, not a record, and leaves nothing behind in
      * this application.
      */
@@ -116,35 +120,58 @@ final readonly class NotifyLockedIdentities
     ): void {
         $user = $this->users->findById($userId);
 
-        $lockout = $user?->lockoutOwedToOwner($staleFrom);
+        $lockout = $user?->lockoutOwedToOwner($now, $staleFrom);
 
         if (!$user instanceof User || null === $lockout) {
             return;
         }
 
-        $owner = new MailRecipient($userId, $user->email());
+        if (!$budget->allowsAnotherSend()) {
+            return;
+        }
 
-        if (!$budget->allowsAnotherSend() || !$this->tell($owner, $user->isLockedAt($now))) {
+        $lockedUntil = $user->lockedUntil();
+
+        if (!$this->tell($user, new MailRecipient($userId, $user->email()), $now)) {
+            $this->stamp($userId, static fn (User $current) => $current->recordUndeliveredLockoutNotice($now));
+
             return;
         }
 
         // Stamped only behind a send that reported success, so a mailer outage never buys a day of
         // silence about a live lockout. The converse — a delivery whose stamp then fails — re-sends on
         // the next tick, which is the at-least-once side this deliberately takes.
-        $user->markLockoutNotified($lockout, $now);
-
-        $this->users->save($user);
+        $this->stamp($userId, static fn (User $current) => $current->markLockoutNotified($lockout, $now));
 
         // Reported AFTER the stamp already committed, so a lost audit projection can never look like the
         // notification itself failed — the mail already sent, and the suppression window already stands.
-        $this->noticeAudit->record($userId, $user->lockedUntil());
+        $this->noticeAudit->record($userId, $lockedUntil);
     }
 
     /**
-     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") which of the two sentences is true now
+     * Read again under the row's lock, because the mail takes as long as the mail server does: a deactivation or
+     * another lockout committed meanwhile is what the outcome is written onto, never the state read before the send.
+     *
+     * @param Closure(User): void $outcome
      */
-    private function tell(#[SensitiveParameter] MailRecipient $owner, bool $isStillLocked): bool
+    private function stamp(string $userId, Closure $outcome): void
     {
-        return $isStillLocked ? $this->sender->send($owner) : $this->sender->sendPastLockNotice($owner);
+        $this->transactions->transactional(function () use ($userId, $outcome): void {
+            $current = $this->users->findByIdForUpdate($userId);
+
+            if (!$current instanceof User) {
+                return;
+            }
+
+            $outcome($current);
+            $this->users->save($current);
+        });
+    }
+
+    private function tell(User $user, #[SensitiveParameter] MailRecipient $owner, DateTimeImmutable $now): bool
+    {
+        return $user->isLockedAt($now)
+            ? $this->sender->send($owner)
+            : $this->sender->sendPastLockNotice($owner, $user->latestLockoutAt());
     }
 }

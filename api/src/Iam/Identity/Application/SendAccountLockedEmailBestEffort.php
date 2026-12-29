@@ -40,10 +40,13 @@ final readonly class SendAccountLockedEmailBestEffort
         );
     }
 
-    public function sendPastLockNotice(#[SensitiveParameter] MailRecipient $recipient): bool
-    {
+    public function sendPastLockNotice(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        ?DateTimeImmutable $latestAt,
+    ): bool {
         return $this->attempt(
-            fn () => $this->sender->sendPastLockNotice($recipient),
+            fn () => $this->sender->sendPastLockNotice($recipient, $latestAt),
             'Identity was locked; lockout notification skipped (send failed).',
         );
     }
@@ -52,7 +55,7 @@ final readonly class SendAccountLockedEmailBestEffort
         #[SensitiveParameter]
         MailRecipient $recipient,
         int $lockouts,
-        DateTimeImmutable $latestAt,
+        ?DateTimeImmutable $latestAt,
     ): bool {
         return $this->attempt(
             fn () => $this->sender->sendAdministratorAlert($recipient, $lockouts, $latestAt),

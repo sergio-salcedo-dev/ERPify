@@ -46,9 +46,9 @@ use SensitiveParameter;
  * A persistence fault ends the tick rather than being absorbed per row, for the reason {@see NotifyLockedIdentities}
  * records; the next tick finds the same candidates, as it finds those a spent {@see MailSweepBudget} left. The budget
  * is read before each of a candidate's up to three mails, and the stamp discharges the ones that left before it ran
- * out. Candidates are served in a fresh random order each tick: a notice is stamped only behind a send that
- * succeeded and is backed off by nothing, so in a fixed order an owner whose mailbox hangs for the whole budget would
- * be first on every tick and every owner behind them would never be told.
+ * out. An owner with something left untold is put off, for longer each time
+ * ({@see \Erpify\Iam\Identity\Domain\NoticeRetryDelay}), and candidates are served in a fresh random order each tick:
+ * in a fixed one, an owner whose mailbox hangs for the whole budget would be first whenever they are due.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the directory, the two repositories, the mail, the unit of
  *                                                   work, the clock and the shuffle are the participants of one sweep
@@ -82,9 +82,9 @@ final readonly class NotifySecondStepNotices
 
     private function notify(string $userId, DateTimeImmutable $now, MailSweepBudget $budget): void
     {
-        $owed = $this->owedTo($userId);
+        $owed = $this->owedTo($userId, $now);
 
-        if (!$owed instanceof OwedSecondStepNotice) {
+        if (!$owed instanceof OwedSecondStepNotice || !$budget->allowsAnotherSend()) {
             return;
         }
 
@@ -111,11 +111,10 @@ final readonly class NotifySecondStepNotices
             $ownerTold ? $owed->noticedLock : null,
             $clearedTold,
             $this->toldCount($uses, $budget, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($owner, $uses)),
+            $owed->lockLifted,
         );
 
-        if ($told->owesAnyNotice()) {
-            $this->stamp($userId, $now, $told);
-        }
+        $this->stamp($userId, $now, $told, $owed->owesMoreThan($told));
     }
 
     /**
@@ -130,16 +129,16 @@ final readonly class NotifySecondStepNotices
     }
 
     /**
-     * The identity and which notices it is owed, read under its rows' locks; `null` when it owes none,
-     * or is gone.
+     * The identity and which notices it is owed, read under its rows' locks; `null` when it owes none, when a failure
+     * has put them off past `$now`, or when it is gone.
      */
-    private function owedTo(string $userId): ?OwedSecondStepNotice
+    private function owedTo(string $userId, DateTimeImmutable $now): ?OwedSecondStepNotice
     {
-        return $this->transactionManager->transactional(function () use ($userId): ?OwedSecondStepNotice {
+        return $this->transactionManager->transactional(function () use ($userId, $now): ?OwedSecondStepNotice {
             $user = $this->users->findByIdForUpdate($userId);
             $factor = $user instanceof User ? $this->factors->findByUserIdForUpdate($userId) : null;
 
-            if (!$user instanceof User || !$factor instanceof TotpFactor) {
+            if (!$user instanceof User || !$factor instanceof TotpFactor || $factor->holdsNoticesAt($now)) {
                 return null;
             }
 
@@ -159,11 +158,15 @@ final readonly class NotifySecondStepNotices
     /**
      * Discharges what was told and nothing more: the lock stamp lands only on the lock that was noticed, and the
      * cleared refusals and recovery-code uses are reduced by the numbers reported, so any counted since stay owed;
-     * and only on the factor the notice was read from, never on one enrolled in its place since.
+     * and only on the factor the notice was read from, never on one enrolled in its place since. `$incomplete` when
+     * something was left untold, by a send that failed or by the budget that ran out behind one: the next try is then
+     * put off, for longer each time.
+     *
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") whether all of it was told
      */
-    private function stamp(string $userId, DateTimeImmutable $now, OwedSecondStepNotice $told): void
+    private function stamp(string $userId, DateTimeImmutable $now, OwedSecondStepNotice $told, bool $incomplete): void
     {
-        $this->transactionManager->transactional(function () use ($userId, $now, $told): void {
+        $this->transactionManager->transactional(function () use ($userId, $now, $told, $incomplete): void {
             $factor = $this->users->findByIdForUpdate($userId) instanceof User
                 ? $this->factors->findByUserIdForUpdate($userId)
                 : null;
@@ -183,6 +186,8 @@ final readonly class NotifySecondStepNotices
             if ($told->owesRecoveryCodeNotice()) {
                 $factor->markRecoveryCodeNoticeSent($told->recoveryCodesUsed, $now);
             }
+
+            $incomplete ? $factor->recordUndeliveredNotice($now) : $factor->recordNoticesDelivered();
 
             $this->factors->save($factor);
         });

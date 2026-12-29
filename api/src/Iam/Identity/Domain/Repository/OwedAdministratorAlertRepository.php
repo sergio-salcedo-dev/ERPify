@@ -18,7 +18,7 @@ interface OwedAdministratorAlertRepository
     /** Records `$alert` in the caller's unit of work. */
     public function owe(OwedAdministratorAlert $alert): void;
 
-    /** Persists what changed on an alert {@see due()} or {@see oldest()} returned. */
+    /** Persists what changed on an alert read from here. */
     public function save(OwedAdministratorAlert $alert): void;
 
     /** Discharges `$alert`; a row an erasure deleted first is no fault. */
@@ -32,8 +32,16 @@ interface OwedAdministratorAlertRepository
      */
     public function due(DateTimeImmutable $now, int $limit): array;
 
-    /** The alert owed for the longest, due or put off, or `null` when none is owed. */
-    public function oldest(): ?OwedAdministratorAlert;
+    /**
+     * `$alert` as it stands now, with its row held until the caller's unit of work ends, or `null` when it is gone.
+     */
+    public function refreshForUpdate(OwedAdministratorAlert $alert): ?OwedAdministratorAlert;
+
+    /**
+     * The alert of `$userId`'s sign-in lockouts `$organizationId` is still owed, with its row held until the caller's
+     * unit of work ends, or `null` when there is none.
+     */
+    public function ofLockoutsForUpdate(string $userId, string $organizationId): ?OwedAdministratorAlert;
 
     /**
      * Deletes every alert owed about `$userId`, for the identity erasure.

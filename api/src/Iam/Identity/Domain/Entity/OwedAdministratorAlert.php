@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Domain\Entity;
 
-use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\NoticeRetryDelay;
 use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Kernel\Domain\Entity\Identifiable;
@@ -27,13 +27,11 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * its own, so two acts in the same stored second are two rows rather than one reading as the other.
  *
  * **Retried, never dropped by a failure.** A delivery that reached nobody counts an attempt and moves
- * {@see $nextAttemptAt} back by {@see RETRY_DELAY_SECONDS} doubled per attempt up to {@see MAX_RETRY_DELAY_SECONDS}, so
- * a dead mailer costs one delivery per row per backoff step instead of one per tick. The row goes when a delivery
- * reached someone, when nobody can be told, and when its subject is erased.
+ * {@see $nextAttemptAt} back by {@see NoticeRetryDelay}. The row goes when a delivery reached someone, when nobody can
+ * be told, and when its subject is erased.
  *
- * No `updated_at`: {@see $attempts}, {@see $nextAttemptAt} and {@see $overdueReportedAt} are the only state that moves,
- * and they say when. No domain event, for the reason {@see TotpFactor} records none: an event would put a person's id
- * into `event_store` for no reader. No foreign key to `identity_user`, like every person reference in this schema.
+ * No `updated_at`: the instants the row holds say when what moves in it did. No domain event, for the reason
+ * {@see TotpFactor} records none: an event would put a person's id into `event_store` for no reader. No foreign key to `identity_user`, like every person reference in this schema.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the accessors of one snapshot
  */
@@ -44,18 +42,6 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 final class OwedAdministratorAlert
 {
     use Identifiable;
-
-    /** Seconds after a first delivery that reached nobody before the next, doubled for each further one. */
-    public const int RETRY_DELAY_SECONDS = 300;
-
-    /** The longest delay between two deliveries of one alert, in seconds. */
-    public const int MAX_RETRY_DELAY_SECONDS = 21_600;
-
-    /** How long an alert may be owed, in seconds, before an operator hears that nobody has been reached. */
-    public const int OVERDUE_AFTER_SECONDS = 86_400;
-
-    /** Doublings past this one cannot raise the delay above {@see MAX_RETRY_DELAY_SECONDS}, nor overflow it. */
-    private const int MAX_DOUBLINGS = 16;
 
     #[ORM\Column(name: 'user_id', type: Types::GUID)]
     #[PersonSubjectReference(erasedBy: 'src/Iam/Identity/Application/EraseIdentitySubject.php')]
@@ -77,16 +63,20 @@ final class OwedAdministratorAlert
     #[ORM\Column(name: 'next_attempt_at', type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $nextAttemptAt;
 
-    /** How many acts of its kind the alert stands for: several only for sign-in lockouts held behind an earlier one. */
+    /** How many acts of its kind the alert stands for: several only for sign-in lockouts. */
     #[ORM\Column(name: 'occurrences', type: Types::INTEGER, options: ['default' => 1])]
     private int $occurrences = 1;
 
-    /** When the latest of them happened, or `null` when that is when the alert came to be owed. */
+    /** When the latest of them happened, or `null` when that is not known. */
     #[ORM\Column(name: 'last_occurred_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lastOccurredAt = null;
 
-    /** When an operator was last told the alert is overdue, or `null` if never. */
+    /**
+     * When an operator was last told the alert is overdue, or `null` if never. Written and read across every source at
+     * once by {@see \Erpify\Iam\Identity\Domain\Repository\OverdueNoticeDirectory}; here it is only cleared.
+     */
     #[ORM\Column(name: 'overdue_reported_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    // @phpstan-ignore property.onlyWritten, property.unusedType (one statement reads and writes every source's)
     private ?DateTimeImmutable $overdueReportedAt = null;
 
     private function __construct(
@@ -130,41 +120,42 @@ final class OwedAdministratorAlert
     }
 
     /**
-     * Counts a delivery that reached no administrator at `$now`, and puts the next one off by the doubled delay.
+     * Counts a delivery that reached no administrator at `$now`, and puts the next one off.
      */
     public function recordFailedDelivery(DateTimeImmutable $now): void
     {
         ++$this->attempts;
 
-        $doublings = \min($this->attempts - 1, self::MAX_DOUBLINGS);
-        $seconds = \min(self::RETRY_DELAY_SECONDS << $doublings, self::MAX_RETRY_DELAY_SECONDS);
-
-        $this->nextAttemptAt = $now->add(new DateInterval('PT' . $seconds . 'S'));
+        $this->nextAttemptAt = NoticeRetryDelay::after($this->attempts, $now);
     }
 
     /**
-     * Whether an operator has to hear at `$now` that this alert is still owed: once it has been for
-     * {@see OVERDUE_AFTER_SECONDS}, and again each time it has been for twice as long as when they last heard. The
-     * retries never end, so a line for each of them would never end either; these thin out as the row ages.
+     * Adds lockouts to an alert that has reached nobody yet, so an outage of days is one mail and not one for each wait.
+     * It has been owed since the first of them, so {@see $createdAt} stays.
      */
-    public function isOverdueToReportAt(DateTimeImmutable $now): bool
+    public function fold(OwedLockouts $lockouts): void
     {
-        $reportedAt = $this->overdueReportedAt;
-        $due = $reportedAt instanceof DateTimeImmutable
-            ? 2 * $this->secondsOwedAt($reportedAt)
-            : self::OVERDUE_AFTER_SECONDS;
-
-        return $this->secondsOwedAt($now) >= $due;
+        $this->occurrences += $lockouts->count;
+        $this->lastOccurredAt = $lockouts->latestAt;
     }
 
-    public function markOverdueReported(DateTimeImmutable $at): void
+    /**
+     * Takes off the `$told` acts a delivery reported at `$now` and answers whether that was all of them. Any left were
+     * folded in while the mail was in flight, so nobody has read about them: they are owed as of `$now`, due at once.
+     */
+    public function discharge(int $told, DateTimeImmutable $now): bool
     {
-        $this->overdueReportedAt = $at;
-    }
+        if ($this->occurrences <= $told) {
+            return true;
+        }
 
-    public function secondsOwedAt(DateTimeImmutable $now): int
-    {
-        return $now->getTimestamp() - $this->createdAt->getTimestamp();
+        $this->occurrences -= $told;
+        $this->createdAt = $now;
+        $this->attempts = 0;
+        $this->nextAttemptAt = $now;
+        $this->overdueReportedAt = null;
+
+        return false;
     }
 
     public function userId(): string
@@ -192,9 +183,9 @@ final class OwedAdministratorAlert
         return $this->occurrences;
     }
 
-    public function lastOccurredAt(): DateTimeImmutable
+    public function lastOccurredAt(): ?DateTimeImmutable
     {
-        return $this->lastOccurredAt ?? $this->createdAt;
+        return $this->lastOccurredAt;
     }
 
     public function createdAt(): DateTimeImmutable

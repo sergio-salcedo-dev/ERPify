@@ -10,56 +10,46 @@ The owner's rule stands: an owed notice is retried, never dropped.
 
 ## Decisions
 
-1. **An alert owed to administrators for a day raises one `error` line on `observability`**, and again each time its age
-   doubles. An hourly tick reads the oldest owed row, which remembers when it was reported. *Discarded:* a line per tick
-   or per day (endless, like the retries); a check of the hour with no memory (a worker that was down loses the line); a
-   cap on attempts (the owner's rule).
-2. **The owner's sign-in notice is owed by the lockout counted**, in a column of its own (`lockout_notified_seq`), and is
-   worded in the past tense once the lock is over. *Discarded:* existing columns alone (a lift or the next failed attempt
-   clears `locked_until`, so nothing tells a told lockout from an untold one); serving the lock nearest to lapsing first
-   (nothing is lost by lapsing any more, and a fixed order lets one hanging mailbox starve the rest).
-3. **A second-step lock has an ordinal** (`second_step_lock_seq`). The instants stay: they say whether it is in force and
-   whether a lift left it untold.
-4. **The administrators' alert waits 0, 1, 2, 4, 8, 16 hours, then a day**, starts again after two quiet days, and its mail
-   says how many lockouts it stands for and when the latest was. Bound: five alerts in any 24 hours for each locked person
-   and recipient, one a day under an attack that never stops; a lockout behind one decoy is held for an hour. *Discarded:*
-   one a day; a shorter fixed wait; a number of alerts a day.
-5. **The console reset records no name.** The one column an erasure rewrites for whoever acted holds an identity's id as a
-   `user`, so a claimed one would read as proof. Written in §7, with nothing built.
+Decided by the director under the owner's delegation, 2026-12-29. The record, with what was discarded, is
+`docs/adr/two-step-verification.md` D11.
+
+1. **One alarm for every notice that has reached nobody for a day**: the administrators' alerts, the owners' sign-in
+   notices and the owners' second-step notices. An hourly tick writes one `error` line for all those due to be reported
+   and marks them all; each is reported again when its age doubles.
+2. **The owner's sign-in notice is owed by the lockout counted** (`lockout_notified_seq`), and is worded in the past tense,
+   with when the latest lockout was, once the lock is over.
+3. **A second-step lock has an ordinal** (`second_step_lock_seq`).
+4. **The administrators' alert waits 0, 1, 2, 4, 8, 16 hours, then a day**, and starts again after two quiet days. Bound:
+   five alerts in any 24 hours for each locked person and organization, so 5·N·(N−1) mails when all N administrators are
+   locked. Six alerts, about 31 hours, bring a run to its slowest, and one lockout every 47 hours keeps it there.
+5. **A lockout joins the alert that person and organization are still owed**, and a delivery discharges only the number it
+   told.
+6. **A notice to an owner that fails is put off** as the administrators' alerts are, for both sweeps.
+7. **An instant that is not known is not printed**, in either mail.
+8. **The console reset records no name.** Written in §7, with nothing built.
 
 ## Acceptance criteria and evidence
 
 | AC | Evidence |
 |----|----------|
-| An alert nobody received is reported at a day, then each time its age doubles; a backlog is one line; a line that could not be written is tried again | `ReportOverdueAdministratorAlertsHandlerTest` |
-| The alarm is scheduled and reads the oldest known row, put off or not | `IdentityMaintenanceScheduleTest`, `OwedAdministratorAlertFunctionalTest::testTheOldestAlertOwedIsReadThoughItIsPutOffAndKeepsThatItWasReported` |
-| A lockout that lapsed or was lifted untold is told once, in the past tense | `NotifyLockedIdentitiesTest::aLockThatLapsedBeforeAnySendIsStillToldInThePastTense`, `UserLockoutNoticeTest`, `DbalUntoldLockoutDirectoryTest` |
-| Two second-step locks in one second are two | `NotifySecondStepLiftedLockNoticesTest::aLockTrippedInTheSameSecondAsTheOneBeingToldIsToldToo`, `DbalSecondStepNoticeDirectoryTest::testALockTrippedInTheStoredSecondOfTheOneToldIsStillOwed` |
-| A lockout behind a decoy is alerted after an hour with its count and instant | `PrivilegedLockoutAlertFunctionalTest::testALockoutBehindADecoyIsAlertedAfterAnHourWithItsCountAndItsInstant` |
-| At most five alerts in any 24 hours, one a day under a lasting attack | `LockoutAlertPaceTest` |
-| Every sentence exists in English and Spanish | `IdentityMailsInEachLanguageTest` |
+| An overdue notice is reported at a day, then each time its age doubles; an old one already reported does not hide a new one; a backlog is one line; a report dated in the future counts as none | `ReportOverdueNoticesHandlerTest` |
+| The alarm is scheduled and reads the three rows a notice is owed from | `IdentityMaintenanceScheduleTest`, `DbalOverdueNoticeDirectoryTest` |
+| A failing notice to an owner waits longer each time and is never dropped | `UserLockoutNoticeTest::aNoticeThatFailsIsPutOffForLongerEachTimeAndNeverDropped`, `NotifySecondStepNoticesTest::aFailedSendPutsTheOwnersNoticesOffForLongerEachTime` |
+| An outage of days under an attack is one mail; a lockout added while the mail is in flight is not discharged unsaid | `AlertAdministratorsOfLockoutsTest::whileAnAlertReachesNobodyTheNextLockoutsAreAddedToIt`, `DeliverOwedAdministratorAlertsTest::lockoutsFoldedInWhileTheMailIsInFlightAreNotDischargedUnsaid`, `OwedAdministratorAlertFunctionalTest::testARowIsReadAgainAsItStandsBeforeItIsChanged` |
+| A lasting attack is alerted at hours 0, 1, 3, 7, 15, 31 and 55, across processes | `UserLockoutAlertTest::aLastingAttackIsAlertedAtAWaitThatDoubles`, `PrivilegedLockoutAlertFunctionalTest::testTheWaitOfALastingAttackOutlivesTheTick`, `LockoutAlertPaceTest` |
+| A lockout that lapsed or was lifted untold is told once, in the past tense, also after a refused send | `NotifyLockedIdentitiesTest`, `UserLockoutNoticeTest`, `DbalUntoldLockoutDirectoryTest` |
+| Only an active identity is owed a notice, and what a send came to is written on the row as it stands | `UserLockoutNoticeTest::onlyAnActiveIdentityIsOwedANotice`, `NotifyLockedIdentitiesTest::theOutcomeIsWrittenOnTheRowReadAgainUnderItsLock` |
+| Two second-step locks in one second are two | `NotifySecondStepLiftedLockNoticesTest`, `DbalSecondStepNoticeDirectoryTest` |
+| The backfill leaves owed only the owner of a lock in force that nobody told them of | `ToldNoticesMigrationFunctionalTest` |
+| Every sentence exists in English and Spanish, and every step a mail names can be reached | `IdentityMailsInEachLanguageTest`, `MailNamedStepsGateTest` |
 
 ## Verification
 
-| Check | Result |
-|---|---|
-| `make php.unit`, whole (9057 tests, 19 skipped), `main` merged | 0 |
-| `make php.behat`, whole (787 scenarios), `main` merged | 0 |
-| `make php.stan`, `php.md`, `php.cs-fixer.dry-run`, `php.cs.dry-run`, `php.rector.dry-run`, final tree | 0 |
-| `make -k php.quality`, before `main` was merged | 2: a line-length warning, since fixed, and `composer.check.missing-deps` |
-| `make -k php.quality.dry-run`, `main` merged | 2: a class over 400 lines, since fixed and `php.md` run again, and `composer.check.missing-deps` |
-| The migration up, down and up, its backfill read back over five seeded rows; `make db.diff` with `main` merged | 0; no changes |
-
-`composer.check.missing-deps` cannot run in this container (no `apcu`). The change imports no package that `api/src` did
-not import before; CI decides. After those runs only one test file and one line of `docs/deployment-guide.md` changed;
-that test was run again and passes.
-
-The PWA suites were not run: `pwa/` does not change.
-
-Mutations run and seen red, each then restored: the alarm unscheduled, silent, and never marked; the owner's notice sent
-only while the lock holds; the lock's ordinal not counted; the count and the instant left out of the owed alert; a day
-and an hour in place of the growing wait.
+@@CHECKS@@
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not read this change yet.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor read `8085fd55`: nothing grave, several major findings. Sixteen
+points were applied in one push: the alarm that a stuck row silenced, the owners' notices retried every tick for ever, the
+lockouts that piled up as one mail per wait, the bound stated too low, tests that could not fail, an acceptance whose
+signal had become normal, and a backfill that no test ran.
