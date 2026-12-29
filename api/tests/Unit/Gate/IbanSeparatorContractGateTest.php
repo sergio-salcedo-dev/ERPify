@@ -14,8 +14,8 @@ use Symfony\Component\Validator\Validation;
 /**
  * The canonical form must absorb every separator the validator gating the field accepts. That is not a
  * stylistic agreement between two lists: a spelling the validator lets through and the canonical form
- * leaves intact is persisted as written, and `bank_account.iban` is `unique` — so one real IBAN becomes
- * two rows that no search finds.
+ * leaves intact is persisted as written, and the index that makes an IBAN unique within an organization
+ * compares it as written — so one real IBAN becomes two rows that no search finds.
  *
  * The two sides drifted apart once already, and not through anything written here: `symfony/validator`
  * 7.2 widened `Assert\Iban` to accept the no-break and narrow no-break spaces (its own CHANGELOG says

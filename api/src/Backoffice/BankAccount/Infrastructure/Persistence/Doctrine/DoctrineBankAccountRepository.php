@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Throwable;
 
 /**
  * BankAccount persistence by COMPOSITION: implements its domain port with an injected
@@ -37,8 +39,10 @@ final readonly class DoctrineBankAccountRepository implements BankAccountReposit
         try {
             $this->entityManager->persist($account);
             $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
-            throw ConcurrentUniqueWrite::onWrite('bank-account');
+        } catch (Throwable $throwable) {
+            throw ViolatedUniqueConstraint::is($throwable, BankAccount::IBAN_CONSTRAINT)
+                ? ConcurrentUniqueWrite::onWrite('bank-account')
+                : $throwable;
         }
     }
 
@@ -50,9 +54,11 @@ final readonly class DoctrineBankAccountRepository implements BankAccountReposit
     }
 
     #[Override]
-    public function findById(string $id): ?BankAccount
+    public function findById(string $organizationId, string $id): ?BankAccount
     {
-        return $this->entityManager->find(BankAccount::class, $id);
+        $account = $this->accountOf($organizationId, $id)->getOneOrNullResult();
+
+        return $account instanceof BankAccount ? $account : null;
     }
 
     /**
@@ -65,14 +71,9 @@ final readonly class DoctrineBankAccountRepository implements BankAccountReposit
      * turns the port's guarantee into a property of this adapter instead of an obligation on its callers.
      */
     #[Override]
-    public function findByIdForUpdate(string $id): ?BankAccount
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount
     {
-        $account = $this->entityManager->createQueryBuilder()
-            ->select('a')
-            ->from(BankAccount::class, 'a')
-            ->where('a.id = :id')
-            ->setParameter('id', $id)
-            ->getQuery()
+        $account = $this->accountOf($organizationId, $id)
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->setHint(Query::HINT_REFRESH, true)
             ->getOneOrNullResult()
@@ -82,15 +83,30 @@ final readonly class DoctrineBankAccountRepository implements BankAccountReposit
     }
 
     #[Override]
-    public function countByBankId(string $bankId): int
+    public function countByBankId(string $organizationId, string $bankId): int
     {
         return (int) $this->entityManager->createQueryBuilder()
             ->select('COUNT(ba.id)')
             ->from(BankAccount::class, 'ba')
-            ->where('ba.bankId = :bankId')
+            ->where('ba.organizationId = :organizationId')
+            ->andWhere('ba.bankId = :bankId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('bankId', $bankId)
             ->getQuery()
             ->getSingleScalarResult()
+        ;
+    }
+
+    private function accountOf(string $organizationId, string $id): Query
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('ba')
+            ->from(BankAccount::class, 'ba')
+            ->where('ba.organizationId = :organizationId')
+            ->andWhere('ba.id = :id')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
+            ->setParameter('id', $id, Types::GUID)
+            ->getQuery()
         ;
     }
 }

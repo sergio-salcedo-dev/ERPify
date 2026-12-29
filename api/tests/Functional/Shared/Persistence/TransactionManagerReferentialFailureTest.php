@@ -90,10 +90,11 @@ final class TransactionManagerReferentialFailureTest extends KernelTestCase
             ],
         );
         $accounts = $connection->executeStatement(
-            'INSERT INTO bank_account (id, bank_id, holder_name, iban, currency, status, created_at, updated_at)
-             VALUES (:id, :bankId, :holder, :iban, :currency, :status, NOW(), NOW())',
+            'INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, currency, status, created_at,
+             updated_at) VALUES (:id, :organizationId, :bankId, :holder, :iban, :currency, :status, NOW(), NOW())',
             [
                 'id' => Uuid::generate(),
+                'organizationId' => FixedTenantContext::ORGANIZATION_ID,
                 'bankId' => $bankId,
                 'holder' => 'Referential Test Holder',
                 'iban' => 'ES9121000418450200051332',

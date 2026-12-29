@@ -43,8 +43,17 @@ final readonly class AuditDiffDisclosure
             'createdAt',
             'updatedAt',
         ],
-        'BankAccount' => ['id', 'bankId', 'bic', 'currency', 'status', 'createdAt', 'updatedAt'],
-        'BankAccountEvidence' => ['id', 'bankAccountId', 'kind', 'attachedAt'],
+        'BankAccount' => [
+            'id',
+            'organizationId',
+            'bankId',
+            'bic',
+            'currency',
+            'status',
+            'createdAt',
+            'updatedAt',
+        ],
+        'BankAccountEvidence' => ['id', 'organizationId', 'bankAccountId', 'kind', 'attachedAt'],
     ];
 
     /**

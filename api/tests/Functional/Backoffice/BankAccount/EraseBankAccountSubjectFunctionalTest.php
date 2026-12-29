@@ -8,8 +8,10 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
+use Erpify\Backoffice\BankAccount\Application\SubjectStanding;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountHasLiveEvidence;
+use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
 use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
@@ -30,8 +32,10 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * @internal
  */
 #[CoversClass(EraseBankAccountSubject::class)]
+#[CoversClass(DbalBankAccountHistory::class)]
 final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 {
+    use PlantsLoggedBankAccounts;
     use SeatsAnOrganization;
 
     public function testErasingASubjectShredsItsAuditPiiWhileTheRowsSurvive(): void
@@ -43,8 +47,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             $em->flush();
 
             $accountId = Uuid::generate();
-            $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-            $em->flush();
+            $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
             $scope = 'BankAccount:' . $accountId;
             $changeRowsBefore = $this->countChangeRows($connection, $accountId);
@@ -74,6 +77,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 
             $rerun = $this->eraser()->execute($accountId);
 
+            $this->assertSame(SubjectStanding::NothingLeft, $rerun->standing, 'it held it, and nothing is left');
             $this->assertFalse($rerun->liveRecordErased, 'idempotent: nothing left to remove');
             $this->assertFalse($rerun->keyDestroyed, 'idempotent: the key is already gone');
             $this->assertSame(1, $this->subjectErasedRows($connection, $scope), 'a no-op re-run does not self-audit');
@@ -89,6 +93,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 
             $result = $this->eraser()->execute($accountId);
 
+            $this->assertSame(SubjectStanding::NeverHeld, $result->standing);
             $this->assertFalse($result->liveRecordErased);
             $this->assertFalse($result->keyDestroyed);
             $this->assertFalse($result->erasedAnything(), 'a mistyped but well-formed id erases nothing');
@@ -107,8 +112,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             $em->flush();
 
             $accountId = Uuid::generate();
-            $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-            $em->flush();
+            $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
             $scope = 'BankAccount:' . $accountId;
             $this->assertSame(1, $this->liveKeys($connection, $scope));
@@ -138,8 +142,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             $em->flush();
 
             $accountId = Uuid::generate();
-            $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-            $em->flush();
+            $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
             $scope = 'BankAccount:' . $accountId;
             $this->assertSame(1, $this->liveKeys($connection, $scope));
@@ -166,8 +169,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             $em->flush();
 
             $accountId = Uuid::generate();
-            $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-            $em->flush();
+            $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
             $scope = 'BankAccount:' . $accountId;
             $connection->executeStatement('DELETE FROM bank_account WHERE id = :id', ['id' => $accountId]);
@@ -192,8 +194,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             $em->flush();
 
             $accountId = Uuid::generate();
-            $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-            $em->flush();
+            $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
             $scope = 'BankAccount:' . $accountId;
             $this->assertSame(1, $this->liveKeys($connection, $scope), 'a DEK was minted for the subject');
@@ -265,8 +266,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
         $em->flush();
 
         $accountId = Uuid::generate();
-        $em->persist(BankAccount::create($accountId, $bankId, 'Juan Pérez', 'ES9121000418450200051332'));
-        $em->flush();
+        $this->plantLoggedAccount($em, $accountId, FixedTenantContext::ORGANIZATION_ID, $bankId);
 
         $documentId = Uuid::generate();
         $connection->executeStatement(
@@ -287,9 +287,14 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             ],
         );
         $connection->executeStatement(
-            'INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) '
-            . "VALUES (:id, :account, :document, 'ownership-certificate', NOW())",
-            ['id' => Uuid::generate(), 'account' => $accountId, 'document' => $documentId],
+            'INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) '
+            . "VALUES (:id, :organization, :account, :document, 'ownership-certificate', NOW())",
+            [
+                'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'account' => $accountId,
+                'document' => $documentId,
+            ],
         );
 
         return $accountId;

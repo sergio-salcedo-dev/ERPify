@@ -18,9 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 /**
  * Exact-match counterpart to {@see DoctrineBankAccountCollectionSearchRepository}: the same read
  * composition (`BankAccount` JOINed to its owning `Bank`), but one `ba.iban = :iban` equality within the
- * organization of the joined bank, bound as parameters — never the generic filter engine, since this is one
- * fixed predicate rather than a client-tunable vocabulary. `bank_account.iban` is `unique`, so at most one row matches
- * a canonical value; {@see NonUniqueResultException} would signal that invariant is broken, not a
+ * organization of the account and of its bank, bound as parameters — never the generic filter engine, since this is one
+ * fixed predicate rather than a client-tunable vocabulary. The IBAN is unique within an organization, so at most
+ * one row matches a canonical value; {@see NonUniqueResultException} would signal that invariant is broken, not a
  * reachable input error, so it is left to propagate rather than caught.
  */
 #[AsAlias(BankAccountIbanLookupRepository::class)]
@@ -46,7 +46,8 @@ final readonly class DoctrineBankAccountIbanLookupRepository implements BankAcco
             ))
             ->from(BankAccount::class, 'ba')
             ->join(Bank::class, 'b', Join::ON, 'ba.bankId = b.id')
-            ->where('b.organizationId = :organizationId')
+            ->where('ba.organizationId = :organizationId')
+            ->andWhere('b.organizationId = :organizationId')
             ->andWhere('ba.iban = :iban')
             ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('iban', $canonicalIban)

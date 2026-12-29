@@ -109,8 +109,9 @@ something: `unscoped`, `no policy until` or a probe's `until`.
   cannot name a bank, nor evidence a document, of another organization (G3 probe 4).
 - `bank-account:gdpr:erase-subject` takes `--organization`; the encryption scope is unchanged.
 - G3 owes this story no clause any more (the account routes, less what mt-3 settled, the evidence's document, mt-6's,
-  and the realtime authorization, mt-10's); policies added; plan test for the trigram and keyset indexes as the runtime role, because the
-  trigram operators are not leakproof and the policy is applied before them. An account goes on checking that its bank is the
+  and the realtime authorization, mt-10's); policies added; plan test for the keyset indexes as the runtime role. The
+  trigram index on the holder's name is dropped: its operators are not leakproof, the policy is applied before them, and no
+  reader behind it ever used the index. An account goes on checking that its bank is the
   organization's own before it is written: the foreign key alone sees every bank.
 
 ### mt-6. Documents
@@ -164,7 +165,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 - Timeline, record history and every filter are tenant-scoped, and the timeline's own cursor fingerprint carries the
   organization; G3 owes this story no clause any more, over the three audit routes, the export among them. A row with
   no organization is returned to no organization, by list, by detail or by export.
-- Tenant-led indexes with a plan test; `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
+- Tenant-led indexes with a plan test. `idx_audit_log_action_trgm` meets mt-5's rule once the table has a policy: nothing
+  behind it reads a trigram index, so it goes, or its search is served another way. `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
   `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
 
 ### mt-10. Realtime

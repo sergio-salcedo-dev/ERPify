@@ -18,5 +18,5 @@ interface BankAccountSearchRepository
     /**
      * @return Page<BankAccount>
      */
-    public function search(string $bankId, SearchCriteria $criteria): Page;
+    public function search(string $organizationId, string $bankId, SearchCriteria $criteria): Page;
 }

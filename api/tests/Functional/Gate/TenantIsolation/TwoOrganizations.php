@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
@@ -128,7 +129,7 @@ final readonly class TwoOrganizations
                 ...$people,
                 ...$held,
                 ...$uploads,
-                ...$this->accounts($held['bank'], $uploads['evidenceDocument'] ?? '', $token),
+                ...$this->accounts($id, $held['bank'], $uploads['evidenceDocument'] ?? '', $token),
                 'auditRow' => $auditRow,
                 'correlation' => $correlation,
                 'otherAuditRow' => $this->auditRowOf($held['emptyBank']),
@@ -304,7 +305,7 @@ final readonly class TwoOrganizations
      *
      * @return array<string, string>
      */
-    private function accounts(string $bankId, string $documentId, string $token): array
+    private function accounts(string $organizationId, string $bankId, string $documentId, string $token): array
     {
         $accounts = [
             'bankAccount' => Uuid::generate(),
@@ -317,20 +318,21 @@ final readonly class TwoOrganizations
         ];
         $this->keep(BankAccount::create(
             $accounts['bankAccount'],
+            $organizationId,
             $bankId,
-            $accounts['holderName'],
-            $accounts['iban'],
+            new BankAccountDetails($accounts['holderName'], $accounts['iban']),
         ));
         $closed = BankAccount::create(
             $accounts['closedBankAccount'],
+            $organizationId,
             $bankId,
-            $accounts['closedHolderName'],
-            $accounts['closedIban'],
+            new BankAccountDetails($accounts['closedHolderName'], $accounts['closedIban']),
         );
         $closed->changeStatus(BankAccountStatus::CLOSED);
         $this->keep($closed);
         $this->keep(BankAccountEvidence::attach(
             $accounts['evidence'],
+            $organizationId,
             $accounts['bankAccount'],
             $documentId,
             EvidenceKind::OwnershipCertificate,

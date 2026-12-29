@@ -8,7 +8,7 @@ Feature: Update a bank account
   Scenario: Successfully update a bank account
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000001', '11111111-1111-7000-8000-000000000003', 'Original Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Original Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
     When I send a PUT request to "/backoffice/bank-accounts/acc1ed00-0000-7000-8000-000000000001" with body:
     """
     {
@@ -55,7 +55,7 @@ Feature: Update a bank account
   Scenario: A redundant update to the stored values is an idempotent no-op with no event
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000002', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'AT611904300234573201', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000002', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'AT611904300234573201', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
     When I send a PUT request to "/backoffice/bank-accounts/acc1ed00-0000-7000-8000-000000000002" with body:
     """
     {
@@ -99,7 +99,7 @@ Feature: Update a bank account
   Scenario: An IBAN differing only by a non-ASCII separator is the same account, not a change
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000003', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'CH9300762011623852957', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000003', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'CH9300762011623852957', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
     When I send a PUT request to "/backoffice/bank-accounts/acc1ed00-0000-7000-8000-000000000003" with body:
     """
     {
@@ -133,7 +133,7 @@ Feature: Update a bank account
   Scenario: Update an account to a grouped IBAN whose typed form passes the canonical ceiling
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000004', '11111111-1111-7000-8000-000000000003', 'Rekeyed Holder', 'NO9386011117947', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000004', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Rekeyed Holder', 'NO9386011117947', NULL, NULL, 'EUR', 'ACTIVE', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
     When I send a PUT request to "/backoffice/bank-accounts/acc1ed00-0000-7000-8000-000000000004" with body:
     """
     {
