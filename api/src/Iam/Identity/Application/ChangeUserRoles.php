@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -80,10 +81,12 @@ final readonly class ChangeUserRoles
         private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
         private ActorContextFactory $actorContext,
+        private AdministrationLock $administrationLock,
     ) {
     }
 
     /**
+     * @throws AdministrationNoLongerHeld       when the acting person no longer administers the organization (403)
      * @throws SelfRoleChangeForbidden          when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when demoting the last active administrator (409)
      * @throws NotAMember                       when the person is no member of the organization in context (409)
@@ -99,7 +102,7 @@ final readonly class ChangeUserRoles
 
         $replaced = $this->transactionManager->transactional(
             function () use ($userId, $roles): bool {
-                $this->administrators->lockAdministration();
+                $this->administrationLock->take();
 
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $standing = $this->changeMembership->standingForUpdate($userId) ?? throw new NotAMember($userId);

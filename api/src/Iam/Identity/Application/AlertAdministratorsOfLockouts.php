@@ -94,9 +94,13 @@ final readonly class AlertAdministratorsOfLockouts
                 $userId,
                 $organizationId,
             ));
-        }[] === $administered
-            ? $user->dischargeLockout($lockout)
-            : $user->markLockoutAlertOwed($lockout, $now);
+        }
+
+        if ([] === $administered) {
+            $user->dischargeLockout($lockout);
+        } else {
+            $user->markLockoutAlertOwed($lockout, $now);
+        }
 
         $this->users->save($user);
     }

@@ -86,7 +86,8 @@ Feature: Reset a forgotten password uniformly
     """
     { "token": "0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e03.behat-suspended-reset-secret", "password": "brand-new-strong-password" }
     """
-    Then the response status code should be 204
+    Then the response status code should be 200
+    And the JSON node "data.reason" should be equal to "access-suspended"
     And I execute the SQL query "SELECT id FROM iam_session WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61'"
     And there should have 0 records in SQL result
     And I send a "GET" request to "/me"

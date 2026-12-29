@@ -54,7 +54,7 @@
 #   - It does not reach references born in CONFIGURATION. A person id that arrives through a route default, a
 #     service argument or a YAML parameter is declared by no property, so no reflection over properties sees
 #     it. Open in PRODUCTION_SECURITY_CHECKLIST.md §7 ("A person's id persisted through configuration").
-#   - A class mapped over a VIEW is left out (`PersonReferences::MAPPED_VIEWS`, `organization_people` alone): it holds
+#   - A class mapped over a VIEW is left out (`TableEntities::MAPPED_VIEWS`, `organization_people` alone): it holds
 #     no row, and each table it reads has its own lines here.
 #   - It does not reach TABLES WITH NO DOCTRINE ENTITY. `audit_log.actor_id`, `audit_log.resource_id`,
 #     `audit_log.metadata` and `event_store.aggregate_id` are injected by `postGenerateSchema` listeners and

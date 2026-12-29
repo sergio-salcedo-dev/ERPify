@@ -56,6 +56,12 @@ final class InMemoryActiveAdministratorDirectory implements ActiveAdministratorD
     }
 
     #[Override]
+    public function includes(string $userId): bool
+    {
+        return $this->activeEntryFor($userId) ?? false;
+    }
+
+    #[Override]
     public function survivesRemovalOf(string $userId): bool
     {
         $this->askedWithout[] = $userId;

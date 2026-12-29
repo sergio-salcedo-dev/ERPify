@@ -69,6 +69,11 @@ final class GrantMissingMembershipCommand extends Command
             return Command::INVALID;
         }
 
+        return $this->give($io, $userId, ...$roles);
+    }
+
+    private function give(SymfonyStyle $io, string $userId, Role ...$roles): int
+    {
         try {
             $this->giveAccount->give($userId, ...$roles);
         } catch (Throwable $throwable) {

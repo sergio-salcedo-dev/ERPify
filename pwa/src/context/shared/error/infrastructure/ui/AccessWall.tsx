@@ -13,6 +13,7 @@ import { cn } from "@/components/cn";
 export const AccessWallVariant = {
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
+  PASSWORD_SET_SUSPENDED: "password-set-suspended",
   INVALID_LINK: "invalid-link",
   INVALID_RESET_LINK: "invalid-reset-link",
 } as const;
@@ -64,6 +65,16 @@ function useWallCopy(variant: AccessWallVariant): AccessWallCopy {
         status: t("wall.suspended.status"),
         title: t("wall.suspended.title"),
         description: t("wall.suspended.body"),
+        actions: [signIn],
+      };
+    // The password was replaced and the link spent, so the body says both: the credential is good, and it opens
+    // nothing until an administrator restores the access.
+    case AccessWallVariant.PASSWORD_SET_SUSPENDED:
+      return {
+        icon: PauseCircle,
+        status: t("wall.suspended.status"),
+        title: t("wall.passwordSetSuspended.title"),
+        description: t("wall.passwordSetSuspended.body"),
         actions: [signIn],
       };
     case AccessWallVariant.DEACTIVATED:

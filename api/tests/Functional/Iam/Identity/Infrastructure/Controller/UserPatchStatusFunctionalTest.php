@@ -112,11 +112,10 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
         $this->assertSame('ACTIVE', $this->statusOf($actorId));
     }
 
-    public function testSuspendingTheLastActiveAdministratorIsARealConflictWithoutMutating(): void
+    public function testAnAdministratorWhoStoppedBeingOneChangesNobodysStatus(): void
     {
-        // Clear every administrator, seat the actor, seed one ADMIN target and take the actor out of the pool:
-        // the target is now the SOLE active administrator, so the production directory adapter — not a test
-        // double — answers 409 when it is the target.
+        // The session was admitted and carries the permission; the account behind it is no longer one of an active
+        // administrator when the organization is held, and the production directory adapter is what says so.
         $this->demoteEveryAdministrator();
         $this->authenticateAdminClient($this->client);
         $actorId = $this->soleActiveAdministratorId();
@@ -132,10 +131,9 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
             content: '{"status":"DEACTIVATED","currentPassword":"functional-password"}',
         );
 
-        self::assertResponseStatusCodeSame(409);
+        self::assertResponseStatusCodeSame(403);
         self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
-        $this->assertSame('last-active-administrator-protected', $this->problemType());
-        // The guard runs before the aggregate mutates: the lone admin stays ACTIVE.
+        $this->assertSame('administration-no-longer-held', $this->problemType());
         $this->assertSame('ACTIVE', $this->statusOf(self::TARGET_ID));
     }
 

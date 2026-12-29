@@ -134,6 +134,31 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         });
     }
 
+    public function testOnlyWhoAdministersThisOrganizationNowIsIncluded(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
+            $this->seed(self::SUSPENDED_ADMIN, 'suspended-admin@erpify.test', [Role::ADMIN->value], 'SUSPENDED');
+            $this->seed(self::DEACTIVATED_ADMIN, 'deactivated-admin@erpify.test', [Role::ADMIN->value], 'DEACTIVATED');
+            $this->seed(self::ACTIVE_VIEWER, 'viewer@erpify.test', [Role::VIEWER->value]);
+            $this->seed(
+                self::ADMIN_B,
+                'admin-b@erpify.test',
+                [Role::ADMIN->value],
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+
+            $this->assertTrue($this->directory->includes(self::ADMIN_A));
+            $this->assertTrue($this->directory->includes(\strtoupper(self::ADMIN_A)));
+
+            foreach (
+                [self::SUSPENDED_ADMIN, self::DEACTIVATED_ADMIN, self::ACTIVE_VIEWER, self::ADMIN_B, self::UNKNOWN_ID] as $id
+            ) {
+                $this->assertFalse($this->directory->includes($id), $id);
+            }
+        });
+    }
+
     public function testAnIdentityOutsideTheActiveAdminSetIsRemovedFromNothing(): void
     {
         $this->inRolledBackTransaction(function (): void {

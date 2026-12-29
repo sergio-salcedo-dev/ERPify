@@ -387,6 +387,9 @@ export interface ApiSchemas {
     erased: string[];
     remaining: string[];
   };
+  SessionNotOpenedResource: {
+    reason: string;
+  };
   SessionResource: {
     id: string;
     device: string;
@@ -1060,6 +1063,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["AcceptInvitationRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };
@@ -1078,6 +1084,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["ChangeMyPasswordRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };
@@ -1222,6 +1231,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["ResetPasswordRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };

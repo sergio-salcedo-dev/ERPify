@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Application;
 
 use DateInterval;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitedIdentityUnavailable;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
@@ -32,6 +34,10 @@ use SensitiveParameter;
  * person, their roles and their membership are the other organization's, so the roles asked for here are neither kept
  * nor audited, the person is not in this organization's list, and the link is refused. An address this organization
  * invited or counts as a member is refused as a duplicate, which tells it nothing it did not know.
+ *
+ * **An invitation that hands out `ADMIN` is an act on who administers the organization**, so it waits for the others and
+ * is refused to somebody who stopped being an administrator meanwhile ({@see AdministrationLock}). Nothing is written
+ * then, whoever the address belongs to.
  *
  * The single reusable use case behind both the CLI now and the management HTTP surface later (OCP): the command
  * is a thin adapter over the returned {@see IssuedInvitation}; a future endpoint wraps the very same call. The
@@ -64,9 +70,14 @@ final readonly class SendInvitation
         private Clock $clock,
         private TenantContext $tenant,
         private OrganizationMembers $members,
+        private AdministrationLock $administrationLock,
     ) {
     }
 
+    /**
+     * @throws AdministrationNoLongerHeld when it hands out ADMIN and the acting person no longer administers the
+     *                                    organization (403)
+     */
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): IssuedInvitation
     {
         $invitationId = Uuid::generate();
@@ -74,6 +85,10 @@ final readonly class SendInvitation
 
         $recipientEmail = $this->transactionManager->transactional(
             function () use ($invitationId, $email, $generated, $roles): string {
+                if (\in_array(Role::ADMIN, $roles, true)) {
+                    $this->administrationLock->take();
+                }
+
                 [$invitation, $address] = $this->issue($invitationId, $email, $generated->token, ...$roles);
                 $invitation->markSent();
 

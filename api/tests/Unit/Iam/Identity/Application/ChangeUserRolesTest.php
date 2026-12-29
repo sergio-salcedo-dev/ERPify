@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -285,6 +287,24 @@ final class ChangeUserRolesTest extends TestCase
     }
 
     /**
+     * The request was admitted while they administered the organization; the lock is where they are asked again.
+     */
+    public function testSomebodyWhoStoppedAdministeringMeanwhileChangesNobodysRoles(): void
+    {
+        $membership = $this->member(Role::VIEWER);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
+
+        try {
+            $this->useCase(ActorContext::forUser(self::OTHER_ADMIN_ID))->run(UserMother::DEFAULT_ID, Role::ADMIN);
+            $this->fail('Expected AdministrationNoLongerHeld.');
+        } catch (AdministrationNoLongerHeld) {
+            $this->assertSame([], $this->users->forUpdateCalls);
+            $this->assertSame([Role::VIEWER], $membership->standing()->roles);
+            $this->assertNothingHappened();
+        }
+    }
+
+    /**
      * @param list<Role> $roles
      */
     #[DataProvider('provideAnAdministratorCannotChangeTheirOwnRolesCases')]
@@ -324,6 +344,7 @@ final class ChangeUserRolesTest extends TestCase
     public function testAnAdministratorMayChangeAnotherPersonsRoles(): void
     {
         $membership = $this->member(Role::VIEWER);
+        $this->directory = new InMemoryActiveAdministratorDirectory([self::OTHER_ADMIN_ID => true]);
 
         $this->useCase(ActorContext::forUser(self::OTHER_ADMIN_ID))->run(UserMother::DEFAULT_ID, Role::EDITOR);
 
@@ -362,6 +383,10 @@ final class ChangeUserRolesTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             new FixedActorContextFactory($actor ?? ActorContext::system()),
+            new AdministrationLock(
+                $this->directory,
+                new FixedActorContextFactory($actor ?? ActorContext::system()),
+            ),
         );
     }
 }

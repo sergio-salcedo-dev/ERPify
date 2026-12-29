@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
+use Closure;
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -21,6 +23,7 @@ use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Process\Process;
@@ -66,24 +69,108 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         parent::tearDown();
     }
 
+    /**
+     * Whichever goes first and however it takes an administrator away, the other one waits and is then judged by what
+     * the first left.
+     *
+     * @param Closure(self, string): void $first
+     */
     #[Test]
-    public function theLastTwoOfOneOrganizationAreNotBothSuspendedWhileAnotherKeepsItsOwn(): void
-    {
-        [$first, $second] = $this->mine;
+    #[DataProvider('provideTheLastTwoOfOneOrganizationAreNotBothTakenAwayWhileAnotherKeepsItsOwnCases')]
+    public function theLastTwoOfOneOrganizationAreNotBothTakenAwayWhileAnotherKeepsItsOwn(
+        Closure $first,
+        string $second,
+        bool $reversed,
+    ): void {
+        [$goesFirst, $stays] = $reversed ? \array_reverse($this->mine) : $this->mine;
 
-        $rival = $this->service(TransactionManager::class)->transactional(function () use ($first, $second): Process {
-            $this->service(ChangeUserStatus::class)->suspend($first);
-            $rival = $this->rival('suspend', FixedTenantContext::ORGANIZATION_ID, $second);
-            $this->untilItWaitsFor($this->connection, $rival);
+        $rival = $this->service(TransactionManager::class)->transactional(
+            function () use ($first, $second, $goesFirst, $stays): Process {
+                $first($this, $goesFirst);
+                $rival = $this->rival($second, FixedTenantContext::ORGANIZATION_ID, $stays);
+                $this->untilItWaitsFor($this->connection, $rival);
 
-            return $rival;
-        });
+                return $rival;
+            },
+        );
 
         $this->assertSame('last-active-administrator-protected', $this->outcomeOf($rival));
-        $this->assertSame(
-            [$second, ...$this->theirs],
-            $this->activeMembers(),
+        $this->assertSame([$stays, ...$this->theirs], $this->activeAdministrators());
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self, string): void, string, bool}>
+     */
+    public static function provideTheLastTwoOfOneOrganizationAreNotBothTakenAwayWhileAnotherKeepsItsOwnCases(): iterable
+    {
+        $suspension = static fn (self $test, string $userId) => $test->service(ChangeUserStatus::class)
+            ->suspend($userId)
+        ;
+        $demotion = static fn (self $test, string $userId) => $test->service(ChangeUserRoles::class)
+            ->run($userId, Role::EDITOR)
+        ;
+
+        yield 'two suspensions' => [$suspension, 'suspend', false];
+        yield 'two suspensions, the other way round' => [$suspension, 'suspend', true];
+        yield 'two demotions' => [$demotion, 'demote', false];
+        yield 'two demotions, the other way round' => [$demotion, 'demote', true];
+        yield 'a suspension after a demotion' => [$demotion, 'suspend', false];
+        yield 'a demotion after a suspension' => [$suspension, 'demote', false];
+        yield 'a deactivation after a demotion' => [$demotion, 'deactivate', false];
+    }
+
+    /**
+     * The request of the second administrator was admitted while they still were one. Whatever it hands out or takes
+     * away, it waits for the demotion and is then refused.
+     */
+    #[Test]
+    #[DataProvider('provideWhoLosesTheRoleMeanwhileChangesNobodyCases')]
+    public function whoLosesTheRoleMeanwhileChangesNobody(string $act, string $statusOfTheSubject): void
+    {
+        [, $demoted] = $this->mine;
+        $organizationId = FixedTenantContext::ORGANIZATION_ID;
+        $subject = $this->memberOf($organizationId, Role::VIEWER, $statusOfTheSubject);
+
+        $rival = $this->service(TransactionManager::class)->transactional(
+            function () use ($act, $demoted, $organizationId, $subject): Process {
+                $this->service(ChangeUserRoles::class)->run($demoted, Role::EDITOR);
+                $rival = $this->rival(
+                    $act,
+                    $organizationId,
+                    'invite-administrator' === $act ? 'invited-meanwhile@erpify.test' : $subject,
+                    $demoted,
+                );
+                $this->untilItWaitsFor($this->connection, $rival);
+
+                return $rival;
+            },
         );
+
+        $this->assertSame('administration-no-longer-held', $this->outcomeOf($rival));
+        $this->assertSame(
+            ['ACTIVE ' . $statusOfTheSubject . ' ["VIEWER"]'],
+            OwnerConnection::beside($this->connection)->fetchFirstColumn(
+                "SELECT concat_ws(' ', u.status, m.status, m.roles) FROM membership m "
+                . 'JOIN identity_user u ON u.id = m.user_id WHERE m.user_id = ?',
+                [$subject],
+            ),
+        );
+        $this->assertSame(
+            [],
+            OwnerConnection::beside($this->connection)->fetchFirstColumn('SELECT id FROM iam_invitation'),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideWhoLosesTheRoleMeanwhileChangesNobodyCases(): iterable
+    {
+        yield 'promote' => ['promote', 'ACTIVE'];
+        yield 'suspend' => ['suspend', 'ACTIVE'];
+        yield 'reinstate' => ['reinstate', 'SUSPENDED'];
+        yield 'deactivate' => ['deactivate', 'ACTIVE'];
+        yield 'invite an administrator' => ['invite-administrator', 'ACTIVE'];
     }
 
     /**
@@ -138,7 +225,23 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         ;
     }
 
+    /**
+     * @return list<mixed> in the order they were created
+     */
+    private function activeAdministrators(): array
+    {
+        return OwnerConnection::beside($this->connection)->fetchFirstColumn(
+            "SELECT user_id FROM membership WHERE status = 'ACTIVE' AND CAST(roles AS jsonb) @> '[\"ADMIN\"]' "
+            . 'ORDER BY user_id',
+        );
+    }
+
     private function administratorOf(string $organizationId): string
+    {
+        return $this->memberOf($organizationId, Role::ADMIN);
+    }
+
+    private function memberOf(string $organizationId, Role $role, string $status = 'ACTIVE'): string
     {
         $userId = Uuid::generate();
         $user = User::register(
@@ -148,7 +251,7 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         );
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
-        $this->seatMember($userId, $organizationId, [Role::ADMIN->value]);
+        $this->seatMember($userId, $organizationId, [$role->value], $status);
 
         return $userId;
     }

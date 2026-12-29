@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Http;
 
 use Erpify\Iam\Identity\Application\CompletePasswordReset;
+use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordRecoveryThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
+use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -28,7 +31,8 @@ use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
  * rather than duplicating it. That collaborator also contains a refused re-login: by the time it runs the token
  * is spent and the credential replaced, so the wall must not turn a reset that committed into a 403. All the
  * identity's prior sessions were revoked inside the use case, so the freshly minted one
- * is the only live session (reset everywhere, then sign in here). Answers **204** with the session cookie.
+ * is the only live session (reset everywhere, then sign in here). Answers **204** with the session cookie, or
+ * **200** {@see SessionNotOpenedResource} to a person whose organization suspended them.
  *
  * CSRF is defence in depth, not the primary control: same-origin is enforced by {@see RecoveryOriginListener}
  * (403), and the reset token itself is single-use and opaque. The native stateless CSRF token
@@ -54,6 +58,7 @@ final readonly class CompletePasswordResetController
         private PasswordHasher $passwordHasher,
         private ReauthenticateDeviceBestEffort $reauthenticateDevice,
         private PasswordRecoveryThrottle $throttle,
+        private ResourceResponder $resourceResponder,
     ) {
     }
 
@@ -75,7 +80,13 @@ final readonly class CompletePasswordResetController
         // reusing the native id regeneration and the session-minting listener. The aggregate is re-read first,
         // because the two effects above — a session revoke and a blocking SMTP send — are a wide enough window
         // for an administrator to have walled this identity since the transaction committed.
-        $this->reauthenticateDevice->reauthenticate($grant->email, $grant->secondStep);
+        $outcome = $this->reauthenticateDevice->reauthenticate($grant->email, $grant->secondStep);
+
+        if (ReauthenticationOutcome::AccessSuspended === $outcome) {
+            return $this->resourceResponder->respond(
+                new SessionNotOpenedResource(SessionNotOpenedResource::ACCESS_SUSPENDED),
+            );
+        }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

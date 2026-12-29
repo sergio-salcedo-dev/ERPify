@@ -33,22 +33,22 @@ final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdmin
     }
 
     #[Override]
+    public function includes(string $userId): bool
+    {
+        return \in_array(\strtolower($userId), $this->active(), true);
+    }
+
+    #[Override]
     public function survivesRemovalOf(string $userId): bool
     {
-        $active = $this->connection->fetchFirstColumn(
-            'SELECT id FROM identity_user WHERE status = :active AND id = ANY(CAST(:administrators AS uuid[]))',
-            [
-                'active' => IdentityStatus::ACTIVE->value,
-                'administrators' => UuidArray::literal($this->administrators->ids()),
-            ],
-        );
+        $active = $this->active();
 
         // Only the SOLE member of the set drains it, which is one comparison and not two questions. With anyone else in
         // the set an administrator remains whatever the subject is; and somebody the set never held is removed from
         // nothing, so refusing there would answer them with a conflict about an invariant their change does not touch.
         // The comparison is case-insensitive because `Uuid::ensure()` validates a route id without normalising its
-        // casing. An id that is not a string cannot come out of a `uuid` column; it would count as somebody else.
-        return 1 !== \count($active) || !\is_string($active[0]) || 0 !== \strcasecmp($active[0], $userId);
+        // casing.
+        return 1 !== \count($active) || 0 !== \strcasecmp($active[0], $userId);
     }
 
     #[Override]
@@ -66,5 +66,21 @@ final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdmin
         );
 
         return $this->administrators->includeAnywhere($userId);
+    }
+
+    /**
+     * @return list<string> in lower case, as the store spells them
+     */
+    private function active(): array
+    {
+        $ids = $this->connection->fetchFirstColumn(
+            'SELECT id FROM identity_user WHERE status = :active AND id = ANY(CAST(:administrators AS uuid[]))',
+            [
+                'active' => IdentityStatus::ACTIVE->value,
+                'administrators' => UuidArray::literal($this->administrators->ids()),
+            ],
+        );
+
+        return \array_values(\array_filter($ids, \is_string(...)));
     }
 }

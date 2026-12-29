@@ -27,9 +27,15 @@ use Override;
  * `organization_people` is who an organization's register shows. It runs as whoever reads it, so the policies of the
  * tables under it hold.
  *
- * `down()` refuses with more than one organization: a role held in one of them would become a role in all.
+ * `down()` refuses with more than one organization: a role held in one of them would become a role in all. The previous
+ * version sends the alert of a lockout from the counters and reads no owed row of one, so a lockout whose alert waits is
+ * owed again and its row goes. It counts for administrators alone, so everybody else owes nothing.
+ *
+ * Both need a role no policy filters. The tables force their policies on their own owner, so for any other role a copy
+ * would match no row, report nothing, and be followed by the end of the only place the roles were in. Both also check
+ * the copy before they drop what it came from.
  */
-final class Version20261229075243 extends AbstractMigration
+final class Version20261229110000 extends AbstractMigration
 {
     #[Override]
     public function getDescription(): string
@@ -40,6 +46,8 @@ final class Version20261229075243 extends AbstractMigration
     #[Override]
     public function up(Schema $schema): void
     {
+        $this->refuseARoleThePoliciesFilter();
+
         $ofNoOrganization = $this->connection->fetchOne(
             "SELECT COUNT(*) FROM identity_user u WHERE u.status <> 'REVOKED' "
             . 'AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id)',
@@ -66,6 +74,18 @@ final class Version20261229075243 extends AbstractMigration
             UPDATE membership m
             SET status = 'SUSPENDED'
             WHERE NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.id = m.user_id)
+            SQL);
+
+        $this->addSql(<<<'SQL'
+            DO $$ BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM membership m JOIN identity_user u ON u.id = m.user_id
+                    WHERE CAST(m.roles AS jsonb) <> CAST(u.roles AS jsonb)
+                       OR (m.status = 'SUSPENDED') <> (u.status = 'SUSPENDED')
+                ) THEN
+                    RAISE EXCEPTION 'A membership does not say what the account said; the roles were not dropped.';
+                END IF;
+            END $$
             SQL);
 
         $this->addSql(<<<'SQL'
@@ -124,6 +144,7 @@ final class Version20261229075243 extends AbstractMigration
     #[Override]
     public function down(Schema $schema): void
     {
+        $this->refuseARoleThePoliciesFilter();
         $this->abortIf(
             true === $this->connection->fetchOne('SELECT COUNT(*) > 1 FROM organization'),
             'With more than one organization the previous version would give a person, in every one of them, the roles '
@@ -133,6 +154,13 @@ final class Version20261229075243 extends AbstractMigration
         $this->addSql('DROP VIEW organization_people');
         $this->addSql('ALTER TABLE event_store DROP CONSTRAINT event_store_membership_has_organization');
 
+        $this->addSql(<<<'SQL'
+            UPDATE identity_user
+            SET lockout_reported_seq = lockout_seq - 1, lockout_alerted_at = NULL
+            WHERE lockout_seq > 0
+              AND id IN (SELECT user_id FROM identity_owed_administrator_alert WHERE kind = 'sign-in-lock')
+            SQL);
+        $this->addSql("DELETE FROM identity_owed_administrator_alert WHERE kind = 'sign-in-lock'");
         $this->addSql('ALTER TABLE identity_owed_administrator_alert DROP organization_id');
         $this->addSql('ALTER TABLE identity_user RENAME lockout_seq TO privileged_lockout_seq');
         $this->addSql('ALTER TABLE identity_user RENAME lockout_reported_seq TO privileged_lockout_reported_seq');
@@ -148,8 +176,35 @@ final class Version20261229075243 extends AbstractMigration
             SQL);
         $this->addSql("UPDATE identity_user SET roles = '[]' WHERE roles IS NULL");
         $this->addSql('ALTER TABLE identity_user ALTER roles SET NOT NULL');
+        $this->addSql(<<<'SQL'
+            DO $$ BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM membership m JOIN identity_user u ON u.id = m.user_id
+                    WHERE CAST(m.roles AS jsonb) <> CAST(u.roles AS jsonb)
+                       OR (m.status = 'SUSPENDED' AND u.status = 'ACTIVE')
+                ) THEN
+                    RAISE EXCEPTION 'An account does not say what the membership said; the roles were not dropped.';
+                END IF;
+            END $$
+            SQL);
+        $this->addSql(<<<'SQL'
+            UPDATE identity_user
+            SET privileged_lockout_reported_seq = privileged_lockout_seq
+            WHERE NOT CAST(roles AS jsonb) @> '["ADMIN"]'
+            SQL);
 
         $this->addSql('ALTER TABLE membership DROP status');
         $this->addSql('ALTER TABLE membership DROP roles');
+    }
+
+    private function refuseARoleThePoliciesFilter(): void
+    {
+        $this->abortIf(
+            true !== $this->connection->fetchOne(
+                'SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user',
+            ),
+            'The policies of the tables filter this role, so it would copy nobody and then drop the only copy. Run the '
+            . 'migrations as the owner the deployment declares, who is a superuser or has BYPASSRLS.',
+        );
     }
 }

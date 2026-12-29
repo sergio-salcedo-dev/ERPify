@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
@@ -238,6 +240,39 @@ final class FulfilIdentityErasureTest extends TestCase
         )->execute(UserMother::DEFAULT_ID);
     }
 
+    /**
+     * The account is not one organization's to erase while another one has the person too. The invitations go before the
+     * question and come back with the transaction, which nothing here can show.
+     */
+    public function testAPersonOfAnotherOrganizationTooIsNotErasedAndNothingIsTouched(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $anonymiser = new RecordingAuditActorAnonymiser(matchCount: 3);
+        $sessions = new InMemorySessionRepository();
+        $memberships = new InMemoryMembershipRepository();
+        $audit = new RecordingAuditLogger();
+
+        try {
+            $this->useCase(
+                $users,
+                new InMemoryPasswordResetTokenRepository(),
+                $audit,
+                $anonymiser,
+                $sessions,
+                new InMemoryActiveAdministratorDirectory([self::ACTING_ADMIN_ID => true]),
+                memberships: $memberships,
+                accountActs: AccountActs::onAPersonOfAnotherOrganizationToo(UserMother::DEFAULT_ID),
+            )->execute(UserMother::DEFAULT_ID);
+            $this->fail('Expected AccountNotManageable.');
+        } catch (AccountNotManageable) {
+            $this->assertFalse($users->removeCalled);
+            $this->assertSame([], $anonymiser->anonymisedActorIds);
+            $this->assertSame([], $sessions->deleteAllCalls);
+            $this->assertSame([], $memberships->deleteAllForUserCalls);
+            $this->assertSame([], $audit->records);
+        }
+    }
+
     public function testAnActorCannotEraseTheirOwnIdentity(): void
     {
         $users = new InMemoryUserRepository(UserMother::create());
@@ -386,6 +421,7 @@ final class FulfilIdentityErasureTest extends TestCase
         ?InMemoryMembershipRepository $memberships = null,
         ?InMemoryInvitationRepository $invitations = null,
         ?RecordingEventStoreSubjectAnonymiser $eventAnonymiser = null,
+        ?AccountActPolicy $accountActs = null,
     ): FulfilIdentityErasure {
         return new FulfilIdentityErasure(
             new EraseIdentitySubject(
@@ -413,7 +449,7 @@ final class FulfilIdentityErasureTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
-            AccountActs::onAPersonOfNoOtherOrganization(),
+            $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 

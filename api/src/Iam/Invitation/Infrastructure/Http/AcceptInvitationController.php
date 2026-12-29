@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAcceptThrottle;
+use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -59,6 +62,7 @@ final readonly class AcceptInvitationController
         private PasswordHasher $passwordHasher,
         private ReauthenticateDeviceBestEffort $reauthenticateDevice,
         private InvitationAcceptThrottle $throttle,
+        private ResourceResponder $resourceResponder,
     ) {
     }
 
@@ -81,7 +85,16 @@ final readonly class AcceptInvitationController
         // An INVITED identity cannot hold a factor — a factor is enrolled only behind `ensureActive()`, and nothing
         // enters INVITED but a fresh invitation — so there is no second step to ask; the re-login's backstop refuses
         // the statement if that ever stops being true.
-        $this->reauthenticateDevice->reauthenticate($accepted->email, SecondStep::notRequired($accepted->userId));
+        $outcome = $this->reauthenticateDevice->reauthenticate(
+            $accepted->email,
+            SecondStep::notRequired($accepted->userId),
+        );
+
+        if (ReauthenticationOutcome::AccessSuspended === $outcome) {
+            return $this->resourceResponder->respond(
+                new SessionNotOpenedResource(SessionNotOpenedResource::ACCESS_SUSPENDED),
+            );
+        }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

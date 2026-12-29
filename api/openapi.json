@@ -1280,6 +1280,25 @@
                     }
                 },
                 "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SessionNotOpenedResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
                     "204": {
                         "description": "No body."
                     },
@@ -1342,6 +1361,25 @@
                     }
                 },
                 "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SessionNotOpenedResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
                     "204": {
                         "description": "No body."
                     },
@@ -2550,6 +2588,25 @@
                     }
                 },
                 "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SessionNotOpenedResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
                     "204": {
                         "description": "No body."
                     },
@@ -4917,6 +4974,18 @@
                     "seriesId",
                     "erased",
                     "remaining"
+                ],
+                "additionalProperties": false
+            },
+            "SessionNotOpenedResource": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reason"
                 ],
                 "additionalProperties": false
             },

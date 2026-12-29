@@ -140,6 +140,10 @@ src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domai
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Enum\IdentityStatus
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\InviteUser
+# An invitation that hands out ADMIN waits for the other changes of who administers the organization, and its refusal is
+# the one Identity publishes for all of them.
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\AdministrationLock
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\GrantMembership
 src/Iam/Invitation/Application/ResendInvitation.php => Erpify\Iam\Identity\Domain\Repository\UserRepository
 # Revoking an invitation withdraws the identity it provisioned in the same transaction (INVITED -> REVOKED),
@@ -158,6 +162,8 @@ src/Iam/Invitation/Application/RevokeInvitation.php => Erpify\Iam\Identity\Appli
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort
+src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome
+src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource
 # The re-login of the accepting device states what the second step concluded (ADR two-step-verification D5): an
 # INVITED identity holds no factor, so the controller hands Identity's own statement type, "not required".
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\SecondStep

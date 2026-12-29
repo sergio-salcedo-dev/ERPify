@@ -60,9 +60,13 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
             throw new LogicException("An organization is held for its caller's transaction; it was called outside.");
         }
 
-        $connection->fetchOne(
+        $held = $connection->fetchOne(
             'SELECT 1 FROM organization WHERE id = CAST(:id AS uuid) FOR NO KEY UPDATE',
             ['id' => $id],
         );
+
+        if (false === $held) {
+            throw new LogicException('The organization to hold is not there, so nobody would wait for this caller.');
+        }
     }
 }

@@ -117,6 +117,16 @@ describe("TokenActionScreen — accept outcomes", () => {
     expect(login).not.toHaveBeenCalled();
   });
 
+  it("says the password is saved and the access suspended, without probing for a session", async () => {
+    outcome = { kind: AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS };
+    renderWithIntl(<TokenActionScreen />);
+    submitWithPassword("a-strong-password");
+
+    expect(await screen.findByTestId("access-wall--password-set-suspended")).toBeInTheDocument();
+    expect(screen.queryByTestId("accept-invitation-form")).not.toBeInTheDocument();
+    expect(login).not.toHaveBeenCalled();
+  });
+
   it("maps a server password violation onto the password field", async () => {
     const violations: ProblemViolation[] = [
       { field: "password", message: "La contraseña es demasiado débil.", code: "weak" },

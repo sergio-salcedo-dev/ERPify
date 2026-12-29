@@ -94,11 +94,10 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
     /**
      * @throws JsonException
      */
-    public function testDemotingTheLastActiveAdministratorIsARealConflictWithoutMutating(): void
+    public function testAnAdministratorWhoStoppedBeingOneChangesNobodysRoles(): void
     {
-        // Clear every administrator, seat the actor, seed one ADMIN target and take the actor out of the pool:
-        // the target is now the SOLE active administrator, so the production directory adapter — not a test
-        // double — answers 409 when its ADMIN is taken away.
+        // The session was admitted and carries the permission; the account behind it is no longer one of an active
+        // administrator when the organization is held, and the production directory adapter is what says so.
         $this->demoteEveryAdministrator();
         $this->authenticateAdminClient($this->client);
         $actorId = $this->soleActiveAdministratorId();
@@ -109,12 +108,9 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
 
         $this->request(self::TARGET_ID, '{"roles":["EDITOR"],"currentPassword":"functional-password"}');
 
-        self::assertResponseStatusCodeSame(409);
+        self::assertResponseStatusCodeSame(403);
         self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
-        // Pin the marker, not just the status: any other conflict would also answer 409, and the wired
-        // directory adapter is precisely what this test exists to prove.
-        $this->assertSame('last-active-administrator-protected', $this->problemString('type'));
-        // The guard runs before the aggregate mutates: the lone admin keeps its ADMIN.
+        $this->assertSame('administration-no-longer-held', $this->problemString('type'));
         $this->assertContains('ADMIN', $this->rolesOf(self::TARGET_ID));
     }
 
@@ -144,26 +140,6 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('validation-failed', $this->problemString('type'));
         $this->assertSame([Role::VIEWER->value], $this->rolesOf(self::TARGET_ID));
-    }
-
-    /**
-     * @throws JsonException
-     */
-    public function testTheGuardStaysSilentWhenTheSoleAdministratorKeepsAdmin(): void
-    {
-        // Same single-administrator setup as the conflict above; the only difference is that ADMIN is kept, so
-        // nobody leaves the active-admin pool and the guard is never consulted.
-        $this->demoteEveryAdministrator();
-        $this->authenticateAdminClient($this->client);
-        $actorId = $this->soleActiveAdministratorId();
-        $this->resetTarget();
-        $this->persistTarget([Role::ADMIN->value]);
-        $this->closeTheActorsAccountBeneathItsSession($actorId);
-        $this->assertSame(self::TARGET_ID, $this->soleActiveAdministratorId());
-
-        $data = $this->patchRoles(self::TARGET_ID, ['ADMIN', 'EDITOR'], expectedStatusCode: 200);
-
-        $this->assertSame(['ADMIN', 'EDITOR'], $this->node($data, 'roles'));
     }
 
     /**

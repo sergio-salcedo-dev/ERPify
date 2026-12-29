@@ -26,8 +26,9 @@ use Throwable;
  * where the response can be truthful because nothing is mid-flight.
  *
  * **A suspended person is not signed in, and that is no failure.** They may still replace their own credential, which
- * is their account's and not the organization's, and the sign-in page then tells them why they get no further. So
- * nothing is logged: a line at `critical` for an ordinary refusal is one anybody suspended could raise at will.
+ * is their account's and not the organization's. Nothing is logged, since a line at `critical` for an ordinary refusal
+ * is one anybody suspended could raise at will, and the caller is told: it answers that the credential changed and no
+ * session was opened, because the password sign-in that would come next is a uniform 401 that explains nothing.
  *
  * It is a collaborator rather than a `try`/`catch` in each controller for the reason this branch keeps
  * meeting: the same policy written three times is the divergence it exists to prevent, and here the three
@@ -53,17 +54,21 @@ final readonly class ReauthenticateDeviceBestEffort
     ) {
     }
 
-    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): void
+    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): ReauthenticationOutcome
     {
         try {
             $this->reauthenticateDevice->reauthenticate($emailIdentifier, $secondStep);
+
+            return ReauthenticationOutcome::SignedIn;
         } catch (AccountSuspended) {
-            return;
+            return ReauthenticationOutcome::AccessSuspended;
         } catch (Throwable $throwable) {
             $this->logger->critical(
                 'The credential was replaced but the caller could not be re-authenticated.',
                 ['exception' => $throwable],
             );
+
+            return ReauthenticationOutcome::Failed;
         }
     }
 }

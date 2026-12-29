@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ChangeMyPassword;
+use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\ChangeMyPasswordRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
@@ -55,7 +58,8 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * Its containment is the collaborator's, not this controller's, because all three flows that re-authenticate
  * owe the caller the same treatment and a copy each is how they would stop agreeing.
  *
- * Answers **204** with the refreshed session cookie and no body.
+ * Answers **204** with the refreshed session cookie and no body, or **200** {@see SessionNotOpenedResource} to a
+ * person suspended while the request was in flight: one suspended before it never gets here.
  */
 #[Route('/me/password', name: self::ROUTE_NAME, methods: ['POST'])]
 final readonly class ChangeMyPasswordController
@@ -67,6 +71,7 @@ final readonly class ChangeMyPasswordController
         private PasswordHasher $passwordHasher,
         private ReauthenticateDeviceBestEffort $reauthenticateDevice,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
+        private ResourceResponder $resourceResponder,
     ) {
     }
 
@@ -94,7 +99,13 @@ final readonly class ChangeMyPasswordController
             $request->code,
         );
 
-        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $grant->secondStep);
+        $outcome = $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $grant->secondStep);
+
+        if (ReauthenticationOutcome::AccessSuspended === $outcome) {
+            return $this->resourceResponder->respond(
+                new SessionNotOpenedResource(SessionNotOpenedResource::ACCESS_SUSPENDED),
+            );
+        }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

@@ -77,9 +77,9 @@ final readonly class UserProvider implements UserProviderInterface, PasswordUpgr
         // same one an unknown email gets, timing floor included: a caller learns nothing from the difference,
         // and the integrity fault stays loud in the logs rather than in the response.
         //
-        // Fail-closed is right for the credential and wrong for the roles, which `User::roles()` filters
-        // instead: an unreadable credential means the identity cannot prove anything, while an unreadable
-        // role, under a grant-only policy, means only that one grant is unavailable.
+        // Fail-closed is right for the credential and wrong for the roles, which the membership filters instead:
+        // an unreadable credential means the identity cannot prove anything, while an unreadable role, under a
+        // grant-only policy, means only that one grant is unavailable.
         try {
             $securityUser->getPassword();
         } catch (InvalidHashedPassword) {

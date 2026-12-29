@@ -691,6 +691,8 @@ deptrac:
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Domain\Enum\IdentityStatus
         Erpify\Iam\Invitation\Application\SendInvitation:
+            - Erpify\Iam\Identity\Application\AdministrationLock
+            - Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
             - Erpify\Iam\Identity\Application\InviteUser
             - Erpify\Organization\Membership\Application\GrantMembership
             - Erpify\Organization\Membership\Application\OrganizationMembers
@@ -707,6 +709,8 @@ deptrac:
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
             - Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort
+            - Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome
+            - Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource
         Erpify\Iam\Invitation\Infrastructure\Http\CreateInvitationController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
             - Erpify\Iam\Identity\Domain\HashedPassword

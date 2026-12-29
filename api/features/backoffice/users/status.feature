@@ -34,6 +34,21 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the JSON node "data.status" should be equal to "SUSPENDED"
     And there should be 1 event stored named "erpify.organization.membership.suspended"
     And there should be 1 event stored named "erpify.iam.session.all-revoked"
+    # Who did it and to whom is in the trail alone: the event says that it happened.
+    And I execute the SQL query "SELECT action, level, actor_id, resource_type, resource_id, metadata FROM audit_log WHERE correlation_id = '<correlationId>' AND resource_id IS NOT NULL"
+    And the SQL result as JSON should be:
+    """
+    [
+      {
+        "action": "USER_SUSPENDED",
+        "level": "security",
+        "actor_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66",
+        "resource_type": "User",
+        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        "metadata": "{}"
+      }
+    ]
+    """
     And 0 outbox events were created on the queue "async"
     # Budget canary: the lock on the organization's row, the identity held, the guard's two reads (who administers the
     # organization, and which of them has an account in service), the membership held, the wrapped write (+2 BEGIN/COMMIT)
@@ -45,7 +60,9 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
     # Belonging costs reads of its own: +1 whether the target is a person of the caller's organization, and +1 before the
     # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
-    And 37 requests got executed for doctrine connection "default"
+    # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
+    # of them has an account in service. The row in the trail is +1.
+    And 40 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator
@@ -308,14 +325,12 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     Then the response status code should be 404
     And the JSON node "type" should be equal to "user-not-found"
 
-  # Since an actor may not target itself, the last-admin guard can only be met over sequential HTTP by an actor that no
-  # longer counts: the seeded administrator's account is closed and its session is seated FROM that closed row (the
-  # firewall drops a session whose copy of the identity no longer matches the stored one, status included, so a
-  # closure written beneath a live session would sign it out), and victor is promoted to be the one ACTIVE
-  # administrator left. The shape
-  # the guard exists for — two administrators acting on each other concurrently — is not drivable here. Kept
-  # LAST in the feature: it suspends the identity every other scenario logs in as.
-  Scenario: Suspending the last active administrator is refused with 409 and nothing changes
+  # The permission is decided when the request arrives and asked again once the organization is held, so somebody who
+  # stopped administering in between is refused. One request at a time shows it with an account closed beneath a session
+  # seated from the closed row (the firewall drops a session whose copy of the identity no longer matches the stored
+  # one). That the last administrator stays is drivable only by two at once, and is proven with two processes.
+  # It closes the account the other scenarios log in as.
+  Scenario: An administrator who stopped being one suspends nobody
     Given I execute the SQL query "UPDATE membership SET roles = jsonb_build_array('ADMIN')::json WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
     And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
@@ -329,9 +344,9 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
       "status": "SUSPENDED"
     }
     """
-    Then the response status code should be 409
+    Then the response status code should be 403
     And the header "Content-Type" should be equal to "application/problem+json"
-    And the JSON node "type" should be equal to "last-active-administrator-protected"
+    And the JSON node "type" should be equal to "administration-no-longer-held"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 

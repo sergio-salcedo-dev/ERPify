@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Organization\Membership\Application;
 
 use Erpify\Organization\Membership\Application\OrganizationAdministrators;
 use Erpify\Organization\Membership\Domain\MembershipStanding;
+use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
@@ -40,6 +41,7 @@ final class OrganizationAdministratorsTest extends TestCase
     public function theLockIsTheOrganizationsInContext(): void
     {
         $organizations = new InMemoryOrganizationRepository();
+        $organizations->save(Organization::provision(FixedTenantContext::ORGANIZATION_ID, 'ACME'));
 
         $this->administrators($organizations)->hold();
 

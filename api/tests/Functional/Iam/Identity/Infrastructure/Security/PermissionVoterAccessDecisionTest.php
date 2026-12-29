@@ -122,7 +122,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
 
         // auditTrail opts out of tiering, so ADMIN's wildcard tier does not reach it and the explicit grant is
-        // what does. This pins the full wired chain (ROLE_ADMIN → bareRoleTokens → policy), which the
+        // what does. This pins the full wired chain (bound membership → voter → policy), which the
         // pure-policy unit test cannot exercise.
         $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
@@ -139,8 +139,8 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
 
         // The identity console opts out of tier auto-grant, so a fully-tiered MANAGER is refused users.read —
-        // only ADMIN reaches it, through its explicit grant. This pins the wired chain (ROLE_ADMIN →
-        // bareRoleTokens → policy), the same admin-only shape as auditTrail but for the users resource.
+        // only ADMIN reaches it, through its explicit grant. This pins the wired chain (bound membership →
+        // voter → policy), the same admin-only shape as auditTrail but for the users resource.
         $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.read'),

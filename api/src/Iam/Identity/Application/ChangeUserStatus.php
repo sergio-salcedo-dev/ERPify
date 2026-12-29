@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
@@ -14,6 +15,9 @@ use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
+use Erpify\Shared\Audit\Application\AuditLogger;
+use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -36,11 +40,15 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * That lock protects the invariant, not the target, so the identity is read through
  * {@see UserRepository::findByIdForUpdate()}, which locks and refreshes it, and the membership after it: each state
  * machine decides against committed state rather than a snapshot a rival transaction has already superseded. The order
- * is organization, identity, membership, for everybody. Lifting a suspension takes no organization lock: it only adds
- * to the administrators.
+ * is organization, identity, membership, for everybody. {@see AdministrationLock} takes the first one and refuses an
+ * administrator who stopped being one while the request was on its way; lifting a suspension asks it too, because it
+ * hands authority back.
  *
  * Suspending or reinstating somebody asks that their account be in service. A person who never accepted or whose
  * account is retired is shown as that and refused as that, and a suspension nobody could see would be waiting for them.
+ *
+ * Each act leaves a row in the trail naming who did it and to whom, in the same transaction: the events of the
+ * membership and of the account say that it happened and never by whom.
  *
  * Whoever is stopped then loses their live sessions ({@see RevokeSessionsBestEffort}, post-commit, best-effort).
  * Swallowing a revoke failure (logged for ops) mirrors {@see CompletePasswordReset}: the change already committed, and
@@ -58,6 +66,12 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  */
 final readonly class ChangeUserStatus
 {
+    private const string SUSPENDED_ACTION = 'USER_SUSPENDED';
+
+    private const string REINSTATED_ACTION = 'USER_REINSTATED';
+
+    private const string DEACTIVATED_ACTION = 'USER_DEACTIVATED';
+
     public function __construct(
         private UserRepository $users,
         private ChangeMembership $changeMembership,
@@ -65,12 +79,15 @@ final readonly class ChangeUserStatus
         private AccountActPolicy $accountActs,
         private RevokeSessionsBestEffort $revokeSessions,
         private EventBus $eventBus,
+        private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
         private ActorContextFactory $actorContext,
+        private AdministrationLock $administrationLock,
     ) {
     }
 
     /**
+     * @throws AdministrationNoLongerHeld       when the acting person no longer administers the organization (403)
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
      * @throws InvalidIdentityTransition        when the account is not in service (409)
@@ -81,32 +98,39 @@ final readonly class ChangeUserStatus
         $this->refuseSelf($userId);
 
         $this->transactionManager->transactional(function () use ($userId): void {
-            $this->administrators->lockAdministration();
-            $this->ensureInService($this->hold($userId));
+            $this->administrationLock->take();
+            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+            $this->ensureInService($user);
             $this->ensureAdministratorsSurvive($userId);
             $this->changeMembership->suspend($userId);
+            $this->audit(self::SUSPENDED_ACTION, $userId);
         });
 
         $this->revokeSessions->revoke($userId);
     }
 
     /**
-     * @throws SelfStatusChangeForbidden when the acting administrator targets their own identity (409)
-     * @throws InvalidIdentityTransition when the account is not in service (409)
-     * @throws UserNotFound              when the id resolves to no identity (404)
+     * @throws AdministrationNoLongerHeld when the acting person no longer administers the organization (403)
+     * @throws SelfStatusChangeForbidden  when the acting administrator targets their own identity (409)
+     * @throws InvalidIdentityTransition  when the account is not in service (409)
+     * @throws UserNotFound               when the id resolves to no identity (404)
      */
     public function reinstate(string $userId): void
     {
         $this->refuseSelf($userId);
 
         $this->transactionManager->transactional(function () use ($userId): void {
-            $this->ensureInService($this->hold($userId));
+            $this->administrationLock->take();
+            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+            $this->ensureInService($user);
             $this->changeMembership->reinstate($userId);
+            $this->audit(self::REINSTATED_ACTION, $userId);
         });
     }
 
     /**
      * @throws AccountNotManageable             when the account is not only this organization's (409)
+     * @throws AdministrationNoLongerHeld       when the acting person no longer administers the organization (403)
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
      * @throws InvalidIdentityTransition        when the account is not in service (409)
@@ -117,14 +141,15 @@ final readonly class ChangeUserStatus
         $this->refuseSelf($userId);
 
         $this->transactionManager->transactional(function () use ($userId): void {
-            $this->administrators->lockAdministration();
-            $user = $this->hold($userId);
+            $this->administrationLock->take();
+            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $this->accountActs->ensureSoleOrganization($userId);
             $this->ensureAdministratorsSurvive($userId);
 
             $user->deactivate();
             $this->users->save($user);
             $this->eventBus->publish(...$user->pullDomainEvents());
+            $this->audit(self::DEACTIVATED_ACTION, $userId);
         });
 
         $this->revokeSessions->revoke($userId);
@@ -139,11 +164,6 @@ final readonly class ChangeUserStatus
         }
     }
 
-    private function hold(string $userId): User
-    {
-        return $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
-    }
-
     private function ensureInService(User $user): void
     {
         if (!$user->isActive()) {
@@ -156,5 +176,17 @@ final readonly class ChangeUserStatus
         if (!$this->administrators->survivesRemovalOf($userId)) {
             throw LastActiveAdministratorProtected::forUser($userId);
         }
+    }
+
+    /**
+     * The type is spelled by the file that erases it ({@see FulfilIdentityErasure}), and the person is only there.
+     */
+    private function audit(string $action, string $userId): void
+    {
+        $this->auditLogger->log(
+            $action,
+            AuditLevel::SECURITY,
+            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
+        );
     }
 }

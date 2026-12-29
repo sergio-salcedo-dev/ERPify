@@ -31,6 +31,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(MembershipRepository::class)]
 final readonly class DoctrineMembershipRepository implements MembershipRepository
 {
+    private const string OF_THE_PERSON = 'm.userId = :userId';
+
+    private const string THE_MEMBERSHIP = 'm.userId = :userId AND m.organizationId = :organizationId';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private RowSecurityOrganization $rowSecurity,
@@ -75,7 +79,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
                 $organizationId,
                 fn (): mixed => $this->entityManager->createQueryBuilder()
                     ->delete(Membership::class, 'm')
-                    ->where('m.userId = :userId AND m.organizationId = :organizationId')
+                    ->where(self::THE_MEMBERSHIP)
                     ->setParameter('userId', $userId)
                     ->setParameter('organizationId', $organizationId)
                     ->getQuery()
@@ -102,7 +106,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
                 fn (): mixed => $this->entityManager->createQueryBuilder()
                     ->select('m')
                     ->from(Membership::class, 'm')
-                    ->where('m.userId = :userId')
+                    ->where(self::OF_THE_PERSON)
                     ->setParameter('userId', $userId)
                     ->getQuery()
                     ->getOneOrNullResult(),
@@ -122,7 +126,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
         return [] !== $this->entityManager->createQueryBuilder()
             ->select('m.id')
             ->from(Membership::class, 'm')
-            ->where('m.userId = :userId AND m.organizationId = :organizationId')
+            ->where(self::THE_MEMBERSHIP)
             ->setParameter('organizationId', $organizationId)
             ->setParameter('userId', $userId)
             ->setMaxResults(1)
@@ -137,7 +141,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
         $membership = $this->entityManager->createQueryBuilder()
             ->select('m')
             ->from(Membership::class, 'm')
-            ->where('m.userId = :userId AND m.organizationId = :organizationId')
+            ->where(self::THE_MEMBERSHIP)
             ->setParameter('organizationId', $organizationId)
             ->setParameter('userId', $userId)
             ->getQuery()
@@ -160,7 +164,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
             fn (): mixed => $this->entityManager->createQueryBuilder()
                 ->select('m.organizationId', 'm.status', 'm.roles')
                 ->from(Membership::class, 'm')
-                ->where('m.userId = :userId')
+                ->where(self::OF_THE_PERSON)
                 ->orderBy('m.organizationId', NativeSortDirection::Ascending)
                 ->setParameter('userId', $userId)
                 ->getQuery()
@@ -209,7 +213,7 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
             fn (): mixed => $this->entityManager->createQueryBuilder()
                 ->select('DISTINCT m.organizationId')
                 ->from(Membership::class, 'm')
-                ->where('m.userId = :userId')
+                ->where(self::OF_THE_PERSON)
                 ->orderBy('m.organizationId', NativeSortDirection::Ascending)
                 ->setParameter('userId', $userId)
                 ->getQuery()

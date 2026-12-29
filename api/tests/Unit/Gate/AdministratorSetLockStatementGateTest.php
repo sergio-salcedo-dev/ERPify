@@ -22,7 +22,7 @@ use PHPUnit\Framework\TestCase;
  * **What a green proves:** the statement keeps its mode and is the only lock on that table, and the members' set is
  * locked nowhere else. That a caller reaches it is `DoctrineActiveAdministratorDirectoryTest`'s, that the callers take
  * it before their own row is `AdministratorSetLockOrderTest`'s, and that two processes exclude each other through it is
- * `AdministratorErasureRaceFunctionalTest`'s.
+ * `AdministratorsOfTwoOrganizationsRaceFunctionalTest`'s.
  *
  * @internal
  */

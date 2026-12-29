@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
@@ -38,6 +39,7 @@ use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -177,8 +179,13 @@ final class UserPatchStatusControllerTest extends TestCase
                 AccountActs::onAPersonOfNoOtherOrganization(),
                 $revoke,
                 new RecordingEventBus(),
+                new RecordingAuditLogger(),
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
+                new AdministrationLock(
+                    new InMemoryActiveAdministratorDirectory([]),
+                    new FixedActorContextFactory(ActorContext::system()),
+                ),
             ),
             new ListedOrganizationPeople(self::TARGET_ID),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),

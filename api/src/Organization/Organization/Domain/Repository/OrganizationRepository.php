@@ -34,7 +34,8 @@ interface OrganizationRepository
      * Holds the organization until the transaction ends, against whoever holds it the same way. Rows that reference the
      * organization can still be written meanwhile.
      *
-     * @throws LogicException when no transaction is open: the hold would be over before the caller could rely on it
+     * @throws LogicException when no transaction is open: the hold would be over before the caller could rely on it; or
+     *                        when the unit of work sees no such organization, so nothing would be held
      */
     public function hold(string $id): void;
 }

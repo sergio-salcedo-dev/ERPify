@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
@@ -99,18 +100,15 @@ final class AdministratorSetLockOrderTest extends TestCase
         );
     }
 
-    /**
-     * It takes no administrator away, so it holds the organization not at all rather than out of order.
-     */
     #[Test]
-    public function reinstatingTakesTheAccountThenTheMembership(): void
+    public function reinstatingTakesTheOrganizationThenTheAccountThenTheMembership(): void
     {
         \array_first($this->memberships->saved)?->suspend();
 
         $this->changeStatus()->reinstate(UserMother::DEFAULT_ID);
 
         $this->assertSame(
-            [LockOrderJournal::IDENTITY_USER, LockOrderJournal::MEMBERSHIP],
+            [LockOrderJournal::ORGANIZATION, LockOrderJournal::IDENTITY_USER, LockOrderJournal::MEMBERSHIP],
             $this->journal->crossTableOrder(),
         );
     }
@@ -144,6 +142,7 @@ final class AdministratorSetLockOrderTest extends TestCase
             new RecordingAuditLogger(),
             new InlineTransactionManager(),
             new FixedActorContextFactory(ActorContext::system()),
+            $this->administrationLock(),
         ))->run(UserMother::DEFAULT_ID, ...$roles);
     }
 
@@ -156,9 +155,16 @@ final class AdministratorSetLockOrderTest extends TestCase
             AccountActs::onAPersonOfNoOtherOrganization(),
             $this->revokeSessions(),
             new RecordingEventBus(),
+            new RecordingAuditLogger(),
             new InlineTransactionManager(),
             new FixedActorContextFactory(ActorContext::system()),
+            $this->administrationLock(),
         );
+    }
+
+    private function administrationLock(): AdministrationLock
+    {
+        return new AdministrationLock($this->directory, new FixedActorContextFactory(ActorContext::system()));
     }
 
     private function revokeSessions(): RevokeSessionsBestEffort

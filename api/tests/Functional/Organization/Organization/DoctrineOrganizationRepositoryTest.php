@@ -10,6 +10,7 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -73,6 +74,25 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
             $this->assertInstanceOf(Organization::class, $found);
             $this->assertSame('ACME Corp', $found->name());
         });
+    }
+
+    /** A statement that finds nothing locks nothing, and the caller would go on as if everybody else waited for it. */
+    public function testAnOrganizationThatIsNotThereIsNotHeld(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('is not there');
+
+            $this->repository->hold(Uuid::generate());
+        });
+    }
+
+    public function testAnOrganizationIsNotHeldOutsideATransaction(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('called outside');
+
+        $this->repository->hold(Uuid::generate());
     }
 
     /**

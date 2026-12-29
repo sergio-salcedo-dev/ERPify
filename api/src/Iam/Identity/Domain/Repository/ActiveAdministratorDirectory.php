@@ -20,12 +20,18 @@ interface ActiveAdministratorDirectory
      * of them never each find the other's administrator still there.
      *
      * It is one row, the organization's, and it is taken before the identity's: whoever holds an identity never waits
-     * for it, so the two cannot close a cycle. Giving somebody the role does not take it. That can only add to the set,
-     * and a set read too small refuses rather than drains.
+     * for it, so the two cannot close a cycle.
      *
      * **Must run inside the caller's transaction.**
      */
     public function lockAdministration(): void;
+
+    /**
+     * Whether this person is one of the active administrators of the organization in context.
+     *
+     * It takes no lock: it is true at commit only for a caller that holds {@see lockAdministration()}.
+     */
+    public function includes(string $userId): bool;
 
     /**
      * Whether the active-`ADMIN` set survives this person being taken OUT of it. Somebody the set does not hold is

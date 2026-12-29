@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
+use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Infrastructure\Controller\ChangeMyPasswordController;
 use Erpify\Iam\Identity\Infrastructure\Http\ChangeMyPasswordRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
@@ -19,6 +20,9 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mailer\Envelope;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\RawMessage;
 
 /**
  * The credential change driven over a real request through the real firewall, which is the only way the
@@ -126,6 +130,56 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
                 'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $userId],
             );
+            $this->forgetTheOrganizationMember($userId, $email);
+        }
+    }
+
+    /**
+     * Suspended while the security notice is being sent, which is the window between the committed change and the
+     * sign-in after it. One suspended any earlier is refused before the route runs.
+     */
+    public function testAPersonSuspendedMeanwhileIsToldThatNoSessionWasOpened(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+
+        $userId = Uuid::generate();
+        $email = \sprintf('meanwhile-%s@erpify.test', \str_replace('-', '', $userId));
+        $this->seedAnOrganizationMember($userId, $email, self::CURRENT_PASSWORD);
+        $owner = OwnerConnection::beside($this->functionalConnection());
+
+        self::getContainer()->set('mailer.mailer', new class ($owner, $userId) implements MailerInterface {
+            public function __construct(private readonly Connection $owner, private readonly string $userId)
+            {
+            }
+
+            public function send(RawMessage $message, ?Envelope $envelope = null): void
+            {
+                $this->owner->executeStatement(
+                    "UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)",
+                    ['id' => $this->userId],
+                );
+            }
+        });
+
+        try {
+            $client->request(
+                Request::METHOD_POST,
+                self::LOGIN_ENDPOINT,
+                server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost'],
+                content: (string) \json_encode(['email' => $email, 'password' => self::CURRENT_PASSWORD]),
+            );
+            $this->assertTrue($client->getResponse()->isSuccessful(), (string) $client->getResponse()->getContent());
+
+            $this->postChange($client);
+
+            $this->assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
+            $this->assertJsonStringEqualsJsonString(
+                '{"data":{"reason":"access-suspended"}}',
+                (string) $client->getResponse()->getContent(),
+            );
+        } finally {
+            $owner->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $userId]);
             $this->forgetTheOrganizationMember($userId, $email);
         }
     }

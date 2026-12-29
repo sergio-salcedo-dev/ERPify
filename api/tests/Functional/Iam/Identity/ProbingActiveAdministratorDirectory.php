@@ -44,6 +44,12 @@ final readonly class ProbingActiveAdministratorDirectory implements ActiveAdmini
     }
 
     #[Override]
+    public function includes(string $userId): bool
+    {
+        return $this->inner->includes($userId);
+    }
+
+    #[Override]
     public function survivesRemovalOf(string $userId): bool
     {
         return $this->inner->survivesRemovalOf($userId);

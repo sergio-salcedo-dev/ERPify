@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
@@ -206,6 +207,10 @@ final class UserPatchRolesControllerTest extends TestCase
                 new RecordingAuditLogger(),
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
+                new AdministrationLock(
+                    new InMemoryActiveAdministratorDirectory([]),
+                    new FixedActorContextFactory(ActorContext::system()),
+                ),
             ),
             new ListedOrganizationPeople(self::TARGET_ID),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
