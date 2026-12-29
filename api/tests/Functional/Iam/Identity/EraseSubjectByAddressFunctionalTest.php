@@ -8,10 +8,12 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
@@ -127,6 +129,27 @@ final class EraseSubjectByAddressFunctionalTest extends KernelTestCase
         $this->assertSame([], $this->organizationsWithOnePending());
         $this->assertSame([], $this->owner->fetchFirstColumn('SELECT id FROM identity_user WHERE id = ?', [$person]));
         $this->assertSame([], $this->owner->fetchFirstColumn('SELECT id FROM membership'));
+    }
+
+    /** Or an invitation sent, or accepted, between the question and the deletion would outlive the erasure. */
+    #[Test]
+    public function holdsTheAddressUntilItIsDone(): void
+    {
+        $this->service(TransactionManager::class)->transactional(function (): void {
+            $this->assertSame(0, $this->addressesHeld());
+
+            $this->service(EraseSubjectByAddress::class)->execute(Email::from(self::ADDRESS));
+
+            $this->assertSame(1, $this->addressesHeld());
+        });
+    }
+
+    private function addressesHeld(): mixed
+    {
+        return $this->owner->fetchOne(
+            "SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            . 'AND database = (SELECT oid FROM pg_database WHERE datname = current_database())',
+        );
     }
 
     private function eraseByAddress(): int

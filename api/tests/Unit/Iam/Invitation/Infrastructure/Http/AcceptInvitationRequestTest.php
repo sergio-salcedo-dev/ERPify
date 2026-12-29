@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential;
 use Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,8 +52,17 @@ final class AcceptInvitationRequestTest extends TestCase
         yield 'a new one the policy refuses' => [new AcceptInvitationRequest('t', 'short'), ['password']];
         yield 'an empty current one' => [new AcceptInvitationRequest('t', null, ''), ['currentPassword']];
         yield 'a code too long to be one' => [
-            new AcceptInvitationRequest('t', null, 'x', \str_repeat('1', 65)),
+            new AcceptInvitationRequest(
+                't',
+                null,
+                'x',
+                \str_repeat('1', ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING + 1),
+            ),
             ['code'],
+        ];
+        yield 'a current one too long to be one' => [
+            new AcceptInvitationRequest('t', null, \str_repeat('x', ExistingCredential::LENGTH_CEILING + 1)),
+            ['currentPassword'],
         ];
     }
 }

@@ -647,3 +647,8 @@ Four reviewers read `a42906c8`: Blind Hunter, Edge Case Hunter, Acceptance Audit
 | the exclusion of the invited in `identity:membership:missing` | `AccountsOfNoOrganizationFunctionalTest` |
 | `SKIP LOCKED` in the daily end | `DbalExpiredInvitationsTest` |
 | each of the three parts of the erasure by address | `EraseSubjectByAddressFunctionalTest` |
+| the hold of the address in the erasure by address, and in the acceptance | `EraseSubjectByAddressFunctionalTest`, `AcceptInvitationTest` |
+| the budget to send again by address: by the pending id, or without the organization | `InvitationResendThrottleTest` |
+| the name of the organization in the mail | `SymfonyInvitationEmailSenderTest` |
+| the ceiling of the current password | `AcceptInvitationRequestTest` |
+| on the page: the wait, "I already have an account", already a member, a session not confirmed; the words for a pending row | `tokenActionScreen.test.tsx`, `userEraseControl.test.tsx` |
