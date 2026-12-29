@@ -16,6 +16,7 @@ final readonly class GrantedPermissions implements AuthorizationCheckerInterface
     {
     }
 
+    /** @SuppressWarnings("PHPMD.UnusedFormalParameter") */
     #[Override]
     public function isGranted(mixed $attribute, mixed $subject = null, ?AccessDecision $accessDecision = null): bool
     {

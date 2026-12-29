@@ -2786,7 +2786,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       browsers without `'strict-dynamic'` fall back to `'self'`. Not verified: the Docker/Caddy path, the dev
       server (HMR with `'unsafe-eval'`), or `/monitoring` delivering a real event to Sentry.
 
-- [x] **The Mercure subscriber cookie outlives the session that obtained it — closed.** The two realtime
+- [ ] **The Mercure subscriber cookie outlives the session that obtained it — bounded to 15 minutes, pending the
+      owner's acceptance.** The two realtime
       authorize controllers set `mercureAuthorization`, a JWT the hub accepts without checking revocation.
       Signing out expires it (best-effort, so a logout never fails), and so do a sign-in and a request whose
       session is refused (`RealtimeCookieListener`); `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with

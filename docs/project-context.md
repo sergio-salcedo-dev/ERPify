@@ -122,7 +122,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
     - Commands/queries/events implement marker interfaces from `Shared/` — do **not** couple handlers to `Symfony\Messenger\*` envelopes in domain code.
     - The **`messenger_worker`** is a separate Compose service in prod/ci — handlers must be idempotent and tolerate re-delivery.
     - See `docs/architecture-api.md` before touching async email, audit, or transport config.
-- **Mercure**: publish via the Mercure hub at `/.well-known/mercure`. Topics must be scoped per bounded context; never broadcast raw domain entities.
+- **Mercure**: publish via the Mercure hub at `/.well-known/mercure`. A topic is a `RealtimeTopic` and always names its organization; publish through `RealtimePublisher`; never broadcast raw domain entities.
 - **CORS**: edit `api/config/packages/nelmio_cors.php` (PHP config, not YAML) — never wildcard `*` for credentialed requests (see `docs/rules/security.md`).
 - **Env**: access via `$_ENV` / Symfony's env-var processors — never `getenv()` directly. Secrets go through Symfony Secrets vault in prod.
 - **Console commands**: use `#[AsCommand]`. Place under `Infrastructure/Cli/` or a dedicated `Command/` folder — not in `Domain/`.

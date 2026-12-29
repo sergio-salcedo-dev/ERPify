@@ -21,7 +21,7 @@ final class HubStreams
     /** @var array<string, CurlHandle> */
     private array $streams = [];
 
-    /** @var array<string, string> */
+    /** @var array<int, string> by the id of the stream */
     private array $received = [];
 
     /** @param non-empty-string $hub */
@@ -47,12 +47,11 @@ final class HubStreams
             throw new RuntimeException('No stream.');
         }
 
-        $this->received[$name] = '';
         \curl_setopt_array($stream, [
             CURLOPT_HTTPHEADER => null === $cookie ? [] : ['Cookie: mercureAuthorization=' . $cookie],
-            CURLOPT_PRIVATE => $name,
             CURLOPT_WRITEFUNCTION => function (CurlHandle $handle, string $bytes): int {
-                $this->received[(string) \curl_getinfo($handle, CURLINFO_PRIVATE)] .= $bytes;
+                $stream = \spl_object_id($handle);
+                $this->received[$stream] = ($this->received[$stream] ?? '') . $bytes;
 
                 return \strlen($bytes);
             },
@@ -109,7 +108,8 @@ final class HubStreams
     /** @return list<string> */
     private function updates(string $name): array
     {
-        \preg_match_all('/^data: (.*)$/m', $this->received[$name] ?? '', $found);
+        $stream = $this->streams[$name] ?? throw new RuntimeException(\sprintf('No stream is called "%s".', $name));
+        \preg_match_all('/^data: (.*)$/m', $this->received[\spl_object_id($stream)] ?? '', $found);
 
         return $found[1];
     }

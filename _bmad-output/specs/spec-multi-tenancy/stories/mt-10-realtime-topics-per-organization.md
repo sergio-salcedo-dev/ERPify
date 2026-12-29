@@ -52,7 +52,7 @@ persistence or of an aggregate boundary came up. No migration.
    The one other `*` was the application's own token, which decision 4 narrows. A token that publishes outside an organization gets 403.
 3. **History.** The hub keeps its last 10000 updates and replays them through the same check: `earliest` with A's cookie returns A's, and
    nothing with none. Another organization's traffic can push an update out of the window; the client refetches on every reopen. The
-   subscription API answers 403 to A's cookie and 401 to nobody, and is now off.
+   subscription API answered 403 to A's cookie and 401 to nobody; it is off, and answers 404.
 4. **What the cookie outlives.** It lives 900 s, and so does its token. An open stream ends at the token's expiry or at the hub's write limit (600 s),
    whichever is first, so nothing is received later than 15 minutes after the last authorization. Closed here: sign-in and a refused session clear it.
    Left, in §7: a role or a membership removed, and a session revoked from another browser, for up to those 15 minutes. mt-12's switch: its acceptance.
@@ -74,7 +74,7 @@ persistence or of an aggregate boundary came up. No migration.
 | --- | --- |
 | both routes lose their mark in G3, both handlers theirs in G4 | `TenantIsolationHarnessTest`, `php.lint.tenancy` |
 | topics carry the organization | `RealtimeTopicTest`, the features of banks and accounts |
-| the cookie is for the session organization's topics only, whichever route | `RealtimeSubscriptionTest`, `RealtimeAuthorizeFunctionalTest`, the harness |
+| the cookie is for the session organization's topics only, whichever route | `RealtimeSubscriptionTest` (a caller with one permission of the two included), `RealtimeAuthorizeFunctionalTest`, the harness |
 | the publisher reads the organization from the event | the two handlers' tests, `RefreshRealtimeCountsItsOrganizationFunctionalTest` |
 | A receives nothing when B's bank changes, at the hub | `RealtimeIsolationAtTheHubTest`: the real login, route, worker and hub |
 | the application's token reaches organizations alone | `MercureHubProtocolFunctionalTest`, the hub test |
@@ -82,3 +82,44 @@ persistence or of an aggregate boundary came up. No migration.
 | sign-in and a refused session clear the cookie | `RealtimeCookieEndsWithTheSessionFunctionalTest` |
 | the client uses what the API returns, and survives an answer without topics | `useMercureRealtime.test.ts`, `bankRealtime.test.ts`, `bankAccountRealtime.test.ts` |
 | `make pwa.quality` green | Verification |
+
+## Falsified
+
+| Removed | Red |
+| --- | --- |
+| the organization in the address | 15, the harness and both authorize routes among them |
+| the lower case of the organization | `RealtimeTopicTest` |
+| the other feed's topics in the cookie | `RealtimeAuthorizeFunctionalTest`, `RealtimeSubscriptionTest` |
+| the permission asked for each feed | `RealtimeSubscriptionTest` |
+| `private` on an update | the hub test and the handlers' |
+| the topics in the cookie, for `*` | the hub test, the harness, both authorize tests |
+| the narrow claim of the application's token | the hub test, `MercureHubProtocolFunctionalTest` |
+| the event's organization, for another | the hub test, the handler's |
+| `within()` around the payload | `RefreshRealtimeCountsItsOrganizationFunctionalTest` |
+| the refusal to publish on a template | `MercureRealtimePublisherTest` |
+| the clearing at sign-in, at sign-out, at a refused session; or limited to a refused session | `RealtimeCookieEndsWithTheSessionFunctionalTest`, each |
+| the subscription API off | the hub test |
+| the library or a literal topic outside `Shared/Realtime` | `RealtimeOwnershipGateTest` |
+
+The listener of a refused session was first registered after the error responder, which ends the event, and did nothing: its test
+found it before it was ever committed. The hub test first accepted the subscription API's refusal as well as its absence; it asks for 404 now.
+
+## Reasoned, not run
+
+An old page against this API and this page against an old API: from the code and the client's unit tests, no old build was run. The rolling
+deploy: the old worker's publish is reproduced at the hub, the old image was not run.
+
+## Known limits, and where each is recorded
+
+- Up to 15 minutes of updates after a right ends in another browser: `PRODUCTION_SECURITY_CHECKLIST.md` §7, pending the owner's acceptance.
+- The hub logs an organization's id: §7, the existing entry.
+- A stream that reconnects before its new cookie arrives is anonymous, and silent until it closes (at most 10 minutes), when the page
+  refetches. It was so before; sign-in and a password change now clear the cookie, so a second tab can meet it once more.
+
+## Verification
+
+@@VERIFICATION@@
+
+## Where the review layers ran
+
+Pending: blind, edge case, acceptance and the adversarial pass run outside this branch, over the open pull request.

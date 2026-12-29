@@ -208,7 +208,10 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
         [$status, $body] = $this->send(
             $browser,
             '/api/v1/backoffice/banks/' . $organization->value('bank'),
-            ['name' => 'Renamed ' . $organization->value('token'), 'shortName' => $organization->value('bankShortName')],
+            [
+                'name' => 'Renamed ' . $organization->value('token'),
+                'shortName' => $organization->value('bankShortName'),
+            ],
             method: 'PUT',
         );
         $this->assertSame(200, $status, $body);
@@ -246,7 +249,10 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     private function types(array $received): array
     {
         return \array_map(static fn (array $updates): array => \array_map(
-            static fn (string $data): mixed => Dig::value(\json_decode($data, true, flags: JSON_THROW_ON_ERROR), 'type'),
+            static fn (string $data): mixed => Dig::value(
+                \json_decode($data, true, flags: JSON_THROW_ON_ERROR),
+                'type',
+            ),
             $updates,
         ), $received);
     }
@@ -254,6 +260,7 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     /**
      * @param array<string, mixed>|null $sent
      * @param list<string>              $headers
+     * @param non-empty-string|null     $method
      *
      * @return array{int, string, string} the status, the body and the hub's cookie when the answer set one
      */
