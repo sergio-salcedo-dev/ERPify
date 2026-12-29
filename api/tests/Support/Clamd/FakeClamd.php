@@ -12,6 +12,7 @@ use RuntimeException;
  * The mode picks the reply to every stream: `ok`, `found`, `limit-found`, `size`, `error`, `slow` (answers after
  * three seconds), `drop` (closes with no reply) or `size-close` (answers the size error and closes after the first
  * frame header, the way clamd treats a stream past its ceiling) or `close-early` (closes there without saying why).
+ * A mode that is an answer to `VERSION` is what that command gets; under any other mode it gets none.
  */
 final class FakeClamd
 {

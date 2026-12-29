@@ -371,3 +371,13 @@ services:
     # failing, so in a fixed order one of them would keep the rest waiting on every tick. No engine argument —
     # the default is the CSPRNG, and nothing outside a test needs the order to be reproducible.
     Random\Randomizer: ~
+
+    # A round of mails that reached only some of its readers completes normally, so its line needs the always-on stream.
+    Erpify\Shared\Mailer\Application\SendAdministratorNotice:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
+    # The scanner's own alarms, raised on a pass that completes normally: the always-on stream, like the reports above.
+    Erpify\Documents\Document\Application\Scanning\WatchScanner:
+        arguments:
+            $logger: '@monolog.logger.observability'

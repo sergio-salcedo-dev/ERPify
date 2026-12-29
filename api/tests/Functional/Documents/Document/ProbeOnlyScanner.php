@@ -25,6 +25,12 @@ final readonly class ProbeOnlyScanner implements MalwareScanner
     }
 
     #[Override]
+    public function signaturesPublishedAt(): null
+    {
+        return null;
+    }
+
+    #[Override]
     public function scan(callable $producer, callable $keepAlive): ScanVerdict
     {
         throw new LogicException('A probe-only scanner is never asked to scan.');
