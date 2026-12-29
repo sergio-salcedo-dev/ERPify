@@ -43,6 +43,16 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php' => true,
         'Shared/Tenancy/Infrastructure/Monolog/OrganizationIdProcessor.php' => false,
         'Shared/Tenancy/Infrastructure/ScopedTenantContext.php' => false,
+        'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => true,
+    ];
+
+    /**
+     * The files that name the port which puts another organization in context for a block of work: the port, its
+     * adapter, and each caller with the server's own row it takes the organization from.
+     */
+    private const array NAMES_THE_SCOPE = [
+        'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
+        'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];
 
     /** The files that name the stamp: its class, the middleware that writes it and the listener that reads it. */
@@ -94,6 +104,24 @@ final class TenantContextOwnershipGateTest extends TestCase
 
         $this->assertSame(self::NAMES_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
             . 'names, so a file that can stamp one can choose it.');
+    }
+
+    #[Test]
+    public function onlyReviewedFilesPutAnotherOrganizationInContext(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if (1 === \preg_match('/\b(?:ScopedTenant)?OrganizationScope\b/', $code)) {
+                $found[] = $file;
+            }
+        }
+
+        \sort($found);
+
+        $this->assertSame(\array_keys(self::NAMES_THE_SCOPE), $found, 'A caller of OrganizationScope chooses whose '
+            . 'data the work inside acts on. Its line says which row the organization is read from, and a value a '
+            . 'client sent is never one.');
     }
 
     #[Test]
