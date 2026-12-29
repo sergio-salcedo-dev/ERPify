@@ -2,7 +2,7 @@
 title: 'mt-7: Images scoped to the organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'bc06f9d4'
 route: 'dispatch'
 context:
@@ -135,3 +135,9 @@ per worker process and says that the storage fails, which is nobody's in particu
 | a person erased while another organization is in context | erasure test |
 | migration: each kind of row, refusal, down, up | migration test |
 | plans of the four reads as each role, two organizations, ANALYZEd | plan test |
+
+## Falsified
+
+Each of these, changed by hand, reds the test that names it: the organization taken out of each of the three reads of the
+repository, and "of nobody" out of the fourth; the comparison of the message's organization with the image's; the insert of an
+avatar without acting for nobody; five ways of loosening either policy (`TenancyTablePolicyGateTest`).
