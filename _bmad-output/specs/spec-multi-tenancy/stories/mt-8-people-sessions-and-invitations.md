@@ -152,7 +152,7 @@ behind (6 rows became 9 with the tests green) before it connected as the owner.
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 2, then 0 | 8356 tests, 93142 assertions, 19 skipped, one red: the gate that lists who writes about a person in the trail did not know the new writer. Listed, and that gate run again alone |
+| `make php.unit` | 2, then 0 | 8356 tests, 93142 assertions, 19 skipped, one red: the gate that lists who writes about a person in the trail did not know the new writer. Fixed, then every gate and audit test again (2467 tests, exit 0) |
 | `make php.behat` | 0 | 772 scenarios |
 | `make php.stan` | 0 | |
 | `make -k php.quality`, `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
