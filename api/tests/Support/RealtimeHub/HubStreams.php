@@ -50,8 +50,9 @@ final class HubStreams
         $this->received[$name] = '';
         \curl_setopt_array($stream, [
             CURLOPT_HTTPHEADER => null === $cookie ? [] : ['Cookie: mercureAuthorization=' . $cookie],
-            CURLOPT_WRITEFUNCTION => function (CurlHandle $handle, string $bytes) use ($name): int {
-                $this->received[$name] = ($this->received[$name] ?? '') . $bytes;
+            CURLOPT_PRIVATE => $name,
+            CURLOPT_WRITEFUNCTION => function (CurlHandle $handle, string $bytes): int {
+                $this->received[(string) \curl_getinfo($handle, CURLINFO_PRIVATE)] .= $bytes;
 
                 return \strlen($bytes);
             },
@@ -119,7 +120,12 @@ final class HubStreams
         $giveUpAt = \microtime(true) + self::SECONDS_TO_ARRIVE;
 
         while (!$done() && \microtime(true) < $giveUpAt) {
-            \curl_multi_exec($this->loop, $running);
+            \curl_multi_exec($this->loop, $open);
+
+            if (0 === $open) {
+                return;
+            }
+
             \curl_multi_select($this->loop, 0.05);
         }
     }

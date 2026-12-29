@@ -16,8 +16,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Mercure\EventSubscriber\SetCookieSubscriber;
-use Symfony\Component\Security\Core\Authorization\AccessDecision;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /** The real subscription over the real cookie minting, for a caller holding the permissions given. */
 final readonly class RealtimeSubscriptionBuilder
@@ -32,24 +30,9 @@ final readonly class RealtimeSubscriptionBuilder
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
         LoggerInterface $logger = new NullLogger(),
     ): RealtimeSubscription {
-        $checker = new readonly class ($granted) implements AuthorizationCheckerInterface {
-            /** @param list<string> $granted */
-            public function __construct(private array $granted)
-            {
-            }
-
-            public function isGranted(
-                mixed $attribute,
-                mixed $subject = null,
-                ?AccessDecision $accessDecision = null,
-            ): bool {
-                return \in_array($attribute, $this->granted, true);
-            }
-        };
-
         return new RealtimeSubscription(
             LegacyProtocolAuthorization::create(),
-            $checker,
+            new GrantedPermissions($granted),
             new FixedTenantContext($organizationId),
             $feeds,
             $logger,

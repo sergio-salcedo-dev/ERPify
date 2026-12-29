@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
  * still invalidates the native session (dropping the cookie) and answers 204.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the controller and every collaborator it is built from
  */
 #[CoversClass(RevokeCurrentSessionController::class)]
 final class RevokeCurrentSessionControllerTest extends TestCase

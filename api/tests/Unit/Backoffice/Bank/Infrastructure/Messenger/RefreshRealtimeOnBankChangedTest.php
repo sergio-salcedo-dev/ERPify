@@ -30,6 +30,8 @@ use Symfony\Component\Mercure\Update;
  * a `null` the consumer drops.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the handler, what it reads and the three events
  */
 #[CoversClass(RefreshRealtimeOnBankChanged::class)]
 final class RefreshRealtimeOnBankChangedTest extends TestCase

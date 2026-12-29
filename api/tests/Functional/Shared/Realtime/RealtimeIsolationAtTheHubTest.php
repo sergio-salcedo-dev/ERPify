@@ -31,6 +31,8 @@ use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
  * while another shows the update went out, so each step waits for the one that has to receive it.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the server, its streams, its tokens and the two organizations
  */
 #[CoversNothing]
 final class RealtimeIsolationAtTheHubTest extends KernelTestCase
@@ -183,7 +185,7 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     {
         $browser = \curl_init();
         $this->assertInstanceOf(CurlHandle::class, $browser);
-        [$status, $body] = $this->send($browser, '/api/v1/backoffice/login', body: [
+        [$status, $body] = $this->send($browser, '/api/v1/backoffice/login', sent: [
             'email' => $this->service(Connection::class)->fetchOne(
                 'SELECT email FROM identity_user WHERE id = ?',
                 [$organization->administratorId],
@@ -207,7 +209,7 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
             $browser,
             '/api/v1/backoffice/banks/' . $organization->value('bank'),
             ['name' => 'Renamed ' . $organization->value('token'), 'shortName' => $organization->value('bankShortName')],
-            put: true,
+            method: 'PUT',
         );
         $this->assertSame(200, $status, $body);
         $this->server->deliver(1);
@@ -250,7 +252,7 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     }
 
     /**
-     * @param array<string, mixed>|null $body
+     * @param array<string, mixed>|null $sent
      * @param list<string>              $headers
      *
      * @return array{int, string, string} the status, the body and the hub's cookie when the answer set one
@@ -258,12 +260,11 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     private function send(
         CurlHandle|false $client,
         string $path,
-        ?array $body = null,
+        ?array $sent = null,
         array $headers = [],
-        bool $put = false,
+        ?string $method = null,
     ): array {
         $this->assertInstanceOf(CurlHandle::class, $client);
-        $cookie = '';
         \curl_setopt_array($client, [
             CURLOPT_URL => $this->server->origin . $path,
             CURLOPT_COOKIEFILE => '',
@@ -275,25 +276,18 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
                 'Origin: ' . $this->server->origin,
                 ...$headers,
             ],
-            CURLOPT_HEADERFUNCTION => static function (CurlHandle $handle, string $line) use (&$cookie): int {
-                if (1 === \preg_match('/^set-cookie: mercureAuthorization=([^;]+)/i', $line, $found)) {
-                    $cookie = $found[1];
-                }
-
-                return \strlen($line);
-            },
+            CURLOPT_HEADER => true,
         ]);
-        null === $body
+        null === $sent
             ? \curl_setopt($client, CURLOPT_HTTPGET, true)
-            : \curl_setopt($client, CURLOPT_POSTFIELDS, \json_encode($body, JSON_THROW_ON_ERROR));
-        \curl_setopt($client, CURLOPT_CUSTOMREQUEST, $put ? 'PUT' : null);
+            : \curl_setopt($client, CURLOPT_POSTFIELDS, \json_encode($sent, JSON_THROW_ON_ERROR));
+        \curl_setopt($client, CURLOPT_CUSTOMREQUEST, $method);
         $answer = \curl_exec($client);
+        $this->assertIsString($answer);
+        [$headers, $body] = \explode("\r\n\r\n", $answer, 2) + ['', ''];
+        \preg_match('/^set-cookie: mercureAuthorization=([^;\s]+)/im', $headers, $cookie);
 
-        return [
-            \curl_getinfo($client, CURLINFO_RESPONSE_CODE),
-            \is_string($answer) ? $answer : '',
-            $cookie,
-        ];
+        return [\curl_getinfo($client, CURLINFO_RESPONSE_CODE), $body, $cookie[1] ?? ''];
     }
 
     /** The database this suite is connected to, for a process whose configuration adds no suffix to its name. */

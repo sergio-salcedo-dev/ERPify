@@ -95,7 +95,8 @@ final readonly class HubServer
     {
         $caddyfile = (string) \file_get_contents(\dirname(__DIR__, 3) . '/frankenphp/Caddyfile');
 
-        if (1 !== \preg_match('/^\tmercure \{\n.*?^\t\}\n/ms', $caddyfile, $found)
+        if (
+            1 !== \preg_match('/^\tmercure \{\n.*?^\t\}\n/ms', $caddyfile, $found)
             || !\str_contains($found[0], self::CONFIGURED_HISTORY)
         ) {
             throw new RuntimeException('frankenphp/Caddyfile holds no mercure block this server can take.');
