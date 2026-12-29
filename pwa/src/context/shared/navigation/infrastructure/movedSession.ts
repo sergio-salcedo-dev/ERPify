@@ -8,7 +8,12 @@ import { holdMove, isMoveHeld, noteSessionGone } from "../application/heldMove";
 import { hasUnsavedWork } from "../application/unsavedWork";
 import { isInBackOffice } from "../domain/backOfficePath";
 import { safeInternalPath } from "../domain/safeInternalPath";
-import { deferCredentialReplacementReload } from "./credentialReplacement";
+import {
+  deferCredentialReplacementReload,
+  hasSessionMoved,
+  isReplacementUnconfirmed,
+  noteSessionMoved,
+} from "./credentialReplacement";
 import { hardNavigate } from "./hardNavigate";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 
@@ -19,6 +24,15 @@ import { Routes } from "@/context/shared/routing/domain/Routes";
 export function pathForMovedSession(): string {
   const { pathname, search } = globalThis.location;
   return isInBackOffice(pathname) ? pathname : `${pathname}${search}`;
+}
+
+/**
+ * The page to go on to after signing in, or after an outage: this one, as it is. Only when the session it had moved, or
+ * may have, is it the one of {@link pathForMovedSession}.
+ */
+export function pathToReturnTo(): string {
+  if (hasSessionMoved() || isReplacementUnconfirmed()) return pathForMovedSession();
+  return `${globalThis.location.pathname}${globalThis.location.search}`;
 }
 
 /**
@@ -75,6 +89,7 @@ export function loadForMovedSession(
 
 /** The browser's session is not the one this page was drawn for: loads the page again, unless it is kept. */
 export function reloadForMovedSession(): void {
+  noteSessionMoved();
   if (isPageKept(reloadForMovedSession)) noteSessionGone();
   else loadForMovedSession();
 }

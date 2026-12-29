@@ -245,6 +245,24 @@ describe("a page whose session ended in another tab", () => {
   });
 });
 
+it("leaves the query behind when its session was in another organization before it ended", async () => {
+  globalThis.history.replaceState(null, "", "/backoffice/banks/new?after=0190");
+  await open();
+  const name = screen.getByLabelText("Name");
+  fireEvent.change(name, { target: { value: "Banco" } });
+  me.mockResolvedValue(sessionIn(memberOf(["Norte", "Sur"], 1)).user);
+  await anotherTabReplacesTheSession();
+  // Not the marker: what the page was told by the server is enough.
+  localStorage.setItem("erpify:credential-replaced", "null");
+  fireEvent.change(name, { target: { value: "" } });
+  me.mockResolvedValue(null);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "sign in" })));
+
+  expect(replace).toHaveBeenCalledWith(
+    `/login?next=${encodeURIComponent("/backoffice/banks/new")}`,
+  );
+});
+
 describe("the page that asked for a switch nobody answered", () => {
   it("says why to sign in, and leaves the query behind, however late the network returns", async () => {
     globalThis.history.replaceState(null, "", "/backoffice/banks/new?after=0190");

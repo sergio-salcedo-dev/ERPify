@@ -18,6 +18,9 @@ let known: number | null = null;
 // Per document: the last marker there was when this page last had a session. `undefined` while it has had none.
 let livedWith: number | null | undefined;
 
+// Per document: whether the browser was seen to hold another session since this page last had one of its own.
+let sawAnother = false;
+
 function readInstant(key: string): number | null {
   try {
     const raw = globalThis.localStorage.getItem(key);
@@ -45,7 +48,30 @@ export function lastCredentialReplacement(): number | null {
 /** Says that this page has seen what the browser holds after `mark`, so only a later marker is news to it. */
 export function rememberCredentialReplacement(mark: number | null, hasSession: boolean): void {
   known = mark;
-  if (hasSession) livedWith = mark;
+  if (hasSession) goOnWith(mark);
+}
+
+function goOnWith(mark: number | null): void {
+  livedWith = mark;
+  sawAnother = false;
+}
+
+/** Says that the browser holds another session than the one this page was drawn for. */
+export function noteSessionMoved(): void {
+  sawAnother = true;
+}
+
+/**
+ * Whether the page had a session and the browser has held another since, even if it holds none by now. What the page asks
+ * for in its query may then belong to an organization the next session is not in.
+ */
+export function hasSessionMoved(): boolean {
+  return sawAnother || isMarkedSinceItsSession();
+}
+
+function isMarkedSinceItsSession(): boolean {
+  const mark = lastCredentialReplacement();
+  return mark !== null && livedWith !== undefined && livedWith !== mark;
 }
 
 /**
@@ -62,6 +88,7 @@ export function rememberCredentialReplacement(mark: number | null, hasSession: b
  */
 export function markCredentialReplaced(now: number = Date.now()): void {
   known = now;
+  goOnWith(now);
   writeInstant(STORAGE_KEY, now);
   writeInstant(ANNOUNCEMENT_KEY, null);
 }
@@ -181,7 +208,7 @@ export function isReplacementUnconfirmed(now: number = Date.now()): boolean {
   const mark = lastCredentialReplacement();
   const announced = readInstant(ANNOUNCEMENT_KEY);
   if (mark === null || announced === null || announced > mark) return false;
-  return (livedWith !== undefined && livedWith !== mark) || isInsideWindow(mark, now);
+  return isMarkedSinceItsSession() || isInsideWindow(mark, now);
 }
 
 /** What makes a tab look: the news itself, and each return of somebody, of the page or of the network. */
@@ -261,6 +288,7 @@ export function resetCredentialReplacementForTests(): void {
   actedOn = null;
   known = null;
   livedWith = undefined;
+  sawAnother = false;
   holds = 0;
   deferredReload = null;
 }

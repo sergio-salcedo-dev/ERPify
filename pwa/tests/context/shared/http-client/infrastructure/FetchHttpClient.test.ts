@@ -684,7 +684,7 @@ describe("FetchHttpClient", () => {
 
       expect(replace).toHaveBeenCalledTimes(1);
       expect(replace).toHaveBeenCalledWith(
-        `/login?next=${encodeURIComponent("/backoffice/banks")}&reason=session-expired`,
+        `/login?next=${encodeURIComponent("/backoffice/banks?page=2")}&reason=session-expired`,
       );
       // replace, not assign: the expired page must not stay one Back press away.
       expect(assign).not.toHaveBeenCalled();

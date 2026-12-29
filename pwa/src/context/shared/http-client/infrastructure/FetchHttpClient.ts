@@ -31,12 +31,13 @@ import {
   isOnACredentialPage,
   isPageKept,
   loadForMovedSession,
-  pathForMovedSession,
+  pathToReturnTo,
 } from "@/context/shared/navigation/infrastructure/movedSession";
 import {
   credentialReplacedSince,
   credentialReplacementReloadIsOwed,
   isReplacementUnconfirmed,
+  noteSessionMoved,
   takeCredentialReplacement,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
@@ -208,7 +209,7 @@ function goToSignIn(): void {
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
   if (!claimDeparture(DepartureReason.SESSION_EXPIRED)) return;
-  const next = encodeURIComponent(safeInternalPath(pathForMovedSession(), Routes.BACKOFFICE));
+  const next = encodeURIComponent(safeInternalPath(pathToReturnTo(), Routes.BACKOFFICE));
   const reason = isReplacementUnconfirmed() ? SignInReason.ACCESS_UNCONFIRMED : "session-expired";
   // A router is unreachable from here: this is a module-level function inside an
   // infrastructure adapter, so there is no render phase for redirect() and no React
@@ -235,8 +236,12 @@ function goToSignIn(): void {
 // is signed in now.
 function reloadForTheCurrentSession(): void {
   if (globalThis.window === undefined) return;
-  if (isOnACredentialPage()) askWhoIsSignedIn();
-  else if (leaveUnlessKept(() => loadForMovedSession())) noteSessionGone();
+  if (isOnACredentialPage()) {
+    askWhoIsSignedIn();
+    return;
+  }
+  noteSessionMoved();
+  if (leaveUnlessKept(() => loadForMovedSession())) noteSessionGone();
 }
 
 function isRefusedAsStale(res: Response, raw: string): boolean {

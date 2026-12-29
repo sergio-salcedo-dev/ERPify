@@ -6,7 +6,7 @@ import { useSession } from "../../application/useSession";
 import { AuthStatus } from "./AuthContext";
 import { SignInReason } from "../../domain/SignInReason";
 import { isReplacementUnconfirmed } from "@/context/shared/navigation/infrastructure/credentialReplacement";
-import { pathForMovedSession } from "@/context/shared/navigation/infrastructure/movedSession";
+import { pathToReturnTo } from "@/context/shared/navigation/infrastructure/movedSession";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
@@ -19,8 +19,7 @@ import { useDeparture } from "@/context/shared/navigation/application/useDepartu
  * cannot tell whether anyone is signed in) is replaced by /maintenance, since
  * /login would be refused by the same outage; anything else is redirected to
  * /login. Both carry the blocked target in `?next=`, so sign-in can return there
- * and the maintenance page's retry can go back to it — without its query inside the
- * back office, since the session found there may be another ({@link pathForMovedSession}).
+ * and the maintenance page's retry can go back to it ({@link pathToReturnTo}).
  * Protected content therefore never flashes on the strength of a default session.
  */
 export function RequireAuth({ children }: Readonly<{ children: ReactNode }>) {
@@ -44,7 +43,7 @@ export function RequireAuth({ children }: Readonly<{ children: ReactNode }>) {
     // guard. safeInternalPath keeps a tampered target from becoming an open
     // redirect even though this one originates from our own routing.
     const isUnconfirmed = isReplacementUnconfirmed();
-    const target = safeInternalPath(pathForMovedSession(), Routes.BACKOFFICE);
+    const target = safeInternalPath(pathToReturnTo(), Routes.BACKOFFICE);
     const destination = status === AuthStatus.UNAVAILABLE ? Routes.MAINTENANCE : Routes.LOGIN;
     const why =
       status === AuthStatus.UNAUTHENTICATED && isUnconfirmed

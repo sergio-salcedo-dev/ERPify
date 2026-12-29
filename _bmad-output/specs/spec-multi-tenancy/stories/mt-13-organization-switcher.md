@@ -39,7 +39,8 @@ By the director under the owner's delegation, 2026-12-29.
    warning, whose words are the browser's and which comes after the session has moved.
 7. **The owed choice is a page of its own**, and the shell draws nothing before it. It does not say in which organization
    the session is provisionally: nobody can do anything with that except choose.
-8. **The page that was asked for keeps its path and loses its query.** The chooser says that a record of another
+8. **The page that was asked for keeps its path and loses its query** when the session moved to another one, or may have.
+   After an ordinary expiry or an outage it keeps both, as before. The chooser says that a record of another
    organization will not be found.
 9. **The other tabs follow the marker that a replaced credential already leaves**, and what a tab learns from a refusal ends
    in the same function. Discarded: a channel of its own for the same news.
@@ -71,7 +72,7 @@ By the director under the owner's delegation, 2026-12-29.
 | A draft survives a refused save, a 409 nobody clicked for, an open dialog and the end of the session, however it ended; it is saved for nobody who signs in after; signing out on that page still leaves it | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts`; the one rule in `movedSession.test.ts` |
 | Signing in without another document ends the hold: no notice, streams open, other tabs followed again | `endedSession.test.tsx`; the curtain's link in `SessionExpiryCurtain.test.tsx` |
 | "Discard and switch" on a page whose session ended loads the page | `useOrganizationSwitch.test.ts` |
-| Why somebody has to sign in after a lost switch does not expire, and `next` carries no query of the back office | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `RequireAuth.test.tsx` |
+| Why somebody has to sign in after a lost switch does not expire, and only a session that moved, or may have, leaves the query behind | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `RequireAuth.test.tsx` |
 | The three credentials leave the screen and come back whole; a password alone keeps no page | `recoverySecretPanel.test.tsx`; `secondFactorPanel.test.tsx`; `changePasswordForm.test.tsx`; `endedSession.test.tsx` |
 | The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |
 | The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher-real-api.spec.ts`, with the exact set of requests; `organization-switcher.spec.ts` ("A choice that is owed") |
@@ -97,7 +98,8 @@ Each read the diff for correctness, for its edges and against the acceptance abo
    somebody who signed in again in the same document was told that nothing could be saved. The rest: "Discard and switch"
    that did nothing over an ended session, a reason that expired before the network returned, credentials and passwords in
    sight on a kept page, a chooser that did not say it was waiting, tests that could not fail, and a residual that stood
-   under an acceptance the owner gave for something else. Eleven items, applied in the push after it, which no review has read.
+   under an acceptance the owner gave for something else. Eleven items, applied in `af6166e7`,
+   which the director read whole. One correction, applied after it: an ordinary expiry or an outage keeps the filters.
 
 The tests of items of the third round, of the chooser, of the switch that never got its turn and of `isPageKept()` were each
 seen to fail with their code taken out.

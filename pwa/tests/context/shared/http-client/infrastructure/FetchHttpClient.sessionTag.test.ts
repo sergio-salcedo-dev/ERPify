@@ -306,6 +306,31 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     });
   });
 
+  it.each([
+    ["with its filters, after a change of its own", "own", `${HERE}?page=2`],
+    ["without them, after a change of another tab", "another", HERE],
+  ])("comes back to the page %s, when the session ends much later", async (_how, whose, path) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+    try {
+      const { client } = await fresh();
+      const { markCredentialReplaced, rememberCredentialReplacement } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      rememberCredentialReplacement(null, true);
+      if (whose === "own") markCredentialReplaced();
+      else localStorage.setItem(MARK, String(Date.now()));
+      vi.setSystemTime(1_000_000 + 10 * 60_000);
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(replace.mock.calls).toEqual([
+        [`/login?next=${encodeURIComponent(path)}&reason=session-expired`],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says why somebody has to sign in when a change nobody confirmed took the session long ago", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
     try {
