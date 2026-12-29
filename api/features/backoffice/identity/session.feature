@@ -16,6 +16,10 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.roles[0]" should be equal to "AUDIT_READER"
     And the JSON node "data.roles[1]" should be equal to "MANAGER"
     And the JSON node "data.secondFactorEnabled" should be false
+    And the JSON node "data.memberships" should have 1 elements
+    And the JSON node "data.memberships[0].active" should be true
+    And the JSON node "data.chooseOrganization" should be false
+    And the JSON node "data.sessionTag" should exist
 
   # Permissions are derived from the roles on every read, never stored: MANAGER earns the bank, bankAccount and
   # document tier verbs, AUDIT_READER adds the audit grant, and bankAccount.changeStatus and document.version arrive
@@ -43,14 +47,15 @@ Feature: Server-side session registry and admission gate
     # Every index is named above and there is no twelfth: `users.read` is not in the set under any position.
     And the JSON node "data.permissions[11]" should not exist
 
-  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the two
-  # statements, one is the admission gate's own read of the session; the other is the unlocked read of whether the
-  # caller holds an enabled second factor, which the client needs to know whether a re-proof asks for a code. A
-  # third would be a lookup the permission derivation added.
+  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the three
+  # statements, one is the admission gate's own read of the session; another is the unlocked read of whether the
+  # caller holds an enabled second factor, which the client needs to know whether a re-proof asks for a code; and the
+  # last lists the organizations the caller may work in, with their names. A fourth would be a lookup the permission
+  # derivation added.
   Scenario: Deriving the permission set adds no query
     When I send a "GET" request to "/me"
     Then the response status code should be 200
-    And 2 requests got executed only for doctrine connection "default"
+    And 3 requests got executed only for doctrine connection "default"
 
   # The query count is the pin for the OTHER half of the admitted-session publication: the gate already loaded
   # this row at `kernel.request`, so the controller reads it off the Request attribute instead of running the
@@ -120,21 +125,29 @@ Feature: Server-side session registry and admission gate
     Then the response status code should be 204
     And 13 requests got executed only for doctrine connection "default"
 
+  Scenario: Changing to an organization the person does not belong to is not found and leaves them signed in
+    Given I add "Content-Type" header equal to "application/json"
+    When I send a POST request to "/sessions/switch-organization" with body:
+    """
+    {
+      "membershipId": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4bff"
+    }
+    """
+    Then the response status code should be 404
+    And the JSON node "type" should be equal to "membership-not-found"
+    And I send a "GET" request to "/me"
+    And the response status code should be 200
+
   Scenario: Signing out this device revokes its session so the cookie is inert
     When I send a "POST" request to "/sessions/revoke-current"
     Then the response status code should be 204
     And I send a "GET" request to "/me"
     And the response status code should be 401
 
-  # The refusal drops the native session, and dropping it regenerates the session id, so this 401 carries a
-  # `Set-Cookie` where the admitted request carries none. That header is asserted here because it is the
-  # observable half of the refusal and nothing else in the suite watches it: this feature asserts no
-  # `Set-Cookie` at all, while `bank/access_control.feature` pins the ABSENCE of one on its own denial, so an
-  # analogy drawn from there would write the opposite assertion and be wrong. The flags come with it — a
-  # regenerated session cookie that lost `httponly` or `samesite` would be a worse defect than the duplicate
-  # query the invalidation exists to save. Beside it goes the realtime hub's cookie, which the hub would otherwise go
-  # on accepting without asking this application.
-  Scenario: A revoked session is inert on its next request, and the refusal re-mints the cookie
+  # The refusal keeps quiet about the session cookie: a browser may already hold the cookie of the session that replaced
+  # this one, and knows both by the same name. The realtime hub's cookie does go, since the hub would otherwise go on
+  # accepting it without asking this application.
+  Scenario: A revoked session is inert on its next request, and the refusal leaves the browser's cookie alone
     # Earlier scenarios in this feature revoke the shared registry session; reload so this one starts ACTIVE.
     Given I reload the fixtures
     And I send a "GET" request to "/me"
@@ -144,30 +157,18 @@ Feature: Server-side session registry and admission gate
     Then the response status code should be 401
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "session-expired"
-    And the header "Set-Cookie" should match "/^(?!mercure)\w+=\S+;.* httponly; samesite=lax$/mi"
+    And the header "Set-Cookie" should not match "/^(?!mercure)\w+=/m"
     And the header "Set-Cookie" should match "/^mercureAuthorization=deleted;/m"
 
-  # The refusal drops the session but does NOT de-authenticate: the token survives in storage and
-  # `ContextListener` re-serialises it into the regenerated session on the way out, so the caller stays
-  # full-fledged and is refused by the gate again rather than falling through to `access_control`.
-  #
-  # TWO requests, and the count is the whole assertion. The first is the refusal itself, and on it the
-  # correlation is still present — every gate that has ever existed here answers it 401, so a scenario ending
-  # there pins a property the base already had and no change to `refuse()` can move. Only the SECOND request,
-  # carrying the cookie the refusal regenerated, can tell the two readings apart, and `/health` is the route
-  # where they differ: it is `PUBLIC_ACCESS`, so a genuinely anonymous caller is served 200 with no query at
-  # all, while a caller who merely lost their session row is still full-fledged and refused. Clear the token
-  # in `refuse()` and this scenario reds on the second request; that is what makes it a falsifier rather than
-  # a restatement.
-  Scenario: A refusal does not de-authenticate, so the next request is refused again even on a public route
+  # The session behind the cookie is gone, so the caller is anonymous from then on and a public route serves them.
+  Scenario: A refused browser is anonymous on its next request
     Given I reload the fixtures
     And I execute the SQL query "UPDATE iam_session SET status = 'REVOKED' WHERE id = '0190d1e2-f3a4-7b5c-8d6e-1f2a3b4c5d01'"
     And I send a "GET" request to "/me"
     And the response status code should be 401
     And the JSON node "type" should be equal to "session-expired"
     When I send a "GET" request to "/health"
-    Then the response status code should be 401
-    And the JSON node "type" should be equal to "session-expired"
+    Then the response status code should be 200
 
   Scenario: A time-expired session is inert on its next request
     # Reload first so the session is genuinely ACTIVE before we age it out, isolating the time-expiry path.

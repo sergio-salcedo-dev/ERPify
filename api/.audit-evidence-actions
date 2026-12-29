@@ -75,6 +75,7 @@
 # ---------------------------------------------------------------------------------------------------------
 
 ACCESS_DENIED                  => ordinary
+ACCOUNT_ACT_REFUSED            => ordinary
 ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED => ordinary
 ACCOUNT_LOCKOUT_NOTIFIED       => ordinary
 ACCOUNT_UNLOCKED_BY_ADMIN      => ordinary

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\Resource\ActiveSessionView;
 use Erpify\Iam\Identity\Application\Resource\MeResource;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\ActiveMembership;
@@ -29,7 +30,7 @@ final readonly class MeResourceMapper
     ) {
     }
 
-    public function toResource(SecurityUser $user): MeResource
+    public function toResource(SecurityUser $user, ActiveSessionView $session): MeResource
     {
         $id = $user->id() ?? throw new LogicException('An authenticated identity must have an id.');
         $roles = $this->membership->rolesOf($id);
@@ -41,6 +42,9 @@ final readonly class MeResourceMapper
             permissions: $this->permissionResolver->forRoles($roles),
             hasAvatar: $user->hasAvatar(),
             secondFactorEnabled: $this->factors->hasEnabledFactor($id),
+            memberships: $session->memberships,
+            chooseOrganization: $session->chooseOrganization,
+            sessionTag: $session->sessionTag,
         );
     }
 }

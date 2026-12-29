@@ -85,14 +85,25 @@ final readonly class StartSession
     }
 
     /**
+     * @param bool $choiceOwed whether the organization is a guess the person has still to confirm
+     *
      * @throws SessionSubjectNotAdmissible when, once its row is held, the identity is gone or not `ACTIVE`, or is
      *                                     no active member of the organization
      */
-    public function start(string $userId, string $organizationId, string $device, ?string $ip): SessionId
-    {
+    public function start(
+        string $userId,
+        string $organizationId,
+        string $device,
+        ?string $ip,
+        bool $choiceOwed,
+    ): SessionId {
         $sessionId = SessionId::generate();
         $expiresAt = $this->clock->now()->add(new DateInterval(self::TTL_SPEC));
         $session = Session::start($sessionId->toString(), $userId, $organizationId, $device, $ip, $expiresAt);
+
+        if ($choiceOwed) {
+            $session->oweChoice();
+        }
 
         $previousId = $this->currentSession->get();
 

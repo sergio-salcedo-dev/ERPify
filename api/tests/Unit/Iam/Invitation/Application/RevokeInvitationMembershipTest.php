@@ -54,8 +54,8 @@ final class RevokeInvitationMembershipTest extends TestCase
             ->revokeForInvitedUser(self::USER_ID)
         ;
 
-        $this->assertNotInstanceOf(Membership::class, $memberships->findByUserId(self::USER_ID));
-        $this->assertInstanceOf(Membership::class, $memberships->findByUserId(self::OTHER_USER_ID));
+        $this->assertSame([], $memberships->standingsOf(self::USER_ID));
+        $this->assertCount(1, $memberships->standingsOf(self::OTHER_USER_ID));
     }
 
     #[Test]
@@ -83,7 +83,7 @@ final class RevokeInvitationMembershipTest extends TestCase
 
         $this->assertSame(InvitationStatus::REVOKED, $leftover->status());
         $this->assertSame(IdentityStatus::ACTIVE, $user->status());
-        $this->assertInstanceOf(Membership::class, $memberships->findByUserId(self::USER_ID));
+        $this->assertCount(1, $memberships->standingsOf(self::USER_ID));
     }
 
     /**
@@ -107,7 +107,7 @@ final class RevokeInvitationMembershipTest extends TestCase
 
         $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
         $this->assertSame(IdentityStatus::INVITED, $user->status());
-        $this->assertInstanceOf(Membership::class, $memberships->findByUserId(self::USER_ID));
+        $this->assertCount(1, $memberships->standingsOf(self::USER_ID));
     }
 
     private function revoker(

@@ -145,6 +145,24 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
         yield 'erased' => ['DELETE FROM identity_user' . $where];
     }
 
+    /** Nothing later would: the identity is dropped once, and the refusals after it find nobody to drop. */
+    #[Test]
+    public function anIdentityDroppedUnderAPublicAnswerTakesItAway(): void
+    {
+        $this->signIn();
+        $this->connection->executeStatement(
+            "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = CAST(:id AS uuid)",
+            ['id' => $this->userId],
+        );
+        $this->request(Request::METHOD_GET, '/api/v1/health');
+        self::assertResponseIsSuccessful();
+        $this->assertTakenAway();
+
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseStatusCodeSame(401);
+        $this->assertNotInstanceOf(Cookie::class, $this->realtimeCookie());
+    }
+
     /** The account and its registry session stay as they were: what ends is the person's place in the organization. */
     #[Test]
     #[TestWith(["UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)"])]

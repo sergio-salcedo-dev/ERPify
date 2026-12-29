@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\SelfTargetedActForbidden;
 use Erpify\Shared\Audit\Infrastructure\Http\RequestBoundarySecurityAudit;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
@@ -13,27 +14,31 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Records every refused self-targeted administrative act — an administrator aiming a role change, a status
- * transition, an unlock or an erasure at their own identity — as a `security` audit entry. Each refusal is a
- * 409 thrown before the use case opens its transaction, so it writes no row and publishes no event of its own,
- * and the generic hook records successful reads only: nothing else in the trail sees it. That silence is the
- * wrong default for exactly these requests, since a stolen administrator session turning the users surface on
- * its own identity is the signal an operator needs.
+ * Records every refused act on an account as a `security` audit entry, in the trail of the organization that tried: an
+ * administrator aiming a role change, a status transition, an unlock or an erasure at their own identity, and one
+ * acting on the account of somebody who belongs to another organization too. Each refusal is a 409 whose transaction,
+ * if one was open, is rolled back, so it writes no row and publishes no event of its own, and the generic hook records
+ * successful reads only: nothing else in the trail sees it. That silence is the wrong default for exactly these
+ * requests. A stolen administrator session turning the users surface on its own identity is the signal an operator
+ * needs, and somebody going through the people of an organization to learn who works elsewhere is seen by the number of
+ * these rows.
  *
- * **One listener on {@see SelfTargetedActForbidden}, not four calls in four use cases.** The refusal happens
- * before any lock or row write, and it must keep happening there; a write inside each use case would have to be
- * placed between the check and the throw in four places, and a fifth refusal would be unrecorded until somebody
- * remembered. Matching the marker makes the record a property of the refusal itself. The two siblings that
- * record a refusal — {@see InvalidCurrentPasswordAuditListener} and
- * {@see \Erpify\Shared\Audit\Infrastructure\Http\EventListener\AccessDeniedAuditListener} — made the same
- * choice for the same reason.
+ * **One listener on the refusals, {@see SelfTargetedActForbidden} and {@see AccountNotManageable}, and no call in each
+ * use case.** The first is thrown before any lock, and the second inside the transaction that holds the person's row,
+ * whose rollback would take with it a row written there. A write in each place would also leave the next refusal
+ * unrecorded until somebody remembered. Matching the exception makes the record a property of the refusal itself. The
+ * two siblings that record a refusal — {@see InvalidCurrentPasswordAuditListener} and {@see
+ * \Erpify\Shared\Audit\Infrastructure\Http\EventListener\AccessDeniedAuditListener} — made the same choice for the same
+ * reason.
  *
- * **One action, the refusal in `metadata`.** `action` stays the cardinality-1 `SELF_TARGETED_ACT_REFUSED`, so
- * "every self-targeted refusal" is one indexed equality an alert can aggregate over, while `metadata` carries the
- * refusal's problem `type` (a closed constant of the exception, never request input) and the route. Nothing
- * else: no request body, and not the exception's `context`, whose `userId` is the actor's own id.
+ * **One action for each kind, the refusal in `metadata`.** `action` is `SELF_TARGETED_ACT_REFUSED` or
+ * `ACCOUNT_ACT_REFUSED`, so "every refusal of the kind" is one indexed equality an alert can aggregate over, while
+ * `metadata` carries the refusal's problem `type` (a closed constant of the exception, never request input) and the
+ * route. Nothing else: no request body, and not the exception's `context`, whose `userId` is the actor's own id.
  *
- * **Resource-less**, for the reason {@see InvalidCurrentPasswordAuditListener} gives: the target is by
+ * **Resource-less.** Of an act on somebody else's account the row does not say whose: that this organization may not
+ * act on them says they belong to another, which is no fact for its trail to keep about a person. Of an act on
+ * oneself, for the reason {@see InvalidCurrentPasswordAuditListener} gives: the target is by
  * definition the actor, so naming it as the resource would write `actor_id == resource_id` onto the
  * `audit_log.resource_id` person axis for no forensic gain the sealed `actor_id` does not already carry. The row
  * therefore sits on the actor axis alone, which the identity erasure anonymises with every other row the subject
@@ -57,13 +62,15 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Priority above the Problem Details responder, which stops propagation once it sets the response; this
  * listener never sets one. A written refusal leaves the event untouched, so the 409 body is the responder's
  * own; a refused or failed write is the one case where the throwable changes, and the 5xx above is the point.
- * The throwable is matched directly: the four use cases throw it unwrapped.
+ * The throwable is matched directly: the use cases throw it unwrapped.
  */
-final readonly class SelfTargetedActRefusalAuditListener
+final readonly class RefusedAccountActAuditListener
 {
     public const int PRIORITY = 32;
 
-    private const string ACTION = 'SELF_TARGETED_ACT_REFUSED';
+    private const string SELF_TARGETED_ACTION = 'SELF_TARGETED_ACT_REFUSED';
+
+    private const string ACCOUNT_ACTION = 'ACCOUNT_ACT_REFUSED';
 
     public function __construct(
         private RequestBoundarySecurityAudit $securityAudit,
@@ -86,13 +93,13 @@ final readonly class SelfTargetedActRefusalAuditListener
 
         $refusal = $event->getThrowable();
 
-        if (!$refusal instanceof SelfTargetedActForbidden) {
+        if (!$refusal instanceof SelfTargetedActForbidden && !$refusal instanceof AccountNotManageable) {
             return;
         }
 
         $this->securityAudit->recordOnException(
             $event,
-            self::ACTION,
+            $refusal instanceof AccountNotManageable ? self::ACCOUNT_ACTION : self::SELF_TARGETED_ACTION,
             ['refusal' => $refusal->type(), 'route' => $this->routeOf($request)],
         );
     }

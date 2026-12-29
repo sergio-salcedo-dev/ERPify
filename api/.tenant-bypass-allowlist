@@ -88,6 +88,7 @@ Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReference
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationOf => answers which organization an invitation is of, so there is none to name yet
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationsThatInvited => lists the organizations that invited a person, so the erasure can act for each
+Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php::lastOpenedBy => tells where a person who has just signed in was working, before there is an organization to name
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::deleteRetired => housekeeping by date over the sessions of every organization, one nobody signs in to any more included
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::sweep connection => housekeeping by date over the sessions of every organization, in one statement
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalSessionPersonReferences.php::sweep connection => the reconciler compares the people of every organization's sessions with the identities left
@@ -95,10 +96,10 @@ Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::a
 Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::findByUserId => a person lists their own sessions, whichever organization each is of
 Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::organizationsOf => lists the organizations a person is signed in to, so each write can act for one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPersonReferences.php::sweep connection => the reconciler compares the members of every organization with the identities left
+Organization/Membership/Infrastructure/Persistence/Doctrine/DbalPersonMemberships.php::of => tells a person where they may work, so it is every organization they belong to; asked with the id of whoever is signed in or has just proven who they are, and never with one somebody sent
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalStoredMembershipRoles.php::malformed => the inspection of stored roles reads every organization's rows
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalStoredMembershipRoles.php::sweep connection => reads only: the inspection of stored roles covers every organization, and one it could not see would read as clean
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalStoredMembershipRoles.php::valuesOutsideTheEnum => the inspection of stored roles reads every organization's rows
-Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::standingsOf => answers what a person is in each of their organizations, so there is none to name
 Shared/Images/Infrastructure/Persistence/Doctrine/DbalImagesOfEveryOrganization.php::sweep connection => the release ends the image its message names, whoever's it is and a person's included, and the orphan search walks every organization's previews

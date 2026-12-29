@@ -57,29 +57,25 @@ import {
   currentDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { cn } from "@/components/cn";
+import { NotSignedOut, whyNotSignedOut } from "@/context/shared/access/application/whyNotSignedOut";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 
 const SIDEBAR_STORAGE_KEY = "erpify:sidebar-open";
 
-// How long sign-out waits for the server revoke before leaving anyway, handed to the
-// transport rather than enforced here: a request that never settles leaves the user on a page
-// that looks signed in and answers nothing, and "no request hangs forever" is an invariant of
-// the transport, not of a layout. What stays this component's to decide is the NUMBER — how
-// long *this* interaction is willing to wait — which is why it is passed in rather than
-// inherited from the client's default.
+// How long the server is given to confirm a sign-out, from the moment the sign-out has its turn. The transport and the
+// repository hold it; what is this component's to decide is the NUMBER.
 const SIGN_OUT_BUDGET_MS = 3_000;
 
-function afterMs(ms: number): { elapsed: Promise<void>; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout>;
-  const elapsed = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  return { elapsed, cancel: () => clearTimeout(timer) };
-}
+// The server's budget is spent by then, so a sign-out still unsettled is one that waits for its turn.
+const SIGN_OUT_WAITS_AFTER_MS = SIGN_OUT_BUDGET_MS + 500;
 
 /**
- * Where the sign-out interaction is. `leaving` is the in-flight window; the other three are the
- * ways it can end with the user still here. They stay distinct because their BEHAVIOUR differs —
+ * Where the sign-out interaction is. `leaving` is the in-flight window, and `waiting` the same window
+ * once it is known to wait for another change of the session, which can take as long as that change takes. In
+ * `unconfirmed`, `busy`, `not-by-the-server` and `codes-unread` nobody said that the session is over, so the page stays
+ * and says so, each with what the person can do about it. The other three are the
+ * ways a confirmed sign-out can end with the user still here. They stay distinct because their BEHAVIOUR differs —
  * `superseded` must not release a departure it never won, and must not raise a toast under the
  * expiry curtain — not because they are different things to SAY. What the user is told is one
  * message; see {@link useSignOutMessages}.
@@ -87,6 +83,8 @@ function afterMs(ms: number): { elapsed: Promise<void>; cancel: () => void } {
 const SignOut = {
   IDLE: "idle",
   LEAVING: "leaving",
+  WAITING: "waiting",
+  ...NotSignedOut,
   REFUSED: "refused",
   STALLED: "stalled",
   SUPERSEDED: "superseded",
@@ -103,12 +101,12 @@ type SignOut = (typeof SignOut)[keyof typeof SignOut];
  * ("another redirect took over") explains our internals to someone who never asked, and the
  * distinction it draws is one no user can act on differently.
  *
- * What it deliberately does NOT claim, and this is the constraint the wording is built around:
- * that they are still signed IN. `logout()` revokes the server session before any of this and
- * swallows its own failures by contract, so the session may well be gone while the document
- * stayed — "we couldn't sign you out" would be a guess stated as a fact. "Didn't finish" is true
- * either way, and "try again" is safe either way, because a repeat sign-out on an
- * already-revoked session is a no-op that still leaves.
+ * What it deliberately does NOT claim is that they are still signed IN: the server confirmed the end
+ * of the session before any navigation. "Try again" is safe, because a repeat sign-out finds no
+ * session to end and still leaves.
+ *
+ * The states where the session may be alive have a sentence each, because there walking away from a shared computer is
+ * what must not happen, and what helps differs: the connection, the change in front, the server, the codes on the page.
  *
  * Emptying a live region announces NOTHING — a `role="status"` speaks on insertion — so every
  * state that ends the window carries a message. Falling back to "" is what made the recovery path
@@ -120,6 +118,11 @@ function useSignOutMessages(): Record<SignOut, string> {
   return {
     [SignOut.IDLE]: "",
     [SignOut.LEAVING]: t("signOut.leaving"),
+    [SignOut.WAITING]: t("signOut.waiting"),
+    [SignOut.UNCONFIRMED]: t("signOut.unconfirmed"),
+    [SignOut.BUSY]: t("signOut.busy"),
+    [SignOut.NOT_BY_THE_SERVER]: t("signOut.notByTheServer"),
+    [SignOut.CODES_UNREAD]: t("signOut.codesUnread"),
     [SignOut.REFUSED]: unfinished,
     [SignOut.STALLED]: unfinished,
     [SignOut.SUPERSEDED]: unfinished,
@@ -138,6 +141,45 @@ const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
   preempted: SignOut.STALLED,
   "not-committed": SignOut.STALLED,
 };
+
+function isUnderWay(signOut: SignOut): boolean {
+  return signOut === SignOut.LEAVING || signOut === SignOut.WAITING;
+}
+
+/**
+ * The only signal of a sign-out that survives the click. Both menus close on activation, so on every path but the
+ * expanded sidebar the relabelled entry is unmounted before it can say anything, and meanwhile the in-flight guard drops
+ * every menu-driven navigation.
+ *
+ * While it leaves it is `sr-only`: the sighted affordance is the relabelled entry. One that waits for its turn can take
+ * much longer, so there it is shown. A failure is an action error, so it is visible and `assertive` per DESIGN.md: a
+ * silent revert cannot tell "failed" from "never started". `superseded` is a failure too, because it arrives only once
+ * nobody left. The outcome is also a toast, which does not depend on this guarded subtree still being mounted.
+ *
+ * `<output>` carries the `status` role natively; `aria-live` is spelled out for the assistive technology that reads the
+ * attribute and not the implicit mapping.
+ */
+function SignOutStatus({ signOut, message }: Readonly<{ signOut: SignOut; message: string }>) {
+  const isWaiting = signOut === SignOut.WAITING;
+  const isFailure = signOut !== SignOut.IDLE && !isUnderWay(signOut);
+
+  return (
+    <output
+      aria-live={isFailure ? "assertive" : "polite"}
+      data-testid="bo-layout__leaving-status"
+      className={cn(
+        "bo-layout__leaving-status",
+        isFailure || isWaiting
+          ? "fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
+          : "sr-only",
+        isFailure && "border-destructive/30 bg-destructive/10 text-destructive",
+        isWaiting && "border-border bg-card text-foreground",
+      )}
+    >
+      {message}
+    </output>
+  );
+}
 
 /**
  * The standing warning an administrator without a live recovery secret sees on every back-office
@@ -282,18 +324,7 @@ export default function BackOfficeLayoutClient({
   // Sign-out is in flight. State rather than a ref because the click closes the menu, so a
   // second attempt needs it reopened — an asynchronous gap a re-render always wins.
   const [signOut, setSignOut] = useState<SignOut>(SignOut.IDLE);
-  const isLeaving = signOut === SignOut.LEAVING;
-  // A failure is an action error, so it is `assertive` per DESIGN.md and — unlike the busy
-  // window, whose sighted affordance is the relabelled entry — it is VISIBLE. Every surface
-  // but the expanded sidebar closes over that entry on activation, and on the sidebar a
-  // silent revert cannot distinguish "failed" from "never started", so an sr-only-only
-  // failure is the silent dismissal pwa/CLAUDE.md forbids.
-  // `SUPERSEDED` belongs here now, and its absence was a real gap rather than a nuance: it
-  // rendered `sr-only` and `polite`, so the only person who learned the sign-out had not happened
-  // was one using a screen reader. That was defensible while the report meant "someone else is
-  // leaving with the document" — it is not, now that it arrives only once nobody left.
-  const isSignOutFailure =
-    signOut === SignOut.REFUSED || signOut === SignOut.STALLED || signOut === SignOut.SUPERSEDED;
+  const isLeaving = isUnderWay(signOut);
 
   const handleNavigation = (path: string, action?: NavAction) => {
     // Read before closing: this is the only signal, once the Sheet is shut, of whether it WAS
@@ -305,7 +336,7 @@ export default function BackOfficeLayoutClient({
       // A second click POSTs a second revoke against a session the first one already
       // revoked, and schedules a second navigation behind it. Reachable for as long as the
       // first revoke is outstanding: the click closes the menu, so it needs the menu
-      // reopened, which is exactly the window SIGN_OUT_BUDGET_MS bounds.
+      // reopened.
       if (isLeaving) return;
       if (closingMobileSheet) closingSheetViaNavigationRef.current = true;
       setSignOut(SignOut.LEAVING);
@@ -326,72 +357,71 @@ export default function BackOfficeLayoutClient({
       // one per direction: the model guard asserts the entry's declared path, and the
       // per-surface sign-out cases assert where this branch actually lands.
       //
-      // logout() revokes the server session (dropping its cookie) then clears client state, and
-      // gives the revoke SIGN_OUT_BUDGET_MS to answer so the cookie is normally gone before
-      // leaving. Then leave the authenticated area with a full-document navigation rather than
-      // router.push: an SPA push keeps this guarded subtree mounted, so RequireAuth observes the
-      // just-cleared session mid-transition and redirects to /login before the push to HOME
-      // commits. A hard navigation discards all in-memory client state and lands on the public
-      // landing unconditionally — and it fires even if the server revoke failed.
-      // The budget is raced here AND handed to the transport, and the two are not
-      // alternatives. The transport bound covers a REQUEST; this one covers the OPERATION,
-      // and only the second keeps the interaction from being pinned on something that is not
-      // a fetch. It is also what makes the recovery below reachable at all: logout() clears
-      // the session in its own `finally`, and the guarded subtree this menu lives in — the
-      // status region included — goes away with it. Waiting for logout() to settle before
-      // navigating therefore guarantees there is nothing left to announce into. When the
-      // budget wins instead, the session is still live, the subtree is still mounted, and a
-      // navigation that does not commit is exactly the case the recovery states.
-      const budget = afterMs(SIGN_OUT_BUDGET_MS);
-      void Promise.race([logout(SIGN_OUT_BUDGET_MS), budget.elapsed])
-        .catch(() => {
-          // logout() swallows its own failures by contract; this is the belt for one that stops
-          // doing so, because a rejection here would otherwise surface as an unhandled rejection
-          // *after* the navigation below has already been scheduled.
-        })
-        .finally(() => {
-          budget.cancel();
-          // Both ways the document can stay are handled, not just the one that raises: a
-          // sandboxed navigable IGNORES a navigation silently, and keying recovery on the throw
-          // left `isLeaving` latched for the life of the document — every menu-driven navigation
-          // dropped from then on, with an sr-only string as the only feedback.
-          departure.leave(Routes.HOME, (failure) => {
-            const outcome = SIGN_OUT_OUTCOME[failure];
-            if (outcome === SignOut.SUPERSEDED) {
-              // Another hard navigation already owned the document, and it has now demonstrably
-              // stayed — sign-out itself did not fail, it just wasn't the one leaving, and the
-              // one that was is not leaving either. Reaching here at all means the window is
-              // over, which is why releasing the affordance below is no longer early: while the
-              // winner was still pending this callback had not been called yet. Not a failure of
-              // this interaction, so no REFUSED/STALLED styling — but still a real, non-empty
-              // live-region message: an adversarial pass caught the earlier silent-IDLE version
-              // of this branch reproducing the exact defect the comment above already closed for
-              // REFUSED/STALLED.
-              setSignOut(SignOut.SUPERSEDED);
-              // The toast is what REFUSED/STALLED lean on for the case their own subtree is
-              // already unmounted. It is skipped while the departure still reads SESSION_EXPIRED:
-              // that is an expiry bounce which kept its claim, <SessionExpiryCurtain> is mounted
-              // over this entire subtree, its role="alert" already announced the state, and
-              // Sonner's viewport sits BELOW the curtain's z-index, so a toast raised now would
-              // enqueue and never paint. Any other winner announced nothing of its own.
-              // `error`, like the other two: one message at two severities is the same incoherence
-              // one event at three messages was.
-              if (currentDeparture() !== DepartureReason.SESSION_EXPIRED) {
-                toastNotifier.error(signOutMessages[SignOut.SUPERSEDED]);
+      // logout() revokes the server session (dropping its cookie) then clears client state, and only
+      // a sign-out the server confirmed leaves: the public landing reads as "signed out", and over a
+      // live cookie it would hand the session to the next person at this computer.
+      //
+      // It leaves with a full-document navigation rather than router.push: an SPA push keeps this
+      // guarded subtree mounted, so RequireAuth observes the just-cleared session mid-transition and
+      // redirects to /login before the push to HOME commits. A hard navigation discards all in-memory
+      // client state and lands on the public landing.
+      //
+      // It always settles: the wait for its turn has an end, and so has the server's time. So nothing here races it,
+      // and the departure stays claimed until it does, however late: confirmed, it goes to HOME; not confirmed, the
+      // person is still signed in and the page says why.
+      const waits = setTimeout(() => setSignOut(SignOut.WAITING), SIGN_OUT_WAITS_AFTER_MS);
+      void logout(SIGN_OUT_BUDGET_MS)
+        .finally(() => clearTimeout(waits))
+        .then(
+          () => {
+            // Both ways the document can stay are handled, not just the one that raises: a
+            // sandboxed navigable IGNORES a navigation silently, and keying recovery on the throw
+            // left `isLeaving` latched for the life of the document — every menu-driven navigation
+            // dropped from then on, with an sr-only string as the only feedback.
+            departure.leave(Routes.HOME, (failure) => {
+              const outcome = SIGN_OUT_OUTCOME[failure];
+              if (outcome === SignOut.SUPERSEDED) {
+                // Another hard navigation already owned the document, and it has now demonstrably
+                // stayed — sign-out itself did not fail, it just wasn't the one leaving, and the
+                // one that was is not leaving either. Reaching here at all means the window is
+                // over, which is why releasing the affordance below is no longer early: while the
+                // winner was still pending this callback had not been called yet. Not a failure of
+                // this interaction, so no REFUSED/STALLED styling — but still a real, non-empty
+                // live-region message: an adversarial pass caught the earlier silent-IDLE version
+                // of this branch reproducing the exact defect the comment above already closed for
+                // REFUSED/STALLED.
+                setSignOut(SignOut.SUPERSEDED);
+                // The toast is what REFUSED/STALLED lean on for the case their own subtree is
+                // already unmounted. It is skipped while the departure still reads SESSION_EXPIRED:
+                // that is an expiry bounce which kept its claim, <SessionExpiryCurtain> is mounted
+                // over this entire subtree, its role="alert" already announced the state, and
+                // Sonner's viewport sits BELOW the curtain's z-index, so a toast raised now would
+                // enqueue and never paint. Any other winner announced nothing of its own.
+                // `error`, like the other two: one message at two severities is the same incoherence
+                // one event at three messages was.
+                if (currentDeparture() !== DepartureReason.SESSION_EXPIRED) {
+                  toastNotifier.error(signOutMessages[SignOut.SUPERSEDED]);
+                }
+                return;
               }
-              return;
-            }
-            setSignOut(outcome);
-            // The status region is no longer guaranteed to still be mounted by the time an
-            // outcome is known (RequireAuth may already have unmounted it), so the outcome
-            // itself is announced here instead — reaching the user regardless of what the
-            // guarded subtree is doing.
-            toastNotifier.error(signOutMessages[outcome]);
-            // The departure this sign-out owns is released once this returns, which re-enables
-            // RequireAuth's own redirect: the navigation did not commit, so the ordinary
-            // unauthenticated-route guard takes back over.
-          });
-        });
+              setSignOut(outcome);
+              // The status region is no longer guaranteed to still be mounted by the time an
+              // outcome is known (RequireAuth may already have unmounted it), so the outcome
+              // itself is announced here instead — reaching the user regardless of what the
+              // guarded subtree is doing.
+              toastNotifier.error(signOutMessages[outcome]);
+              // The departure this sign-out owns is released once this returns, which re-enables
+              // RequireAuth's own redirect: the navigation did not commit, so the ordinary
+              // unauthenticated-route guard takes back over.
+            });
+          },
+          (error: unknown) => {
+            const why = whyNotSignedOut(error);
+            setSignOut(why);
+            toastNotifier.error(signOutMessages[why]);
+            departure.stay();
+          },
+        );
       return;
     }
     // Gated too: a sidebar click during the sign-out window would route somewhere the
@@ -462,29 +492,7 @@ export default function BackOfficeLayoutClient({
 
   return (
     <RequireAuth>
-      {/* The only signal that survives the click. Both menus close on activation, so on every
-          path but the expanded sidebar the relabelled entry is unmounted before it can say
-          anything — and meanwhile the in-flight guard drops every menu-driven navigation for up
-          to SIGN_OUT_BUDGET_MS. This announces that window to assistive technology, which is the
-          surface that otherwise gets nothing at all. It is `sr-only`, so it states the window
-          without showing it: the sighted affordance is the relabelled entry, which survives on
-          the expanded sidebar and not on the two menus that close over it. It only has to reach
-          the pre-outcome WAIT state — the outcome itself is a toast, which does not depend on
-          this guarded subtree still being mounted once it is known.
-          `<output>` carries the `status` role natively, so spelling it out would be redundant;
-          `aria-live` is spelled out anyway, for the assistive technology that reads the attribute
-          and not the implicit mapping. */}
-      <output
-        aria-live={isSignOutFailure ? "assertive" : "polite"}
-        data-testid="bo-layout__leaving-status"
-        className={
-          isSignOutFailure
-            ? "bo-layout__leaving-status border-destructive/30 bg-destructive/10 text-destructive fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
-            : "bo-layout__leaving-status sr-only"
-        }
-      >
-        {signOutMessages[signOut]}
-      </output>
+      <SignOutStatus signOut={signOut} message={signOutMessages[signOut]} />
       <RecoveryReadinessProvider>
         <TooltipProvider>
           <div className="bo-layout min-h-screen bg-background flex font-sans">

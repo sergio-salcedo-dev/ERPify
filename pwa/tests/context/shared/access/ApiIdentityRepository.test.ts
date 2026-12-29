@@ -11,6 +11,10 @@ import {
   NETWORK_ERROR,
   REQUEST_TIMEOUT,
 } from "@/context/shared/http-client/domain/HttpClient";
+import {
+  currentSessionTag,
+  forgetSessionTag,
+} from "@/context/shared/http-client/infrastructure/sessionTag";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
@@ -148,6 +152,50 @@ describe("ApiIdentityRepository.me", () => {
           hasAvatar: "yes",
         },
       };
+      return guard(body) ? Promise.resolve(body) : Promise.reject(new Error("malformed"));
+    });
+
+    await expect(new ApiIdentityRepository(httpClientGetting(get)).me()).rejects.toThrow(
+      "malformed",
+    );
+  });
+
+  const SEVERAL = {
+    id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+    email: "a@b.com",
+    roles: ["ADMIN"],
+    permissions: ["users.read"],
+    memberships: [
+      { id: "0190aaaa-0000-7000-8000-000000000001", organizationName: "Acme", active: true },
+      { id: "0190aaaa-0000-7000-8000-000000000002", organizationName: "Globex", active: false },
+    ],
+    chooseOrganization: true,
+    sessionTag: "0123456789abcdef",
+  };
+
+  it("carries where the person may work, and keeps the session's tag for the next requests", async () => {
+    forgetSessionTag();
+    const get = vi.fn().mockResolvedValue({ data: SEVERAL });
+
+    const identity = await new ApiIdentityRepository(httpClientGetting(get)).me();
+
+    expect(identity?.memberships).toEqual(SEVERAL.memberships);
+    expect(identity?.chooseOrganization).toBe(true);
+    expect(currentSessionTag()).toBe("0123456789abcdef");
+    forgetSessionTag();
+  });
+
+  it.each([
+    { memberships: "Acme" },
+    { memberships: [{ id: 1, organizationName: "Acme", active: true }] },
+    { memberships: [{ id: "a", organizationName: null, active: true }] },
+    { memberships: [{ id: "a", organizationName: "Acme" }] },
+    { memberships: [null] },
+    { chooseOrganization: "yes" },
+    { sessionTag: 7 },
+  ])("rejects a body with %j", async (wrong) => {
+    const get = vi.fn().mockImplementation((_url: string, guard: (body: unknown) => boolean) => {
+      const body = { data: { ...SEVERAL, ...wrong } };
       return guard(body) ? Promise.resolve(body) : Promise.reject(new Error("malformed"));
     });
 

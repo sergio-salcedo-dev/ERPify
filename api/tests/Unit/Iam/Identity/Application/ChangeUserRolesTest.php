@@ -12,7 +12,6 @@ use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Exception\NotAMember;
@@ -20,19 +19,15 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * The role-assignment use case diverges from its status-change sibling in two ways worth pinning: it asks the
@@ -93,7 +88,7 @@ final class ChangeUserRolesTest extends TestCase
         $this->assertSame([Role::EDITOR, Role::MANAGER], $membership->standing()->roles);
         $this->assertSame(1, $this->memberships->saves);
         $this->assertCount(1, $this->eventBus->publishedEvents);
-        $this->assertSame([UserMother::DEFAULT_ID], $this->sessions->revokeAllCalls);
+        $this->assertOnlyTheSessionsHeldHereEnded();
         $this->assertSame([], $this->users->saved, 'the account holds no role, so it is not written');
     }
 
@@ -370,16 +365,7 @@ final class ChangeUserRolesTest extends TestCase
             $this->users,
             new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
             $this->directory,
-            new RevokeSessionsBestEffort(
-                new RevokeAllSessions(
-                    $this->sessions,
-                    new RecordingEventBus(),
-                    new InlineTransactionManager(),
-                    new FixedClock(SystemClock::now()),
-                    new RecordingSessionSubjectLock(),
-                ),
-                new NullLogger(),
-            ),
+            SessionRevocations::bestEffort($this->sessions),
             $this->audit,
             new InlineTransactionManager(),
             new FixedActorContextFactory($actor ?? ActorContext::system()),
@@ -388,5 +374,12 @@ final class ChangeUserRolesTest extends TestCase
                 new FixedActorContextFactory($actor ?? ActorContext::system()),
             ),
         );
+    }
+
+    private function assertOnlyTheSessionsHeldHereEnded(): void
+    {
+        $ended = [[FixedTenantContext::ORGANIZATION_ID, UserMother::DEFAULT_ID]];
+        $this->assertSame($ended, $this->sessions->revokeInCalls);
+        $this->assertSame([], $this->sessions->revokeAllCalls, 'what an organization decides ends nothing elsewhere');
     }
 }

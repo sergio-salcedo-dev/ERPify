@@ -50,13 +50,14 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * Each act leaves a row in the trail naming who did it and to whom, in the same transaction: the events of the
  * membership and of the account say that it happened and never by whom.
  *
- * Whoever is stopped then loses their live sessions ({@see RevokeSessionsBestEffort}, post-commit, best-effort).
+ * Whoever is stopped then loses their live sessions, those of this organization when suspended and every one when
+ * deactivated ({@see RevokeSessionsBestEffort}, post-commit, best-effort).
  * Swallowing a revoke failure (logged for ops) mirrors {@see CompletePasswordReset}: the change already committed, and
  * every request asks again whether the account and the membership are active, so a session that survived opens nothing.
  *
  * **An administrator may never do any of it to themselves.** The refusal reads the trusted actor from
  * {@see ActorContextFactory} and runs before the transaction opens, so a self-targeted call touches no row and
- * takes no lock. That teardown revokes every session of the target without re-checking the caller's own
+ * takes no lock. That teardown revokes sessions of the target without re-checking the caller's own
  * session, so a self-targeted suspension fired by a stolen administrator session admitted before a
  * recovery-secret redemption evicted it would sign out the session that redemption has just established. Nobody
  * suspended can call this either, so no legitimate self-targeted act is lost.
@@ -106,7 +107,7 @@ final readonly class ChangeUserStatus
             $this->audit(self::SUSPENDED_ACTION, $userId);
         });
 
-        $this->revokeSessions->revoke($userId);
+        $this->revokeSessions->revokeInOrganization($userId);
     }
 
     /**
@@ -134,7 +135,7 @@ final readonly class ChangeUserStatus
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
      * @throws InvalidIdentityTransition        when the account is not in service (409)
-     * @throws UserNotFound                     when the id resolves to no identity (404)
+     * @throws UserNotFound                     when the id resolves to nobody of the organization (404)
      */
     public function deactivate(string $userId): void
     {

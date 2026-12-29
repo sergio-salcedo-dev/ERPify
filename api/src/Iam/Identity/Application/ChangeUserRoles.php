@@ -50,7 +50,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * takes no lock — whatever set it asks for, a widening or a redundant re-send included. Its `security` audit row is
  * written on the way out, never here, by the exception listener matching
  * {@see \Erpify\Iam\Identity\Domain\Exception\SelfTargetedActForbidden}. The reason is the teardown below: it
- * revokes every session of the target after the commit without re-checking that the caller's own session is still
+ * revokes the target's sessions here after the commit without re-checking that the caller's own session is still
  * alive, so a self-targeted change fired by a stolen administrator session that was admitted before a
  * recovery-secret redemption evicted it would revoke the session that redemption has just established. Nothing a
  * self-targeted change could legitimately buy is worth that; another administrator makes it.
@@ -131,7 +131,7 @@ final readonly class ChangeUserRoles
         );
 
         if ($replaced) {
-            $this->revokeSessions->revoke($userId);
+            $this->revokeSessions->revokeInOrganization($userId);
         }
     }
 

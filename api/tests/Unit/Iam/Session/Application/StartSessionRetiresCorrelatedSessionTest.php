@@ -211,6 +211,7 @@ final class StartSessionRetiresCorrelatedSessionTest extends TestCase
             SessionMother::DEFAULT_ORG_ID,
             SessionMother::DEFAULT_DEVICE,
             null,
+            false,
         );
     }
 

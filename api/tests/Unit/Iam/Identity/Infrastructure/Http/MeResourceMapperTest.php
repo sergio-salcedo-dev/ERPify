@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\Resource\ActiveSessionView;
+use Erpify\Iam\Identity\Application\Resource\MembershipResource;
 use Erpify\Iam\Identity\Infrastructure\Http\MeResourceMapper;
 use Erpify\Iam\Identity\Infrastructure\Security\Permission;
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionCatalog;
@@ -27,7 +29,7 @@ final class MeResourceMapperTest extends TestCase
     {
         $user = new SecurityUser(UserMother::create());
 
-        $resource = $this->mapper(Role::ADMIN, Role::AUDIT_READER)->toResource($user);
+        $resource = $this->mapper(Role::ADMIN, Role::AUDIT_READER)->toResource($user, $this->session());
 
         $this->assertSame(UserMother::DEFAULT_ID, $resource->id);
         $this->assertSame(UserMother::DEFAULT_EMAIL, $resource->email);
@@ -38,7 +40,7 @@ final class MeResourceMapperTest extends TestCase
     {
         $user = new SecurityUser(UserMother::create());
 
-        $resource = $this->mapper(Role::ADMIN)->toResource($user);
+        $resource = $this->mapper(Role::ADMIN)->toResource($user, $this->session());
 
         $expected = \array_map(
             static fn (Permission $permission): string => $permission->toString(),
@@ -55,7 +57,7 @@ final class MeResourceMapperTest extends TestCase
     {
         $user = new SecurityUser(UserMother::create());
 
-        $resource = $this->mapper(Role::VIEWER)->toResource($user);
+        $resource = $this->mapper(Role::VIEWER)->toResource($user, $this->session());
 
         $this->assertSame(['bank.read', 'bankAccount.read', 'organization.read'], $resource->permissions);
     }
@@ -68,7 +70,7 @@ final class MeResourceMapperTest extends TestCase
     {
         $user = new SecurityUser(UserMother::create());
 
-        $this->assertFalse($this->mapper()->toResource($user)->hasAvatar);
+        $this->assertFalse($this->mapper()->toResource($user, $this->session())->hasAvatar);
     }
 
     public function testItReportsAnAvatarHeldAndNeverWhichImageItIs(): void
@@ -77,7 +79,7 @@ final class MeResourceMapperTest extends TestCase
         $identity = UserMother::create();
         $identity->changeAvatar($imageId);
 
-        $resource = $this->mapper()->toResource(new SecurityUser($identity));
+        $resource = $this->mapper()->toResource(new SecurityUser($identity), $this->session());
 
         $this->assertTrue($resource->hasAvatar);
         $this->assertStringNotContainsString($imageId, \json_encode($resource, JSON_THROW_ON_ERROR));
@@ -89,7 +91,24 @@ final class MeResourceMapperTest extends TestCase
         $identity->changeAvatar('0190f300-0000-7000-8000-000000000001');
         $identity->changeAvatar(null);
 
-        $this->assertFalse($this->mapper()->toResource(new SecurityUser($identity))->hasAvatar);
+        $this->assertFalse($this->mapper()->toResource(new SecurityUser($identity), $this->session())->hasAvatar);
+    }
+
+    public function testItCarriesWhatTheSessionIs(): void
+    {
+        $membership = new MembershipResource('0190f300-0000-7000-8000-000000000002', 'Acme', true);
+        $view = new ActiveSessionView([$membership], true, 'fedcba9876543210');
+
+        $resource = $this->mapper()->toResource(new SecurityUser(UserMother::create()), $view);
+
+        $this->assertSame([$membership], $resource->memberships);
+        $this->assertTrue($resource->chooseOrganization);
+        $this->assertSame('fedcba9876543210', $resource->sessionTag);
+    }
+
+    private function session(): ActiveSessionView
+    {
+        return new ActiveSessionView([], false, '0123456789abcdef');
     }
 
     private function mapper(Role ...$roles): MeResourceMapper

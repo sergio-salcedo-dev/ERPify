@@ -99,8 +99,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $userId = $user->getId();
         $this->assertNotNull($userId);
 
-        $membership = $this->service(MembershipRepository::class)->findByUserId($userId);
-        $this->assertInstanceOf(Membership::class, $membership);
+        $this->assertCount(1, $this->service(MembershipRepository::class)->standingsOf($userId));
 
         $invitation = $this->service(InvitationRepository::class)->findByIdFresh($this->tokenSelector($token));
         $this->assertInstanceOf(Invitation::class, $invitation);
@@ -121,9 +120,9 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $invitation = $this->service(InvitationRepository::class)->findByIdFresh($invitationId);
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
-        $this->assertNotInstanceOf(
-            Membership::class,
-            $this->service(MembershipRepository::class)->findByUserId($invitation->invitedUserId()),
+        $this->assertSame(
+            [],
+            $this->service(MembershipRepository::class)->standingsOf($invitation->invitedUserId()),
             'a person who never accepted belongs to no organization',
         );
     }

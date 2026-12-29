@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Enum\SessionStatus;
+use Erpify\Iam\Session\Domain\Repository\OrganizationSessions;
 use Erpify\Iam\Session\Domain\Repository\RetiredSessions;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -68,8 +69,10 @@ use RuntimeException;
  * `revoked_at` and `updated_at` alike.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") the three ports the one table answers
  */
-final class InMemorySessionRepository implements SessionRepository, RetiredSessions
+final class InMemorySessionRepository implements OrganizationSessions, RetiredSessions, SessionRepository
 {
     /** @var list<Session> */
     public array $saved = [];
@@ -110,6 +113,9 @@ final class InMemorySessionRepository implements SessionRepository, RetiredSessi
 
     /** @var list<string> userIds passed to revokeAllForUser */
     public array $revokeAllCalls = [];
+
+    /** @var list<array{string, string}> the organization and the user passed to revokeActiveIn */
+    public array $revokeInCalls = [];
 
     /** @var list<string> userIds passed to deleteAllForUser */
     public array $deleteAllCalls = [];
@@ -262,6 +268,32 @@ final class InMemorySessionRepository implements SessionRepository, RetiredSessi
     }
 
     #[Override]
+    public function revokeActiveIn(string $organizationId, string $userId): int
+    {
+        $this->revokeInCalls[] = [$organizationId, $userId];
+
+        return $this->bulkRevokeActive($userId, null, $organizationId);
+    }
+
+    #[Override]
+    public function lastOpenedBy(string $userId): array
+    {
+        $last = [];
+
+        foreach ($this->byId as $session) {
+            if (0 === \strcasecmp($session->userId(), $userId) && !$session->isChoiceOwed()) {
+                $organizationId = $session->organizationId();
+                $opened = [$session->getCreatedAt(), $session->getId()];
+                $last[$organizationId] = \max($last[$organizationId] ?? [], $opened);
+            }
+        }
+
+        \arsort($last);
+
+        return \array_keys($last);
+    }
+
+    #[Override]
     public function deleteAllForUser(string $userId): int
     {
         $this->deleteAllCalls[] = $userId;
@@ -331,7 +363,7 @@ final class InMemorySessionRepository implements SessionRepository, RetiredSessi
      * entity's own nullable id, and a session that never got one is not addressable by the adapter either.
      * Returns the number flipped, as the UPDATE's affected-row count does.
      */
-    private function bulkRevokeActive(string $userId, ?SessionId $except): int
+    private function bulkRevokeActive(string $userId, ?SessionId $except, ?string $organizationId = null): int
     {
         $now = SystemClock::now();
         $spared = $except?->toString();
@@ -348,6 +380,10 @@ final class InMemorySessionRepository implements SessionRepository, RetiredSessi
             // lets a use-case test assert behaviour production cannot produce, which is the one thing
             // this class exists not to do.
             if (0 !== \strcasecmp($session->userId(), $userId) || SessionStatus::ACTIVE !== $session->status()) {
+                continue;
+            }
+
+            if (null !== $organizationId && 0 !== \strcasecmp($session->organizationId(), $organizationId)) {
                 continue;
             }
 

@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
@@ -103,7 +104,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * that can actually shrink it.
  *
  * And one that only an administrator of an organization meets: a person who is a member of another one too is not
- * theirs to erase ({@see AccountActPolicy}). The operator's command is outside it, because it acts for the person.
+ * theirs to erase ({@see AccountActPolicy}), and it is asked ahead of the role on both sides of the lock: refusing
+ * them as an administrator would say what they are in the other organization. The operator's command is outside it,
+ * because it acts for the person.
  *
  * Absent-id handling is deliberately delegated: this service does not throw `UserNotFound`. It returns a
  * {@see FulfilIdentityErasureResult} whose `identityErased` is `false` when nothing was live, so the HTTP
@@ -173,6 +176,7 @@ final readonly class FulfilIdentityErasure
      * @throws AdministratorErasureRequiresDemotion when the subject is an administrator of any organization (409)
      * @throws AccountNotManageable                 when an administrator asks and the subject is a member of another
      *                                              organization too (409)
+     * @throws UserNotFound                         when an administrator asks and the subject is nobody of theirs (404)
      */
     public function execute(string $subjectId): FulfilIdentityErasureResult
     {
@@ -181,6 +185,8 @@ final readonly class FulfilIdentityErasure
 
         return $this->transactionManager->transactional(
             function () use ($subjectId): FulfilIdentityErasureResult {
+                $this->accountActs->ensureSoleOrganization($subjectId);
+
                 if ($this->administrators->holdsAdministratorRole($subjectId)) {
                     throw AdministratorErasureRequiresDemotion::forUser($subjectId);
                 }
@@ -245,11 +251,13 @@ final readonly class FulfilIdentityErasure
     /** Whoever grants a membership takes the row this locks, so both answers hold until the commit. */
     private function refuseHoldingTheRow(string $subjectId): void
     {
-        if ($this->administrators->holdsAdministratorRoleForUpdate($subjectId)) {
+        $administersSomewhere = $this->administrators->holdsAdministratorRoleForUpdate($subjectId);
+
+        $this->accountActs->ensureOfNoOtherOrganization($subjectId);
+
+        if ($administersSomewhere) {
             throw AdministratorErasureRequiresDemotion::forUser($subjectId);
         }
-
-        $this->accountActs->ensureSoleOrganization($subjectId);
     }
 
     /**

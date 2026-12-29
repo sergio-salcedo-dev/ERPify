@@ -26,6 +26,7 @@ use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdminist
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOwedAdministratorAlertRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -157,6 +158,29 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertSame(1, $this->auditRowsOf($lockedId, 'SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED'));
     }
 
+    /** The one alert the lock owes becomes one for each organization the person administers. */
+    public function testALockOfAPersonOfTwoOrganizationsIsToldInEach(): void
+    {
+        $elsewhere = FixedTenantContext::OTHER_ORGANIZATION_ID;
+        [$lockedId, $lockedEmail] = $this->seed();
+        $this->seatMember($lockedId, $elsewhere, [Role::ADMIN->value]);
+        [, $here] = $this->seed();
+        [, $there] = $this->seed($elsewhere);
+        $this->service(OwedAdministratorAlertRepository::class)
+            ->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, $lockedId))
+        ;
+
+        $this->tick();
+        $this->tick();
+
+        $told = $this->mailedAmong([$lockedEmail, $here, $there], self::LOCK_ALERT_SUBJECT);
+        \sort($told);
+        $expected = [$here, $there];
+        \sort($expected);
+        $this->assertSame($expected, $told);
+        $this->assertSame([], $this->kindsOwedAbout($lockedId));
+    }
+
     /**
      * The reset's obligation is written inside its transaction: a reset refused under the factor's lock rolls back,
      * and with it the alert it would have owed.
@@ -237,7 +261,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
     /**
      * @return array{string, string} an active administrator's id and address
      */
-    private function seed(): array
+    private function seed(string $organizationId = FixedTenantContext::ORGANIZATION_ID): array
     {
         $id = Uuid::generate();
         $email = \sprintf('owed-alert-%s@erpify.test', \str_replace('-', '', $id));
@@ -247,7 +271,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
-        $this->seatMember($id, roleValues: [Role::ADMIN->value]);
+        $this->seatMember($id, $organizationId, [Role::ADMIN->value]);
         $this->seeded[] = $id;
 
         return [$id, $email];

@@ -6,13 +6,13 @@
 #
 # Format, one per line:
 #   <route name> => tenant-scoped :: <clause> [until mt-<n>] [:: <clause> [until mt-<n>]]...
-#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]]
+#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]] [:: body ...]
 #   <route name> => anonymous
 #   <route name> => platform :: <reason>
 #
 #   tenant-scoped    answers with, or acts on, rows of the session's organization and no other.
-#   identity-scoped  acts on the caller alone. If it takes an id, that id may only be the caller's, and the
-#                    probe shows it.
+#   identity-scoped  acts on the caller alone. If it takes an id, that id may only be the caller's, or of a row of
+#                    theirs, and the probe shows it.
 #   anonymous        served without a session; a pattern of `api/.public-access-exemptions` admits its path.
 #   platform         answers with nothing of any organization.
 #
@@ -28,7 +28,9 @@
 #       `files <table> of nobody` says the owner's request leaves there a row that no organization owns, a person's
 #       image: without it such a row is a failure, and with it its absence is.
 #   body <property>=<resource>[,...] [answers <4xx>]
-#       The same for a value in the payload. One per UUID property `api/openapi.json` declares.
+#       The same for a value in the payload. One per UUID property `api/openapi.json` declares. The resource
+#       `elsewhereMembership` is the caller's in an organization of theirs that is neither of the two: a request that
+#       names it may open a session there, and write nothing else there.
 #   query <parameter>=<resource>[,...] [answers <2xx|4xx>]
 #       The same for a parameter of the query string. One per UUID parameter `api/openapi.json` declares.
 #   filter <field>=<resource>[,...]
@@ -103,6 +105,7 @@ iam_me_update_preferences                  => identity-scoped
 iam_my_sessions                            => identity-scoped
 iam_revoke_current_session                 => identity-scoped
 iam_revoke_other_sessions                  => identity-scoped
+iam_switch_organization                    => identity-scoped :: body membershipId=elsewhereMembership,administratorMembership,colleagueMembership
 backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403 files image of nobody
 backoffice_user_avatar_remove              => identity-scoped :: path id=self answers 403
 

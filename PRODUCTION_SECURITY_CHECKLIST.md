@@ -3820,17 +3820,33 @@ mitigated state. Accepting one means recording who accepted it and against which
       that asked and states `sessions_deleted`, `memberships_deleted`, `invitations_deleted` and `anonymized_event_rows`,
       each summed over all of them. No second organization can be created until they are bounded:
       `identity:gdpr:erase-subject` is marked in `api/.tenant-entry-points`.
-      **Whether a person belongs to an organization is asked before an act on their whole account and not again under its
-      lock** (an unlock, a second-factor reset, a deactivation, an erasure); a change of roles and a suspension read the
-      membership they write under the lock. A membership ends today with a withdrawal or an erasure alone, so nobody can leave
-      between the two and stay elsewhere.
       **What reopens it:** a second organization before mt-12 and mt-14; a new caller of a read by a proven key.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
-- [ ] **What roles and suspension on the membership do not close (mt-12, first half).**
-      **The refusal of an act on somebody's whole account tells one bit.** Once a person can belong to two organizations, an
+- [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
+      **The refusal of an act on somebody's whole account tells one bit.** An
       administrator who tries to deactivate, unlock, reset or erase them is answered 409 `account-not-manageable`: the
-      person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Nobody can
-      belong to two yet, so nobody can meet it. The refusal leaves no row of its own in the trail until then.
+      person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Each refusal is a
+      row of the trail that says who asked and not about whom. An unlock tells it only of an account that is locked,
+      and **an administrator can lock any member on purpose**: ten wrong passwords at the public sign-in, which anybody who
+      knows the address can send, and then the unlock answers the bit. It also leaves the person out of every organization
+      for the 15 minutes of the lock, and mails them.
+      **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
+      cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
+      organization ends their sessions in that one and no other; their password change, or the operator, ends all.
+      **The tag of a session can be read.** It is in the body of `GET /me` and in a request header, and the access log keeps
+      the headers. It opens nothing; it says that several requests came from one session, not whose.
+      **The tag protects a person from their own tabs and nothing else.** A client that sends none is admitted to read, and to
+      write when its person has one organization.
+      **Realtime updates of the organization left behind can arrive for 15 minutes** to a browser that kept that cookie on
+      purpose: the switch takes it away, and the hub asks nobody whether it was.
+      **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds an
+      address. Stated for the invitation that carries one, which is still to come; no organization can read another's, so the
+      administrator cannot be told of it either.
+      **A browser without Web Locks can keep a session after a sign-out in another tab.** A sign-out waits for a change of
+      session of its own page, and with Web Locks for one of any tab. Without them, a password change another tab has in
+      flight can leave its new cookie after the sign-out was confirmed.
+      **A sign-out that is not confirmed leaves the session alive**, and the page says so and stays. With no network the
+      cookie cannot be deleted either, because no script can read it.
       **A suspended person costs a sign-in one read more than an unknown address does**, and so does everybody whose account
       is in service: their memberships are read before the password is. The floor of one password hashing hides the rest;
       this is the difference of store work every uniform 401 here already carries.
@@ -3839,7 +3855,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       The answer to that reset says that the access is suspended, to somebody who has just proven the mailbox.
       **What reopens it:** a second organization; a new act on the whole account that does not ask `AccountActPolicy`.
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
-      the 409 and the one bit it tells are the director's, under the owner's delegation, and the owner was not asked about
+      the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.
 
 ## 8. Deploy & verify

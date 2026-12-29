@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -17,7 +16,6 @@ use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -34,16 +32,15 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\ListedOrganizationPeople;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
+use Erpify\Tests\Unit\Iam\Identity\Application\SessionRevocations;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use ReflectionClass;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
@@ -160,16 +157,7 @@ final class UserPatchStatusControllerTest extends TestCase
 
     private function controller(InMemoryUserRepository $users, RateLimiterFactory $limiter): UserPatchStatusController
     {
-        $revoke = new RevokeSessionsBestEffort(
-            new RevokeAllSessions(
-                new InMemorySessionRepository(),
-                new RecordingEventBus(),
-                new InlineTransactionManager(),
-                new FixedClock(SystemClock::now()),
-                new RecordingSessionSubjectLock(),
-            ),
-            new NullLogger(),
-        );
+        $revoke = SessionRevocations::bestEffort(new InMemorySessionRepository());
 
         return new UserPatchStatusController(
             new ChangeUserStatus(

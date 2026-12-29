@@ -71,7 +71,7 @@ trait SeatsAnOrganization
             . ':status, :at, :at) ON CONFLICT '
             . (null === $roleValues
                 ? 'DO NOTHING'
-                : '(user_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status'),
+                : '(user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status'),
             [
                 'id' => Uuid::generate(),
                 'user' => $userId,

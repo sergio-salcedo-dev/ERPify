@@ -1,6 +1,14 @@
 import type { UserStatus } from "./UserStatus";
 import type { HeldPermission } from "./Permission";
 
+/** An organization the person may work in. The id is the membership's, which is what a switch is asked with. */
+export interface Membership {
+  id: string;
+  organizationName: string;
+  /** Whether it is the one this session acts for: the one `roles` and `permissions` are about. */
+  active: boolean;
+}
+
 /**
  * The identity carried in a session. A projection of the User aggregate limited
  * to what the access layer needs — never the password, never audit fields a
@@ -36,4 +44,8 @@ export interface Identity {
    * answers `invalid-second-factor-code`.
    */
   secondFactorEnabled?: boolean;
+  /** Where the person may work, the oldest first. Absent means the server did not say. */
+  memberships?: Membership[];
+  /** Whether the sign-in had nothing to choose among them by, so the page should ask. */
+  chooseOrganization?: boolean;
 }

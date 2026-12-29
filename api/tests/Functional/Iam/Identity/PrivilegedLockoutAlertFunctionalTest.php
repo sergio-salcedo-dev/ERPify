@@ -20,11 +20,13 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalUnreportedLockou
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
 use Symfony\Component\Mime\Email;
@@ -262,6 +264,38 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         });
     }
 
+    /** One lock, and each organization where they administer hears of it once and in its own trail. */
+    #[TestWith([Role::ADMIN, 2])]
+    #[TestWith([Role::VIEWER, 1])]
+    public function testThePersonOfTwoOrganizationsIsReportedWhereTheyAdminister(Role $elsewhere, int $told): void
+    {
+        $this->scene(function () use ($elsewhere, $told): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            $this->seatMember($lockedId, FixedTenantContext::OTHER_ORGANIZATION_ID, [$elsewhere->value]);
+            [, $here] = $this->seed(Role::ADMIN);
+            [, $there] = $this->seed(Role::ADMIN, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+
+            $this->tick();
+            $this->tick();
+
+            $this->assertSame(
+                $this->sorted(\array_slice([$here, $there], 0, $told)),
+                $this->sorted($this->alertedAmong([$lockedEmail, $here, $there])),
+            );
+            $this->assertSame(
+                \array_slice([
+                    FixedTenantContext::ORGANIZATION_ID,
+                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                ], 0, $told),
+                OwnerConnection::beside($this->connection)->fetchFirstColumn(
+                    "SELECT organization_id FROM audit_log WHERE action = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED' "
+                    . 'AND resource_id = CAST(? AS uuid) ORDER BY organization_id',
+                    [$lockedId],
+                ),
+            );
+        });
+    }
+
     private function tick(): void
     {
         $this->service(AlertAdministratorsOfLockoutsHandler::class)(new AlertAdministratorsOfLockoutsMessage());
@@ -286,8 +320,11 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      *
      * @return array{string, string} the identity's id and address
      */
-    private function seed(Role $role, ?Closure $shape = null): array
-    {
+    private function seed(
+        Role $role,
+        ?Closure $shape = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): array {
         $id = Uuid::generate();
         $email = \sprintf('lockout-alert-%s@erpify.test', \str_replace('-', '', $id));
         $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id));
@@ -300,7 +337,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
-        $this->seatMember($id, roleValues: [$role->value]);
+        $this->seatMember($id, $organizationId, [$role->value]);
         $this->seeded[] = $id;
 
         return [$id, $email];

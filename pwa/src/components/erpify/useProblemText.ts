@@ -6,6 +6,7 @@ import {
   MALFORMED_RESPONSE_ENVELOPE,
   NETWORK_ERROR,
   REQUEST_TIMEOUT,
+  SESSION_CHANGE_BUSY,
 } from "@/context/shared/http-client/domain/HttpClient";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
@@ -72,6 +73,13 @@ function useOwnText(problem: ProblemDetails): ProblemText {
         title: t("noAnswer.timeoutTitle"),
         titleLang: locale,
         detail: t("noAnswer.timeoutDetail"),
+        detailLang: locale,
+      };
+    case SESSION_CHANGE_BUSY:
+      return {
+        title: t("noAnswer.busyTitle"),
+        titleLang: locale,
+        detail: t("noAnswer.busyDetail"),
         detailLang: locale,
       };
     case MALFORMED_RESPONSE_ENVELOPE:

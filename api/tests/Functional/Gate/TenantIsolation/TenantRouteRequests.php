@@ -177,7 +177,7 @@ final readonly class TenantRouteRequests
                 'holderName' => 'Fresh ' . $fresh, 'iban' => self::iban(), 'currency' => 'EUR',
             ],
             'backoffice_bank_account_change_status' => ['status' => 'INACTIVE'],
-            'backoffice_bank_account_iban_lookup' => [],
+            'backoffice_bank_account_iban_lookup', 'iam_switch_organization' => [],
             'backoffice_bank_account_evidence_attach' => ['kind' => 'ownership-certificate'],
             'backoffice_invitation_create' => ['email' => \strtolower($fresh) . '@erpify.test', 'roles' => ['VIEWER']],
             'backoffice_user_change_roles' => ['roles' => ['EDITOR'], ...$proof],
