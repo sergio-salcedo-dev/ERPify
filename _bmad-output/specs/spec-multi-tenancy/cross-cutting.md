@@ -89,8 +89,8 @@ the fresh answer, and the 422 is only for an address the inviting organization i
   on append and never updated.
 - The scan sweep, the reaper and the completion sweep are platform sweeps in G4.
 - `GET /images/{imageId}`: `image-read-route-contract` D1 settled that the route carries no object-level
-  check. Tenancy tightens it: an image of B is absent for A. mt-7 amends D1. An avatar belongs to a person; its
-  visibility under several memberships is specified in mt-7 under a checkpoint.
+  check. Tenancy tightens it: an image of B is absent for A. mt-7 amended D1. An avatar is of nobody and
+  is read through its person's route alone (`docs/adr/tenancy-model.md` D18).
 
 ## Keyset cursors
 

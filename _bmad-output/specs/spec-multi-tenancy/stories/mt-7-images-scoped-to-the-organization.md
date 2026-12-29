@@ -46,11 +46,26 @@ All are (decision by director under the owner's delegation) unless the line says
    repository steps out of the organization to write one. An insert that *forgot* its organization inside a request is refused.
 5. The policy compares with `required_organization()`: a worker that names nobody gets an error, not "no derivative left", which it
    would record as an erased document's previews being gone.
-6. The release deletes the row by id on the `sweep` connection, whoever's it is. The bytes are already deleted by id alone, the id
-   comes from the owner's row, and a delivery may name no organization. *Discarded:* a policy that lets rows of nobody be deleted.
+6. The release deletes the row by id on the `sweep` connection (`ImagesOfEveryOrganization`). A message that names an organization
+   ends no image of another: it is compared before the bytes go, because they cannot be brought back, and refused. One that names
+   none (a schedule, a console erasure) has nothing to compare. *Discarded:* a policy that lets rows of nobody be deleted.
 7. `CHECK (origin_id IS NULL OR organization_id IS NOT NULL)`: a preview always has an organization.
 8. `ImageDeletionRequested` stays a plain event, with no organization and no `CHECK` on the log: half of them are about a person.
 9. No key from `bank.logo_image_id` or `identity_user.avatar_image_id` to `image`: the row outlives its holder until its release.
+10. `actingForNobody()` is one more way out of the organization, so its callers are pinned like those of `within()`: there is one, the
+    insert of an image of nobody, and it refuses while any other write waits in the unit of work. The image commits alone and first, as
+    before; the user's row, its audit row and the queued release of the old picture commit together afterwards, for the organization.
+
+## The narrowing, and who decided it
+
+Before this story any session could read an avatar through `GET /images/{imageId}` if it had its id; now nobody can, its owner included.
+`D1:avatar` already said an avatar is read through its owner's route alone, so this closes the residual written beside it. Nobody sees
+more, and nobody loses the picture. (decision by director under the owner's delegation, who tells the owner)
+
+## Base
+
+mt-6 and mt-8 are merged into this branch as merges, because the orphan sweep and the avatar's membership check are theirs. The pull
+request opens once both are in `main`. (decision by director)
 
 ## Every process
 
@@ -69,10 +84,12 @@ All are (decision by director under the owner's delegation) unless the line says
 
 ## Migration
 
-Adds the column; a logo takes its bank's organization; a preview the only one there is; an avatar and a row nobody holds keep none.
-`up()` and `down()` both refuse with a logo or a preview and not exactly one organization, organizations counted. Then the foreign key,
-the unique `(organization_id, origin_type, origin_id, origin_part)`, the `CHECK` and the two policies. `idx_image_origin` stays: the
-orphan search is by origin across organizations.
+Adds the column; a logo takes its bank's organization; a preview its document's; an avatar and a row nobody holds keep none.
+`up()` refuses only a preview of a document that is gone when there is not exactly one organization: every other row says whose it is.
+`down()` refuses any image with more than one organization, because the previous version shows it to whoever has its id. The two differ
+and the way back up stays open: `up()` needs no count for rows that have a holder. Then the foreign key, the unique
+`(organization_id, origin_type, origin_id, origin_part)`, a plain index led by the organization, the `CHECK` and the two policies.
+`idx_image_origin` stays: the orphan search is by origin across organizations.
 
 **The previous release over the new schema**
 
@@ -87,7 +104,8 @@ orphan search is by origin across organizations.
 | its workers: a release of an avatar | bytes deleted, **the row stays and the message reads as done**: a digest and two dimensions, no picture |
 
 No live file is deleted. The last row cannot be refused without a 500 where another's id must read as absent; workers are stopped
-before migrating, and the guide carries the statement that removes such rows.
+before migrating. The guide's statement lists the rows nobody holds, and the backup, which already fails on a row without bytes and
+names it, tells which of them to delete.
 
 ## Same bytes in two organizations
 
@@ -97,7 +115,8 @@ with a picture the caller may read.
 ## Shared limits
 
 Read and write budgets are per person and route. There is no cap on stored bytes, per organization or in all; a bank holds one logo and a
-person one avatar. The one-line-a-minute window of read failures is per worker process, whoever the picture is of: keyed by organization.
+person one avatar. The missing cap is a line of the checklist's §7, pending the owner. The one-line-a-minute window of read failures is
+per worker process and says that the storage fails, which is nobody's in particular: it stays as it is.
 
 ## Tests
 

@@ -244,6 +244,60 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         yield 'over a table not forced' => [$arm . '; ALTER TABLE membership NO FORCE ROW LEVEL SECURITY'];
     }
 
+    /**
+     * What each way of loosening the two policies of a table with rows of nobody does to its line.
+     *
+     * @param 'image_organization'|'image_proven_key' $policy
+     */
+    #[DataProvider('provideALooserPolicyOverRowsOfNobodyIsNotOneCases')]
+    #[Test]
+    public function aLooserPolicyOverRowsOfNobodyIsNotOne(string $policy, string $was, string $becomes): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+        $policies = [
+            'image_organization' => 'USING (organization_id = (SELECT required_organization())) '
+                . 'WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))',
+            'image_proven_key' => 'FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))',
+        ];
+
+        try {
+            foreach ([$policies[$policy], \str_replace($was, $becomes, $policies[$policy])] as $turn => $body) {
+                $owner->executeStatement(\sprintf('DROP POLICY %s ON image', $policy));
+                $owner->executeStatement(\sprintf('CREATE POLICY %s ON image %s', $policy, $body));
+
+                $this->assertSame(
+                    0 === $turn ? 'id' : null,
+                    (self::policies($owner)['image'] ?? null)?->nobodysKeyColumn(),
+                    $body,
+                );
+            }
+
+            $this->assertFalse($this->isHeld($owner, 'image'), 'nor is it a table with no such rows');
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{'image_organization'|'image_proven_key', string, string}>
+     */
+    public static function provideALooserPolicyOverRowsOfNobodyIsNotOneCases(): iterable
+    {
+        yield 'a write that may forget the organization' => [
+            'image_organization', 'IS NOT DISTINCT FROM', 'IS NULL OR organization_id =',
+        ];
+        yield 'rows of nobody beside those of the organization' => [
+            'image_organization', 'USING (', 'USING (organization_id IS NULL OR ',
+        ];
+        yield 'the row of an organization, by its key' => [
+            'image_proven_key', 'organization_id IS NULL AND ', '',
+        ];
+        yield 'every row of nobody' => ['image_proven_key', ' AND id = (SELECT proven_key())', ''];
+        yield 'a write by the key' => ['image_proven_key', 'FOR SELECT ', ''];
+    }
+
     private function isHeld(Connection $connection, string $table): bool
     {
         return (self::policies($connection)[$table] ?? null)?->holdRowsToOrganization() ?? false;

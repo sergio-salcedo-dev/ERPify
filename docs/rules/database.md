@@ -415,6 +415,15 @@ carries `organization_id` and every query names it. Decisions:
    read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
    the caller has proven: never one of the path, the query or the body, which goes in a statement that names the
    organization too (`MembershipRepository::includes()`). Each caller is listed in the same gate with where its id comes from.
+
+   **A table some rows of which belong to nobody** (`image`: a person's avatar beside a company's logos) keeps the column
+   nullable, writes `WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))`, and shows such a
+   row by its key alone: `<table>_proven_key … FOR SELECT USING (organization_id IS NULL AND <column> = (SELECT
+   proven_key()))`, with the clause `with rows of nobody, shown by proven key <column>: <reason>`. The adapter inserts one
+   inside `RowSecurityOrganization::actingForNobody()`, so an insert that forgot its organization in a request is refused.
+   **Only that insert goes inside**: there an `UPDATE` of an organization's row changes nothing or is refused, so an ORM
+   flush checks first that nothing else is waiting to be written (`DoctrineImageRepository`). Each caller is listed in
+   `TenantContextOwnershipGateTest`.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the

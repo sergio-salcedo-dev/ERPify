@@ -3739,8 +3739,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
+- [ ] **Nothing bounds the image bytes an installation stores.** There is no cap per organization nor in all. What
+      bounds it is indirect: a bank holds one logo and a person one avatar, a replaced one is released, each upload is
+      re-encoded under a maximum size, and a person has a write budget per route and minute. Whoever may create banks
+      can therefore fill the volume, for every organization of the installation. No cap was set because its size, and
+      what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
+      delegation, pending the owner.** **What reopens it:** the second organization, or an image a holder keeps many of.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `membership`, `iam_session`, `iam_invitation` and the four Documents tables are held by the database to the
+      `membership`, `iam_session`, `iam_invitation`, `image` and the four Documents tables are held by the database to the
       organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
@@ -3752,8 +3758,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       any statement may set it. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
       **The workers hold the sweep role's password.** The Documents sweeps, alarms and person-reference sources read every
-      organization's rows with it. Each only selects, which a test holds by making the connection read-only, and the
-      role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      organization's rows with it. Each of those only selects, which a test holds by making the connection read-only, and the
+      role itself may write. **One statement writes with it:** the release of an image deletes its row by id, whoever's
+      it is, because a delivery may name no organization and the bytes are already gone by id alone. The id is the one
+      its holder's row had when the release was queued; a message that names an organization is refused over another's
+      image, and one that names none is trusted, so whoever can write to the queue can end any image. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR

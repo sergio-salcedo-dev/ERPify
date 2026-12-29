@@ -522,6 +522,29 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $this->assertSame([], $this->log->getRecords());
     }
 
+    /** The tick has nobody in context, and what is left of a document names its organization by itself. */
+    #[Test]
+    public function theOrphanSweepReleasesTheDerivativesOfEveryOrganizationWithNobodyInContext(): void
+    {
+        $planted = [];
+
+        foreach ([FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID] as $organizationId) {
+            $this->enterOrganization($organizationId);
+            $planted[] = $this->plantDerivativeOf(Uuid::generate(), $organizationId);
+        }
+
+        $context = $this->service(ScopedTenantContext::class);
+        $context->leave();
+
+        $this->assertSame(2, $this->orphanSweep()->run(1));
+        $this->assertNull($context->organizationIdIfAny());
+
+        foreach ($planted as $imageId) {
+            $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $imageId));
+        }
+
+    }
+
     #[Test]
     public function aPageReadThatFailsStillReportsTheOrphansAlreadyReleased(): void
     {
@@ -689,12 +712,14 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
      * A derivative row and its bytes written straight through the repository and the storage, past the guard: the
      * shape a restore or a document row that vanished leaves behind, which no admitted path can produce.
      */
-    private function plantDerivativeOf(string $documentId): string
-    {
+    private function plantDerivativeOf(
+        string $documentId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): string {
         $bytes = 'derivative-bytes';
         $image = new Image(
             ImageId::generate(),
-            FixedTenantContext::ORGANIZATION_ID,
+            $organizationId,
             \hash('sha256', $bytes),
             'image/png',
             1,

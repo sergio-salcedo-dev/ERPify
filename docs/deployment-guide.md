@@ -389,6 +389,42 @@ worker.
 A restore replays the erasure ledger for every organization in one run and needs the sweep's password to do it:
 `documents:erasure:replay-ledger` exits non-zero without it, and `restore.prod` then leaves the writers stopped.
 
+### The release that gives images an organization
+
+`Version20261229053000` gives the logo of a bank to the bank's organization and a page preview to its document's. A person's
+avatar, and an image nobody holds, are of none. It refuses to run when a preview is of a document that no longer exists and
+there is not exactly one organization: let the orphan sweep release it on the running version, and migrate again.
+
+**Deploying.** No worker of the previous image may run once it has migrated. `make docker.up` under `ENV=prod` and
+`scripts/deploy/deploy.sh` stop them, as for Documents above; with anything else, `ENV=prod make docker.workers.stop` first.
+
+What happens if one does run: its preview sweeps are refused with `this connection acts for no organization` and delete nothing,
+and it ends the release of a logo as before. **The release of an avatar that somebody replaced or removed it ends by halves,
+and says it worked:** it deletes the bytes, sees no row, and leaves it. What is left is a digest and two dimensions, with no
+picture and no holder. This lists the rows no user holds, as the owner of the database and with the `async` queue drained:
+
+```sql
+SELECT i.id, i.created_at FROM image i
+WHERE i.organization_id IS NULL AND i.origin_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.avatar_image_id = i.id);
+```
+
+It also lists an avatar stored whose attach failed, which still has its bytes, so it is not what to delete by. The next backup
+tells the two apart: it exits non-zero counting the live rows without bytes, and names them with `BACKUP_SHOW_LOST=1`. Delete by
+id only the rows both of them name.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
+previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229053000" --down --no-interaction'
+```
+
+Without it the previous image shows a logo to its own organization and to no other, shows initials where there is an avatar, and
+answers 500 to every upload of an image after storing its bytes, which then no row names. `down()` refuses while there is any
+image and more than one organization: the previous version shows an image to whoever has its id.
+
 ### Several `php` replicas starting at once
 
 Roles belong to the server and the lock that orders two provisionings to one database, so two replicas can meet. One waits

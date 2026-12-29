@@ -118,6 +118,12 @@ final class TenancyTableRules
             && !self::withoutPolicyClause($declaration)[1];
     }
 
+    /** The column a proven key shows the table's rows of nobody by; null for a table that has none. */
+    public static function nobodysKeyColumn(TenancyDeclaration $declaration): ?string
+    {
+        return self::withoutRowsOfNobodyClause($declaration)[1];
+    }
+
     /**
      * @return array{TenancyDeclaration, bool} the line without the clause that owes its policy, and whether it had one
      */

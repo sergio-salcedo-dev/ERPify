@@ -130,9 +130,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 
 - `image.organization_id`; `GET /images/{imageId}` answers an image of another organization as absent;
   `docs/adr/image-read-route-contract.md` D1 amended; the bank logo and avatar write paths stamp it.
-- Whose row an avatar is comes first and is specified under the checkpoint: an avatar belongs to a person, who may
-  work in several organizations, so one `organization_id` on it may be the wrong shape. The same answer settles who
-  sees it and what G1's `image` line reads.
+- An avatar is a person's and its row is of no organization (`docs/adr/tenancy-model.md` D18): the shared route answers
+  it as absent and the person's own route serves it.
 - The through-Caddy probes (`BankLogoThroughCaddyTest`, `UserAvatarThroughCaddyTest`) still own only their rows.
 
 ### mt-8. Identity plane and invitations

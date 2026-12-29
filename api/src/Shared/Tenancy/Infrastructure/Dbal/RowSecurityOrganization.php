@@ -10,9 +10,9 @@ use LogicException;
 
 /**
  * What the row-level security policies compare a row with for the statement about to run: the organization whose
- * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own is
- * running inside {@see actingFor()} or {@see actingForNobody()}; and the key of the few rows shown whoever they belong to, inside
- * {@see provenBy()}.
+ * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own, or
+ * names nobody, is running inside {@see actingFor()} or {@see actingForNobody()}; and the key of the few rows shown
+ * whoever they belong to, inside {@see provenBy()}.
  *
  * With none, or with anything that is not a UUID, either answer is the empty string, which every policy reads as
  * "nobody's rows".

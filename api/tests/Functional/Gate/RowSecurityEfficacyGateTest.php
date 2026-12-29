@@ -194,6 +194,63 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     }
 
     /**
+     * A row of nobody is shown to whoever has proven its key and to no other statement, whoever acts; the key of a row
+     * that has an organization shows nothing; and nobody changes or takes one while acting for an organization.
+     */
+    #[DataProvider('provideARowOfNobodyIsShownByItsKeyAloneCases')]
+    #[Test]
+    public function aRowOfNobodyIsShownByItsKeyAlone(string $table, string $column): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $of = \sprintf('SELECT %s FROM %s WHERE organization_id IS NOT DISTINCT FROM CAST(? AS UUID)', $column, $table);
+        [$nobodys, $theirs] = [$owner->fetchOne($of, [null]), $owner->fetchOne($of, [$this->theirs->id])];
+        $this->assertIsString($nobodys, 'the seed plants a row of nobody');
+        $this->assertIsString($theirs);
+        $copy = $owner->fetchOne(\sprintf('SELECT to_jsonb(held) FROM %s held WHERE %s = ?', $table, $column), [$nobodys]);
+        $named = \sprintf('FROM %s WHERE %s = ?', $table, $column);
+        $rowSecurity = $this->service(RowSecurityOrganization::class);
+        $this->service(ScopedTenantContext::class)->enter($this->mine->id);
+
+        $look = fn (string $key): array => $this->ids($this->connection, \sprintf('SELECT %s ', $column) . $named, $key);
+
+        $this->assertSame([], $look($nobodys), 'to the organization in context');
+        $this->assertSame([$nobodys], $rowSecurity->provenBy($nobodys, static fn (): array => $look($nobodys)));
+        $this->assertSame([], $rowSecurity->provenBy($theirs, static fn (): array => $look($theirs)));
+        $this->assertSame([], $rowSecurity->provenBy($nobodys, fn (): array => $this->ids(
+            $this->connection,
+            \sprintf('SELECT %s ', $column) . $named . ' FOR UPDATE',
+            $nobodys,
+        )));
+
+        foreach (['DELETE ' . $named, \sprintf('UPDATE %1$s SET %2$s = %2$s WHERE %2$s = ?', $table, $column)] as $write) {
+            $this->assertSame(0, $rowSecurity->provenBy(
+                $nobodys,
+                fn (): int|string => $this->connection->executeStatement($write, [$nobodys]),
+            ));
+        }
+
+        $this->assertRefused(
+            \sprintf('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, ?)', $table),
+            $copy,
+        );
+        $this->assertRefused(\sprintf('UPDATE %s SET organization_id = NULL', $table));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideARowOfNobodyIsShownByItsKeyAloneCases(): iterable
+    {
+        foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
+            $column = TenancyTableRules::nobodysKeyColumn($declaration);
+
+            if (null !== $column) {
+                yield $table => [$table, $column];
+            }
+        }
+    }
+
+    /**
      * @return list<string> in id order
      */
     private function ids(Connection $connection, string $select, string ...$parameters): array
