@@ -561,6 +561,7 @@ deptrac:
             - Vendor.Monolog
             - Vendor.ApiPlatform
             - Vendor.Guzzle
+            - Vendor.PhpNativeSort
         # Narrower than the other modules' Infrastructure rulesets on purpose: it admits only what the module
         # imports (Doctrine, the DI attributes, Uid, PSR), so a first Monolog, Guzzle or API Platform import here
         # is a decision rather than something inherited from a template. The two validator twins are not a
@@ -653,8 +654,6 @@ deptrac:
             - Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
         Erpify\Organization\Membership\Application\GrantMembership:
             - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
-        Erpify\Organization\Organization\Application\OrganizationProfileFinder:
-            - Erpify\Organization\Membership\Application\ResolveCallerOrganizationId
         Erpify\Organization\Membership\Application\OrganizationMemberSearcher:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
             - Erpify\Iam\Identity\Application\Directory\IdentitySummary
@@ -684,6 +683,16 @@ deptrac:
         Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock:
             - Erpify\Iam\Session\Application\SessionSubjectLock
             - Erpify\Iam\Session\Domain\SubjectAdmission
+        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook:
+            - Erpify\Organization\Membership\Application\OrganizationMembers
+        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOrganizationPeople:
+            - Erpify\Organization\Membership\Application\OrganizationMembers
+        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory:
+            - Erpify\Organization\Membership\Application\OrganizationMembers
+        Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts:
+            - Erpify\Organization\Membership\Application\FindUserOrganizationId
+        Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts:
+            - Erpify\Organization\Membership\Application\FindUserOrganizationId
         Erpify\Iam\Invitation\Application\AcceptInvitation:
             - Erpify\Iam\Identity\Domain\Repository\UserRepository
             - Erpify\Iam\Identity\Domain\HashedPassword
@@ -691,6 +700,7 @@ deptrac:
         Erpify\Iam\Invitation\Application\SendInvitation:
             - Erpify\Iam\Identity\Application\InviteUser
             - Erpify\Organization\Membership\Application\GrantMembership
+            - Erpify\Organization\Membership\Application\FindUserOrganizationId
         Erpify\Iam\Invitation\Application\ResendInvitation:
             - Erpify\Iam\Identity\Domain\Repository\UserRepository
             - Erpify\Iam\Identity\Application\RecordInvitationAudit

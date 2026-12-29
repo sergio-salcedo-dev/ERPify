@@ -13,6 +13,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -80,7 +81,8 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
             (string) $client->getResponse()->getContent(),
         );
         $this->assertNotSame($before, $this->storedHash(), 'the stored credential must actually have moved');
-        $this->assertSame(0, $this->activeSessionCount(), 'the change revokes every session it found');
+        $this->assertSame('REVOKED', $this->statusOfTheSeatedSession(), 'the change revokes every session it found');
+        $this->assertSame(1, $this->activeSessionCount(), 'and signs the asking device back in, alone');
     }
 
     /**
@@ -120,7 +122,7 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
             );
             $this->assertSessionIdRotatedAwayFrom($client, $held);
         } finally {
-            $this->functionalConnection()->executeStatement(
+            OwnerConnection::beside($this->functionalConnection())->executeStatement(
                 'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $userId],
             );
@@ -167,7 +169,10 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
             return;
         }
 
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
+        OwnerConnection::beside($connection)->executeStatement(
+            'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $id],
+        );
         $connection->executeStatement('DELETE FROM identity_user WHERE id = CAST(:id AS uuid)', ['id' => $id]);
     }
 
@@ -203,7 +208,7 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
         );
         $this->assertIsString($userId);
 
-        $count = $this->functionalConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $userId],
         );

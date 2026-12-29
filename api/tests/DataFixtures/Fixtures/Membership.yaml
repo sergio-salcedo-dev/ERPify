@@ -63,3 +63,14 @@ Erpify\Organization\Membership\Domain\Entity\Membership:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_edith'
                 - '@the_organization'
+    membership_nora:
+        # An administrator reaches only the people of their organization, so nobody seeded is without one.
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_nora'
+                - '@the_organization'
+    membership_leo:
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_leo'
+                - '@the_organization'

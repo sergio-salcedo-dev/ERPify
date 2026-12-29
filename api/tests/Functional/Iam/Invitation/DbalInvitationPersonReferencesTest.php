@@ -11,7 +11,10 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DbalInvitationPersonReferences;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -29,6 +32,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class DbalInvitationPersonReferencesTest extends KernelTestCase
 {
     use AssertsKeysetPagedIds;
+    use SeatsAnOrganization;
 
     private EntityManagerInterface $entityManager;
 
@@ -41,8 +45,10 @@ final class DbalInvitationPersonReferencesTest extends KernelTestCase
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
+        // The source reads every organization's rows, on a connection no policy holds.
+        $this->entityManager = OwnerConnection::entityManagerBeside($entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->seatOrganization();
     }
 
     public function testItReportsARepeatedlyInvitedPersonOnce(): void
@@ -88,7 +94,7 @@ final class DbalInvitationPersonReferencesTest extends KernelTestCase
     {
         $this->entityManager->persist(Invitation::create(
             Uuid::generate(),
-            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             $invitedUserId,
             SingleUseToken::fromHash(
                 \hash('sha256', Uuid::generate()),

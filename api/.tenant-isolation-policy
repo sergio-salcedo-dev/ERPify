@@ -71,7 +71,7 @@
 #     passes, and review is the only control on that direction. An `identity-scoped` line without a clause is a
 #     statement nobody checks here.
 #   - Anything of an `anonymous` route. `iam_invitation_accept` writes rows of an organization with no session to
-#     take it from: which one they are filed under is a test of its own, owed by mt-8.
+#     take it from: which one they are filed under is AcceptUnderAnotherSessionFunctionalTest's.
 #   - That every unique value has its `accepts`, or every state of a row its resource. No rule can derive either: a new
 #     uniqueness rule needs its clause written by hand.
 #   - What a payload with no schema (`api/.openapi-untyped-operations`) may name: only its clauses say.
@@ -155,17 +155,17 @@ documents_version_declare                  => tenant-scoped :: path id=document,
 shared_image_get                           => tenant-scoped :: path imageId=image,logo until mt-7
 
 # —— users and invitations ——
-backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee by email,status,createdAt,updatedAt until mt-8 :: count until mt-8 :: cursor
-backoffice_user_get                        => tenant-scoped :: path id=member,invitee until mt-8
-backoffice_user_avatar_get                 => tenant-scoped :: path id=member,colleague until mt-8
-backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee until mt-8
-backoffice_user_change_status              => tenant-scoped :: path id=member,invitee until mt-8
-backoffice_user_unlock                     => tenant-scoped :: path id=member until mt-8
-backoffice_user_erase                      => tenant-scoped :: path id=member until mt-8
-backoffice_user_reset_second_factor        => tenant-scoped :: path id=member,colleague until mt-8
-backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee,member until mt-8
-backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee,member until mt-8
-backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail until mt-8 :: method anInvitationJoinsTheCallersOrganization until mt-8
+backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee,withdrawn by email,status,createdAt,updatedAt :: count :: cursor
+backoffice_user_get                        => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_avatar_get                 => tenant-scoped :: path id=member,colleague
+backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_change_status              => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_unlock                     => tenant-scoped :: path id=member
+backoffice_user_erase                      => tenant-scoped :: path id=member,withdrawn
+backoffice_user_reset_second_factor        => tenant-scoped :: path id=member,colleague
+backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee,member
+backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee,member
+backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12 :: method anInvitationOfAPersonKnownElsewhereIsListed until mt-12
 
 # —— audit ——
 backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn until mt-9 :: cursor until mt-9 :: filter actorId=administrator until mt-9 :: filter resourceId=bank until mt-9 :: filter correlationId=correlation until mt-9

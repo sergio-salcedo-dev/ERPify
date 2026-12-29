@@ -14,6 +14,7 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use SensitiveParameter;
 
@@ -27,6 +28,11 @@ use SensitiveParameter;
  * (malformed, non-existent, wrong secret, expired, or already-consumed/revoked) raises the SAME opaque
  * {@see InvalidToken} BEFORE any mutation, so they are byte-identical and the reason is never revealed.
  *
+ * **It acts for the organization that invites, whoever is signed in.** The browser that opens the link may hold a
+ * session of another organization, and nothing this writes may be that one's: the invitation says which organization
+ * it is of, and the whole transaction runs inside it. Until the secret verifies, that is all the row has said, and to
+ * nobody but this class.
+ *
  * Session establishment (programmatic login + anti-fixation regeneration) is the caller's job, run AFTER this
  * transaction commits — it lives in the HTTP adapter because it is a framework concern; this use case ends the
  * moment the domain state is durable.
@@ -39,6 +45,7 @@ final readonly class AcceptInvitation
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private OrganizationScope $scope,
     ) {
     }
 
@@ -57,17 +64,43 @@ final readonly class AcceptInvitation
         string $presentedToken,
         Closure $hashPassword,
     ): AcceptedInvitation {
-        return $this->transactionManager->transactional(
-            function () use ($presentedToken, $hashPassword): AcceptedInvitation {
-                [$invitationId, $secret] = $this->splitToken($presentedToken);
+        [$invitationId, $secret] = $this->splitToken($presentedToken);
+        $organizationId = $this->invitations->organizationOf($invitationId) ?? throw new InvalidToken();
 
-                $invitation = $this->invitations->findByIdForUpdate($invitationId) ?? throw new InvalidToken();
+        return $this->scope->within($organizationId, fn (): AcceptedInvitation => $this->acceptIn(
+            $organizationId,
+            $invitationId,
+            $secret,
+            $hashPassword,
+        ));
+    }
+
+    /**
+     * @param Closure(): HashedPassword $hashPassword
+     */
+    private function acceptIn(
+        string $organizationId,
+        string $invitationId,
+        #[SensitiveParameter]
+        string $secret,
+        Closure $hashPassword,
+    ): AcceptedInvitation {
+        return $this->transactionManager->transactional(
+            function () use ($organizationId, $invitationId, $secret, $hashPassword): AcceptedInvitation {
+                $invitation = $this->invitations->findByIdForUpdate($organizationId, $invitationId)
+                    ?? throw new InvalidToken();
 
                 if (!$invitation->verify($secret, $this->clock->now())) {
                     throw new InvalidToken();
                 }
 
                 if (InvitationStatus::SENT !== $invitation->status()) {
+                    throw new InvalidToken();
+                }
+
+                // The person already had an identity when they were invited, with a password of their own that a link
+                // sent by somebody else's organization may not replace.
+                if (!$invitation->provisionsIdentity()) {
                     throw new InvalidToken();
                 }
 

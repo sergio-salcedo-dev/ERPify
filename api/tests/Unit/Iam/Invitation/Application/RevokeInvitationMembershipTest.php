@@ -16,6 +16,7 @@ use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -85,6 +86,30 @@ final class RevokeInvitationMembershipTest extends TestCase
         $this->assertInstanceOf(Membership::class, $memberships->findByUserId(self::USER_ID));
     }
 
+    /**
+     * The person was already somebody else's when this organization invited them: it takes back its link, and neither
+     * the identity nor the membership is its to withdraw, pending or not.
+     */
+    #[Test]
+    public function itTakesBackOnlyTheLinkOfSomebodyItDidNotProvision(): void
+    {
+        $user = User::invite(self::USER_ID, 'invitee@erpify.test');
+        $memberships = $this->membershipsOf(self::USER_ID);
+        $invitation = Invitation::toKnownIdentity(
+            self::INVITATION_ID,
+            self::ORG_ID,
+            self::USER_ID,
+            SingleUseToken::mint(new DateTimeImmutable('2026-07-16T10:00:00+00:00'))->token,
+        );
+        $invitation->markSent();
+
+        $this->revoker($user, $memberships, $invitation)->revokeForInvitedUser(self::USER_ID);
+
+        $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
+        $this->assertSame(IdentityStatus::INVITED, $user->status());
+        $this->assertInstanceOf(Membership::class, $memberships->findByUserId(self::USER_ID));
+    }
+
     private function revoker(
         User $user,
         InMemoryMembershipRepository $memberships,
@@ -99,6 +124,7 @@ final class RevokeInvitationMembershipTest extends TestCase
             new RecordingEventBus(),
             new CountingTransactionManager(),
             new RecordInvitationAudit($users, new RecordingAuditLogger(), new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         );
     }
 

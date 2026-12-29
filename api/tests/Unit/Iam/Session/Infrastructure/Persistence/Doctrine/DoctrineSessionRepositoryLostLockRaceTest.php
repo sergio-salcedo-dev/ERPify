@@ -10,6 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Session\Infrastructure\Persistence\Doctrine\Fixtures\DbalDeadlock;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -73,6 +75,10 @@ final class DoctrineSessionRepositoryLostLockRaceTest extends TestCase
             static fn (): QueryBuilder => new QueryBuilder($entityManager),
         );
 
-        return new DoctrineSessionRepository($entityManager, new FixedClock(new DateTimeImmutable(self::NOW)));
+        return new DoctrineSessionRepository(
+            $entityManager,
+            new FixedClock(new DateTimeImmutable(self::NOW)),
+            new RowSecurityOrganization(new ScopedTenantContext()),
+        );
     }
 }

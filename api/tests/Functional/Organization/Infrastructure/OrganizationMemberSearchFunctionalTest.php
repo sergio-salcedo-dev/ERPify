@@ -29,6 +29,8 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
 {
     use DrivesTheOrganizationReadSurface;
 
+    private const string MEMBERS = '/api/v1/organization/members';
+
     /** The members seeded into the caller's organization, in the order `sort()` gives their emails. */
     private const array OWN_SEEDED = [
         'orgread-own-1@erpify.test',
@@ -94,10 +96,7 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
     {
         $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
         $orphanUserId = Uuid::generate();
-        $this->entityManager()->persist(
-            Membership::grant(Uuid::generate(), $orphanUserId, self::OWN_ORGANIZATION_ID),
-        );
-        $this->entityManager()->flush();
+        $this->seatMember($orphanUserId, self::OWN_ORGANIZATION_ID);
 
         $body = $this->get(self::MEMBERS . '?limit=100&paginationMode=detailed');
 
@@ -241,8 +240,12 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
      */
     public function testAMemberWithoutTheRegisterPermissionIsRefusedTheMembers(): void
     {
-        $this->authenticateClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_USER_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->authenticateAs(
+            $this->client,
+            self::FUNCTIONAL_USER_EMAIL,
+            [Role::AUDIT_READER->value, Role::MANAGER->value],
+            self::OWN_ORGANIZATION_ID,
+        );
 
         $problem = $this->get(self::MEMBERS);
 

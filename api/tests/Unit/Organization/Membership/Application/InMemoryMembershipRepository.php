@@ -92,11 +92,18 @@ final class InMemoryMembershipRepository implements MembershipRepository
     }
 
     #[Override]
-    public function findByOrganizationId(string $organizationId): array
+    public function userIdsOf(string $organizationId): array
     {
-        return \array_values(\array_filter(
-            $this->saved,
-            static fn (Membership $m): bool => 0 === \strcasecmp($m->organizationId(), $organizationId),
-        ));
+        $userIds = [];
+
+        foreach ($this->saved as $membership) {
+            if (0 === \strcasecmp($membership->organizationId(), $organizationId)) {
+                $userIds[] = $membership->userId();
+            }
+        }
+
+        \sort($userIds);
+
+        return $userIds;
     }
 }

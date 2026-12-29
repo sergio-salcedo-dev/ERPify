@@ -51,6 +51,9 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the membership of the person locked out',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the membership of the person it is about',
+        'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];
@@ -68,7 +71,43 @@ final class TenantContextOwnershipGateTest extends TestCase
      */
     private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
         'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
+        'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
+            'deleteAllForInvitedUser',
+        ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
+            'save',
+            'lockActiveById',
+            'inEachOrganizationOf',
+        ],
+        'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
+            'save',
+            'deleteAllForUser',
+        ],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
+    ];
+
+    /**
+     * The methods that may read a row by what its caller has proven, whichever organization it belongs to. The key is
+     * the session a request was admitted with, a person the caller knows by the server's own rows, or the id in an
+     * invitation's link: never a value of a query or of a body.
+     */
+    private const array READS_BY_A_PROVEN_KEY = [
+        'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
+            'findByIdFresh',
+            'organizationOf',
+            'organizationsThatInvited',
+        ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
+            'findActiveById',
+            'lockActiveById',
+            'findByUserId',
+            'organizationsOf',
+        ],
+        'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
+            'findByUserId',
+            'organizationsOf',
+        ],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['provenBy'],
     ];
 
     #[Test]
@@ -127,12 +166,34 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
     {
+        $found = $this->methodsNaming('actingFor');
+
+        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
+            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
+            . 'rows whoever the unit of work acts for.');
+    }
+
+    #[Test]
+    public function onlyReviewedMethodsReadByAProvenKey(): void
+    {
+        $found = $this->methodsNaming('provenBy');
+
+        $this->assertSame(self::READS_BY_A_PROVEN_KEY, $found, 'The policies of the database show the row of that '
+            . 'key whoever the unit of work acts for, so a method that names one has to be handed something its '
+            . 'caller has proven.');
+    }
+
+    /**
+     * @return array<string, list<string>> the methods whose body names it, by path under `src`
+     */
+    private function methodsNaming(string $method): array
+    {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match('/\bactingFor\b/', $piece)) {
+                if (1 === \preg_match(\sprintf('/\b%s\b/', $method), $piece)) {
                     $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
                 }
             }
@@ -140,9 +201,7 @@ final class TenantContextOwnershipGateTest extends TestCase
 
         \ksort($found);
 
-        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
-            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
-            . 'rows whoever the unit of work acts for.');
+        return $found;
     }
 
     /**

@@ -7,11 +7,15 @@ namespace Erpify\Iam\Identity\Application;
 use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\PrivilegedLockoutDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Random\Randomizer;
+use SensitiveParameter;
 
 /**
  * Alerts every other active administrator when an identity holding `ADMIN` was locked out of signing in, at most once
@@ -26,16 +30,17 @@ use Random\Randomizer;
  * **What is owed outlives the lock.** The obligation is the stamp, not the lock, so an unlock, a password reset, a
  * redeemed recovery secret or a password change that lifts the lock before the tick does not retire the alert.
  *
- * **Recipients** are {@see AdministratorAddressBook}'s: every `ACTIVE` administrator but the locked one, an
+ * **Recipients** are {@see AdministratorAddressBook}'s, asked inside the organization the locked person belongs to:
+ * every `ACTIVE` administrator of it but the locked one, an
  * administrator whose own sign-in is locked included — filtering on `locked_until` would let whoever locks the others
  * out choose who hears about it. The mail names no account and carries nothing exercisable.
  *
  * The window is stamped behind a send that reached at least one administrator, so a mailer outage never buys a day of
  * silence; a delivery whose stamp then fails is sent again on the next tick, the at-least-once side
- * {@see NotifyLockedIdentities} takes too. With no other active administrator nobody can be told, and the obligation
- * is discharged rather than kept for an administrator appointed later. A lockout tripped inside the window stays owed,
- * so the first tick after the window reports it. A persistence fault ends the tick, for the reason
- * {@see NotifyLockedIdentities} records; the next tick finds the same candidates.
+ * {@see NotifyLockedIdentities} takes too. With no other active administrator, or no organization at all, nobody can be
+ * told, and the obligation is discharged rather than kept for an administrator appointed later. A lockout tripped
+ * inside the window stays owed, so the first tick after the window reports it. A persistence fault ends the tick, for
+ * the reason {@see NotifyLockedIdentities} records; the next tick finds the same candidates.
  *
  * **Served in a fresh random order each tick.** A candidate whose alert reaches nobody is stamped with nothing and
  * backed off by nothing, so in a fixed order one whose recipients hang until the {@see MailSweepBudget} is spent would
@@ -45,6 +50,9 @@ use Random\Randomizer;
  * A delivered alert is recorded `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` on the locked identity's resource
  * ({@see RecordLockoutNoticeAuditBestEffort}), so an operator reads in the trail that the other administrators were
  * told, as `ACCOUNT_LOCKOUT_NOTIFIED` says the owner was.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the candidates, whose organization each is of, the mail, the audit
+ *                                                   and the budget, one collaborator each
  */
 final readonly class AlertAdministratorsOfLockouts
 {
@@ -59,6 +67,8 @@ final readonly class AlertAdministratorsOfLockouts
         private PrivilegedLockoutDirectory $lockouts,
         private UserRepository $users,
         private AdministratorAddressBook $administrators,
+        private FindUserOrganizationId $organizations,
+        private OrganizationScope $scope,
         private SendAccountLockedEmailBestEffort $sender,
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
@@ -114,7 +124,34 @@ final readonly class AlertAdministratorsOfLockouts
             return;
         }
 
-        $recipients = $this->administrators->activeAdministratorsOtherThan($userId);
+        $organizationId = $this->organizations->of($userId);
+
+        if (null === $organizationId) {
+            $this->tell([], $user, $reported, $now, $budget);
+
+            return;
+        }
+
+        $this->scope->within($organizationId, fn () => $this->tell(
+            $this->administrators->activeAdministratorsOtherThan($userId),
+            $user,
+            $reported,
+            $now,
+            $budget,
+        ));
+    }
+
+    /**
+     * @param list<MailRecipient> $recipients
+     */
+    private function tell(
+        #[SensitiveParameter]
+        array $recipients,
+        User $user,
+        int $reported,
+        DateTimeImmutable $now,
+        MailSweepBudget $budget,
+    ): void {
         $reached = 0;
 
         foreach ($recipients as $recipient) {
@@ -137,7 +174,7 @@ final readonly class AlertAdministratorsOfLockouts
 
         // After the stamp committed, as the owner's notice is recorded: a lost row never looks like a lost alert.
         if (0 < $reached) {
-            $this->audit->recordAdministratorsAlerted($userId);
+            $this->audit->recordAdministratorsAlerted((string) $user->getId());
         }
     }
 }

@@ -392,8 +392,16 @@ carries `organization_id` and every query names it. Decisions:
 
    Exactly this and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
-   `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
-   `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
+   `NO FORCE` and `DISABLE`. `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy` is for a table that owes
+   it to another story.
+
+   **A row a request learns its organization from** (a session, an invitation, a membership) also gets a second policy,
+   `<table>_proven_key … FOR SELECT USING (<column> = (SELECT proven_key()))`, and the clause `read by proven key
+   <column>: <reason>`. The adapter reads by it inside `RowSecurityOrganization::provenBy($id, …)`, each method listed in
+   `TenantContextOwnershipGateTest`. It only reads: to lock, write or delete, read the row's `organization_id` that way,
+   then do it inside `actingFor()` with the predicate in the statement, and **check again under the lock** what the first
+   read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
+   the caller has proven, never one of a query or a body.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the
@@ -408,9 +416,15 @@ carries `organization_id` and every query names it. Decisions:
     alone. It belongs in an `Infrastructure/` adapter, around statements that take the organization as an argument (a
     projector writing the row of an event's organization). **Never around a use case**: it would read the context for its
     predicate and find the policy on another organization, which is no rows and no error. Each method that calls it is
-    listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
+    listed in `TenantContextOwnershipGateTest`.
+
+    **List every process that touches the table with nobody in context** (schedules, handlers, commands, projections, the
+    erasure, the person-reference sources, the seed) before adding the policy: each one goes on running, reaches no row
+    and reports success. Give each its organization or the sweep connection, and a test that it does its work as the
+    runtime role. Only a sweep that must reach every
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
-11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
+11. **Tests.** `OwnerConnection::beside()` is another session and sees what is committed; inside a test's open transaction,
+    read through the application's connection with the organization in context. A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
     predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan:
     `ILIKE` and the trigram operators are not leakproof, so the policy is applied before them and an index that is not led

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Organization\Membership\Infrastructure;
 
 use Erpify\Iam\Identity\Application\Directory\IdentitySummaries;
-use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use Erpify\Shared\Mailer\Application\OrganizationAdministratorMailboxes;
@@ -37,14 +36,9 @@ final readonly class MembershipAdministratorMailboxes implements OrganizationAdm
     #[Override]
     public function of(string $organizationId): array
     {
-        $userIds = \array_map(
-            static fn (Membership $membership): string => $membership->userId(),
-            $this->memberships->findByOrganizationId($organizationId),
-        );
-
         $recipients = [];
 
-        foreach (\array_chunk($userIds, self::PAGE) as $page) {
+        foreach (\array_chunk($this->memberships->userIdsOf($organizationId), self::PAGE) as $page) {
             foreach ($this->identities->forIds($page) as $identity) {
                 if (self::ACTIVE === $identity->status && \in_array(self::ADMINISTRATOR, $identity->roles, true)) {
                     $recipients[] = new NotificationRecipient($identity->userId, $identity->email);

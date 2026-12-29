@@ -119,8 +119,14 @@ final class DevStackUploadRows
     public static function forgetSession(string $sessionId): void
     {
         $rows = new self();
-        $rows->connection()->executeStatement('DELETE FROM iam_session WHERE id = :id', ['id' => $sessionId]);
+        $forgotten = $rows->connection()->executeStatement('DELETE FROM iam_session WHERE id = :id', [
+            'id' => $sessionId,
+        ]);
         $rows->connection()->close();
+
+        if (1 !== $forgotten) {
+            throw new RuntimeException("The probe's own session was not found, so it was left behind.");
+        }
     }
 
     /**
@@ -265,10 +271,11 @@ final class DevStackUploadRows
             return $this->connection;
         }
 
-        $url = \getenv('DATABASE_URL');
+        // The owner's: a role the policies hold finds none of the rows, and deletes none of them without a word.
+        $url = \getenv('DATABASE_OWNER_URL');
 
         if (!\is_string($url) || '' === $url) {
-            throw new RuntimeException('DATABASE_URL is not set, so the probe rows cannot be found or removed.');
+            throw new RuntimeException('DATABASE_OWNER_URL is not set, so the probe rows cannot be found or removed.');
         }
 
         return $this->connection = DriverManager::getConnection(

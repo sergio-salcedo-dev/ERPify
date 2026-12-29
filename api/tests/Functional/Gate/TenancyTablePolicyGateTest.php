@@ -8,12 +8,14 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\RowSecurityPolicies;
 use Erpify\Tests\Support\TenancyDeclaration;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableFacts;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -69,20 +71,13 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         ORDER BY 1, 2
         SQL;
 
-    /**
-     * The one policy a table may have. A second one is refused with it, because permissive policies are joined with
-     * `OR`: whatever it allows is allowed, and the first still reads as if it held.
-     */
-    private const string HELD_TO_ORGANIZATION = <<<'SQL'
-        SELECT c.relname FROM pg_class c
+    private const string POLICIES = <<<'SQL'
+        SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS forced, p.polpermissive AS permissive,
+               p.polcmd AS command, p.polroles::text AS roles, pg_get_expr(p.polqual, p.polrelid) AS "using",
+               pg_get_expr(p.polwithcheck, p.polrelid) AS "check"
+        FROM pg_class c
         JOIN pg_policy p ON p.polrelid = c.oid
-        WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity AND c.relforcerowsecurity
-        GROUP BY c.relname
-        HAVING COUNT(*) = 1 AND bool_and(
-            p.polpermissive AND p.polcmd = '*' AND p.polroles = '{0}'
-            AND pg_get_expr(p.polqual, p.polrelid) = :expression
-            AND pg_get_expr(p.polwithcheck, p.polrelid) = :expression
-        )
+        WHERE c.relnamespace = 'public'::regnamespace
         SQL;
 
     /**
@@ -103,8 +98,6 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
         ORDER BY 1
         SQL;
-
-    private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
 
     private EntityManagerInterface $entityManager;
 
@@ -136,7 +129,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertTrue($facts['membership']->hasOrganizationLedIndex);
         $this->assertTrue($facts['bank']->entityFixesOrganization);
         $this->assertTrue($facts['bank']->holdsRowsToOrganization);
-        $this->assertFalse($facts['membership']->holdsRowsToOrganization);
+        $this->assertTrue($facts['membership']->holdsRowsToOrganization);
+        $this->assertSame(['user_id'], $facts['membership']->provenKeyColumns);
         $this->assertNotSame([], $facts['identity_user']->uniquesWithoutOrganization);
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
@@ -203,6 +197,58 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
     }
 
+    /** What each way of widening the read arm does to a table whose line stays as it is. */
+    #[DataProvider('provideAWiderReadArmIsNotOneCases')]
+    #[Test]
+    public function aWiderReadArmIsNotOne(string $statement): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $this->assertTrue($this->isHeld($owner, 'membership'));
+            $owner->executeStatement('DROP POLICY membership_proven_key ON membership');
+            $this->assertTrue($this->isHeld($owner, 'membership'));
+
+            foreach (\explode(';', $statement) as $one) {
+                $owner->executeStatement($one);
+            }
+
+            $this->assertFalse($this->isHeld($owner, 'membership'));
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAWiderReadArmIsNotOneCases(): iterable
+    {
+        $arm = 'CREATE POLICY arm ON membership FOR SELECT USING (user_id = (SELECT proven_key()))';
+
+        yield 'for every command' => [
+            'CREATE POLICY arm ON membership USING (user_id = (SELECT proven_key())) WITH CHECK (false)',
+        ];
+        yield 'for every command, with no check' => [\str_replace(' FOR SELECT', '', $arm)];
+        yield 'for update' => [\str_replace('SELECT USING', 'UPDATE USING', $arm)];
+        yield 'for insert' => [
+            'CREATE POLICY arm ON membership FOR INSERT WITH CHECK (user_id = (SELECT proven_key()))',
+        ];
+        yield 'for one role' => [\str_replace(' USING', ' TO CURRENT_USER USING', $arm)];
+        yield 'of another expression' => [\str_replace('USING (', 'USING (true OR ', $arm)];
+        yield 'beside another' => [$arm . ';' . \str_replace('arm', 'second', $arm)];
+        yield 'beside a third' => [$arm . '; CREATE POLICY third ON membership FOR DELETE USING (true)'];
+        yield 'instead of the first' => [$arm . '; DROP POLICY membership_organization ON membership'];
+        yield 'over a table not forced' => [$arm . '; ALTER TABLE membership NO FORCE ROW LEVEL SECURITY'];
+    }
+
+    private function isHeld(Connection $connection, string $table): bool
+    {
+        return (self::policies($connection)[$table] ?? null)?->holdRowsToOrganization() ?? false;
+    }
+
     /**
      * @return array<string, TenancyDeclaration>
      */
@@ -239,7 +285,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
-        $held = $this->connection->fetchFirstColumn(self::HELD_TO_ORGANIZATION, ['expression' => self::EXPRESSION]);
+        $policies = self::policies($this->connection);
         $entities = $this->organizationFixedByEntity();
         $facts = [];
 
@@ -251,11 +297,43 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
                 $led[$table] ?? false,
                 $uniques[$table] ?? [],
                 $entities[$table] ?? null,
-                \in_array($table, $held, true),
+                isset($policies[$table]) && $policies[$table]->holdRowsToOrganization(),
+                isset($policies[$table]) ? $policies[$table]->provenKeyColumns() : [],
             );
         }
 
         return $facts;
+    }
+
+    /**
+     * @return array<string, RowSecurityPolicies> by table, for the tables that have one
+     */
+    private static function policies(Connection $connection): array
+    {
+        $forced = [];
+        $policies = [];
+        /**
+         * @var list<array{
+         *     relname: string, forced: bool, permissive: bool, command: string, roles: string, using: ?string,
+         *     check: ?string
+         * }> $rows
+         */
+        $rows = $connection->fetchAllAssociative(self::POLICIES);
+
+        foreach ($rows as $row) {
+            $table = $row['relname'];
+            $forced[$table] = $row['forced'];
+            unset($row['relname'], $row['forced']);
+            $policies[$table][] = $row;
+        }
+
+        $judged = [];
+
+        foreach ($forced as $table => $isForced) {
+            $judged[$table] = new RowSecurityPolicies($isForced, $policies[$table] ?? []);
+        }
+
+        return $judged;
     }
 
     /**

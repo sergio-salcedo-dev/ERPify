@@ -17,15 +17,15 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use Override;
@@ -52,6 +52,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string TRUNCATE_SQL
         = 'TRUNCATE iam_invitation, iam_session, membership, organization, identity_user, event_store, audit_log '
@@ -81,7 +82,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
         OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
 
-        $this->service(OrganizationRepository::class)->save(Organization::provision(Uuid::generate(), 'ACME'));
+        $this->enterOrganization();
         $this->acceptToken = $this->service(SendInvitation::class)
             ->invite('raced@erpify.test', Role::EDITOR)
             ->acceptToken
@@ -186,6 +187,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
             $this->service(EventBus::class),
             $this->service(TransactionManager::class),
             $this->service(RecordInvitationAudit::class),
+            new FixedTenantContext(),
         );
     }
 
@@ -198,7 +200,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
         $token = SingleUseToken::mint(SystemClock::now()->modify('+3 days'))->token;
         $invitation = Invitation::create(
             Uuid::generate(),
-            $this->text('SELECT id FROM organization'),
+            FixedTenantContext::ORGANIZATION_ID,
             $this->inviteeId,
             $token,
         );

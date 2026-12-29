@@ -19,6 +19,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
@@ -156,6 +157,7 @@ final class ResendUserInvitationControllerTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new RecordInvitationAudit($users, $this->auditLogger, new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         ), new InvitationResendThrottle(
             new RateLimiterFactory(
                 ['id' => 'per_invitee', 'policy' => 'sliding_window', 'limit' => $budget, 'interval' => '1 day'],

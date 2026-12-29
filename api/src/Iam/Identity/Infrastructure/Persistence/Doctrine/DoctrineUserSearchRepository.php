@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
@@ -42,11 +43,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
     ) {
     }
 
-    /**
-     * @return Page<UserRow>
-     */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(SearchCriteria $criteria, array $userIds): Page
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select(\sprintf(
@@ -55,6 +53,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
                 UserRow::class,
             ))
             ->from(User::class, 'u')
+            ->where('u.id IN (:userIds)')
+            ->setParameter('userIds', $userIds, ArrayParameterType::STRING)
         ;
 
         /** @var Page<UserRow> */

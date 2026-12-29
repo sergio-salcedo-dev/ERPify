@@ -1483,7 +1483,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       leaves the rest to the other administrators. Three distinct administrator identities can still spend all
       five, and then nobody resends that person over HTTP until the window refills. The invitee keeps the last
       link that was delivered, inside its three-day TTL; after a mail outage they hold none, because each 503 has
-      already rotated it. **Way round:** the console command `iam:invitation:resend <invitationId>`, which a shell
+      already rotated it. **Way round:** the console command `iam:invitation:resend <invitationId> --organization <id>`, which a shell
       operator runs and neither budget covers. Every resend that spent the budget is attributed
       (`INVITATION_RESENT`, `security`). **Revisit when** an operator reports a resend refused with 429 that they
       did not cause, or the console surfaces invitation resend to a role other than `ADMIN`. **Accepted:** not
@@ -3740,8 +3740,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
-- [ ] **What row-level security does not hold (mt-4).** `bank` and `bank_count` are held by the database to the
-      organization of the connection. What stays outside it, by design or by what the platform allows:
+- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `membership`, `iam_session` and
+      `iam_invitation` are held by the database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3751,15 +3751,23 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password** for the sweeps later contexts need. Nothing opens that connection
-      today and a gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** Four classes open that connection, the session retention and the
+      reconciler's three readings of who is named in a membership, a session and an invitation, and a gate refuses a
+      holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **One proven id shows its rows whoever is in context.** A session, an invitation and a membership are each looked for
+      before the organization is known, so a policy for reads alone shows the rows of the session, the invitation or the
+      person the connection has proven. It neither writes nor locks. Code that proved an id a client chose would show that
+      row; the methods that may are pinned by `TenantContextOwnershipGateTest`, and the one id a client does choose, the
+      invitation's in its link, answers nothing until the link's secret verifies.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every bank id, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
-      **Every table but those two** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
-      **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
+      **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
+      **`identity_user` has no policy and will have none**: an identity belongs to a person and not to an organization.
+      The console's routes over people are held by the code, which asks for the members of the organization in context
+      before it reads anybody, and by the harness that sends each one another organization's person.
       **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.

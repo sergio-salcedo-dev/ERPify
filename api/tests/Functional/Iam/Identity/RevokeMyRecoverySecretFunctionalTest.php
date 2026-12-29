@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Infrastructure\Controller\RevokeMyRecoverySecretControll
 use Erpify\Iam\Identity\Infrastructure\Http\RevokeRecoverySecretRequest;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -201,7 +202,10 @@ final class RevokeMyRecoverySecretFunctionalTest extends WebTestCase
             'DELETE FROM identity_recovery_secret WHERE user_id = CAST(:id AS uuid)',
             ['id' => $id],
         );
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
+        OwnerConnection::beside($connection)->executeStatement(
+            'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $id],
+        );
         $connection->executeStatement('DELETE FROM identity_user WHERE id = CAST(:id AS uuid)', ['id' => $id]);
     }
 

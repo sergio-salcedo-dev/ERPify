@@ -6,9 +6,7 @@ import { EmptyState, SLOT, SlottedMessage } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
-import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useOrganizationProfile } from "@/context/backoffice/organization/application/useOrganizationProfile";
-import { OrganizationProblemType } from "@/context/backoffice/organization/domain/OrganizationProblemType";
 import { userRoutes } from "@/app/backoffice/users/_lib/userRoutes";
 import { OrganizationProfileCard } from "./OrganizationProfileCard";
 import { OrganizationMembers } from "./OrganizationMembers";
@@ -36,37 +34,20 @@ function Header() {
  * governed apart — the member list states people's email, roles and status, so it needs the permission of the
  * users register, and a session without it still reads the profile.
  *
- * The profile is read first and decides what follows. An account that belongs to no organization gets one
- * explanation and nothing to retry, and the members are never asked for: that request would only repeat the
- * same answer in a second error block. Until the profile has answered, the member list is not mounted — it
- * asks on mount — and from then on it stays: re-reading the profile does not send the reader back to the
- * first page of members.
+ * Until the profile has answered, the member list is not mounted — it asks on mount — and from then on it
+ * stays: re-reading the profile does not send the reader back to the first page of members.
  */
 export function OrganizationView() {
   const t = useTranslations("organization");
   const profile = useOrganizationProfile();
 
-  const belongsToNone =
-    profile.state === ViewStatus.ERROR &&
-    profile.problem?.type === OrganizationProblemType.NOT_FOUND;
-
   return (
     <div className="organization flex flex-col gap-6" data-testid="organization">
       <Header />
 
-      {belongsToNone ? (
-        <div data-testid="organization__no-membership">
-          <EmptyState
-            variant="first-run"
-            heading={t("none.title")}
-            description={t("none.detail")}
-          />
-        </div>
-      ) : (
-        <OrganizationProfileCard profile={profile} />
-      )}
+      <OrganizationProfileCard profile={profile} />
 
-      {belongsToNone || !profile.hasAnswered ? null : (
+      {profile.hasAnswered ? (
         <section
           className="organization__members flex flex-col gap-3"
           aria-labelledby="organization__members-heading"
@@ -106,7 +87,7 @@ export function OrganizationView() {
             <OrganizationMembers />
           </Can>
         </section>
-      )}
+      ) : null}
     </div>
   );
 }

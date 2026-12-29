@@ -34,7 +34,8 @@ A global unique on a client-chosen value is an existence oracle across organizat
 holds. The harness asserts the opposite (G3, probe 5). The email is the one deliberate exception, and it is
 the one place the oracle survives a global identity: `SendInvitation` creates the identity and its membership
 in one transaction, so inviting an address that already belongs to another organization's member must answer
-exactly as a fresh address does. mt-8 measures today's answer and pins the uniform one.
+exactly as a fresh address does. Before mt-8 it was a 422 "This email is already in use."; now it is
+the fresh answer, and the 422 is only for an address the inviting organization itself has.
 
 ## Memberships and roles (OQ-3 (b), OQ-4 (b))
 

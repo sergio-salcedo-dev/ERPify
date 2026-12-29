@@ -13,12 +13,18 @@ use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -60,6 +66,10 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
 
     private RecordingAuditLogger $audit;
 
+    private InMemoryMembershipRepository $memberships;
+
+    private RecordingOrganizationScope $scope;
+
     private RecordingSecondStepNoticeEmailSender $emails;
 
     protected function setUp(): void
@@ -67,6 +77,13 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
         $this->audit = new RecordingAuditLogger();
+        $this->scope = new RecordingOrganizationScope();
+        $this->memberships = new InMemoryMembershipRepository();
+
+        foreach ([UserMother::DEFAULT_ID, self::POISON_ID] as $userId) {
+            $this->memberships->save(Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID));
+        }
+
         $this->emails = new RecordingSecondStepNoticeEmailSender();
     }
 
@@ -84,6 +101,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             \array_column($this->emails->recipients, 'userId'),
         );
         $this->assertSame([], $alerts->all(), 'the delivered alert was not discharged');
+        $this->assertSame([FixedTenantContext::ORGANIZATION_ID], $this->scope->entered);
         $this->assertSame(['SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED'], $this->actions());
         $this->assertSame([[]], \array_column($this->audit->records, 'metadata'), 'who was told is not recorded');
         $this->assertSame(
@@ -308,6 +326,23 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->assertSame([$poison, $healthy], $alerts->all());
     }
 
+    /**
+     * Whose administrators to tell is read from the person's membership, and with none there is nobody to tell.
+     */
+    #[Test]
+    public function anAlertAboutSomebodyWhoBelongsToNoOrganizationIsDischargedAndTellsNobody(): void
+    {
+        $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertSame([], $this->emails->sent);
+        $this->assertSame([], $this->scope->entered);
+        $this->assertSame([], $alerts->all());
+        $this->assertSame([], $this->actions());
+    }
+
     private function sweepWithPoison(
         InMemoryOwedAdministratorAlertRepository $alerts,
         RecordingLogger $logger,
@@ -326,6 +361,8 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                     new MailRecipient(self::SECOND_ADMIN_ID, self::SECOND_ADMIN),
                 ],
             ),
+            new FindUserOrganizationId($this->memberships),
+            $this->scope,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
             FixedClock::at(self::NOW),
@@ -380,6 +417,8 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                 self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
+            new FindUserOrganizationId($this->memberships),
+            $this->scope,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
             $clock,

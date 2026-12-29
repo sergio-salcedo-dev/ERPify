@@ -10,14 +10,15 @@ use Erpify\Iam\Identity\Domain\Repository\UserSearchRepository;
 use Erpify\Shared\Search\Domain\Page;
 
 /**
- * Read-side handler for {@see SearchUsersQuery} — the query counterpart of the write-side identity use
- * cases. It paginates the register through the keyset search port and returns the projection page
- * verbatim; there is no read-time enrichment (the projection carries every wire field).
+ * Read-side handler for {@see SearchUsersQuery}, over the people of the organization in context — the query counterpart
+ * of the write-side identity use cases. It paginates the register through the keyset search port and returns the
+ * projection page verbatim; there is no read-time enrichment (the projection carries every wire field).
  */
 final readonly class UserSearcher
 {
     public function __construct(
         private UserSearchRepository $userSearchRepository,
+        private OrganizationPeople $people,
     ) {
     }
 
@@ -26,6 +27,6 @@ final readonly class UserSearcher
      */
     public function search(SearchUsersQuery $query): Page
     {
-        return $this->userSearchRepository->search($query->criteria);
+        return $this->userSearchRepository->search($query->criteria, $this->people->ids());
     }
 }

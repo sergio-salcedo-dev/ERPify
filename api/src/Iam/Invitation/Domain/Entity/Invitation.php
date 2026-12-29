@@ -10,6 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationAccepted;
 use Erpify\Iam\Invitation\Domain\Event\InvitationCreated;
+use Erpify\Iam\Invitation\Domain\Event\InvitationEvent;
 use Erpify\Iam\Invitation\Domain\Event\InvitationExpired;
 use Erpify\Iam\Invitation\Domain\Event\InvitationResent;
 use Erpify\Iam\Invitation\Domain\Event\InvitationRevoked;
@@ -27,8 +28,9 @@ use SensitiveParameter;
  * identity it will activate, the at-rest {@see SingleUseToken} digest (never the raw token) and its
  * {@see InvitationStatus} lifecycle `CREATED → SENT → ACCEPTED|REVOKED|EXPIRED`.
  *
- * Cross-module references are by id with no physical FK — `organizationId` points at an Organization,
- * `invitedUserId` at an `Iam\Identity\User` — `Uuid::ensure()`d at the edge. Roles are NOT modelled here
+ * Cross-module references are by id, `Uuid::ensure()`d at the edge: `organizationId` is the organization that invites,
+ * for as long as the invitation exists, and a foreign key holds it to one that exists; `invitedUserId` points at an
+ * `Iam\Identity\User` with none. Roles are NOT modelled here
  * (delivery only): `SendInvitation` writes them onto the identity it provisions, which is where authorization
  * reads them from.
  *
@@ -39,10 +41,14 @@ use SensitiveParameter;
  *
  * Deliberately NOT an `AuditedEntity`: the `token_hash` is a security-sensitive credential digest that must
  * never enter the five-year audit trail — the invitation's observability is its domain events.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") two births, six transitions and the reads of one row
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one event per transition
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'iam_invitation')]
 #[ORM\Index(name: 'idx_iam_invitation_invited_user_id', columns: ['invited_user_id'])]
+#[ORM\Index(name: 'idx_iam_invitation_organization_invited_user', columns: ['organization_id', 'invited_user_id'])]
 final class Invitation extends AggregateRoot
 {
     /**
@@ -52,7 +58,7 @@ final class Invitation extends AggregateRoot
     public const string TTL_SPEC = 'P3D';
 
     #[ORM\Column(name: 'organization_id', type: Types::GUID)]
-    private string $organizationId;
+    private readonly string $organizationId;
 
     #[ORM\Column(name: 'invited_user_id', type: Types::GUID)]
     #[PersonSubjectReference(erasedBy: 'src/Iam/Invitation/Application/PurgeUserInvitations.php')]
@@ -68,6 +74,12 @@ final class Invitation extends AggregateRoot
         private DateTimeImmutable $expiresAt,
         #[ORM\Column(enumType: InvitationStatus::class)]
         private InvitationStatus $status,
+        /**
+         * Whether the identity this invitation is for was created with it, by the organization that invites. False when
+         * the address already had an identity, which then is not this organization's to withdraw or to look at.
+         */
+        #[ORM\Column(name: 'provisions_identity', options: ['default' => false])]
+        private readonly bool $provisionsIdentity,
     ) {
         parent::__construct();
 
@@ -80,14 +92,35 @@ final class Invitation extends AggregateRoot
     }
 
     /**
-     * Mints a `CREATED` invitation from an already-minted {@see SingleUseToken} (its hash + absolute expiry).
-     * The raw token never reaches the aggregate — only its digest is persisted.
+     * Mints a `CREATED` invitation for the identity its organization creates with it, from an already-minted
+     * {@see SingleUseToken} (its hash + absolute expiry). The raw token never reaches the aggregate — only its digest
+     * is persisted.
      */
     public static function create(
         string $id,
         string $organizationId,
         string $invitedUserId,
         SingleUseToken $token,
+    ): self {
+        return self::mint($id, $organizationId, $invitedUserId, $token, provisionsIdentity: true);
+    }
+
+    /** The same for an address that already had an identity: the invitation is all its organization has of them. */
+    public static function toKnownIdentity(
+        string $id,
+        string $organizationId,
+        string $invitedUserId,
+        SingleUseToken $token,
+    ): self {
+        return self::mint($id, $organizationId, $invitedUserId, $token, provisionsIdentity: false);
+    }
+
+    private static function mint(
+        string $id,
+        string $organizationId,
+        string $invitedUserId,
+        SingleUseToken $token,
+        bool $provisionsIdentity,
     ): self {
         $invitation = new self(
             $id,
@@ -96,8 +129,11 @@ final class Invitation extends AggregateRoot
             $token->toHash(),
             $token->expiresAt(),
             InvitationStatus::CREATED,
+            $provisionsIdentity,
         );
-        $invitation->record(new InvitationCreated($invitedUserId, occurredOn: $invitation->getCreatedAt()));
+        $invitation->recordOfOrganization(
+            new InvitationCreated($invitedUserId, occurredOn: $invitation->getCreatedAt()),
+        );
 
         return $invitation;
     }
@@ -110,7 +146,7 @@ final class Invitation extends AggregateRoot
     public function markSent(): void
     {
         $this->transitionTo(InvitationStatus::SENT, InvitationStatus::CREATED);
-        $this->record(new InvitationSent($this->invitedUserId, occurredOn: $this->updatedAt));
+        $this->recordOfOrganization(new InvitationSent($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -122,7 +158,7 @@ final class Invitation extends AggregateRoot
     public function accept(): void
     {
         $this->transitionTo(InvitationStatus::ACCEPTED, InvitationStatus::SENT);
-        $this->record(new InvitationAccepted($this->invitedUserId, occurredOn: $this->updatedAt));
+        $this->recordOfOrganization(new InvitationAccepted($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -133,7 +169,7 @@ final class Invitation extends AggregateRoot
     public function revoke(): void
     {
         $this->transitionTo(InvitationStatus::REVOKED, InvitationStatus::SENT);
-        $this->record(new InvitationRevoked($this->invitedUserId, occurredOn: $this->updatedAt));
+        $this->recordOfOrganization(new InvitationRevoked($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -146,7 +182,7 @@ final class Invitation extends AggregateRoot
     public function expire(): void
     {
         $this->transitionTo(InvitationStatus::EXPIRED, InvitationStatus::SENT);
-        $this->record(new InvitationExpired($this->invitedUserId, occurredOn: $this->updatedAt));
+        $this->recordOfOrganization(new InvitationExpired($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -164,7 +200,7 @@ final class Invitation extends AggregateRoot
         $this->expiresAt = $newToken->expiresAt();
         $this->updatedAt = SystemClock::now();
 
-        $this->record(new InvitationResent($this->invitedUserId, occurredOn: $this->updatedAt));
+        $this->recordOfOrganization(new InvitationResent($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -187,9 +223,19 @@ final class Invitation extends AggregateRoot
         return $this->organizationId;
     }
 
+    public function provisionsIdentity(): bool
+    {
+        return $this->provisionsIdentity;
+    }
+
     public function status(): InvitationStatus
     {
         return $this->status;
+    }
+
+    private function recordOfOrganization(InvitationEvent $event): void
+    {
+        $this->record($event->ofOrganization($this->organizationId));
     }
 
     /**

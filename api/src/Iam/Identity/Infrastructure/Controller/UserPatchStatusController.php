@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -50,6 +51,7 @@ final readonly class UserPatchStatusController
 
     public function __construct(
         private ChangeUserStatus $changeUserStatus,
+        private OrganizationPeople $people,
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
@@ -80,6 +82,8 @@ final readonly class UserPatchStatusController
             ),
             $request->code,
         );
+
+        $this->people->ensureIncludes($id);
 
         $user = match ($request->status) {
             IdentityStatus::SUSPENDED => $this->changeUserStatus->suspend($id),

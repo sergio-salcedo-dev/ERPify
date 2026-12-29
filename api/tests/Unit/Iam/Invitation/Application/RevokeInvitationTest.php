@@ -16,6 +16,7 @@ use Erpify\Iam\Invitation\Domain\Exception\RevocableInvitationNotFound;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Token\Domain\SingleUseToken;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -236,6 +237,7 @@ final class RevokeInvitationTest extends TestCase
             $transactions,
             // Its own inline boundary, so the counters above describe the use case's and nothing nested in it.
             new RecordInvitationAudit($users, $this->auditLogger, new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         );
     }
 

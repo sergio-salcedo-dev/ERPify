@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -173,7 +174,7 @@ trait DrivesTotpEnrolment
 
     private function activeSessionCount(): int
     {
-        $count = $this->functionalConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $this->identityId()],
         );
@@ -222,7 +223,10 @@ trait DrivesTotpEnrolment
             'DELETE FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
             ['id' => $id],
         );
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
+        OwnerConnection::beside($connection)->executeStatement(
+            'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $id],
+        );
         $connection->executeStatement('DELETE FROM identity_user WHERE id = CAST(:id AS uuid)', ['id' => $id]);
     }
 }

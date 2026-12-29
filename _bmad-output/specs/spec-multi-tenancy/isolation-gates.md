@@ -102,7 +102,7 @@ Every `#[AsCommand]`, every `#[AsMessageHandler]` and every message a schedule e
 Erpify\…\RefreshRealtimeOnBankChanged     => tenant-bound :: stamp
 Erpify\…\ScanDueDocumentsMessage          => platform :: every document whose scan is due
 organization:provision                     => platform :: creates the tenant
-iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8
+iam:invitation:create                      => tenant-bound :: --organization
 ```
 
 - `tenant-bound :: stamp` requires the handler to carry `#[TenantBound]`, which is all the gate reads: that the

@@ -99,7 +99,7 @@ final class LoginPasswordRehashFunctionalTest extends WebTestCase
         ;
 
         if ('' !== $this->userId) {
-            $this->connection->executeStatement(
+            OwnerConnection::beside($this->connection)->executeStatement(
                 'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $this->userId],
             );
@@ -332,7 +332,7 @@ final class LoginPasswordRehashFunctionalTest extends WebTestCase
 
     private function activeSessionCount(): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $this->userId],
         );

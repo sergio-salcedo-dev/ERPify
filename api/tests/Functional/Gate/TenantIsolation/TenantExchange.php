@@ -6,8 +6,11 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
 use Doctrine\Persistence\ManagerRegistry;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -20,6 +23,8 @@ use PHPUnit\Framework\Assert;
 use Psr\Container\ContainerInterface;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
+use Symfony\Component\Mime\Email;
 
 /**
  * Two organizations and the wire between them and the application: any route of the registry, sent under a session of
@@ -140,6 +145,34 @@ final class TenantExchange
             $this->probesOf($route),
             static fn (TenantRouteProbe $probe): bool => $kind === $probe->kind,
         );
+    }
+
+    /**
+     * Whether the link of the last mail opens an account, whoever it was sent to.
+     */
+    public function acceptsTheLastInvitationMailed(): bool
+    {
+        $logger = $this->container->get('mailer.message_logger_listener');
+        Assert::assertInstanceOf(MessageLoggerListener::class, $logger);
+        $mails = $logger->getEvents()->getMessages();
+        $mail = $mails[\count($mails) - 1] ?? null;
+        Assert::assertInstanceOf(Email::class, $mail, 'No mail was sent.');
+        Assert::assertSame(
+            1,
+            \preg_match('/[0-9a-f-]{36}\.[\w-]+/i', (string) $mail->getTextBody(), $token),
+            'The mail carries no token.',
+        );
+
+        try {
+            $this->service(AcceptInvitation::class)->accept(
+                $token[0],
+                static fn (): HashedPassword => HashedPassword::fromHash('accepted'),
+            );
+        } catch (InvalidToken) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

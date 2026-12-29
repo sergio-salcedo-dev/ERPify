@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\UserFinder;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
@@ -25,6 +26,7 @@ final readonly class UserGetController
 
     public function __construct(
         private UserFinder $userFinder,
+        private OrganizationPeople $people,
         private UserResourceMapper $userResourceMapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -32,6 +34,8 @@ final readonly class UserGetController
 
     public function __invoke(string $id): Response
     {
+        $this->people->ensureIncludes($id);
+
         return $this->resourceResponder->respond(
             $this->userResourceMapper->toDetailResource($this->userFinder->find($id)),
         );

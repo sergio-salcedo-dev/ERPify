@@ -27,6 +27,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOwedAdminist
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -59,6 +60,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
     use SeatsAnEnabledSecondFactor;
+    use SeatsAnOrganization;
 
     private const string LOCK_ALERT_SUBJECT = 'Two-step verification locked on an ERPify administrator account';
 
@@ -91,6 +93,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
             'iam_session' => 'user_id',
             'audit_log' => 'resource_id',
             'event_store' => 'aggregate_id',
+            'membership' => 'user_id',
             'identity_user' => 'id',
         ];
 
@@ -244,6 +247,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
+        $this->seatMember($id);
         $this->seeded[] = $id;
 
         return [$id, $email];

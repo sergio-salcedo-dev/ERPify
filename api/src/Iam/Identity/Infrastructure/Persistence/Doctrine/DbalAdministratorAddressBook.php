@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
 use JsonException;
 use Override;
@@ -15,12 +17,13 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
  * {@see AdministratorAddressBook} over `identity_user`: one unlocked statement, the active-administrator predicate
- * {@see DoctrineActiveAdministratorDirectory} uses, minus the subject. `locked_until` is not in it, by design.
+ * {@see DoctrineActiveAdministratorDirectory} uses, among the members of the organization
+ * in context and minus the subject. `locked_until` is not in it, by design.
  */
 #[AsAlias(AdministratorAddressBook::class)]
 final readonly class DbalAdministratorAddressBook implements AdministratorAddressBook
 {
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private OrganizationMembers $members)
     {
     }
 
@@ -39,13 +42,16 @@ final readonly class DbalAdministratorAddressBook implements AdministratorAddres
                 WHERE status = :active
                   AND roles::jsonb @> CAST(:adminRole AS jsonb)
                   AND id <> CAST(:userId AS uuid)
+                  AND id IN (:members)
                 ORDER BY id
                 SQL,
             [
                 'active' => IdentityStatus::ACTIVE->value,
                 'adminRole' => \json_encode([Role::ADMIN->value], JSON_THROW_ON_ERROR),
                 'userId' => $userId,
+                'members' => $this->members->ids(),
             ],
+            ['members' => ArrayParameterType::STRING],
         );
 
         $recipients = [];

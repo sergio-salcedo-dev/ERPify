@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
@@ -29,6 +32,17 @@ trait SeatsAnOrganization
         return $organizationId;
     }
 
+    /**
+     * The one the container's connections ask, for an adapter a test builds by hand.
+     */
+    private function rowSecurity(): RowSecurityOrganization
+    {
+        $rowSecurity = self::getContainer()->get(RowSecurityOrganization::class);
+        self::assertInstanceOf(RowSecurityOrganization::class, $rowSecurity);
+
+        return $rowSecurity;
+    }
+
     private function seatOrganization(string $organizationId = FixedTenantContext::ORGANIZATION_ID): string
     {
         $connection = self::getContainer()->get(Connection::class);
@@ -41,5 +55,28 @@ trait SeatsAnOrganization
         );
 
         return $organizationId;
+    }
+
+    /**
+     * Makes somebody a member of an organization, seating it, in the caller's transaction where it holds one.
+     */
+    private function seatMember(string $userId, string $organizationId = FixedTenantContext::ORGANIZATION_ID): void
+    {
+        $this->seatOrganization($organizationId);
+
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+
+        $this->rowSecurity()->actingFor($organizationId, static fn (): int|string => $connection->executeStatement(
+            'INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) '
+            . 'VALUES (CAST(:id AS UUID), CAST(:user AS UUID), CAST(:organization AS UUID), :at, :at) '
+            . 'ON CONFLICT DO NOTHING',
+            [
+                'id' => Uuid::generate(),
+                'user' => $userId,
+                'organization' => $organizationId,
+                'at' => SystemClock::now()->format('Y-m-d H:i:s'),
+            ],
+        ));
     }
 }

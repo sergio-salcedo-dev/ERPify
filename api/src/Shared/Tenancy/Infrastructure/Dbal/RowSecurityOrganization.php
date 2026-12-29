@@ -6,12 +6,15 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use LogicException;
 
 /**
- * The organization whose rows the database shows and accepts for the statement about to run: the one the unit of
- * work acts for, unless work that names its own is running inside {@see actingFor()}.
+ * What the row-level security policies compare a row with for the statement about to run: the organization whose
+ * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own is
+ * running inside {@see actingFor()}; and the key of the few rows shown whoever they belong to, inside
+ * {@see provenBy()}.
  *
- * With none, or with anything that is not a UUID, the answer is the empty string, which every policy reads as
+ * With none, or with anything that is not a UUID, either answer is the empty string, which every policy reads as
  * "nobody's rows".
  */
 final class RowSecurityOrganization
@@ -20,15 +23,33 @@ final class RowSecurityOrganization
 
     private ?string $named = null;
 
+    /** The organization in context when the work that names its own began. */
+    private ?string $outside = null;
+
+    private ?string $provenKey = null;
+
     public function __construct(private readonly ScopedTenantContext $tenant)
     {
     }
 
+    /**
+     * @throws LogicException when the organization in context moved inside {@see actingFor()}: the predicate would
+     *                        name one organization and the policy another, which match no row and say nothing
+     */
     public function current(): string
     {
-        $organizationId = $this->named ?? $this->tenant->organizationIdIfAny();
+        $inContext = $this->tenant->organizationIdIfAny();
 
-        return null !== $organizationId && Uuid::isValid($organizationId) ? $organizationId : self::NONE;
+        if (null !== $this->named && $inContext !== $this->outside) {
+            throw new LogicException('Another organization was put in context inside work for a named one.');
+        }
+
+        return $this->idOrNone($this->named ?? $inContext);
+    }
+
+    public function provenKey(): string
+    {
+        return $this->idOrNone($this->provenKey);
     }
 
     /**
@@ -50,13 +71,50 @@ final class RowSecurityOrganization
     {
         Uuid::ensure($organizationId);
 
-        $outer = $this->named;
-        $this->named = $organizationId;
+        $outer = [$this->named, $this->outside];
+        [$this->named, $this->outside] = [$organizationId, $this->tenant->organizationIdIfAny()];
 
         try {
             return $work();
         } finally {
-            $this->named = $outer;
+            [$this->named, $this->outside] = $outer;
         }
+    }
+
+    /**
+     * Runs a read whose caller has proven who a row is about before anybody knows which organization it belongs to:
+     * the session a request was admitted with, the person who has just signed in, the invitation of a link. The
+     * tables that need it show the row with that id, or about that person, beside those of the organization.
+     *
+     * It shows and never lets write, lock or delete: only the organization's policy covers those, so whoever goes on
+     * to change the row reads its organization here and changes it inside {@see actingFor()}, checking again under
+     * the lock what this read decided.
+     *
+     * The key is never a value of a query or a body. The one exception is the id in an invitation's link, whose row
+     * answers nothing until the secret beside it verifies.
+     *
+     * @template T
+     *
+     * @param callable(): T $read
+     *
+     * @return T
+     */
+    public function provenBy(string $key, callable $read): mixed
+    {
+        Uuid::ensure($key);
+
+        $outer = $this->provenKey;
+        $this->provenKey = $key;
+
+        try {
+            return $read();
+        } finally {
+            $this->provenKey = $outer;
+        }
+    }
+
+    private function idOrNone(?string $id): string
+    {
+        return null !== $id && Uuid::isValid($id) ? $id : self::NONE;
     }
 }

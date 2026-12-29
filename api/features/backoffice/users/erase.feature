@@ -24,7 +24,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # clause from the statement, in its SET or in its WHERE, reddens an assertion below and no other row
     # covers for it. The `payload` occurrence is UPPERCASED and under a key nobody enumerates: both JSON
     # columns are jsonb TEXT, the one place Postgres does not case-fold for us.
-    And I execute the SQL query "INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, payload, metadata, tenant_id, occurred_on, recorded_on) VALUES ('0190f200-0000-7000-8000-00000000ea01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c', 'Iam.Identity', 1, 'erpify.iam.identity.suspended', 1, '{}', '[]', NULL, '2026-03-01 12:00:00+00', NOW()), ('0190f200-0000-7000-8000-00000000ea02', '0190f200-0000-7000-8000-00000000ea11', 'Iam.Invitation', 1, 'erpify.iam.invitation.created', 1, jsonb_build_object('invitedUserId', '0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5C'), '[]', NULL, '2026-03-01 12:01:00+00', NOW()), ('0190f200-0000-7000-8000-00000000ea03', '0190f200-0000-7000-8000-00000000ea12', 'Iam.Invitation', 2, 'erpify.iam.invitation.accepted', 1, '{}', jsonb_build_object('actor', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'), NULL, '2026-03-01 12:02:00+00', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, payload, metadata, tenant_id, occurred_on, recorded_on) VALUES ('0190f200-0000-7000-8000-00000000ea01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c', 'Iam.Identity', 1, 'erpify.iam.identity.suspended', 1, '{}', '[]', NULL, '2026-03-01 12:00:00+00', NOW()), ('0190f200-0000-7000-8000-00000000ea02', '0190f200-0000-7000-8000-00000000ea11', 'Iam.Invitation', 1, 'erpify.iam.invitation.created', 1, jsonb_build_object('invitedUserId', '0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5C'), '[]', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '2026-03-01 12:01:00+00', NOW()), ('0190f200-0000-7000-8000-00000000ea03', '0190f200-0000-7000-8000-00000000ea12', 'Iam.Invitation', 2, 'erpify.iam.invitation.accepted', 1, '{}', jsonb_build_object('actor', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'), '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '2026-03-01 12:02:00+00', NOW())" on connection "seed"
     # Seeded, not assumed: the test database is migrated but never provisioned, so an insert that matched
     # nothing would leave every assertion below passing over an empty table.
     And I execute the SQL query "SELECT event_id FROM event_store WHERE event_id IN ('0190f200-0000-7000-8000-00000000ea01', '0190f200-0000-7000-8000-00000000ea02', '0190f200-0000-7000-8000-00000000ea03')" on connection "seed"
@@ -142,7 +142,11 @@ Feature: Erase an identity (GDPR right to erasure)
     # The alerts still owed to the other administrators are +1, measured in CI: one directed DQL DELETE of
     # `identity_owed_administrator_alert` by `user_id`, a single statement whether it matches a row or none.
     # The preferences row is +1 on the same terms: one DQL DELETE of `iam_user_preferences` by `user_id`.
-    And 35 requests got executed for doctrine connection "default"
+    # Belonging is +3 here: +1 whether the subject is a member of the caller's organization; +1 before the lock on the
+    # sessions, before their delete and before the membership's, the organizations that hold one, since each write runs
+    # once per organization found; and -1 because nobody invited the subject, so one read of which organizations did
+    # stands where the invitations' lock and delete were.
+    And 38 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names
@@ -180,6 +184,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # an idempotency key hash, a custody row and two live upload intents of theirs: their uploader and actor
     # references are anonymised to the nil UUID, the hashes are nulled, and the document itself is never erased.
     Given I execute the SQL query "INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fb01', 'documents-subject@erpify.test', 'x', to_json(ARRAY[]::text[]), 'ACTIVE', 0, NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fb02', '0190f200-0000-7000-8000-00000000fb01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', NOW(), NOW())" on connection "seed"
     And I execute the SQL query "INSERT INTO document_series (id, created_at) VALUES ('0190f200-0000-7000-8000-00000000dc01', NOW()) ON CONFLICT DO NOTHING"
     And I execute the SQL query "INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, idempotency_key_hash, next_scan_at, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000dc01', '5b1f6a58-3f0e-4d5b-9c43-0f6d2a7e9b01', '0190f200-0000-7000-8000-00000000dc01', NULL, '0190f200-0000-7000-8000-00000000fb01', 'erased', repeat('a', 64), 10, repeat('b', 64), NOW(), NOW(), NOW())" on connection "seed"
     And I execute the SQL query "INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) VALUES ('0190f200-0000-7000-8000-00000000dc11', '0190f200-0000-7000-8000-00000000dc01', 1, 'received', '0190f200-0000-7000-8000-00000000fb01', NOW())" on connection "seed"
@@ -235,6 +240,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # it matches `actor_id`, which is NULL wherever nobody was authenticated.
     # Its own subject, because the scenarios above erase the fixture ones.
     Given I execute the SQL query "INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fb01', 'throttled@erpify.test', 'x', to_json(ARRAY[]::text[]), 'ACTIVE', 0, NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fb02', '0190f200-0000-7000-8000-00000000fb01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', NOW(), NOW())" on connection "seed"
     And I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190f200-0000-7000-8000-00000000fb11', 'security', 'PASSWORD_RECOVERY_THROTTLED', 'anonymous', NULL, '0190f200-0000-7000-8000-00000000fb21', 'User', '0190f200-0000-7000-8000-00000000fb01', '{}', '198.51.100.23', 'ProbeAgent/1.0', false, false, '2026-03-03 12:00:00+00')" on connection "seed"
     # Seeded, not assumed. The negative below is satisfied by a row that was never inserted, and this repo
     # has shipped exactly that defect — so the positive claim is made here, before anything is erased.

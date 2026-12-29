@@ -81,7 +81,7 @@ An account with a flag, an aggregate of its own with its own firewall and sessio
 
 A successful login already has one: the firewall mints the session (priority 8), the gate admits it (7) and the listener enters (6), all before the controller. A command that does not declare the option enters with none, so one run inside another leaves its caller with none, which fails closed.
 
-Accepting an invitation, resetting a password or redeeming a recovery secret with another session live runs under **that** session's organization, because the gate admitted it. The context therefore never decides whose invitation or account is acted on: the token does, and from mt-8 the invitation's own organization is what its acceptance writes under.
+Accepting an invitation, resetting a password or redeeming a recovery secret with another session live runs under **that** session's organization, because the gate admitted it. The context therefore never decides whose invitation or account is acted on: the token does. The acceptance of an invitation runs inside the invitation's own organization, and every row it writes is that one's; a reset and a redemption write rows of the person, who belongs to none, and end that person's sessions one organization at a time.
 
 Nothing a client sends is read. Every one closes at the end of its unit of work, on an exception included, because FrankenPHP and Messenger workers reuse the process; the framework's service reset is a second closing and not the first.
 
@@ -138,7 +138,28 @@ The stop of D13 did not come: under one FrankenPHP worker with a persistent conn
 - **Nothing in `public` reads a table as its owner.** A view without `security_invoker`, a materialized view and a `SECURITY DEFINER` function each answer with the rights of whoever created them, a superuser here, and the policies are not applied. The gate refuses all three.
 - **The container provisions the roles at boot**, before and after the migrations, from the URLs it is given. It works on an empty volume, on one that predates the roles, on a restored dump and in both test lanes. *Discarded:* `docker-entrypoint-initdb.d`, which runs on an empty volume only; a migration, which would hold passwords and belongs to one database where a role belongs to the server; a service of its own, which is one more thing to order.
 - **It fails closed.** Every PHP process that starts through the entrypoint asks the server what it is connected as and refuses to boot when a policy would not hold it. The process that answers requests is started without the other two credentials.
-- **`membership` has no policy yet.** A sign-in reads it to learn which organization it is for, so a policy today would refuse every sign-in; mt-8 owes it.
+- **What is read before the organization is known has a second policy, for reads alone** (D16).
+
+### D16 — One proven id may be read before the organization is known
+
+Three rows are what a request learns its organization from: the session of the cookie, the invitation of a link, the membership of whoever has just presented a credential. Held to `current_organization()` alone they would answer nobody, and every sign-in would fail.
+
+- **Each has a second permissive policy, `FOR SELECT`, that shows the rows of `app.proven_key`**: a session by its id or its person, an invitation by its id or the person invited, a membership by its person. `RowSecurityOrganization::provenBy($id, $read)` sets it for one read, and it is compared before every statement and forgotten at the end of a transaction like the organization, so `RowSecurityResetGateTest` runs its seven endings with a key as well.
+- **It reads and does nothing else.** `UPDATE`, `DELETE` and `SELECT … FOR UPDATE` need the organization's policy too. What writes reads the row's organization first, acts for it, and decides again under the lock whatever the first read decided; a write over every session or invitation of a person runs once per organization, in ascending order.
+- **The key is something proven**, never a value of a query or a body: the session a request was admitted with, a person the server's own rows name, and the id inside an invitation's link, whose row answers nothing until the secret verifies. The methods that may name one are pinned, and G1 compares the clause `read by proven key` with the policy, refusing one that is not `FOR SELECT` and any third.
+- **A sweep over every organization is the other thing**, on the sweep connection: the retention of sessions and the three readings of the reconciler, none reachable from a request.
+
+*Discarded:* no policy on these three, with the reason written down: the tables that say who is signed in and where would be the ones the database does not hold. *Discarded:* the key policy `FOR ALL`, which would let a stolen or mistaken id change a row of another organization. *Discarded:* a `SECURITY DEFINER` function per lookup, which reads as a superuser past every policy. *Discarded:* the organization in the cookie's session bag or in the token, a second source of a fact the row states.
+
+### D17 — A person is global; an organization reaches its own people
+
+`identity_user` has no organization and no policy (D13, D5). What an organization may see is **its members**, and an identity **it provisioned and withdrew**: one that is `REVOKED` and that an invitation of this organization created. Without the second a withdrawn person, who holds no membership, could no longer be listed or erased by anybody. `OrganizationPeople` is the one place that says it, and the register, its count, every route that names a person and the avatar ask it before they read the person's row; the answer about anybody else is the one an id nobody has gets.
+
+- **Who administers an organization is asked of its members**, so the last-administrator rule, the lockout alert and the owed alerts are each one organization's. A mail sweep takes the organization from the locked person's membership and enters it with `OrganizationScope`.
+- **Inviting an address somebody already has answers as a fresh one does**: 201, the same body, the same mail. It writes an invitation of the inviting organization with `provisions_identity = false` and touches neither the identity, its roles, nor its memberships. The address is held by an advisory lock first, so of two concurrent invitations to a fresh address one creates the identity and the other finds it.
+- **Until a person can hold several memberships that invitation cannot be accepted.** Its link answers the opaque `invalid-token`, and the inviting organization's list does not show the person. Both are clauses of the isolation registry owed to that story.
+
+*Discarded:* members alone, for the withdrawn person above. *Discarded:* any invitation of this organization to a `REVOKED` identity, which would show whom another organization withdrew. *Discarded:* keeping the membership after a revocation, which reopens [`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D15. *Discarded:* refusing the invitation with a neutral message, which is still an answer a fresh address does not get.
 
 ## Consequences
 

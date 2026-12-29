@@ -15,6 +15,7 @@ use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\FailingAuditActorAnonymiser;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -191,7 +192,10 @@ final class UserEraseFunctionalTest extends WebTestCase
     private function resetSubject(): void
     {
         $connection = $this->functionalConnection();
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = :id', ['id' => self::TARGET_ID]);
+        OwnerConnection::beside($connection)->executeStatement(
+            'DELETE FROM iam_session WHERE user_id = :id',
+            ['id' => self::TARGET_ID],
+        );
         $connection->executeStatement('DELETE FROM audit_log WHERE id = :id', ['id' => self::SEEDED_AUDIT_ID]);
         $connection->executeStatement(
             'DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)',
@@ -215,6 +219,7 @@ final class UserEraseFunctionalTest extends WebTestCase
         );
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember(self::TARGET_ID);
     }
 
     private function seedSubjectAuditRow(): void
@@ -314,7 +319,7 @@ final class UserEraseFunctionalTest extends WebTestCase
      */
     private function countRows(string $sql, array $parameters): int
     {
-        $count = $this->functionalConnection()->fetchOne($sql, $parameters);
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne($sql, $parameters);
 
         return \is_numeric($count) ? (int) $count : 0;
     }

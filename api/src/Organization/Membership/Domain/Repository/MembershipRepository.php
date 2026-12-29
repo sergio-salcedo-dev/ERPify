@@ -14,10 +14,12 @@ use UnexpectedValueException;
  * {@see MembershipRepository::findByUserId()} enforces the one-membership-per-user invariant on both sides:
  * at write time a caller rejects a second grant for a user that already belongs, and at read time it refuses
  * a user the store resolves to more than one membership ({@see MembershipCardinalityViolated}) rather than
- * picking one. {@see findByOrganizationId()} lists an
- * organization's members; it does NOT back the "at least one active ADMIN" invariant, which is resolved from
- * the identity aggregate — roles live on `identity_user`, and a membership carries no status with which to
- * express liveness.
+ * picking one. {@see userIdsOf()} lists
+ * who belongs to an organization; which of them administers it is asked of the identity aggregate, because roles live
+ * on `identity_user` and a membership carries no status with which to express liveness.
+ *
+ * A membership is read by its person before anybody knows the organization, because it is what answers that. What
+ * writes or deletes one does it for the organization the membership is of.
  */
 interface MembershipRepository
 {
@@ -51,7 +53,9 @@ interface MembershipRepository
     public function findByUserId(string $userId): ?Membership;
 
     /**
-     * @return list<Membership>
+     * Everybody who belongs to the organization, by id and in id order.
+     *
+     * @return list<string>
      */
-    public function findByOrganizationId(string $organizationId): array;
+    public function userIdsOf(string $organizationId): array;
 }

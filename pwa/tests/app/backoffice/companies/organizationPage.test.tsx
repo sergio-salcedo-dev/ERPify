@@ -267,21 +267,6 @@ describe("OrganizationPage", () => {
     expect(members).toHaveBeenCalledTimes(1);
   });
 
-  it("explains once that the account belongs to no organization, with nothing to retry and no member request", async () => {
-    me.mockResolvedValue(ADMIN);
-    profile.mockRejectedValue(problem(404, "organization-not-found"));
-
-    renderPage();
-
-    expect(await screen.findByTestId("organization__no-membership")).toHaveTextContent(
-      "You are not part of an organization",
-    );
-    expect(screen.queryByTestId("organization-profile__retry")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("organization__members")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
-    expect(members).not.toHaveBeenCalled();
-  });
-
   it("shows the server's refusal when the session's permissions are stale and the members answer 403", async () => {
     me.mockResolvedValue(ADMIN);
     members.mockRejectedValue(problem(403, "forbidden"));
@@ -557,11 +542,6 @@ describe("OrganizationPage in Spanish", () => {
 
   it.each([
     ["no permission", () => me.mockResolvedValue(AUDIT_READER), "Acceso denegado"],
-    [
-      "no organization",
-      () => profile.mockRejectedValue(problem(404, "organization-not-found")),
-      "No formas parte de ninguna organización",
-    ],
     [
       "no sight of the members",
       () => me.mockResolvedValue(VIEWER),

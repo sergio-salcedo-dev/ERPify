@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; nothing uses it yet |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions and `identity:gdpr:reconcile-subject-references`, from a worker or a command |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -343,6 +343,8 @@ restored dump alike; on a development stack `make db.migrate` and `make db.roles
   ```
 
   With that done it signs in, lists, counts and creates, with either set of compose files.
+- **Past the release that holds people** (migration `Version20261229015900`) its own `down()` always comes first, whichever
+  compose files are used (§ Operational notes).
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
 
@@ -681,3 +683,19 @@ process, never the operator.
     ```
 
     `down()` refuses once two organizations have banks or bank events; from then on this release is not rolled back.
+- **The release that holds memberships, sessions and invitations** (migration `Version20261229015900`):
+  - The migration refuses an installation that has invitation events and not exactly one organization, or a session or an
+    invitation naming an organization that does not exist. An empty database migrates. Nobody is signed out.
+  - **The previous release does not work on the migrated schema, compose files and image alike**: it connects as
+    `erpify_app` and does not say what it has proven, so it finds nobody's membership and no session, and refuses every
+    sign-in. Nothing is lost. Run `down()` before starting it:
+
+    ```bash
+    ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229015900" --down --no-interaction'
+    ```
+
+    `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
+    this migration could not be applied again.
+  - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
+    creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
+    default would turn each invitation of that writer into a 500.

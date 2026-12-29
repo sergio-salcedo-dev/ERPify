@@ -17,6 +17,7 @@ use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Http\CreateInvitationController;
 use Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
@@ -24,7 +25,9 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
@@ -341,17 +344,25 @@ final class CreateInvitationControllerTest extends TestCase
         InMemoryUserRepository $users,
         InMemoryInvitationRepository $invitations,
     ): SendInvitation {
+        $memberships = new InMemoryMembershipRepository();
         $organizations = new InMemoryOrganizationRepository();
         $organizations->save(Organization::provision(self::ORG_ID, 'ACME'));
 
         return new SendInvitation(
-            new InviteUser($users, $this->passingValidator(), new RecordingAuditLogger()),
-            new GrantMembership(new InMemoryMembershipRepository(), $organizations),
+            new InviteUser(
+                $users,
+                $this->passingValidator(),
+                new RecordingAuditLogger(),
+                new RecordingIdentityAddressLock(),
+            ),
+            new GrantMembership($memberships, $organizations),
             $invitations,
             new SendInvitationEmailBestEffort(new SpyInvitationEmailSender(), new NullLogger()),
             new RecordingEventBus(),
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
+            new FixedTenantContext(self::ORG_ID),
+            new FindUserOrganizationId($memberships),
         );
     }
 

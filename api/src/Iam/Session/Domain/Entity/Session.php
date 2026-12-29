@@ -22,10 +22,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * guarded transition. Temporal validity is a separate axis the {@see isActive()} predicate reads from the
  * absolute {@see $expiresAt}, never a persisted state (there is no `EXPIRED`).
  *
- * Cross-module references are by id with no physical FK — `userId` points at an `Iam\Identity\User`,
- * `organizationId` at an Organization — mirroring `membership.user_id`. Integrity needs no FK: the gate keeps a
- * session of a deleted user inert, and the absence of a FK is what lets a user be hard-deleted for GDPR erasure
- * without a `RESTRICT` block or a `CASCADE` that couples the delete across modules.
+ * Cross-module references are by id. `organizationId` is the organization the person was admitted to, for as long as
+ * the session lasts, and a foreign key holds it to one that exists. `userId` has none, mirroring
+ * `membership.user_id`: the gate keeps a session of a deleted user inert, and the absence of a FK is what lets a user
+ * be hard-deleted for GDPR erasure without a `RESTRICT` block or a `CASCADE` that couples the delete across modules.
  *
  * Deliberately NOT an `AuditedEntity`: `ip`/`device` are short-lived operational PII that must never enter the
  * five-year audit trail — the session's observability comes from its domain events, not the audit table.
@@ -33,6 +33,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'iam_session')]
 #[ORM\Index(name: 'idx_iam_session_user_id_status', columns: ['user_id', 'status'])]
+#[ORM\Index(name: 'idx_iam_session_organization_id', columns: ['organization_id'])]
 final class Session extends AggregateRoot
 {
     #[ORM\Column(name: 'user_id', type: Types::GUID)]
@@ -40,7 +41,7 @@ final class Session extends AggregateRoot
     private string $userId;
 
     #[ORM\Column(name: 'organization_id', type: Types::GUID)]
-    private string $organizationId;
+    private readonly string $organizationId;
 
     #[ORM\Column(name: 'revoked_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $revokedAt = null;

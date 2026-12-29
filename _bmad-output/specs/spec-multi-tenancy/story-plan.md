@@ -146,10 +146,11 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   an invitation of B, and every row the acceptance writes is B's.
 - The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
   administrator alerts go to the administrators of the locked person's organization.
-- `membership` gains its policy and loses `no policy until mt-8` in G1. A sign-in reads it before it knows the organization,
-  so that read has to be answered first: by the sweep's role it cannot be, since the server process has no credential for it.
+- `membership` gains its policy and loses the clause that owed it in G1. A sign-in reads it before it knows the
+  organization, so a second policy, for reads alone, shows the rows of the one id the caller has proven; the sweep's
+  role cannot serve it, since the server process has no credential for it. The same holds for a session and an invitation.
 - `iam_session` and `iam_invitation` gain the foreign key to `organization` and an index led by it, and lose their
-  `unscoped until mt-8` suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
+  owed suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
   revoke declare `--organization`. The two organization routes read
   `TenantContext` instead of `ResolveCallerOrganizationId`.
 - `make php.lint.credential-proof` stays green; the concurrency test that drains an organization to zero
@@ -183,6 +184,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   reader and a fact computed when the image is built, and proves it inside the prod image: a registry that is not
   found refuses, and never reads as empty.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
+- It may ship before mt-12. Until then a person belongs to one organization, so a second one is staffed with addresses no
+  other organization knows, and the operations record says so.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
   per-organization restore or export, installation-wide erasure ledger.
 
@@ -196,6 +199,17 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.
 - G3 gains a third seed: one person in both organizations. What inviting somebody another organization knows may write
   and change is mt-8's decision and holds here.
+- **Two clauses of `backoffice_invitation_create` are owed here** (`until mt-12`), both true from the day a second
+  organization exists: the link sent to a person another organization knows is refused as a dead one, and the inviting
+  organization's list does not show them. Until this story lands mt-11 may ship, and nobody can join a second
+  organization. The acceptance of such an invitation adds a membership and asks for no new password.
+- `iam_invitation.provisions_identity` says which invitation created the identity. Decide what it means once a person
+  holds a membership per organization, with three cases: A provisioned an identity and withdrew it while B holds a live
+  invitation to it, and A may neither erase nor change it under B's feet; that same identity is `REVOKED`, which today is
+  terminal, so B's invitation has to be able to be accepted all the same; and re-inviting an address this organization
+  already invited answers 422, which must not say more once the person belongs elsewhere.
+- The roles asked for in an invitation to a known person are not kept anywhere (roles live on the identity, which is not
+  the inviter's to change), and no audit row states them. They need a place on the invitation or on the membership.
 
 ### mt-13. PWA switcher
 

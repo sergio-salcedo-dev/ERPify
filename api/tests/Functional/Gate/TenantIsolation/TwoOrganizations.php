@@ -14,6 +14,7 @@ use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
+use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
@@ -148,7 +149,8 @@ final readonly class TwoOrganizations
     }
 
     /**
-     * Two administrators, a member with an avatar and an enabled second factor, and somebody invited.
+     * Two administrators, a member with an avatar and an enabled second factor, somebody invited and somebody whose
+     * invitation was withdrawn.
      *
      * @return array{administrator: string, colleague: string, ...<string, string>}
      */
@@ -178,6 +180,14 @@ final readonly class TwoOrganizations
         );
         $invited->markSent();
         $this->keep($invited);
+        $this->keep(Session::start(
+            Uuid::generate(),
+            $administrator,
+            $organizationId,
+            'Isolation seed',
+            null,
+            SystemClock::now()->modify('+1 day'),
+        ));
 
         return [
             'administrator' => $administrator,
@@ -188,9 +198,29 @@ final readonly class TwoOrganizations
             'memberEmail' => $this->email('member-' . $token),
             'invitee' => $invitee,
             'invitation' => $invitation,
+            'withdrawn' => $this->withdrawn($organizationId, $token),
             'image' => $image,
             ...$memberships,
         ];
+    }
+
+    /**
+     * Somebody whose invitation was withdrawn before they accepted it: a member of nothing.
+     */
+    private function withdrawn(string $organizationId, string $token): string
+    {
+        $userId = $this->user('withdrawn-' . $token, [Role::VIEWER->value], 'REVOKED');
+        $invitation = Invitation::create(
+            Uuid::generate(),
+            $organizationId,
+            $userId,
+            SingleUseToken::fromHash(\hash('sha256', 'withdrawn' . $token), SystemClock::now()->modify('+1 day')),
+        );
+        $invitation->markSent();
+        $invitation->revoke();
+        $this->keep($invitation);
+
+        return $userId;
     }
 
     /**

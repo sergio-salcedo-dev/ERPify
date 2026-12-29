@@ -15,6 +15,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Search\Domain\PaginationMode;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
@@ -86,7 +87,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             );
             $this->flushAndClear();
 
-            $row = $this->firstRow($this->repository->search(new SearchCriteria(limit: 10, sort: 'email')));
+            $row = $this->firstRow($this->search(new SearchCriteria(limit: 10, sort: 'email')));
 
             // The load-bearing hydration: the JSON column is a real PHP list, in declaration order — not a
             // JSON string (which the array-typed constructor would have rejected with a TypeError first).
@@ -113,7 +114,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->flushAndClear();
 
             // An untyped string bound against the enum-backed column selects exactly that lifecycle state.
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->search(new SearchCriteria(
                 limit: 10,
                 filters: Filters::fromList([Filter::eq('status', 'INVITED')]),
                 sort: 'email',
@@ -133,7 +134,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->flushAndClear();
 
             // Emails are stored lower-cased; a mixed-case fragment still matches via LOWER(...) LIKE.
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->search(new SearchCriteria(
                 limit: 10,
                 filters: Filters::fromList([Filter::contains('email', 'ERPIFY')]),
                 sort: 'email',
@@ -152,13 +153,13 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->persistUser('three@erpify.test', $this->atTime('2026-01-01 12:00:00'), [Role::VIEWER->value]);
             $this->flushAndClear();
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
+            $page1 = $this->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
             $this->assertSame(['one@erpify.test', 'two@erpify.test'], $this->emails($page1));
             $this->assertTrue($page1->hasNext);
             $this->assertFalse($page1->hasPrev);
             $this->assertNotNull($page1->nextCursor);
 
-            $page2 = $this->repository->search(new SearchCriteria(
+            $page2 = $this->search(new SearchCriteria(
                 cursor: $page1->nextCursor,
                 limit: 2,
                 sort: 'createdAt',
@@ -206,7 +207,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
         $cursor = null;
 
         do {
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->search(new SearchCriteria(
                 cursor: $cursor,
                 limit: 2,
                 sort: 'status',
@@ -228,7 +229,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->persistUser('bob@erpify.test', $this->atTime('2026-01-01 12:00:00'), [Role::VIEWER->value]);
             $this->flushAndClear();
 
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->search(new SearchCriteria(
                 limit: 10,
                 sort: 'email',
                 direction: SortDirection::DESC,
@@ -236,6 +237,42 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
 
             $this->assertSame(['carl@erpify.test', 'bob@erpify.test', 'anna@erpify.test'], $this->emails($page));
         });
+    }
+
+    public function testNobodyOutsideTheGivenPeopleIsListedOrCounted(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->truncate();
+            $at = $this->atTime('2026-01-01 10:00:00');
+            $this->persistUser('ours@erpify.test', $at, [Role::VIEWER->value]);
+            $this->flushAndClear();
+            $ours = $this->everybody();
+            $this->persistUser('theirs@erpify.test', $at, [Role::VIEWER->value]);
+            $this->flushAndClear();
+            $criteria = new SearchCriteria(limit: 10, paginationMode: PaginationMode::DETAILED, sort: 'email');
+
+            $page = $this->repository->search($criteria, $ours);
+            $this->assertSame(['ours@erpify.test'], $this->emails($page));
+            $this->assertSame(1, $page->count);
+            $this->assertSame([], $this->repository->search($criteria, [])->items, 'nobody, and not everybody');
+        });
+    }
+
+    /**
+     * @return Page<UserRow>
+     */
+    private function search(SearchCriteria $criteria): Page
+    {
+        return $this->repository->search($criteria, $this->everybody());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function everybody(): array
+    {
+        /** @var list<string> */
+        return $this->connection->fetchFirstColumn('SELECT id FROM identity_user');
     }
 
     private function atTime(string $time): DateTimeImmutable

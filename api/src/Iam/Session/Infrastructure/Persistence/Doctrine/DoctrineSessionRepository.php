@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Session\Infrastructure\Persistence\Doctrine;
 
-use DateTimeImmutable;
 use Doctrine\DBAL\Exception as DbalException;
 use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -17,6 +17,7 @@ use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Infrastructure\AffectedRows;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
 use SortDirection as NativeSortDirection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -34,13 +35,19 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  *     {@see DbalException}) is converted to the domain {@see SessionStoreUnavailable} (→ 503) by
  *     {@see convertingStoreFailure()}, so a store outage lets the gate fail closed instead of leaking a raw
  *     500 — except a lost lock race inside a transaction, which is handed to the transaction's owner (see
- *     there). All nine methods go through it — the two reads, the two locked reads, the persist/flush, the two
- *     bulk revokes and the two hard deletes — because a single request reaches several of them: revoke-others
+ *     there). Every method goes through it — the two reads, the two locked reads, the persist/flush, the two
+ *     bulk revokes and the hard delete — because a single request reaches several of them: revoke-others
  *     runs a read and then an UPDATE, and the erasure path admits through `findActiveById` and then deletes through
  *     `deleteAllForUser`. Guarding a subset answers one outage with two different statuses. Every statement
  *     is fixed DQL with no user-supplied fragment, so a DBAL exception here is always infrastructural — a 503
  *     (which still reaches Sentry) is the honest outcome, never masking an application bug. The bulk
  *     revocations are directed DQL UPDATEs (no aggregate hydration, no per-row event).
+ *
+ * **A session is looked for before anybody is in context**, because it is what puts an organization there, and a
+ * person may hold sessions of several. So a row is read by a key the caller has proven, the session of the cookie or
+ * the person signed in, and that read is all the key gives. What locks, writes or deletes does it once for each
+ * organization the rows belong to, naming it in the statement and under that organization's own policy, and decides
+ * again under the lock whatever the first read decided. Several organizations are taken in ascending id order.
  *
  * Its object coupling reaches PHPMD's threshold of 13 by counting the ORM's own vocabulary — the entity
  * manager, the query builder, the lock mode, the sort direction, the DBAL failure it converts — which is what
@@ -72,36 +79,67 @@ final readonly class DoctrineSessionRepository implements SessionRepository
     public function __construct(
         private EntityManagerInterface $entityManager,
         private Clock $clock,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
     #[Override]
     public function save(Session $session): void
     {
-        $this->convertingStoreFailure(function () use ($session): mixed {
-            $this->entityManager->persist($session);
-            $this->entityManager->flush();
+        $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->actingFor(
+            $session->organizationId(),
+            function () use ($session): null {
+                $this->entityManager->persist($session);
+                $this->entityManager->flush();
 
-            return null;
-        });
+                return null;
+            },
+        ));
     }
 
     #[Override]
     public function findActiveById(SessionId $id): ?Session
     {
-        return $this->findAdmissibleById($id, LockMode::NONE);
+        $session = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->provenBy(
+            $id->toString(),
+            fn (): mixed => $this->admissibleById($id)->getQuery()->getOneOrNullResult(),
+        ));
+
+        return $session instanceof Session ? $session : null;
     }
 
     /**
-     * `SELECT … WHERE id = :id AND <admissible> FOR UPDATE`. PostgreSQL re-checks the predicate against the row
-     * a rival committed while this statement waited on it, so a row revoked or deleted in that window is dropped
-     * from the result rather than returned. The identity map cannot resurrect it either: a managed instance is
-     * handed back only when the locked statement itself matched a row.
+     * `SELECT … WHERE id = :id AND <admissible> FOR UPDATE`, once the row has said which organization it is of.
+     * PostgreSQL re-checks the predicate against the row a rival committed while this statement waited on it, so a
+     * row revoked or deleted in that window is dropped from the result rather than returned. The identity map cannot
+     * resurrect it either: a managed instance is handed back only when the locked statement itself matched a row.
      */
     #[Override]
     public function lockActiveById(SessionId $id): ?Session
     {
-        return $this->findAdmissibleById($id, LockMode::PESSIMISTIC_WRITE);
+        $organizationId = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->provenBy(
+            $id->toString(),
+            fn (): mixed => $this->admissibleById($id)
+                ->select('s.organizationId')
+                ->getQuery()
+                ->getOneOrNullResult(AbstractQuery::HYDRATE_SINGLE_SCALAR),
+        ));
+
+        if (!\is_string($organizationId)) {
+            return null;
+        }
+
+        $session = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->actingFor(
+            $organizationId,
+            fn (): mixed => $this->admissibleById($id)
+                ->andWhere('s.organizationId = :organizationId')
+                ->setParameter('organizationId', $organizationId)
+                ->getQuery()
+                ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+                ->getOneOrNullResult(),
+        ));
+
+        return $session instanceof Session ? $session : null;
     }
 
     #[Override]
@@ -121,35 +159,38 @@ final readonly class DoctrineSessionRepository implements SessionRepository
                 ->setParameter('userId', $userId)
             ;
 
-            return $this->andWhereAdmissibleNow($queryBuilder)
-                ->getQuery()
-                ->getResult()
-            ;
+            $sessions = $this->andWhereAdmissibleNow($queryBuilder)->getQuery();
+
+            return $this->rowSecurity->provenBy($userId, static fn (): mixed => $sessions->getResult());
         });
     }
 
     /**
      * `SELECT … ORDER BY id FOR UPDATE`: PostgreSQL applies the row locks after the sort, so the rows are
-     * acquired in id order, and a row another transaction revokes while this one waits on it is re-checked
-     * against `status = ACTIVE` when the wait ends and dropped from the result rather than returned stale.
+     * acquired in id order within each organization, and a row another transaction revokes while this one waits on
+     * it is re-checked against `status = ACTIVE` when the wait ends and dropped from the result rather than returned
+     * stale.
      */
     #[Override]
     public function lockActiveForUser(string $userId): array
     {
-        /** @var list<string> $ids */
-        $ids = $this->convertingStoreFailure(fn (): mixed => $this->entityManager->createQueryBuilder()
+        /** @var list<list<string>> $ids */
+        $ids = $this->inEachOrganizationOf($userId, fn (string $organizationId): mixed => $this->entityManager
+            ->createQueryBuilder()
             ->select('s.id')
             ->from(Session::class, 's')
             ->where(self::USER_ID_FILTER)
+            ->andWhere('s.organizationId = :organizationId')
             ->andWhere(self::ACTIVE_STATUS_FILTER)
             ->orderBy('s.id', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)
+            ->setParameter('organizationId', $organizationId)
             ->setParameter('active', SessionStatus::ACTIVE->value)
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getSingleColumnResult());
 
-        return \array_map(SessionId::fromString(...), $ids);
+        return \array_map(SessionId::fromString(...), \array_merge(...$ids));
     }
 
     #[Override]
@@ -167,56 +208,17 @@ final readonly class DoctrineSessionRepository implements SessionRepository
     #[Override]
     public function deleteAllForUser(string $userId): int
     {
-        $affected = $this->convertingStoreFailure(fn (): mixed => $this->entityManager->createQueryBuilder()
-            ->delete(Session::class, 's')
-            ->where(self::USER_ID_FILTER)
-            ->setParameter('userId', $userId)
-            ->getQuery()
-            ->execute());
-
-        return AffectedRows::from($affected);
-    }
-
-    /**
-     * One directed DELETE, whichever window elapses first. The branches are parenthesised explicitly: leaving
-     * them unbracketed would read correctly only because `AND` binds tighter than `OR`, which makes the rule
-     * depend on a precedence the next reader has to recall rather than on what the statement says.
-     *
-     * **Only the revocation branch names a status, and that asymmetry is the rule rather than an oversight.**
-     * Revocation is a decision someone took, so it is meaningful only for a row carrying that state; expiry is
-     * a property of the row's own clock and applies whatever its status. Keeping `status = ACTIVE` on the
-     * expiry branch would have let a revocation *extend* a lapsed row's life — a bulk revocation stamps
-     * `revokedAt = now` on rows already long past `expiresAt`, moving them onto the later clock — so a row
-     * dead for months could earn another 30 days because someone changed their password. It also means a
-     * status added later cannot quietly fall through both branches and keep its `ip`/`device` for ever.
-     *
-     * A `REVOKED` row whose `revokedAt` is NULL is never matched by the first branch, because
-     * `NULL < :threshold` is unknown; the expiry branch still reaches it once its own clock runs out, so the
-     * NULL is a delay rather than a leak. Neither writer can produce one anyway — {@see Session::revoke()}
-     * and {@see bulkRevokeActive()} both stamp it.
-     *
-     * **Concurrency, named and accepted.** This is one unbounded statement with no ordering and no advisory
-     * lock, unlike `audit_log`'s prune, which batches under both. `FulfilIdentityErasure` deletes this table's
-     * rows through `PurgeUserSessions` inside its own transaction, so a sweep and an erasure can reach two
-     * shared rows in opposite orders and deadlock. The exposure is bounded by frequency (one daily tick
-     * against an operator action) and its outcome is a `40P01` surfacing as a retryable 503, never lost data.
-     * **Revisit if** the sweep gains a second trigger, the erasure becomes automatic, or this table grows past
-     * the point where one statement is a short one.
-     */
-    #[Override]
-    public function deleteRetired(DateTimeImmutable $revokedBefore, DateTimeImmutable $expiredBefore): int
-    {
-        $affected = $this->convertingStoreFailure(fn (): mixed => $this->entityManager->createQueryBuilder()
-            ->delete(Session::class, 's')
-            ->where('(s.status = :revoked AND s.revokedAt < :revokedBefore)')
-            ->orWhere('(s.expiresAt < :expiredBefore)')
-            ->setParameter('revoked', SessionStatus::REVOKED->value)
-            ->setParameter('revokedBefore', $revokedBefore)
-            ->setParameter('expiredBefore', $expiredBefore)
-            ->getQuery()
-            ->execute());
-
-        return AffectedRows::from($affected);
+        return $this->affectedInEachOrganizationOf(
+            $userId,
+            fn (string $organizationId): mixed => $this->entityManager->createQueryBuilder()
+                ->delete(Session::class, 's')
+                ->where(self::USER_ID_FILTER)
+                ->andWhere('s.organizationId = :organizationId')
+                ->setParameter('userId', $userId)
+                ->setParameter('organizationId', $organizationId)
+                ->getQuery()
+                ->execute(),
+        );
     }
 
     /**
@@ -229,26 +231,85 @@ final readonly class DoctrineSessionRepository implements SessionRepository
     {
         $now = $this->clock->now();
 
-        $queryBuilder = $this->entityManager->createQueryBuilder()
-            ->update(Session::class, 's')
-            ->set('s.status', ':revoked')
-            ->set('s.revokedAt', ':now')
-            ->set('s.updatedAt', ':now')
-            ->where(self::USER_ID_FILTER)
-            ->andWhere(self::ACTIVE_STATUS_FILTER)
-            ->setParameter('revoked', SessionStatus::REVOKED->value)
-            ->setParameter('active', SessionStatus::ACTIVE->value)
-            ->setParameter('now', $now)
-            ->setParameter('userId', $userId)
-        ;
+        return $this->affectedInEachOrganizationOf(
+            $userId,
+            function (string $organizationId) use ($userId, $except, $now): mixed {
+                $queryBuilder = $this->entityManager->createQueryBuilder()
+                    ->update(Session::class, 's')
+                    ->set('s.status', ':revoked')
+                    ->set('s.revokedAt', ':now')
+                    ->set('s.updatedAt', ':now')
+                    ->where(self::USER_ID_FILTER)
+                    ->andWhere('s.organizationId = :organizationId')
+                    ->andWhere(self::ACTIVE_STATUS_FILTER)
+                    ->setParameter('revoked', SessionStatus::REVOKED->value)
+                    ->setParameter('active', SessionStatus::ACTIVE->value)
+                    ->setParameter('now', $now)
+                    ->setParameter('userId', $userId)
+                    ->setParameter('organizationId', $organizationId)
+                ;
 
-        if ($except instanceof SessionId) {
-            $queryBuilder->andWhere('s.id != :current')->setParameter('current', $except->toString());
+                if ($except instanceof SessionId) {
+                    $queryBuilder->andWhere('s.id != :current')->setParameter('current', $except->toString());
+                }
+
+                return $queryBuilder->getQuery()->execute();
+            },
+        );
+    }
+
+    /**
+     * @param callable(string): mixed $statement given the organization it runs for
+     */
+    private function affectedInEachOrganizationOf(string $userId, callable $statement): int
+    {
+        return \array_sum(\array_map(
+            AffectedRows::from(...),
+            $this->inEachOrganizationOf($userId, $statement),
+        ));
+    }
+
+    /**
+     * Runs a statement for each organization the person holds a session of, in ascending id order so two callers
+     * working on one person take their rows in the same sequence. The list is read before the first of them, and a
+     * session minted in an organization that was not on it is not reached: the caller that has to exclude one holds
+     * the person's own row, which every sign-in takes first.
+     *
+     * @param callable(string): mixed $statement given the organization it runs for
+     *
+     * @return list<mixed> what each run answered
+     */
+    private function inEachOrganizationOf(string $userId, callable $statement): array
+    {
+        $answers = [];
+
+        foreach ($this->organizationsOf($userId) as $organizationId) {
+            $answers[] = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->actingFor(
+                $organizationId,
+                static fn (): mixed => $statement($organizationId),
+            ));
         }
 
-        return AffectedRows::from(
-            $this->convertingStoreFailure(static fn (): mixed => $queryBuilder->getQuery()->execute()),
-        );
+        return $answers;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function organizationsOf(string $userId): array
+    {
+        /** @var list<string> */
+        return $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->provenBy(
+            $userId,
+            fn (): mixed => $this->entityManager->createQueryBuilder()
+                ->select('DISTINCT s.organizationId')
+                ->from(Session::class, 's')
+                ->where(self::USER_ID_FILTER)
+                ->orderBy('s.organizationId', NativeSortDirection::Ascending)
+                ->setParameter('userId', $userId)
+                ->getQuery()
+                ->getSingleColumnResult(),
+        ));
     }
 
     /**
@@ -298,27 +359,18 @@ final readonly class DoctrineSessionRepository implements SessionRepository
     }
 
     /**
-     * The by-id read both {@see findActiveById()} and {@see lockActiveById()} run, so the two cannot come to
-     * disagree on which row is admissible; they differ only in the lock the statement takes.
+     * The by-id read both {@see findActiveById()} and {@see lockActiveById()} start from, so the two cannot come to
+     * disagree on which row is admissible.
      */
-    private function findAdmissibleById(SessionId $id, LockMode $lockMode): ?Session
+    private function admissibleById(SessionId $id): QueryBuilder
     {
-        $result = $this->convertingStoreFailure(function () use ($id, $lockMode): mixed {
-            $queryBuilder = $this->entityManager->createQueryBuilder()
+        return $this->andWhereAdmissibleNow(
+            $this->entityManager->createQueryBuilder()
                 ->select('s')
                 ->from(Session::class, 's')
                 ->where('s.id = :id')
-                ->setParameter('id', $id->toString())
-            ;
-
-            return $this->andWhereAdmissibleNow($queryBuilder)
-                ->getQuery()
-                ->setLockMode($lockMode)
-                ->getOneOrNullResult()
-            ;
-        });
-
-        return $result instanceof Session ? $result : null;
+                ->setParameter('id', $id->toString()),
+        );
     }
 
     /**

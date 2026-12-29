@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Persistence\Doctri
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -58,7 +59,9 @@ final class DoctrineAdministratorRoleLockedReadingTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection);
+        $members = self::getContainer()->get(OrganizationMembers::class);
+        $this->assertInstanceOf(OrganizationMembers::class, $members);
+        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $members);
     }
 
     #[Test]

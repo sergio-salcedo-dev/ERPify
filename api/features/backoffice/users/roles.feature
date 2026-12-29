@@ -63,7 +63,10 @@ Feature: Assign an identity's roles
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    And 30 requests got executed for doctrine connection "default"
+    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
+    # active-admin set is taken from, and +1 before the lock and
+    # +1 before the revoke of the sessions, which organizations the target holds one of.
+    And 34 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
   # set simply stays inert until the identity can act again. sam holds no registry session (the fixtures seat
@@ -116,7 +119,9 @@ Feature: Assign an identity's roles
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    And 9 requests got executed for doctrine connection "default"
+    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
+    # active-admin set is taken from.
+    And 11 requests got executed for doctrine connection "default"
 
   @anonymous
   Scenario: An unauthenticated role change is a 401, not a 403

@@ -95,7 +95,16 @@ final readonly class RowDifference
     {
         $columns = \json_decode(\substr($row, (int) \strpos($row, ' ') + 1), true);
 
-        if (!\is_array($columns) || !\array_key_exists('organization_id', $columns)) {
+        if (!\is_array($columns)) {
+            return null;
+        }
+
+        // The log calls its own `tenant_id`, and an event about a person or the installation leaves it empty.
+        if (\is_string($columns['tenant_id'] ?? null)) {
+            return $columns['tenant_id'];
+        }
+
+        if (!\array_key_exists('organization_id', $columns)) {
             return null;
         }
 

@@ -232,6 +232,12 @@ Rows left by earlier revocations are corrected by a data migration, which also w
 revoking the invitation alone had left `INVITED` for ever. An old image that serves after it leaves such rows again;
 the repair is in [`../deployment-guide.md`](../deployment-guide.md), "Rollback".
 
+**The organization that provisioned a withdrawn identity still reaches it**, to list and to erase it, although it is no
+longer a member: the invitation states it (`provisions_identity`), is never deleted but by the erasure, and is the same row
+through a resend. An invitation to somebody who already had an identity never states it, and withdrawing it withdraws the
+invitation alone: the identity is what another organization made of it. A resend of one goes out whatever that identity
+is, so the answer says nothing about it ([`tenancy-model.md`](./tenancy-model.md) D17).
+
 *Discarded:* hiding `REVOKED` members in the list — the row would go on stating a belonging to every other reader of
 the table. *Discarded:* a reaction to `InvitationRevoked` in `Organization` — it imports an `Iam` event to do later,
 and in a second place, what the revocation can do in its own transaction. *Discarded:* bringing a `REVOKED` identity

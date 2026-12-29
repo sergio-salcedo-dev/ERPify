@@ -9,12 +9,15 @@ use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
@@ -106,6 +109,7 @@ final class CreateInvitationCommandTest extends TestCase
      */
     private function invite(bool $mailerFails, bool $showToken): array
     {
+        $memberships = new InMemoryMembershipRepository();
         $organizations = new InMemoryOrganizationRepository();
         $organizations->save(Organization::provision(self::ORG_ID, 'ACME'));
 
@@ -114,13 +118,20 @@ final class CreateInvitationCommandTest extends TestCase
             : CapturingInvitationEmailSender::accepting();
 
         $command = new CreateInvitationCommand(new SendInvitation(
-            new InviteUser(new InMemoryUserRepository(), $this->passingValidator(), new RecordingAuditLogger()),
-            new GrantMembership(new InMemoryMembershipRepository(), $organizations),
+            new InviteUser(
+                new InMemoryUserRepository(),
+                $this->passingValidator(),
+                new RecordingAuditLogger(),
+                new RecordingIdentityAddressLock(),
+            ),
+            new GrantMembership($memberships, $organizations),
             new InMemoryInvitationRepository(),
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
             new RecordingEventBus(),
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
+            new FixedTenantContext(self::ORG_ID),
+            new FindUserOrganizationId($memberships),
         ));
 
         $tester = new CommandTester($command);

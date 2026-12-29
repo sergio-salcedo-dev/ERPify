@@ -257,6 +257,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         $entityManager->persist(UserFixtureFactory::create($id, $email, 'admin-password', [Role::ADMIN->value]));
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember($id);
     }
 
     private function seat(): void
@@ -309,7 +310,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
     private function activeSessions(): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $this->userId],
         );

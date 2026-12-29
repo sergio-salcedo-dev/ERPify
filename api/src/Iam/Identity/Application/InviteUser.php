@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
@@ -48,7 +49,26 @@ final readonly class InviteUser
         private UserRepository $users,
         private Validator $validator,
         private AuditLogger $auditLogger,
+        private IdentityAddressLock $addressLock,
     ) {
+    }
+
+    /**
+     * The identity that already has the address, or none, true until the surrounding transaction ends: the address is
+     * held first, so nobody is invited to it in between. A value that is no address belongs to nobody, and
+     * {@see invite()} says so.
+     */
+    public function whoeverHas(#[SensitiveParameter] string $email): ?User
+    {
+        $address = Email::tryFrom($email);
+
+        if (!$address instanceof Email) {
+            return null;
+        }
+
+        $this->addressLock->hold($address);
+
+        return $this->users->findByEmail($address);
     }
 
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): User

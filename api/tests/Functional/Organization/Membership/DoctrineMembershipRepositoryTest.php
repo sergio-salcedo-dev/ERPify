@@ -12,6 +12,7 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineM
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -29,6 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineMembershipRepository::class)]
 final class DoctrineMembershipRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -47,7 +50,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
 
-        $this->repository = new DoctrineMembershipRepository($entityManager);
+        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
         $this->organizations = new DoctrineOrganizationRepository($entityManager);
     }
 
@@ -79,7 +82,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->repository = new DoctrineMembershipRepository($entityManager);
+        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
         $this->organizations = new DoctrineOrganizationRepository($entityManager);
 
         $this->inRolledBackTransaction(function (): void {
@@ -104,16 +107,31 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testFindByOrganizationIdReturnsEveryMember(): void
+    /**
+     * As the owner, whom no policy holds: the predicate is the subject, and under the application's role the policy
+     * would answer for one that had been lost.
+     */
+    public function testTheMembersOfAnOrganizationAreItsOwnAndInIdOrder(): void
     {
+        $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
+        $this->connection = $entityManager->getConnection();
+        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
+        $this->organizations = new DoctrineOrganizationRepository($entityManager);
+
         $this->inRolledBackTransaction(function (): void {
             $organizationId = $this->provisionOrganization();
-            $this->saveMembershipWith($organizationId);
-            $this->saveMembershipWith($organizationId);
+            $members = [Uuid::generate(), Uuid::generate()];
+            \sort($members);
 
-            $this->entityManager->clear();
+            foreach (\array_reverse($members) as $userId) {
+                $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            }
 
-            $this->assertCount(2, $this->repository->findByOrganizationId($organizationId));
+            $this->repository->save(
+                Membership::grant(Uuid::generate(), Uuid::generate(), $this->provisionOrganization()),
+            );
+
+            $this->assertSame($members, $this->repository->userIdsOf($organizationId));
         });
     }
 
@@ -123,6 +141,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             $organizationId = $this->provisionOrganization();
             $userId = Uuid::generate();
             $membership = Membership::grant(Uuid::generate(), $userId, $organizationId);
+            $this->enterOrganization($organizationId);
 
             $this->repository->save($membership);
             $this->repository->remove($membership);
@@ -160,11 +179,6 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             // The erasure re-runs safely, so a subject with nothing left must delete nothing rather than fail.
             $this->assertSame(0, $this->repository->deleteAllForUser(Uuid::generate()));
         });
-    }
-
-    private function saveMembershipWith(string $organizationId): void
-    {
-        $this->repository->save(Membership::grant(Uuid::generate(), Uuid::generate(), $organizationId));
     }
 
     private function provisionOrganization(): string
