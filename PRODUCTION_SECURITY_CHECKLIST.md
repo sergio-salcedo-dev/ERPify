@@ -1873,7 +1873,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       and a unique violation carries `DETAIL: Key (email)=(someone@example.test) already exists`. A duplicate
       registration is enough to produce it. Not verified against a running stack (this was found by reading);
       recorded here rather than left for the next reader to rediscover.
-- [ ] **A person's id still reaches the access log through the URL _path_, and it is accepted.** Caddy's
+- [ ] **A person's id still reaches the access log through the URL _path_, and nobody has accepted it yet.** Caddy's
       access-log filter strips the query string and keeps the path, so a path segment is untouched by
       construction — and the application log's `request_uri` leaves the path alone by the same decision, so
       the residual is one residual across both logs rather than a difference between them. The producer is
@@ -1890,7 +1890,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       deleted. The application log's `request_uri` lands in the container json-file sink instead, which still has no
       TTL (the entry above). Closing it is not a wider `replace` but a different mechanism —
       a log-level rewrite of `uri`, a retention the erasure path can act on, or no
-      access log for `/api/*` at all. **Accepted for now:** there is no production deployment, and the
+      access log for `/api/*` at all. **Left open for now (recorded 2026-08-07). Accepted by: nobody yet; it is the
+      owner's to accept.** The reasons for leaving it: there is no production deployment, and the
       query-side leak that _was_ closed is the one with volume — it fired on every keystroke of a filter,
       against one entry per user record opened here.
       **In the application log the same id is spelled twice in one record, and both spellings are this one
@@ -1900,8 +1901,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `route_parameters.id = 01a01aff-87d3-7902-a5f3-c986d20d7feb` and a `request_uri` whose path ends in the
       same bytes. `PersonDataRedactionProcessor` therefore leaves `route_parameters` alone: redacting one
       spelling while the other stands in the same record removes nothing and costs an operator the route
-      parameters. **This spelling is not covered by the acceptance above**, which was written about the path
-      and Caddy's query filter; it needs its own sign-off. The declination is bounded rather than absolute,
+      parameters. **This spelling needs the owner's own sign-off too**: the entry above was written about the path
+      and Caddy's query filter. The declination is bounded rather than absolute,
       and the bound is prose: the two coincide for the deployed route table, whose every placeholder is a
       uuid, and `route_parameters` carries the DECODED value where `request_uri` stays encoded — so a route
       that comes to carry a person-valued placeholder with a percent-encodable byte makes `route_parameters`
@@ -2966,7 +2967,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       after a concurrent `destroy()` commits, so bytes of an erased document can still reach the caller who was
       reading when the erasure committed (the abort comes on the next key use or when pass 2 re-checks nothing
       has changed, and no read is serialised with erasure); reads that start after the tombstone get `gone`.
-      Whether to serialise readers with erasure is the erasure story's decision. Two neighbours, both accepted by construction:
+      Whether to serialise readers with erasure is the erasure story's decision. Two neighbours, both left open
+      by construction (recorded 2026-11-05). **Accepted by: nobody yet; they are the owner's to accept:**
       the plaintext chunk buffers are ordinary PHP strings that are not wiped (of the key material, the DEK and
       the stream state are wiped with `sodium_memzero()` on a best-effort basis, since the copy libsodium returns
       from `init_push()`/`init_pull()` may remain in memory until PHP frees it), and the per-document keys are
