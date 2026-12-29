@@ -127,6 +127,23 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         $this->assertStringContainsString('no known owner', $tester->getDisplay());
     }
 
+    /**
+     * @param array<string, bool> $mode
+     */
+    #[Test]
+    #[TestWith([['--force' => true]])]
+    #[TestWith([['--dry-run' => true]])]
+    public function aKeyAlreadyDestroyedIsDoneWithoutClaimingWhoHeldIt(array $mode): void
+    {
+        $tester = $this->tester($this->eraserNeverDestroying(KeyState::Tombstoned, null));
+
+        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, ...$mode]);
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('already destroyed', $tester->getDisplay());
+        $this->assertStringNotContainsString('the organization held', $tester->getDisplay());
+    }
+
     #[Test]
     public function aDryRunSaysWhetherThereIsAnythingLeft(): void
     {

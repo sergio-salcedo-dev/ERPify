@@ -22,8 +22,14 @@ enum SubjectStanding
     case NeverHeld;
 
     /**
-     * There is, or was, a key and no event says whose account it sealed. Destroying it on anybody's word could shred
+     * There is a live key and no event says whose account it sealed. Destroying it on anybody's word could shred
      * another organization's data, so a person has to find out first.
      */
     case KeyWithoutOwner;
+
+    /**
+     * The key was destroyed already and no event says whose account it sealed. Nothing is left to erase, and nothing
+     * says that this organization held it.
+     */
+    case KeyAlreadyDestroyed;
 }

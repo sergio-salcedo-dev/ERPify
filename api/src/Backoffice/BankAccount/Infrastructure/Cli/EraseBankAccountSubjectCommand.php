@@ -30,10 +30,11 @@ use Throwable;
  * erasure endpoint would be a footgun. Synchronous: the scope is one subject, not a sweep.
  *
  * **Exit codes are this command's contract with an unattended caller**, which reads `$?` and never the screen:
- * `SUCCESS` means the subject is erased, by this run or by an earlier one, or that the no-op the operator asked for
- * (a confirmation answered "no", or a `--dry-run` that would have succeeded) happened;
- * `FAILURE` means the erasure was attempted and did not complete, or that a key exists for the id and no event says
- * whose account it sealed: somebody has to find out, and until then nothing is erased;
+ * `SUCCESS` means the subject is erased, by this run or by an earlier one, a key already destroyed that no event says
+ * whose it was included, or that the no-op the operator asked for (a confirmation answered "no", or a `--dry-run`
+ * that would have succeeded) happened;
+ * `FAILURE` means the erasure was attempted and did not complete, or that a live key exists for the id and no event
+ * says whose account it sealed: somebody has to find out, and until then nothing is erased;
  * `INVALID` means nothing was erased and the command line is what needs repairing: a malformed id, a confirmation
  * this run could not put, or an id the organization never held, where a mistyped one and another organization's
  * account land with the same words. `INVALID` is the one code a caller must not retry on. What makes the
@@ -79,7 +80,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
                 in the organization of <comment>--organization</comment> alone.
 
                 Exit codes: <comment>0</comment> erased, by this run or an earlier one, or you answered no;
-                <comment>1</comment> the erasure was attempted and failed, or there is a key for this id with no
+                <comment>1</comment> the erasure was attempted and failed, or there is a live key for this id with no
                 known owner; <comment>2</comment> nothing was erased and the command line needs fixing: a
                 malformed id, an id the organization never held, or a confirmation this run could not put.
                 Do not retry on <comment>2</comment>. <comment>--dry-run</comment> answers with the same codes and
@@ -164,23 +165,28 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
 
     private function reportUntouched(SymfonyStyle $io, SubjectStanding $standing): int
     {
-        switch ($standing) {
-            case SubjectStanding::ToErase:
-                $io->note('There is something to erase.');
+        match ($standing) {
+            SubjectStanding::ToErase => $io->note('There is something to erase.'),
+            SubjectStanding::NothingLeft => $io->warning(
+                'Nothing to erase: the organization held this account, and no record or key is left.',
+            ),
+            SubjectStanding::NeverHeld => $io->error(
+                'Not erased: this organization never held an account with this id.',
+            ),
+            SubjectStanding::KeyWithoutOwner => $io->error(
+                'Not erased: a key exists for this id, with no known owner.',
+            ),
+            SubjectStanding::KeyAlreadyDestroyed => $io->warning(
+                'Nothing to erase: the key of this id was already destroyed. Nothing says which organization held it.',
+            ),
+        };
 
-                return Command::SUCCESS;
-            case SubjectStanding::NothingLeft:
-                $io->warning('Nothing to erase: the organization held this account, and no record or key is left.');
-
-                return Command::SUCCESS;
-            case SubjectStanding::NeverHeld:
-                $io->error('Not erased: this organization never held an account with this id.');
-
-                return Command::INVALID;
-            case SubjectStanding::KeyWithoutOwner:
-                $io->error('Not erased: a key exists for this id, with no known owner.');
-
-                return Command::FAILURE;
-        }
+        return match ($standing) {
+            SubjectStanding::ToErase,
+            SubjectStanding::NothingLeft,
+            SubjectStanding::KeyAlreadyDestroyed => Command::SUCCESS,
+            SubjectStanding::NeverHeld => Command::INVALID,
+            SubjectStanding::KeyWithoutOwner => Command::FAILURE,
+        };
     }
 }

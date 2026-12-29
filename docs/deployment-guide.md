@@ -700,7 +700,7 @@ process, never the operator.
     names no organization is refused, and no replay makes it succeed.
   - Open pages holding a cursor of an account list get `invalid-cursor` once and restart from the first page.
   - `bank-account:gdpr:erase-subject` needs `--organization` once there is more than one. It exits **2** for an id that
-    organization never held, another organization's included, where it used to exit 0; and **1** for a key no event accounts
+    organization never held, another organization's included, where it used to exit 0; and **1** for a live key no event accounts
     for. A job that reads `$?` has to know both.
   - **No previous image serves accounts on the migrated schema**, whichever compose files start it: it lists them, but it
     cannot create one (it names no `bank_account.organization_id`) nor change or delete one (`event_store_bank_account_has_organization`

@@ -10,6 +10,9 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\SubjectStanding;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
+use Erpify\Shared\Crypto\Application\Keystore;
+use Erpify\Shared\Crypto\Domain\DestroyReason;
+use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -102,6 +105,12 @@ final class EraseAnotherOrganizationsSubjectFunctionalTest extends KernelTestCas
         $this->assertSame(SubjectStanding::KeyWithoutOwner, $result->standing);
         $this->assertFalse($result->erasedAnything());
         $this->assertSame(1, $this->liveKeys());
+
+        $this->service(Keystore::class)->destroy(EncryptionScopeId::forBankAccount($ownerless), DestroyReason::Erasure);
+
+        $destroyed = $this->service(EraseBankAccountSubject::class)->execute($ownerless);
+
+        $this->assertSame(SubjectStanding::KeyAlreadyDestroyed, $destroyed->standing);
     }
 
     private function assertNothingIsErasedForTheOther(): void

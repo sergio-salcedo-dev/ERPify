@@ -30,7 +30,8 @@ No aggregate boundary, persistence strategy or question of who may see whose dat
 1. The keys from an account to its bank and from evidence to its account cover the organization.
 2. The trigram index on the holder's name is dropped: behind a policy no reader uses it.
 3. The erasure asks the event log whose an account was, and answers another organization's as one that never existed: exit 2, where
-   an account the organization held and already erased exits 0. A key no event accounts for is left and exits 1.
+   an account the organization held and already erased exits 0. A live key no event accounts for is left and exits 1; one already destroyed exits 0,
+   in words that do not say who held it.
 4. A document stays evidence of one account in the whole installation.
 5. `down()` refuses on the condition `up()` refuses on, organizations counted and not owners.
 6. What a person states about an account, on creating and on editing it, is one value, `BankAccountDetails`, which also holds the IBAN and the BIC in
@@ -111,7 +112,7 @@ G3 owes mt-6 the evidence's document and mt-10 the realtime authorization: their
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 0 | 8264 tests, 90417 assertions, 19 skipped |
+| `make php.unit` | 0 | 8267 tests, 90436 assertions, 19 skipped |
 | `make php.behat` | 0 | 772 scenarios |
 | `make php.stan` | 0 | |
 | `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |

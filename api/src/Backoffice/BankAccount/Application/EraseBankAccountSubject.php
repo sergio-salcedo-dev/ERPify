@@ -144,18 +144,16 @@ final readonly class EraseBankAccountSubject
             return SubjectStanding::ToErase;
         }
 
-        $owner = $this->history->organizationOf($canonicalId);
-
-        if (null !== $owner && $owner !== $organizationId) {
-            return SubjectStanding::NeverHeld;
-        }
-
-        $key = $this->keystore->lockState($scope);
-
-        if (null === $owner) {
-            return KeyState::Absent === $key ? SubjectStanding::NeverHeld : SubjectStanding::KeyWithoutOwner;
-        }
-
-        return KeyState::Live === $key ? SubjectStanding::ToErase : SubjectStanding::NothingLeft;
+        return match ($this->history->organizationOf($canonicalId)) {
+            $organizationId => KeyState::Live === $this->keystore->lockState($scope)
+                ? SubjectStanding::ToErase
+                : SubjectStanding::NothingLeft,
+            null => match ($this->keystore->lockState($scope)) {
+                KeyState::Live => SubjectStanding::KeyWithoutOwner,
+                KeyState::Tombstoned => SubjectStanding::KeyAlreadyDestroyed,
+                KeyState::Absent => SubjectStanding::NeverHeld,
+            },
+            default => SubjectStanding::NeverHeld,
+        };
     }
 }

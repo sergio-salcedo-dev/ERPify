@@ -33,6 +33,15 @@ final class SubjectErasureResultTest extends TestCase
     }
 
     #[Test]
+    public function aSubjectLeftUntouchedKeepsWhyAndErasedNothing(): void
+    {
+        $result = SubjectErasureResult::untouched('BankAccount:x', SubjectStanding::NeverHeld);
+
+        $this->assertSame(SubjectStanding::NeverHeld, $result->standing);
+        $this->assertFalse($result->erasedAnything());
+    }
+
+    #[Test]
     #[TestWith([true, true, true])]
     #[TestWith([true, false, true])]
     #[TestWith([false, true, true])]
