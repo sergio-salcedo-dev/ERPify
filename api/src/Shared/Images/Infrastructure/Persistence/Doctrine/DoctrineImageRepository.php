@@ -12,6 +12,8 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use LogicException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -33,50 +35,71 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(ImageRepository::class)]
 final readonly class DoctrineImageRepository implements ImageRepository
 {
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private RowSecurityOrganization $rowSecurity,
+    ) {
     }
 
     #[Override]
     public function save(Image $image): void
     {
+        $this->entityManager->persist($image);
+
         try {
-            $this->entityManager->persist($image);
-            $this->entityManager->flush();
+            if (null === $image->organizationId()) {
+                $this->ensureNothingElseIsWaitingToBeWritten($image);
+                $this->rowSecurity->actingForNobody($this->entityManager->flush(...));
+            } else {
+                $this->entityManager->flush();
+            }
         } catch (UniqueConstraintViolationException) {
             throw ConcurrentUniqueWrite::onWrite('image');
         }
     }
 
     #[Override]
-    public function remove(Image $image): void
+    public function find(string $organizationId, ImageId $id): ?Image
     {
-        $this->entityManager->remove($image);
-        $this->entityManager->flush();
+        return $this->entityManager->getRepository(Image::class)
+            ->findOneBy(['id' => $id->toString(), 'organizationId' => $organizationId])
+        ;
     }
 
     #[Override]
-    public function findById(ImageId $id): ?Image
+    public function findOfNobody(ImageId $id): ?Image
     {
-        return $this->entityManager->find(Image::class, $id->toString());
-    }
-
-    #[Override]
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
-    {
-        $id = $this->entityManager->getConnection()->fetchOne(
-            'SELECT id FROM image WHERE origin_type = :type AND origin_id = CAST(:id AS UUID) AND origin_part = :part',
-            ['type' => $origin->type, 'id' => $origin->id, 'part' => $part],
-            ['part' => Types::INTEGER],
+        return $this->rowSecurity->provenBy(
+            $id->toString(),
+            fn (): ?Image => $this->entityManager->getRepository(Image::class)
+                ->findOneBy(['id' => $id->toString(), 'organizationId' => null]),
         );
-
-        return \is_string($id) ? $this->entityManager->find(Image::class, $id) : null;
     }
 
     #[Override]
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
+    public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image
     {
-        $parameters = ['type' => $origin->type, 'id' => $origin->id, 'limit' => $limit];
+        return $this->entityManager->getRepository(Image::class)->findOneBy([
+            'organizationId' => $organizationId,
+            'originType' => $origin->type,
+            'originId' => $origin->id,
+            'originPart' => $part,
+        ]);
+    }
+
+    #[Override]
+    public function idsByOrigin(
+        string $organizationId,
+        DerivativeOrigin $origin,
+        int $limit,
+        ?ImageId $after = null,
+    ): array {
+        $parameters = [
+            'organization_id' => $organizationId,
+            'type' => $origin->type,
+            'id' => $origin->id,
+            'limit' => $limit,
+        ];
         $afterClause = '';
 
         if ($after instanceof ImageId) {
@@ -86,8 +109,8 @@ final readonly class DoctrineImageRepository implements ImageRepository
 
         /** @var list<string> $ids */
         $ids = $this->entityManager->getConnection()->fetchFirstColumn(
-            'SELECT id FROM image WHERE origin_type = :type AND origin_id = CAST(:id AS UUID)'
-            . $afterClause . ' ORDER BY id LIMIT :limit',
+            'SELECT id FROM image WHERE organization_id = :organization_id AND origin_type = :type '
+            . 'AND origin_id = CAST(:id AS UUID)' . $afterClause . ' ORDER BY id LIMIT :limit',
             $parameters,
             ['limit' => Types::INTEGER],
         );
@@ -95,24 +118,23 @@ final readonly class DoctrineImageRepository implements ImageRepository
         return \array_map(ImageId::fromString(...), $ids);
     }
 
-    #[Override]
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array
+    /**
+     * A flush writes everything the unit of work holds, and while the connection acts for nobody the policy of an
+     * organization's table hides the row an `UPDATE` is for: it changes none, and nothing says so.
+     *
+     * @throws LogicException when the flush would write anything besides the image
+     */
+    private function ensureNothingElseIsWaitingToBeWritten(Image $image): void
     {
-        $parameters = ['type' => $type, 'limit' => $limit];
-        $afterClause = '';
+        $unitOfWork = $this->entityManager->getUnitOfWork();
+        $unitOfWork->computeChangeSets();
 
-        if (null !== $afterId) {
-            $parameters['after'] = \strtolower($afterId);
-            $afterClause = ' AND origin_id > CAST(:after AS UUID)';
+        if (
+            [$image] !== \array_values($unitOfWork->getScheduledEntityInsertions())
+            || [] !== $unitOfWork->getScheduledEntityUpdates()
+            || [] !== $unitOfWork->getScheduledEntityDeletions()
+        ) {
+            throw new LogicException('An image of nobody is written alone, before anything of an organization changes.');
         }
-
-        /** @phpstan-var list<string> */
-        return $this->entityManager->getConnection()->fetchFirstColumn(
-            // `origin_id IS NOT NULL` repeats the partial index's predicate so the planner can prove it and use it.
-            'SELECT DISTINCT origin_id FROM image WHERE origin_type = :type AND origin_id IS NOT NULL'
-            . $afterClause . ' ORDER BY origin_id LIMIT :limit',
-            $parameters,
-            ['limit' => Types::INTEGER],
-        );
     }
 }

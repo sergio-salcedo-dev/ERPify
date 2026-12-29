@@ -9,6 +9,7 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
 use Erpify\Shared\Images\Domain\Storage\StorageOperation;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -34,7 +35,7 @@ final class DeleteImageTest extends TestCase
         $deleteImage->delete($image->id());
 
         $this->assertSame([], $storage->objects);
-        $this->assertNotInstanceOf(Image::class, $repository->findById($image->id()));
+        $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $image->id()));
     }
 
     /**
@@ -63,7 +64,7 @@ final class DeleteImageTest extends TestCase
     public function testWithOnlyTheRowLeftTheRedeliveryClosesThePair(): void
     {
         [$storage, $repository, $deleteImage] = $this->deleteImage();
-        $image = new Image(ImageId::generate(), \str_repeat('c', 64), 'image/png', 2, 2, 8);
+        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('c', 64), 'image/png', 2, 2, 8);
         $repository->save($image);
 
         $deleteImage->delete($image->id());
@@ -105,7 +106,7 @@ final class DeleteImageTest extends TestCase
     public function testALookupFailureIsRaisedRatherThanReadAsAnAbsentRow(): void
     {
         $storage = new InMemoryImageStorage();
-        $deleteImage = new DeleteImage($storage, new UnreadableImageRepository(), new ImmediateTransactionManager());
+        $deleteImage = new DeleteImage($storage, new UnreadableImageRepository(), new FixedTenantContext());
 
         $this->expectException(StubPersistenceFailure::class);
         $deleteImage->delete(ImageId::generate());
@@ -118,13 +119,13 @@ final class DeleteImageTest extends TestCase
     public function testAStorageFailureLeavesTheRowIntactSoTheRequestStaysRetryable(): void
     {
         $repository = new InMemoryImageRepository();
-        $image = new Image(ImageId::generate(), \str_repeat('a', 64), 'image/png', 4, 4, 16);
+        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 4, 4, 16);
         $repository->save($image);
 
         $deleteImage = new DeleteImage(
             new UnavailableImageStorage(),
             $repository,
-            new ImmediateTransactionManager(),
+            new FixedTenantContext(),
         );
 
         try {
@@ -136,14 +137,14 @@ final class DeleteImageTest extends TestCase
 
         $this->assertInstanceOf(
             Image::class,
-            $repository->findById($image->id()),
+            $repository->find(FixedTenantContext::ORGANIZATION_ID, $image->id()),
             'the row survives, so the work is retryable',
         );
     }
 
     private function storedImage(InMemoryImageStorage $storage, InMemoryImageRepository $repository): Image
     {
-        $image = new Image(ImageId::generate(), \str_repeat('b', 64), 'image/webp', 8, 8, 64);
+        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('b', 64), 'image/webp', 8, 8, 64);
         $storage->store($image->id(), 'canonical bytes');
         $repository->save($image);
 
@@ -158,6 +159,6 @@ final class DeleteImageTest extends TestCase
         $storage = new InMemoryImageStorage();
         $repository = new InMemoryImageRepository();
 
-        return [$storage, $repository, new DeleteImage($storage, $repository, new ImmediateTransactionManager())];
+        return [$storage, $repository, new DeleteImage($storage, $repository, new FixedTenantContext())];
     }
 }

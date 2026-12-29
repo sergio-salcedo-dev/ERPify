@@ -17,6 +17,7 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use FriendsOfBehat\SymfonyExtension\Context\Environment\InitializedSymfonyExtensionEnvironment;
 use RuntimeException;
@@ -200,6 +201,7 @@ final class ImageFixtureContext extends AbstractContext
     {
         $image = new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', self::CANONICAL_BYTES),
             'image/webp',
             16,

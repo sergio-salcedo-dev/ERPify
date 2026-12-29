@@ -10,6 +10,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -46,7 +47,7 @@ final class ImagePersistenceTest extends KernelTestCase
             SystemClock::set(new FixedClock($stamped));
 
             try {
-                $image = new Image($imageId, \str_repeat('a', 64), 'image/webp', 800, 600, 4096);
+                $image = new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/webp', 800, 600, 4096);
                 $entityManager->persist($image);
                 $entityManager->flush();
             } finally {
@@ -199,7 +200,7 @@ final class ImagePersistenceTest extends KernelTestCase
     public function testRefreshingAManagedImageIsRefusedBecauseTheAggregateIsImmutable(): void
     {
         $this->withEntityManager(function (EntityManagerInterface $entityManager): void {
-            $image = new Image(ImageId::generate(), \str_repeat('b', 64), 'image/png', 10, 10, 128);
+            $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('b', 64), 'image/png', 10, 10, 128);
             $entityManager->persist($image);
             $entityManager->flush();
 

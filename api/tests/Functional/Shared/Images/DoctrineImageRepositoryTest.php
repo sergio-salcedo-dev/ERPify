@@ -10,6 +10,7 @@ use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -28,11 +29,11 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, \str_repeat('c', 64), 'image/png', 32, 32, 512));
+            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('c', 64), 'image/png', 32, 32, 512));
 
             $entityManager->clear();
 
-            $found = $repository->findById($imageId);
+            $found = $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId);
 
             $this->assertInstanceOf(Image::class, $found);
             $this->assertTrue($imageId->equals($found->id()));
@@ -47,7 +48,7 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     public function testFindingAnAbsentIdentityAnswersNullRatherThanFailing(): void
     {
         $this->withRepository(function (ImageRepository $repository): void {
-            $this->assertNotInstanceOf(Image::class, $repository->findById(ImageId::generate()));
+            $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, ImageId::generate()));
         });
     }
 
@@ -55,16 +56,16 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, \str_repeat('d', 64), 'image/webp', 16, 16, 256));
+            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('d', 64), 'image/webp', 16, 16, 256));
 
             $entityManager->clear();
-            $persisted = $repository->findById($imageId);
+            $persisted = $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId);
             $this->assertInstanceOf(Image::class, $persisted, 'assert the row exists before asserting it is gone');
 
             $repository->remove($persisted);
             $entityManager->clear();
 
-            $this->assertNotInstanceOf(Image::class, $repository->findById($imageId));
+            $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId));
         });
     }
 
@@ -78,12 +79,12 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, \str_repeat('e', 64), 'image/png', 8, 8, 64));
+            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('e', 64), 'image/png', 8, 8, 64));
 
             $entityManager->clear();
 
             $this->expectException(ConcurrentUniqueWrite::class);
-            $repository->save(new Image($imageId, \str_repeat('f', 64), 'image/jpeg', 9, 9, 81));
+            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('f', 64), 'image/jpeg', 9, 9, 81));
         });
     }
 

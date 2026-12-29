@@ -79,6 +79,8 @@ final class BankLogoHolderTest extends TestCase
 
     private function holder(InMemoryBankRepository $repository): BankLogoHolder
     {
-        return new BankLogoHolder($repository, new BankFinder($repository, new FixedTenantContext()));
+        $tenant = new FixedTenantContext();
+
+        return new BankLogoHolder($repository, new BankFinder($repository, $tenant), $tenant);
     }
 }

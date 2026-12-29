@@ -8,6 +8,7 @@ use Erpify\Shared\Images\Application\ReleaseDerivatives;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\RollbackingTransactionManager;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\TransactionalEventBus;
 use Override;
@@ -103,12 +104,12 @@ final class ReleaseDerivativesTest extends TestCase
 
     private function release(): ReleaseDerivatives
     {
-        return new ReleaseDerivatives($this->rows, $this->transactions, $this->bus);
+        return new ReleaseDerivatives($this->rows, $this->transactions, $this->bus, new FixedTenantContext());
     }
 
     private function derivativeOf(?DerivativeOrigin $origin): string
     {
-        $image = new Image(ImageId::generate(), \str_repeat('a', 64), 'image/png', 4, 4, 10, $origin);
+        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 4, 4, 10, $origin);
         $this->rows->save($image);
 
         return $image->id()->toString();

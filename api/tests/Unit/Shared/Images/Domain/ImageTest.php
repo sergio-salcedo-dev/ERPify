@@ -9,6 +9,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -28,7 +29,7 @@ final class ImageTest extends TestCase
         $digest = \hash('sha256', 'quadrant-fixture');
         $id = ImageId::generate();
 
-        $image = new Image($id, $digest, 'image/jpeg', 32, 24, 12345);
+        $image = new Image($id, FixedTenantContext::ORGANIZATION_ID, $digest, 'image/jpeg', 32, 24, 12345);
 
         $this->assertTrue($id->equals($image->id()));
         $this->assertSame($digest, $image->digest());
@@ -50,7 +51,7 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), 'abc123', 'image/png', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, 'abc123', 'image/png', 10, 10, 100);
     }
 
     public function testRejectsADigestWithNonHexCharacters(): void
@@ -59,35 +60,35 @@ final class ImageTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), $notHex, 'image/png', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, $notHex, 'image/png', 10, 10, 100);
     }
 
     public function testRejectsANonPositiveWidth(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 0, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 0, 10, 100);
     }
 
     public function testRejectsANonPositiveHeight(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 10, 0, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 10, 0, 100);
     }
 
     public function testRejectsANonPositiveByteSize(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 10, 10, 0);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 10, 10, 0);
     }
 
     public function testRejectsAnEmptyMediaType(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), '   ', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), '   ', 10, 10, 100);
     }
 
     /**
@@ -99,7 +100,7 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \str_repeat('a', 63) . "\n", 'image/png', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 63) . "\n", 'image/png', 10, 10, 100);
     }
 
     /**
@@ -136,7 +137,7 @@ final class ImageTest extends TestCase
 
     private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
     {
-        return new Image(ImageId::generate(), \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
+        return new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
     }
 
     public function testHasNoConservationContractSurfaceByConstruction(): void

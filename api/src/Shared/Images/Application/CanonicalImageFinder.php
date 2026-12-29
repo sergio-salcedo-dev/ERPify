@@ -14,6 +14,7 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageBytesNotFound;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Read use case (naming category: a lookup by identity is a `Finder`): an {@see ImageId} in, the verified
@@ -25,7 +26,7 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
  *
  * **The order of the four steps is the contract, not an implementation detail.**
  *
- * 1. `findById()` first. `null` is a CONFIRMED absence — a database failure raises — so the 404 it produces
+ * 1. The row first, of the organization in context. `null` is a CONFIRMED absence — a database failure raises — so the 404 it produces
  *    is a statement rather than a guess. It also means an identifier this deployment never stored never
  *    reaches storage at all, which is the measured correction behind the read path's log-volume decision:
  *    the failure signals below need an orphaned row or a broken deployment, not an invented identifier.
@@ -50,6 +51,7 @@ final readonly class CanonicalImageFinder
         private ImageRepository $images,
         private ImageStorage $storage,
         private ReadFailureReporter $reporter,
+        private TenantContext $tenant,
         private int $maxServedBytes,
     ) {
     }
@@ -64,16 +66,31 @@ final readonly class CanonicalImageFinder
      */
     public function find(ImageId $id): CanonicalImageBytes
     {
-        $image = $this->images->findById($id);
+        $image = $this->images->find($this->tenant->organizationId(), $id);
 
+        // An image of another organization, and a person's, are absent to `find()` and answer the same way.
         // A dependent image is its origin's data — a page of a contract is evidence, not a logo — so the route that
-        // serves fungible images to any session never serves one, and answers as for an absent image so it confirms
+        // serves fungible images by their id never serves one, and answers as for an absent image so it confirms
         // nothing. Its owner decides who reads it, through a route of its own (ADR D8).
         if (!$image instanceof Image || $image->isDependent()) {
             throw ImageNotAvailable::forRequestedImage();
         }
 
         return $this->verifiedBytesOf($image);
+    }
+
+    /**
+     * The image of nobody that has this id, for the context that holds it on a person's row: the one door to a person's
+     * image. The id is the one that row carries, never one a request sent, and that context has already decided who may
+     * see the person. Steps 2 to 4 above apply unchanged.
+     *
+     * @throws ImageNotAvailable           the row is absent or an organization's, or its bytes demonstrably are absent
+     * @throws ImageTemporarilyUnavailable the substrate failed in a retryable way
+     * @throws UnservableImage             the object is too large to serve, or fails its own digest
+     */
+    public function findOfNobody(ImageId $id): CanonicalImageBytes
+    {
+        return $this->verifiedBytesOf($this->images->findOfNobody($id) ?? throw ImageNotAvailable::forRequestedImage());
     }
 
     /**
@@ -90,7 +107,7 @@ final readonly class CanonicalImageFinder
      */
     public function findDerivative(DerivativeOrigin $origin, int $part): ?CanonicalImageBytes
     {
-        $image = $this->images->findByOriginPart($origin, $part);
+        $image = $this->images->findByOriginPart($this->tenant->organizationId(), $origin, $part);
 
         return $image instanceof Image ? $this->verifiedBytesOf($image) : null;
     }

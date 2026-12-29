@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Images\Application;
 
-use Erpify\Shared\Images\Domain\Entity\Image;
+use Erpify\Shared\Images\Domain\Exception\ImageOfAnotherOrganization;
 use Erpify\Shared\Images\Domain\ImageId;
-use Erpify\Shared\Images\Domain\Repository\ImageRepository;
+use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
-use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Application\TenantNotInContext;
 
 /**
  * Releases an image's bytes and then its row, in that order.
  *
  * **Who decides what.** The consuming aggregate decides an image is no longer needed and publishes the
  * request after its own commit; this module owns the physical removal and nothing else. It never decides an
- * image's lifecycle, and there is no ownership or reference counting here to consult — so it cannot, and
- * does not, refuse a request because someone else might still hold the identifier.
+ * image's lifecycle, and there is no reference counting here to consult — so it cannot, and does not, refuse a
+ * request because someone else might still hold the identifier. It refuses one thing: a request made for one
+ * organization that names an image of another.
  *
  * **Why bytes first.** The two steps are not atomic and no transaction spans a database and a filesystem,
  * so the only thing available is an order whose every intermediate state is retryable. Bytes first leaves,
@@ -41,25 +43,37 @@ final readonly class DeleteImage
 {
     public function __construct(
         private ImageStorage $imageStorage,
-        private ImageRepository $imageRepository,
-        private TransactionManager $transactionManager,
+        private ImagesOfEveryOrganization $images,
+        private TenantContext $tenant,
     ) {
     }
 
+    /**
+     * @throws ImageOfAnotherOrganization when the request came from one organization and the image belongs to another;
+     *                                    nothing is deleted
+     */
     public function delete(ImageId $id): void
     {
+        $this->ensureTheRequestMayEnd($id);
         $this->imageStorage->delete($id);
+        $this->images->remove($id);
+    }
 
-        // `null` here is a confirmed absence, never a lookup that failed — the port raises for that, which
-        // is what keeps a broken connection from being recorded as an erasure already done.
-        $image = $this->imageRepository->findById($id);
-
-        if (!$image instanceof Image) {
+    /**
+     * The id reached the queue from a row the publisher had read, so a mismatch is a defect somewhere else; asking costs
+     * one read, and the bytes it would destroy are not kept anywhere. A request that names no organization is the end of
+     * an image after a schedule or an operator's command, and has nothing to compare.
+     */
+    private function ensureTheRequestMayEnd(ImageId $id): void
+    {
+        try {
+            $organizationId = $this->tenant->organizationId();
+        } catch (TenantNotInContext) {
             return;
         }
 
-        $this->transactionManager->transactional(function () use ($image): void {
-            $this->imageRepository->remove($image);
-        });
+        if ($this->images->belongsToAnotherThan($organizationId, $id)) {
+            throw ImageOfAnotherOrganization::create();
+        }
     }
 }

@@ -35,6 +35,7 @@ use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\UndeletableImageStorage;
 use FilesystemIterator;
@@ -645,6 +646,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $bytes = 'derivative-bytes';
         $image = new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', $bytes),
             'image/png',
             1,

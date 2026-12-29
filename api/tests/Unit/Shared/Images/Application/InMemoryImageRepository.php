@@ -7,17 +7,19 @@ namespace Erpify\Tests\Unit\Shared\Images\Application;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Images\Domain\OwnedOrigin;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
+use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Override;
 
 /**
- * A usable alternative implementation of the lifecycle port, honouring the same contract: identity is
- * unique, `findById()` answers `null` only for a confirmed absence, and `remove()` is idempotent.
+ * A usable alternative implementation of both ports, honouring the same contract: identity is unique, a read answers
+ * `null` only for a confirmed absence and names whose the image is, and `remove()` is idempotent.
  *
  * @internal
  */
-final class InMemoryImageRepository implements ImageRepository
+final class InMemoryImageRepository implements ImageRepository, ImagesOfEveryOrganization
 {
     /** @var array<string, Image> */
     public array $rows = [];
@@ -33,25 +35,26 @@ final class InMemoryImageRepository implements ImageRepository
     }
 
     #[Override]
-    public function remove(Image $image): void
+    public function find(string $organizationId, ImageId $id): ?Image
     {
-        unset($this->rows[$image->id()->toString()]);
+        return $this->ownedBy($organizationId, $id);
     }
 
     #[Override]
-    public function findById(ImageId $id): ?Image
+    public function findOfNobody(ImageId $id): ?Image
     {
-        return $this->rows[$id->toString()] ?? null;
+        return $this->ownedBy(null, $id);
     }
 
     #[Override]
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image
     {
         foreach ($this->rows as $image) {
             $held = $image->origin();
 
             if (
                 null !== $held
+                && $image->organizationId() === $organizationId
                 && $held->type === $origin->type
                 && $held->id === $origin->id
                 && $image->originPart() === $part
@@ -64,8 +67,12 @@ final class InMemoryImageRepository implements ImageRepository
     }
 
     #[Override]
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
-    {
+    public function idsByOrigin(
+        string $organizationId,
+        DerivativeOrigin $origin,
+        int $limit,
+        ?ImageId $after = null,
+    ): array {
         $ids = [];
 
         foreach ($this->rows as $image) {
@@ -74,6 +81,7 @@ final class InMemoryImageRepository implements ImageRepository
 
             if (
                 null !== $held
+                && $image->organizationId() === $organizationId
                 && $held->type === $origin->type
                 && $held->id === $origin->id
                 && (!$after instanceof ImageId || \strcmp($id, $after->toString()) > 0)
@@ -88,24 +96,41 @@ final class InMemoryImageRepository implements ImageRepository
     }
 
     #[Override]
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function belongsToAnotherThan(string $organizationId, ImageId $id): bool
     {
-        $ids = [];
+        $owner = ($this->rows[$id->toString()] ?? null)?->organizationId();
+
+        return null !== $owner && $owner !== $organizationId;
+    }
+
+    #[Override]
+    public function remove(ImageId $id): void
+    {
+        unset($this->rows[$id->toString()]);
+    }
+
+    #[Override]
+    public function originsOfType(string $type, int $limit, ?string $afterId = null): array
+    {
+        $origins = [];
 
         foreach ($this->rows as $image) {
             $origin = $image->origin();
 
-            if (null === $origin || $origin->type !== $type) {
-                continue;
-            }
-
-            if (null === $afterId || \strcmp($origin->id, $afterId) > 0) {
-                $ids[$origin->id] = $origin->id;
+            if (null !== $origin && $origin->type === $type && \strcmp($origin->id, $afterId ?? '') > 0) {
+                $origins[$origin->id] = new OwnedOrigin((string) $image->organizationId(), $origin->id);
             }
         }
 
-        \sort($ids);
+        \ksort($origins);
 
-        return \array_slice($ids, 0, $limit);
+        return \array_slice(\array_values($origins), 0, $limit);
+    }
+
+    private function ownedBy(?string $organizationId, ImageId $id): ?Image
+    {
+        $image = $this->rows[$id->toString()] ?? null;
+
+        return $image?->organizationId() === $organizationId ? $image : null;
     }
 }

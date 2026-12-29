@@ -9,6 +9,7 @@ use Erpify\Shared\Images\Domain\CanonicalImage;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use InvalidArgumentException;
 use Override;
@@ -33,7 +34,7 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
         $canonical = new CanonicalImage('canonical-bytes', 'image/webp', 10, 20);
 
         $image = $this->uploadImage($storage, processor: new StubImageProcessor($canonical))
-            ->upload('ORIGINAL-UPLOADED-BYTES')
+            ->upload(FixedTenantContext::ORGANIZATION_ID, 'ORIGINAL-UPLOADED-BYTES')
         ;
 
         $this->assertSame(['canonical-bytes'], \array_values($storage->objects));
@@ -55,7 +56,7 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         try {
-            $this->uploadImage($storage, processor: new StubImageProcessor($degenerate))->upload('raw');
+            $this->uploadImage($storage, processor: new StubImageProcessor($degenerate))->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
         } finally {
             $this->assertSame([], $storage->objects, 'nothing may be written before the aggregate is valid');
         }
@@ -78,7 +79,7 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
 
         try {
             $this->uploadImage($storage, new StubImageProcessor($canonical), new FailingImageRepository())
-                ->upload('raw')
+                ->upload(FixedTenantContext::ORGANIZATION_ID, 'raw')
             ;
         } finally {
             $this->assertCount(1, $storage->objects, 'the orphan is accepted, not silently cleaned up');
@@ -126,13 +127,13 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
             }
         };
 
-        $image = (new UploadImage(new StubImageProcessor($canonical), $storage, $repository, $probe))->upload('raw');
+        $image = (new UploadImage(new StubImageProcessor($canonical), $storage, $repository, $probe))->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
 
         $this->assertTrue($probe->storedBeforeTheTransaction);
         $this->assertSame(1, $transactions->committed, 'the row committed');
         $this->assertInstanceOf(
             Image::class,
-            $repository->findById($image->id()),
+            $repository->find(FixedTenantContext::ORGANIZATION_ID, $image->id()),
             'and the identity handed back resolves to it',
         );
     }

@@ -18,6 +18,7 @@ use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\AsciiUpperTextFieldNormalizer;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -184,7 +185,7 @@ final class RepositoryUniqueViolationTest extends TestCase
 
     private function image(): Image
     {
-        return new Image(ImageId::fromString(self::IMAGE_ID), \hash('sha256', 'image'), 'image/png', 1, 1, 1);
+        return new Image(ImageId::fromString(self::IMAGE_ID), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'image'), 'image/png', 1, 1, 1);
     }
 
     /**

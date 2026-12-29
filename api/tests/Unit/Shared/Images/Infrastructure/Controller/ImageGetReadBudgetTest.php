@@ -9,6 +9,7 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Infrastructure\Controller\ImageGetController;
 use Erpify\Shared\Images\Infrastructure\Http\HttpCacheValidator;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\CountingImageStorage;
 use Erpify\Tests\Unit\Shared\Images\Application\ImageFinderHarness;
 use Erpify\Tests\Unit\Shared\Images\Application\InMemoryImageRepository;
@@ -35,7 +36,7 @@ final class ImageGetReadBudgetTest extends TestCase
         $storage = new CountingImageStorage(new InMemoryImageStorage());
         $repository = new InMemoryImageRepository();
         $digest = \hash('sha256', self::BYTES);
-        $image = new Image(ImageId::generate(), $digest, 'image/webp', 10, 10, \strlen(self::BYTES));
+        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, $digest, 'image/webp', 10, 10, \strlen(self::BYTES));
         $repository->save($image);
         $storage->store($image->id(), self::BYTES);
         $controller = new ImageGetController(

@@ -15,6 +15,7 @@ use Erpify\Shared\Images\Domain\ImageProcessor;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\LostAcknowledgementTransactionManager;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\RefusingImageProcessor;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\RollbackingTransactionManager;
@@ -72,7 +73,7 @@ final class MaterialiseDerivativeTest extends TestCase
 
         $id = $this->materialise()->materialise($this->origin(), $guard, 'raw');
 
-        $row = $this->rows->findById($id);
+        $row = $this->rows->find(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Image::class, $row);
         $this->assertSame(['Documents.Document', self::ORIGIN_ID], [$row->origin()?->type, $row->origin()?->id]);
         $this->assertSame('canonical', $this->storage->read($id), 'only the canonical bytes are stored');
@@ -91,9 +92,9 @@ final class MaterialiseDerivativeTest extends TestCase
 
         $first = $this->materialise()->materialise($this->origin(), $guard, 'raw', null, 2);
 
-        $this->assertSame(2, $this->rows->findById($first)?->originPart());
-        $this->assertSame($first->toString(), $this->rows->findByOriginPart($this->origin(), 2)?->id()->toString());
-        $this->assertNull($this->rows->findByOriginPart($this->origin(), 1));
+        $this->assertSame(2, $this->rows->find(FixedTenantContext::ORGANIZATION_ID, $first)?->originPart());
+        $this->assertSame($first->toString(), $this->rows->findByOriginPart(FixedTenantContext::ORGANIZATION_ID, $this->origin(), 2)?->id()->toString());
+        $this->assertNull($this->rows->findByOriginPart(FixedTenantContext::ORGANIZATION_ID, $this->origin(), 1));
     }
 
     #[Test]
@@ -221,6 +222,7 @@ final class MaterialiseDerivativeTest extends TestCase
             $transactions ?? $this->transactions,
             $this->bus,
             $this->logger,
+            new FixedTenantContext(),
         );
     }
 

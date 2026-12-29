@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Shared\Images\Application;
 use Erpify\Shared\Images\Application\UploadImage;
 use Erpify\Shared\Images\Domain\CanonicalImage;
 use Erpify\Shared\Images\Domain\ImageProcessor;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -25,7 +26,7 @@ final class UploadImageTest extends TestCase
         $processor = new StubImageProcessor($canonicalImage);
         $uploadImage = $this->uploadImageWith($processor);
 
-        $image = $uploadImage->upload('raw-bytes');
+        $image = $uploadImage->upload(FixedTenantContext::ORGANIZATION_ID, 'raw-bytes');
 
         $this->assertSame($canonicalImage->digest, $image->digest());
         $this->assertSame($canonicalImage->mediaType, $image->mediaType());
@@ -43,8 +44,8 @@ final class UploadImageTest extends TestCase
         $canonicalImage = new CanonicalImage('canonical-bytes', 'image/png', 10, 20);
         $uploadImage = $this->uploadImageWith(new StubImageProcessor($canonicalImage));
 
-        $first = $uploadImage->upload('raw-bytes');
-        $second = $uploadImage->upload('raw-bytes');
+        $first = $uploadImage->upload(FixedTenantContext::ORGANIZATION_ID, 'raw-bytes');
+        $second = $uploadImage->upload(FixedTenantContext::ORGANIZATION_ID, 'raw-bytes');
 
         $this->assertFalse($first->id()->equals($second->id()));
     }
@@ -72,7 +73,7 @@ final class UploadImageTest extends TestCase
         $processor = new StubImageProcessor($canonicalImage);
         $uploadImage = $this->uploadImageWith($processor);
 
-        $uploadImage->upload('raw-bytes', 'image/jpeg');
+        $uploadImage->upload(FixedTenantContext::ORGANIZATION_ID, 'raw-bytes', 'image/jpeg');
 
         $this->assertSame(
             [['bytes' => 'raw-bytes', 'declaredMediaType' => 'image/jpeg']],
@@ -86,7 +87,7 @@ final class UploadImageTest extends TestCase
         $processor = new StubImageProcessor($canonicalImage);
         $uploadImage = $this->uploadImageWith($processor);
 
-        $uploadImage->upload('raw-bytes');
+        $uploadImage->upload(FixedTenantContext::ORGANIZATION_ID, 'raw-bytes');
 
         $this->assertSame([['bytes' => 'raw-bytes', 'declaredMediaType' => null]], $processor->receivedCalls);
     }
