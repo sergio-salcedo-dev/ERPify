@@ -20,6 +20,7 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
@@ -250,6 +251,54 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertContains($known->getId(), $dueIds);
         $this->assertNotContains($unknownId, $dueIds);
         $this->assertSame(['a-kind-from-a-later-release', 'factor-reset'], $this->kindsOwedAbout($subjectId));
+    }
+
+    /**
+     * The delivery discharges what is on the row by then, and the sweep that owes lockouts adds them to what is: both
+     * read past the copy this process already holds.
+     */
+    public function testARowIsReadAgainAsItStandsBeforeItIsChanged(): void
+    {
+        [$subjectId] = $this->seed();
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+        $latest = new DateTimeImmutable('2041-03-07T10:15:20+00:00');
+        $held = OwedAdministratorAlert::oweOfLockouts(
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(2, 2, $latest),
+        );
+        $alerts->owe($held);
+        $alerts->owe(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
+        $this->connection->executeStatement(
+            'UPDATE identity_owed_administrator_alert SET occurrences = 5 WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
+        );
+
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held, $subjectId): void {
+            $this->assertSame(5, $alerts->refreshForUpdate($held)?->occurrences());
+            $this->connection->executeStatement(
+                'UPDATE identity_owed_administrator_alert SET occurrences = 6 WHERE id = CAST(:id AS uuid)',
+                ['id' => $held->getId()],
+            );
+            $found = $alerts->ofLockoutsForUpdate(\strtoupper($subjectId), FixedTenantContext::ORGANIZATION_ID);
+            $this->assertSame([$held->getId(), 6], [$found?->getId(), $found?->occurrences()]);
+            $this->assertNotInstanceOf(
+                OwedAdministratorAlert::class,
+                $alerts->ofLockoutsForUpdate($subjectId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+        });
+
+        $this->connection->executeStatement(
+            'DELETE FROM identity_owed_administrator_alert WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
+        );
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held): void {
+            $this->assertNotInstanceOf(OwedAdministratorAlert::class, $alerts->refreshForUpdate($held));
+        });
     }
 
     private function tick(): void

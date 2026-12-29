@@ -1,3 +1,4 @@
+import type { Membership } from "./Identity";
 import type { SessionSummary } from "./SessionSummary";
 
 /**
@@ -20,4 +21,9 @@ export interface SessionsRepository {
    * decides what "give up" means over HTTP. Omitted, the adapter's own default applies.
    */
   revokeCurrent(budgetMs?: number): Promise<void>;
+  /**
+   * Go on in another of the person's own organizations. The session this document was drawn for ends, so once this
+   * resolves the document has to be loaded again.
+   */
+  switchOrganization(membership: Membership): Promise<void>;
 }

@@ -162,5 +162,9 @@
       "savedHint": "Hide the recovery codes",
       "keep": "Keep them in a password manager, or on paper somewhere only you can reach. Only their fingerprints are stored, so nobody can show them to you again."
     }
+  },
+  "concealed": {
+    "body": "Hidden because this page’s session ended. It is not lost.",
+    "show": "Show"
   }
 }

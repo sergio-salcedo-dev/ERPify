@@ -50,9 +50,9 @@ use Throwable;
  * a confirmation this run could not put. `INVALID` is therefore the one code a caller must not retry on.
  *
  * Three spellings suppress the message of a confirmation that could not be put, while still refusing: `--quiet`,
- * `--silent`, and a negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run that means to erase passes
- * `--force`. What no exit code here can cover is a command line the console cannot **bind** — an unknown
- * option, a wrong arity, a mistyped name — which raises before `execute()` and exits `1`, so "never retry on
+ * `--silent`, and a negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run
+ * that means to erase passes `--force`. What no exit code here can cover is a command line the console cannot
+ * **bind** — an unknown option, a wrong arity, a mistyped name — which raises before `execute()` and exits `1`, so "never retry on
  * `INVALID`" is a floor on retries rather than a partition of them.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the console's own types and each refusal it words
@@ -113,8 +113,9 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
                 With <comment>--by-address</comment> it asks for the email address without showing it, or reads one
                 line from a pipe, also when the run cannot be asked. It erases the account that has it, if any, and
                 every pending invitation to it in every organization. That is the way for somebody who never had an
-                account, or whose account an administrator erased already. Given the id a register shows for a pending invitation, it ends
-                every pending invitation to that address, and no account.
+                account, or whose account an administrator erased already. Given the id a
+                register shows for a pending invitation, it ends every pending invitation to that address, and no
+                account.
 
                   <info>php %command.full_name% <user-id> --dry-run</info>
                   <info>php %command.full_name% <user-id></info>

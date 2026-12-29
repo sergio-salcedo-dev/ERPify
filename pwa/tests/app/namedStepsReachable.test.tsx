@@ -35,7 +35,7 @@ import { AcceptWithAccountForm } from "@/app/(auth)/_components/AcceptWithAccoun
 import { TokenActionScreen } from "@/app/(auth)/_components/TokenActionScreen";
 import { UserDetailView } from "@/app/backoffice/users/_components/UserDetailView";
 import { ForgotPasswordForm } from "@/app/(auth)/_components/ForgotPasswordForm";
-import LoginPage from "@/app/(auth)/login/page";
+import { LoginForm } from "@/app/(auth)/_components/LoginForm";
 import { RecoveryRedeemedNextStep } from "@/app/backoffice/_components/RecoveryRedeemedNextStep";
 import { ChangePasswordForm } from "@/app/backoffice/profile/_components/ChangePasswordForm";
 import { markRecoveryRedeemed } from "@/context/backoffice/user/application/recoveryRedeemedNotice";
@@ -65,7 +65,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     surface: "sign-in, to the password reset",
-    render: <LoginPage />,
+    render: <LoginForm />,
     name: { en: "Forgot password?", es: "¿Has olvidado tu contraseña?" },
     href: "/forgot-password",
   },
@@ -77,7 +77,7 @@ const STEPS: Step[] = [
   },
   {
     surface: "sign-in, to the recovery secret",
-    render: <LoginPage />,
+    render: <LoginForm />,
     name: { en: "Use a recovery secret", es: "Usar un secreto de recuperación" },
     href: "/recovery",
   },

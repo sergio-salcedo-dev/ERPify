@@ -1,7 +1,16 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
-import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
+import {
+  announceCredentialReplacement,
+  ReplacementOutcome,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import { mayHaveSwitched } from "../domain/organizationSwitchOutcome";
+import type { Membership } from "../domain/Identity";
 import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -36,6 +45,7 @@ const isSessionsEnvelope: ResponseGuard<SessionsEnvelope> = (body): body is Sess
  *  - `POST /sessions/revoke-others` → 204 (revokes every session but the current).
  *  - `POST /sessions/revoke-current` → 204 (revokes this session; the server drops the cookie), or 401 when the cookie
  *    it came with opens no session.
+ *  - `POST /sessions/switch-organization` → 204 (this session ends and another takes its place).
  */
 @injectable()
 export class ApiSessionsRepository implements SessionsRepository {
@@ -81,5 +91,24 @@ export class ApiSessionsRepository implements SessionsRepository {
         return false;
       throw error;
     }
+  }
+
+  async switchOrganization(membership: Membership): Promise<void> {
+    const body: ApiRequestBody<"iam_switch_organization"> = { membershipId: membership.id };
+    await oneSessionChangeAtATime(async () => {
+      // Announced at its turn, not while it waits: until then nothing about the session changes for this.
+      const settle = announceCredentialReplacement();
+      try {
+        await this.httpClient.post<typeof body, void>(
+          API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION,
+          body,
+        );
+      } catch (error) {
+        const isRefusal = error instanceof HttpError && !mayHaveSwitched(error.problem);
+        settle(isRefusal ? ReplacementOutcome.REFUSED : ReplacementOutcome.UNKNOWN);
+        throw error;
+      }
+      settle(ReplacementOutcome.DONE);
+    });
   }
 }

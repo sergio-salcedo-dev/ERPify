@@ -118,6 +118,8 @@ Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLo
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage => platform :: every locked account; it mails the administrators of the organization that person belongs to
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler => platform :: every alert owed; it mails the administrators of the organization that person belongs to
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage => platform :: every alert owed; it mails the administrators of the organization that person belongs to
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueNoticesHandler => platform :: every notice that reached nobody, whoever it is owed to; it mails nobody
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueNoticesMessage => platform :: every notice that reached nobody, whoever it is owed to; it mails nobody
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesHandler => platform :: every locked account; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesMessage => platform :: every locked account; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesHandler => platform :: every notice owed; it mails the person

@@ -55,6 +55,9 @@ const LIVE_REGION_SURFACES: Readonly<Record<string, string>> = {
     "the result of a user action — the state of the history the reader just asked for or " +
     "extended (loading, how many changes are shown, none recorded). One per section, mounted " +
     "only while the section is open; no entry of the list declares its own",
+  "context/shared/access/infrastructure/ui/OrganizationList.tsx":
+    "the result of a user action — which organization is being opened, or how many match the " +
+    "text just typed; one per list, and the list stands alone on its surface",
   "app/backoffice/profile/_components/ChangePasswordForm.tsx":
     "the result of a user action — the success confirmation replacing the submitted form",
   "app/backoffice/profile/_components/SecondFactorPanel.tsx":

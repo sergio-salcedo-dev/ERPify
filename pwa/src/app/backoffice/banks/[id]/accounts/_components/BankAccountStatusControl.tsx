@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeBankAccountStatus } from "@/context/backoffice/bankaccount/application/ChangeBankAccountStatus";
 import { BANK_ACCOUNT_STATUSES } from "@/context/backoffice/bankaccount/application/schemas/BankAccountSchema";
@@ -39,6 +40,7 @@ export function BankAccountStatusControl({
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [saving, setSaving] = useState(false);
   const isDirty = selected !== account.status;
+  useUnsavedWork(isDirty);
 
   // Re-seed the pending selection whenever the account prop arrives with a different status from
   // another source (a refetch, a realtime update): the dropdown and `isDirty` track the

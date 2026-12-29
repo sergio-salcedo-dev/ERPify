@@ -28,9 +28,16 @@ import {
   type HardNavigationFailure,
 } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  isOnACredentialPage,
+  isPageKept,
+  loadForMovedSession,
+  pathToReturnTo,
+} from "@/context/shared/navigation/infrastructure/movedSession";
+import {
   credentialReplacedSince,
   credentialReplacementReloadIsOwed,
-  deferCredentialReplacementReload,
+  isReplacementUnconfirmed,
+  noteSessionMoved,
   takeCredentialReplacement,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
@@ -38,6 +45,8 @@ import {
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { SignInReason } from "@/context/shared/access/domain/SignInReason";
 import { API_ENDPOINTS } from "./ApiEndpoints";
 import {
   ACTIVE_MEMBERSHIP_CHANGED,
@@ -70,10 +79,10 @@ function trimBase(url: string): string {
 // curtain stays up, its `Link` still routes client-side, and no further bounce is ever attempted,
 // which is what stops the flapping without spending the affordance.
 //
-// Kept, not merely bounded: once this cap is reached the claim stays SESSION_EXPIRED for the
-// rest of the document's life, and with it RequireAuth's own redirect effect (gated on the same
-// claim) never fires again either — the curtain's `Link` is the only route out from that point
-// on. Accepted, since the alternative was flapping the whole app blank/usable; a document reaching
+// Kept, not merely bounded: once this cap is reached the claim stays SESSION_EXPIRED, and with it
+// RequireAuth's own redirect effect (gated on the same claim) never fires again either — the
+// curtain's `Link` is the only route out from that point on, and arriving at /login by it is what
+// releases the claim. The alternative was flapping the whole app blank/usable, and a document reaching
 // the cap is rare enough (two DEMONSTRABLY failed navigations in a navigable that drops them) that
 // the manual link is a reasonable floor rather than a dead end.
 const MAX_EXPIRY_BOUNCES = 2;
@@ -149,27 +158,6 @@ function isAuthHandshakeEndpoint(input: string): boolean {
   );
 }
 
-// The page of somebody who is not signed in yet, or is about to be as somebody else. It holds what they typed, or the
-// token of a link that is in no other place, and nothing of the session the browser may hold: no answer about that
-// session is a reason to take it away.
-const CREDENTIAL_PAGES: ReadonlySet<string> = new Set([
-  Routes.LOGIN,
-  Routes.FORGOT_PASSWORD,
-  Routes.RESET_PASSWORD,
-  Routes.ACCEPT_INVITATION,
-  Routes.RECOVERY,
-]);
-
-function isOnACredentialPage(): boolean {
-  return CREDENTIAL_PAGES.has(globalThis.location.pathname);
-}
-
-function reloadUnderTheNewCookie(): void {
-  if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
-  const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-  hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
-}
-
 // Browser-only: bounce an expired session to /login once, preserving the blocked
 // target in `?next=` (open-redirect-guarded) and flagging the reason. No-op during
 // SSR (no document/location) and for the auth-handshake endpoints above.
@@ -185,35 +173,44 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     return;
   }
   if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
-  // A 401 right after this browser replaced its own credential is the old cookie meeting the new
-  // session, not an expiry: reload under the new cookie instead of sending the user to a login screen
-  // that tells them the change they just made threw them out. Taken at most once per replacement, so a
-  // document that keeps getting 401 falls through to the bounce below instead of reloading for ever.
-  if (takeCredentialReplacement()) {
-    // A surface showing a once-only credential holds the reload until it is acknowledged.
-    if (deferCredentialReplacementReload(reloadUnderTheNewCookie)) return;
-    reloadUnderTheNewCookie();
-    return;
-  }
-  // A surface is still holding the reload an earlier 401 of this replacement asked for, and the
-  // replacement is recent enough for this 401 to be the same stale cookie. Bouncing it would put a
-  // login screen saying the session expired over the content the hold protects.
-  if (credentialReplacementReloadIsOwed()) return;
-  // What a surface shows once is lost with the document here too, so the bounce waits for it to be acknowledged. Whoever
-  // was left without access by the very change that issued it has no other session to load. A change of session still on
-  // its way holds it too, and then its outcome says what this 401 was.
+  // A 401 right after this browser replaced its own credential is the old cookie meeting the new session, not an expiry:
+  // the page is loaded under the new cookie instead of sending the user to a login screen that tells them the change
+  // they just made threw them out. Once per replacement, so a document that keeps getting 401 goes to sign in and does
+  // not reload for ever.
+  const wasReplaced = takeCredentialReplacement();
+  // The page is kept, and owed the reload an earlier 401 of this replacement asked for, whose place this one would take.
+  if (!wasReplaced && credentialReplacementReloadIsOwed()) return;
   const answeredAt = Date.now();
-  const onceReleased = (): void => {
-    if (credentialReplacedSince(answeredAt)) reloadUnderTheNewCookie();
-    else redirectToLoginOnSessionExpiry(input);
+  const isKept = leaveUnlessKept((wasKept) => {
+    // Kept for a change of session still on its way, the outcome of the change is what says what this 401 was.
+    if (wasReplaced || (wasKept && credentialReplacedSince(answeredAt))) {
+      loadForMovedSession(undefined, DepartureReason.CREDENTIAL_REPLACED);
+    } else {
+      goToSignIn();
+    }
+  });
+  if (isKept && !wasReplaced) noteSessionGone();
+}
+
+// Asks again once what kept the page is over, unless the page goes on in another session by then: the change was its
+// own, and what the session before was refused says nothing about it. Answers whether the page is kept.
+function leaveUnlessKept(leave: (wasKept: boolean) => void, wasKept = false): boolean {
+  const tag = currentSessionTag();
+  const onceFree = (): void => {
+    if (tag === null || tag === currentSessionTag()) leaveUnlessKept(leave, true);
   };
-  if (deferCredentialReplacementReload(onceReleased)) return;
+  if (isPageKept(onceFree)) return true;
+  leave(wasKept);
+  return false;
+}
+
+function goToSignIn(): void {
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
   if (!claimDeparture(DepartureReason.SESSION_EXPIRED)) return;
-  const current = `${globalThis.location.pathname}${globalThis.location.search}`;
-  const next = encodeURIComponent(safeInternalPath(current, Routes.BACKOFFICE));
+  const next = encodeURIComponent(safeInternalPath(pathToReturnTo(), Routes.BACKOFFICE));
+  const reason = isReplacementUnconfirmed() ? SignInReason.ACCESS_UNCONFIRMED : "session-expired";
   // A router is unreachable from here: this is a module-level function inside an
   // infrastructure adapter, so there is no render phase for redirect() and no React
   // context for useRouter(). A full-document navigation is also what this path wants —
@@ -226,35 +223,25 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // wedge this adapter — every later 401 in the document swallowed, no bounce and no signal.
   //
   // Except on the last attempt, where the claim is deliberately kept — see MAX_EXPIRY_BOUNCES.
-  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, (failure) => {
+  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=${reason}`, (failure) => {
     if (BOUNCE_DEMONSTRABLY_STAYED[failure]) bouncesGivenUpOn += 1;
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });
 }
 
-// The server refused this page because the browser's session is not the one it was drawn for any more. Whatever the
-// page shows, and holds unsaved, belongs to the session left behind, so the document is loaded again. The new one
-// starts with no tag and learns the current one, so it cannot be refused for the same reason and reload for ever.
-//
-// It keeps the path and drops the query, because a cursor or a filter there may carry an id of the organization left.
-// A surface showing a once-only credential holds it, as it holds the reload of a replaced credential. A page for whoever
-// has no session yet shows nothing of the one left behind, so it stays and asks who is signed in now.
+// The server refused this page because the browser's session is not the one it was drawn for any more. The document
+// loaded in its place starts with no tag and learns the current one, so it cannot be refused for the same reason and
+// reload for ever. A page for whoever has no session yet shows nothing of the one left behind, so it stays and asks who
+// is signed in now.
 function reloadForTheCurrentSession(): void {
   if (globalThis.window === undefined) return;
   if (isOnACredentialPage()) {
     askWhoIsSignedIn();
     return;
   }
-  const reload = (): void => {
-    if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
-    hardNavigate(
-      safeInternalPath(globalThis.location.pathname, Routes.BACKOFFICE),
-      releaseDeparture,
-    );
-  };
-  if (deferCredentialReplacementReload(reload)) return;
-  reload();
+  noteSessionMoved();
+  if (leaveUnlessKept(() => loadForMovedSession())) noteSessionGone();
 }
 
 function isRefusedAsStale(res: Response, raw: string): boolean {
@@ -395,6 +382,22 @@ function send(
   return fetch(input, { ...init, signal });
 }
 
+function headersFor(init: RequestInit, tag: string | null): Headers {
+  const headers = new Headers(init.headers);
+  const locale = documentLocale();
+  if (locale !== null) headers.set("Accept-Language", locale);
+  if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
+  return headers;
+}
+
+// Only an answer that opened a session for this page names one, so the page goes on in it.
+function adoptSessionOpenedBy(res: Response): void {
+  const tag = res.headers.get(SESSION_TAG_HEADER);
+  if (tag === null) return;
+  rememberSessionTag(tag);
+  endHeldMove();
+}
+
 @injectable()
 export class FetchHttpClient implements HttpClient, FileDownloader {
   // Optional + defaulted so the ~20 direct `new FetchHttpClient()` call sites in
@@ -430,11 +433,8 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     options?: RequestOptions,
     readBody: (res: Response) => Promise<string> = (res) => res.text(),
   ): Promise<ReadResponse> {
-    const locale = documentLocale();
-    const headers = new Headers(init.headers);
-    if (locale !== null) headers.set("Accept-Language", locale);
     const tag = currentSessionTag();
-    if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
+    const headers = headersFor(init, tag);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // An AbortController rather than `AbortSignal.timeout()`: the abort has to be
     // distinguishable from an offline/DNS failure once fetch rejects, and reading the
@@ -455,12 +455,11 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
         options?.onUploadProgress,
         options?.onUploadSent,
       );
-      rememberSessionTag(res.headers.get(SESSION_TAG_HEADER));
-      const token = res.headers.get("X-Debug-Token");
-      if (token) {
-        this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
-      }
-      if (res.status === HttpStatus.UNAUTHORIZED) {
+      // Sent for the session this page had before it changed its own, whose end says nothing about the page now.
+      const isOfAnEarlierSession = tag !== null && tag !== currentSessionTag();
+      adoptSessionOpenedBy(res);
+      this.publishDebugToken(res);
+      if (res.status === HttpStatus.UNAUTHORIZED && !isOfAnEarlierSession) {
         // The 401 still travels back to its caller and still throws: the HTTP contract is
         // unchanged, so no caller has to learn a second failure shape. What stops the error UI
         // painting during the unload window is <SessionExpiryCurtain>, which reads the claim this
@@ -476,7 +475,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
       const raw = await readBody(res);
-      if (isRefusedAsStale(res, raw)) reloadForTheCurrentSession();
+      if (!isOfAnEarlierSession && isRefusedAsStale(res, raw)) reloadForTheCurrentSession();
       return { res, raw };
     } catch (cause) {
       if (options?.signal?.aborted) throw cause;
@@ -504,6 +503,12 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private publishDebugToken(res: Response): void {
+    const token = res.headers.get("X-Debug-Token");
+    if (token === null) return;
+    this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
   }
 
   async get<T>(url: string, validate?: ResponseGuard<T>, options?: RequestOptions): Promise<T> {

@@ -4,5 +4,7 @@ export { Can } from "./Can";
 export { RequireAuth } from "./RequireAuth";
 export { DevSessionSwitcher } from "./DevSessionSwitcher";
 export { MySessions } from "./MySessions";
+export { OrganizationList } from "./OrganizationList";
+export { OrganizationSwitchError } from "./OrganizationSwitchError";
 export { SecuritySignal } from "./SecuritySignal";
 export { RecoveryReadinessProvider } from "./RecoveryReadinessProvider";

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -207,6 +208,7 @@ export function BankAccountEvidenceSection({
   const [eraseTarget, setEraseTarget] = useState<BankAccountEvidence | null>(null);
   const [eraseProblem, setEraseProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
+  useUnsavedWork(busy !== null);
   const [refusal, setRefusal] = useState<DocumentFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);

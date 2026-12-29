@@ -1,3 +1,4 @@
+import { folded } from "@/context/shared/search/domain/folded";
 import type { NavGroup, NavSubItem } from "./backofficeMenu";
 import { isPlannedPath } from "./plannedModules";
 
@@ -53,11 +54,6 @@ function groupEntries(group: NavGroup): Array<Omit<GoToDestination, "isPlanned">
     const section = `${group.label} › ${item.name}`;
     return item.subItems.filter(isPage).map((sub) => ({ name: sub.name, path: sub.path, section }));
   });
-}
-
-/** Case and accents set aside, so "facturacion" finds "Facturación". */
-function folded(text: string): string {
-  return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
 }
 
 /**

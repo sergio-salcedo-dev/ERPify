@@ -86,6 +86,23 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
     }
 
     #[Override]
+    public function refreshForUpdate(OwedAdministratorAlert $alert): ?OwedAdministratorAlert
+    {
+        return $this->rows[(string) $alert->getId()] ?? null;
+    }
+
+    #[Override]
+    public function ofLockoutsForUpdate(string $userId, string $organizationId): ?OwedAdministratorAlert
+    {
+        return \array_find(
+            $this->rows,
+            static fn (OwedAdministratorAlert $alert): bool => $alert->userId() === \strtolower($userId)
+                && $alert->organizationId() === \strtolower($organizationId)
+                && AdministratorAlertKind::SignInLock === $alert->kind(),
+        );
+    }
+
+    #[Override]
     public function deleteAllForUser(string $userId): int
     {
         $deleted = 0;

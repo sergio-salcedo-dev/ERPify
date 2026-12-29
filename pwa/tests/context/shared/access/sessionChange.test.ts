@@ -82,6 +82,15 @@ describe("a sign-out pressed while the session is being replaced", () => {
       (c) => new ApiAcceptInvitationRepository(c).accept({ token: "t", password: "p" }),
     ],
     ["a redeemed recovery secret", (c) => new ApiRedeemRecoverySecretRepository(c).redeem("s")],
+    [
+      "a change of organization",
+      (c) =>
+        new ApiSessionsRepository(c).switchOrganization({
+          id: "m",
+          organizationName: "Sur",
+          active: false,
+        }),
+    ],
     ["a sign-in", (c) => new ApiLoginRepository(c).login({ email: "e", password: "p" })],
   ])("waits for %s to be answered", async (_label, replace) => {
     let answer!: () => void;
@@ -215,7 +224,7 @@ describe("who changes the session", () => {
       turns: source.split("oneSessionChangeAtATime(").length - 1,
     }));
 
-    expect(callers.reduce((sum, { calls }) => sum + calls, 0)).toBeGreaterThanOrEqual(7);
+    expect(callers.reduce((sum, { calls }) => sum + calls, 0)).toBe(changing.length);
     expect(callers.filter(({ calls, turns }) => turns < calls)).toEqual([]);
   });
 });

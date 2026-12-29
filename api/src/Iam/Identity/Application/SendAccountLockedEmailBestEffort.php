@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Closure;
+use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
@@ -32,31 +34,46 @@ final readonly class SendAccountLockedEmailBestEffort
 
     public function send(#[SensitiveParameter] MailRecipient $recipient): bool
     {
-        try {
-            $this->sender->send($recipient);
-
-            return true;
-        } catch (Throwable $throwable) {
-            $this->logger->warning(
-                'Identity locked; lockout notification skipped (send failed).',
-                ['exception' => $throwable],
-            );
-
-            return false;
-        }
+        return $this->attempt(
+            fn () => $this->sender->send($recipient),
+            'Identity locked; lockout notification skipped (send failed).',
+        );
     }
 
-    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): bool
+    public function sendPastLockNotice(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        ?DateTimeImmutable $latestAt,
+    ): bool {
+        return $this->attempt(
+            fn () => $this->sender->sendPastLockNotice($recipient, $latestAt),
+            'Identity was locked; lockout notification skipped (send failed).',
+        );
+    }
+
+    public function sendAdministratorAlert(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        int $lockouts,
+        ?DateTimeImmutable $latestAt,
+    ): bool {
+        return $this->attempt(
+            fn () => $this->sender->sendAdministratorAlert($recipient, $lockouts, $latestAt),
+            'Administrator identity locked; administrator alert skipped (send failed).',
+        );
+    }
+
+    /**
+     * @param Closure(): void $send
+     */
+    private function attempt(Closure $send, string $failure): bool
     {
         try {
-            $this->sender->sendAdministratorAlert($recipient);
+            $send();
 
             return true;
         } catch (Throwable $throwable) {
-            $this->logger->warning(
-                'Administrator identity locked; administrator alert skipped (send failed).',
-                ['exception' => $throwable],
-            );
+            $this->logger->warning($failure, ['exception' => $throwable]);
 
             return false;
         }

@@ -1,3 +1,6 @@
+/** Origin no real deployment can hold, used only to resolve a candidate against. */
+const SENTINEL_ORIGIN = "https://safe-internal-path.invalid";
+
 /**
  * Open-redirect guard for navigation targets that arrive from outside the app
  * (a `?next=` query param, location state, an API payload). Unlike
@@ -15,9 +18,6 @@
  * @param value    Candidate path — typically untrusted.
  * @param fallback Returned when `value` is missing or not a safe in-app path.
  */
-/** Origin no real deployment can hold, used only to resolve a candidate against. */
-const SENTINEL_ORIGIN = "https://safe-internal-path.invalid";
-
 export function safeInternalPath(value: string | null | undefined, fallback: string): string {
   if (typeof value !== "string") return fallback;
   const trimmed = value.trim();
@@ -36,4 +36,9 @@ export function safeInternalPath(value: string | null | undefined, fallback: str
     return fallback;
   }
   return trimmed;
+}
+
+/** The path alone of {@link safeInternalPath}, resolved (`/a/../b` is `/b`), without its query and fragment. */
+export function safeInternalPathname(value: string | null | undefined, fallback: string): string {
+  return new URL(safeInternalPath(value, fallback), SENTINEL_ORIGIN).pathname;
 }

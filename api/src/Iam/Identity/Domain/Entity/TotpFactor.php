@@ -68,6 +68,8 @@ use LogicException;
  * stands above the default threshold rather than being split into an anaemic holder and a policy around it.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same two lifecycles
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") the same two lifecycles
  * @SuppressWarnings("PHPMD.TooManyMethods") the same two lifecycles, with the recovery codes the enabled one carries
  */
 #[ORM\Entity]
@@ -113,6 +115,13 @@ final class TotpFactor extends AggregateRoot
     #[ORM\Column(name: 'second_step_lock_notified_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $secondStepLockNotifiedAt = null;
 
+    /**
+     * How many locks have tripped: the ordinal of the latest is what a notice discharges, since a stored instant cannot
+     * tell two locks inside one second apart.
+     */
+    #[ORM\Column(name: 'second_step_lock_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $secondStepLockSeq = 0;
+
     /** The instant of a lock a recovery code lifted before its notice went out, until a notice tells it. */
     #[ORM\Column(name: 'lifted_lock_untold_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $liftedLockUntoldAt = null;
@@ -126,6 +135,10 @@ final class TotpFactor extends AggregateRoot
 
     #[ORM\Column(name: 'recovery_codes_used_pending_notice', type: Types::INTEGER, options: ['default' => 0])]
     private int $recoveryCodesUsedPendingNotice = 0;
+
+    /** How mailing the owner's notices is going, so ones that keep failing are tried less and less often. */
+    #[ORM\Embedded(class: NoticeRetry::class, columnPrefix: 'notice_')]
+    private NoticeRetry $noticeRetry;
 
     private function __construct(
         string $id,
@@ -145,6 +158,7 @@ final class TotpFactor extends AggregateRoot
         $this->id = $id;
         $this->userId = \strtolower($userId);
         $this->scopeId = \strtolower($scopeId);
+        $this->noticeRetry = new NoticeRetry();
     }
 
     /**
@@ -282,7 +296,9 @@ final class TotpFactor extends AggregateRoot
 
         $this->recoveryCodeDigests = $remaining;
         ++$this->recoveryCodesUsedPendingNotice;
-        $this->liftedLockUntoldAt = $this->untoldLock();
+        $this->liftedLockUntoldAt = $this->awaitsInForceLockNotice()
+            ? $this->secondStepLockedAt
+            : $this->liftedLockUntoldAt;
         $this->secondStepLockedAt = null;
         $this->secondStepLockNotifiedAt = null;
         $this->clearRefusals($at);
@@ -332,6 +348,7 @@ final class TotpFactor extends AggregateRoot
 
         $this->secondStepLockedAt = $at;
         $this->secondStepLockNotifiedAt = null;
+        ++$this->secondStepLockSeq;
 
         return true;
     }
@@ -344,35 +361,30 @@ final class TotpFactor extends AggregateRoot
     /** Whether a lock has not been told to its owner yet: the one in force, or one a recovery code lifted first. */
     public function awaitsLockNotice(): bool
     {
-        return $this->untoldLock() instanceof DateTimeImmutable;
+        return $this->awaitsInForceLockNotice() || $this->liftedLockUntoldAt instanceof DateTimeImmutable;
     }
 
-    /** The instant of the lock a notice owes: the one in force when it is untold, else a lifted one still untold. */
-    public function untoldLock(): ?DateTimeImmutable
+    /** The ordinal of the lock a notice owes, or `null`: the latest, in force or lifted. */
+    public function untoldLock(): ?int
     {
-        return $this->awaitsInForceLockNotice() ? $this->secondStepLockedAt : $this->liftedLockUntoldAt;
+        return $this->awaitsLockNotice() ? $this->secondStepLockSeq : null;
     }
 
     /**
-     * Stamps the notice of `$noticedLock`: the lock in force when it is that one, and a lifted lock at or before it;
-     * a lock tripped again since keeps owing its own notice.
+     * Discharges the lock whose ordinal is `$noticedLock` and any before it. When another has tripped since, a recovery
+     * code lifted the noticed one first: what it left owed goes and the later lock keeps owing its own notice.
      */
-    public function markLockNoticeSent(DateTimeImmutable $noticedLock, DateTimeImmutable $at): void
+    public function markLockNoticeSent(int $noticedLock, DateTimeImmutable $at): void
     {
-        $lifted = $this->liftedLockUntoldAt;
+        $isLatest = $this->secondStepLockSeq === $noticedLock;
+        $isLocked = $this->isSecondStepLocked();
 
-        if ($lifted instanceof DateTimeImmutable && $lifted <= $noticedLock) {
-            $this->liftedLockUntoldAt = null;
-            $this->updatedAt = $at;
-        }
-
-        $lockedAt = $this->secondStepLockedAt;
-
-        if (!$lockedAt instanceof DateTimeImmutable || $lockedAt->format('U.u') !== $noticedLock->format('U.u')) {
+        if (!$isLatest && !$isLocked) {
             return;
         }
 
-        $this->secondStepLockNotifiedAt = $at;
+        $this->liftedLockUntoldAt = null;
+        $this->secondStepLockNotifiedAt = $isLatest && $isLocked ? $at : $this->secondStepLockNotifiedAt;
         $this->updatedAt = $at;
     }
 
@@ -392,6 +404,24 @@ final class TotpFactor extends AggregateRoot
     {
         $this->clearedFailuresPendingNotice = \max(0, $this->clearedFailuresPendingNotice - $told);
         $this->updatedAt = $at;
+    }
+
+    /** Whether the notices owed are put off past `$now`, because mailing them failed. */
+    public function holdsNoticesAt(DateTimeImmutable $now): bool
+    {
+        return $this->noticeRetry->holdsAt($now);
+    }
+
+    /** Counts a try at `$at` that left something untold and puts the next one off; what is owed stays owed. */
+    public function recordUndeliveredNotice(DateTimeImmutable $at): void
+    {
+        $this->noticeRetry->recordFailure($at);
+        $this->updatedAt = $at;
+    }
+
+    public function recordNoticesDelivered(): void
+    {
+        $this->noticeRetry->clear();
     }
 
     public function secondStepLockedAt(): ?DateTimeImmutable

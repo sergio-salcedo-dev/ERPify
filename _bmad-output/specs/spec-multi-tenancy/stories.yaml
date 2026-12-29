@@ -135,8 +135,8 @@
     Show the active organization and, for a person with several, a switcher that reloads data and
     realtime subscriptions (CAP-8).
   invoke_dev_with: >-
-    Only if mt-12 shipped. Acceptance in story-plan.md (mt-13). English copy, a route title for any new
-    route, generated API types only.
+    Only if mt-12 shipped. Acceptance in story-plan.md (mt-13). Copy in both catalogues (es, en), a route
+    title for any new route, generated API types only.
 - id: "mt-14"
   title: Removal of a person from one organization
   description: >-

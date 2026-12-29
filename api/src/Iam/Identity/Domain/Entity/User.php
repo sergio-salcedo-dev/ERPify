@@ -17,6 +17,8 @@ use Erpify\Iam\Identity\Domain\Event\UserLocked;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\LockoutAlertPace;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use SensitiveParameter;
@@ -114,18 +116,32 @@ final class User extends AggregateRoot
     #[ORM\Column(name: 'lockout_notified_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
 
+    /** The ordinal of the last lockout the owner was told about, `0` if none; one tripped meanwhile stays owed. */
+    #[ORM\Column(name: 'lockout_notified_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $lockoutNotifiedSeq = 0;
+
+    /** How mailing the owner's notice is going, so one that keeps failing is tried less and less often. */
+    #[ORM\Embedded(class: NoticeRetry::class, columnPrefix: 'lockout_notice_')]
+    private NoticeRetry $lockoutNoticeRetry;
+
     /**
-     * How many lockouts have tripped: the ordinal of the latest is the identity of the lockout the administrators of
-     * this person's organizations may be owed an alert about. It counts everybody's, because whether this person
-     * administers anything is a question about an organization and the failed sign-in names none; the sweep that reads
-     * it answers that. So the request does the same work for an administrator as for anyone else and mails nothing.
-     * An ordinal rather than an instant because a stored instant has one-second
-     * resolution, and two lockouts inside one second would read as one. Untouched by {@see clearLockout()}, so a
-     * lock lifted before the maintenance tick — by an unlock, a password reset, a redeemed recovery secret, a
-     * password change — is still alerted.
+     * How many lockouts have tripped: the ordinal of the latest is the identity of the lockout its owner is owed a
+     * notice about and the administrators of this person's organizations may be owed an alert about. It counts
+     * everybody's, because whether this person administers anything is a question about an organization and the failed
+     * sign-in names none; the sweep that reads it answers that. So the request does the same work for an administrator
+     * as for anyone else and mails nothing. An ordinal rather than an instant because a stored instant has one-second
+     * resolution, and two lockouts inside one second would read as one. Untouched by {@see clearLockout()}, so a lock
+     * lifted before the maintenance tick — by an unlock, a password reset, a redeemed recovery secret, a password
+     * change — is still alerted.
      */
     #[ORM\Column(name: 'lockout_seq', type: Types::INTEGER, options: ['default' => 0])]
     private int $lockoutSeq = 0;
+
+    /**
+     * When the latest lockout tripped. {@see $lockedUntil} cannot say it, because lifting the lock drops that.
+     */
+    #[ORM\Column(name: 'last_lockout_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $lastLockoutAt = null;
 
     /**
      * The ordinal of the last lockout already dealt with, `0` if none: discharging it covers exactly that one, so
@@ -137,11 +153,15 @@ final class User extends AggregateRoot
 
     /**
      * When the administrators of this person's organizations were last owed an alert about a lockout, or `null` if
-     * never: the once-a-day window of that alert. Lives on the subject's own row for the reason
-     * {@see $lockoutNotifiedAt} does.
+     * never: the start of the wait before the next ({@see LockoutAlertPace}). Lives on the subject's own row for the
+     * reason {@see $lockoutNotifiedAt} does.
      */
     #[ORM\Column(name: 'lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lockoutAlertedAt = null;
+
+    /** The place of that alert in its run, which decides how long the next one waits. */
+    #[ORM\Column(name: 'lockout_alert_run', type: Types::INTEGER, options: ['default' => 0])]
+    private int $lockoutAlertRun = 0;
 
     /**
      * The opaque id of the avatar `Shared/Images` stores, never a reference to its row: no `ManyToOne` and no
@@ -170,6 +190,7 @@ final class User extends AggregateRoot
         $this->id = $id;
         $this->email = Email::from($email)->toString();
         $this->passwordHash = $password?->toString();
+        $this->lockoutNoticeRetry = new NoticeRetry();
     }
 
     /**
@@ -265,7 +286,8 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Retires the identity: `ACTIVE → DEACTIVATED`.
+     * Retires the identity: `ACTIVE → DEACTIVATED`. Its owner is told of no lockout from here on: the account they
+     * would be asked to look after is over.
      *
      * @throws InvalidIdentityTransition when the identity is not `ACTIVE`
      */
@@ -274,6 +296,8 @@ final class User extends AggregateRoot
         $this->guardTransitionTo(IdentityStatus::DEACTIVATED, IdentityStatus::ACTIVE);
 
         $this->status = IdentityStatus::DEACTIVATED;
+        $this->lockoutNotifiedSeq = $this->lockoutSeq;
+        $this->lockoutNoticeRetry->clear();
         $this->updatedAt = SystemClock::now();
 
         $this->record(new UserDeactivated($this->id(), null, $this->updatedAt));
@@ -337,6 +361,7 @@ final class User extends AggregateRoot
             $this->lockedUntil = $now->add(new DateInterval(self::LOCK_DURATION));
 
             ++$this->lockoutSeq;
+            $this->lastLockoutAt = $now;
 
             $this->record(new UserLocked($this->id(), $this->lockedUntil));
         }
@@ -345,29 +370,34 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Whether the owner still has to be told that this identity is locked at `$now`, given notices older than
-     * `$staleFrom` no longer count.
+     * The ordinal of the lockout the owner still has to be told about, or `null`: one they were not told about, with
+     * the last notice out of its window (notices older than `$staleFrom` no longer count) and none put off past
+     * `$now` by a failure. Only an `ACTIVE` identity's owner has an account to look after. Whether the lock still
+     * holds does not matter here, only to what the notice says: a lock lasts fifteen minutes, and a mail server that
+     * is down for longer than that would otherwise lose the news of it.
      *
      * **The whole rule lives here and nowhere else** — the sweep's query selects candidates and never
      * restates the policy, because a `WHERE` clause that quietly stops matching removes rows this method is
      * then never asked about, and no test over it could notice.
-     *
-     * Each conjunct answers a reachable path: `ACTIVE` because {@see deactivate()} leaves
-     * `lockedUntil` standing, so a retired account would otherwise be told it was locked; still-locked
-     * because {@see clearLockout()} spares the stamp, so an owner who signs in between the query and this
-     * check would get a false notice *and* burn a day of their budget; stale because that is the window.
      */
-    public function awaitsLockoutNoticeAt(DateTimeImmutable $now, DateTimeImmutable $staleFrom): bool
+    public function lockoutOwedToOwner(DateTimeImmutable $now, DateTimeImmutable $staleFrom): ?int
     {
-        if (IdentityStatus::ACTIVE !== $this->status || !$this->isLockedAt($now)) {
-            return false;
+        $notifiedAt = $this->lockoutNotifiedAt;
+
+        if (IdentityStatus::ACTIVE !== $this->status || $this->lockoutSeq <= $this->lockoutNotifiedSeq) {
+            return null;
         }
 
-        return !$this->lockoutNotifiedAt instanceof DateTimeImmutable || $this->lockoutNotifiedAt < $staleFrom;
+        if ($this->lockoutNoticeRetry->holdsAt($now)) {
+            return null;
+        }
+
+        return $notifiedAt instanceof DateTimeImmutable && $notifiedAt >= $staleFrom ? null : $this->lockoutSeq;
     }
 
     /**
-     * Stamps the instant the owner was notified, so the next sweep inside the window suppresses itself. No
+     * Discharges the lockouts up to `$ordinal`, the one the notice reported, and stamps the instant the owner was
+     * notified, so the next sweep inside the window suppresses itself. No
      * domain event: the fact worth replaying is the lock {@see recordFailedAttempt()} already emitted, and an
      * event per delivery would add an `event_store` row for every mail sent.
      *
@@ -377,31 +407,65 @@ final class User extends AggregateRoot
      * Leaves `updatedAt` alone, as its sibling lockout mutators do: it is the keyset sort key of the user
      * register, so an unattended mailer touching it would shift rows under an open cursor.
      */
-    public function markLockoutNotified(DateTimeImmutable $at): void
+    public function markLockoutNotified(int $ordinal, DateTimeImmutable $at): void
     {
+        $this->lockoutNotifiedSeq = \max($this->lockoutNotifiedSeq, $ordinal);
         $this->lockoutNotifiedAt = $at;
+        $this->lockoutNoticeRetry->clear();
     }
 
     /**
-     * The ordinal of the lockout still to be dealt with now, or `null`: one not yet discharged, with the last alert out
-     * of its window (alerts older than `$staleFrom` no longer count). A lockout inside the window stays owed rather
-     * than dropped, so the next alert — a day after the last at the earliest — reports it. Whether the lock still
-     * holds does not matter: what is reported is that it was locked.
+     * Counts a notice that did not reach the owner at `$at` and puts the next one off; what is owed stays owed. Nothing
+     * is counted when a deactivation has discharged it meanwhile, or it would be reported as failing for ever.
      */
-    public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?int
+    public function recordUndeliveredLockoutNotice(DateTimeImmutable $at): void
+    {
+        if ($this->lockoutSeq > $this->lockoutNotifiedSeq) {
+            $this->lockoutNoticeRetry->recordFailure($at);
+        }
+    }
+
+    /**
+     * The lockouts still to be dealt with at `$now`, or `null`: those not yet discharged, once the wait after the last
+     * alert is over ({@see LockoutAlertPace}). One inside the wait stays owed rather than dropped, so the next alert
+     * reports it with the others it held. Whether the lock still holds does not matter: what is reported is that it
+     * was locked.
+     */
+    public function lockoutsOwedToAdministrators(DateTimeImmutable $now): ?OwedLockouts
     {
         $alertedAt = $this->lockoutAlertedAt;
+        $count = $this->lockoutSeq - $this->lockoutReportedSeq;
 
-        if ($this->lockoutSeq <= $this->lockoutReportedSeq) {
+        if (0 >= $count) {
             return null;
         }
 
-        return $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom ? null : $this->lockoutSeq;
+        if (
+            $alertedAt instanceof DateTimeImmutable
+            && !LockoutAlertPace::allowsAnotherAt($now, $alertedAt, $this->lockoutAlertRun)
+        ) {
+            return null;
+        }
+
+        return new OwedLockouts($this->lockoutSeq, $count, $this->latestLockoutAt());
+    }
+
+    /**
+     * When the latest lockout tripped, or `null` when that is not known. The expiry of a lock tells when it tripped,
+     * and is the better witness when it is the later: a release that keeps no instant of its own may have set it.
+     */
+    public function latestLockoutAt(): ?DateTimeImmutable
+    {
+        $tripped = $this->lockedUntil?->sub(new DateInterval(self::LOCK_DURATION));
+
+        return $tripped instanceof DateTimeImmutable && $tripped > $this->lastLockoutAt
+            ? $tripped
+            : $this->lastLockoutAt;
     }
 
     /**
      * Discharges the lockouts up to `$ordinal` with nobody to tell: never one tripped since, and never below one
-     * already discharged. It opens no window, because nobody heard: a person who becomes an administrator and is locked
+     * already discharged. It starts no wait, because nobody heard: a person who becomes an administrator and is locked
      * the same day is alerted about. Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its reason.
      */
     public function dischargeLockout(int $ordinal): void
@@ -410,12 +474,13 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Discharges them as {@see dischargeLockout()} does, now that an alert is owed about them, and opens the window at
-     * `$at`.
+     * Discharges them as {@see dischargeLockout()} does, now that an alert is owed about them, and starts the wait
+     * before the next at `$at`.
      */
     public function markLockoutAlertOwed(int $ordinal, DateTimeImmutable $at): void
     {
         $this->dischargeLockout($ordinal);
+        $this->lockoutAlertRun = LockoutAlertPace::next($at, $this->lockoutAlertedAt, $this->lockoutAlertRun);
         $this->lockoutAlertedAt = $at;
     }
 
@@ -447,9 +512,10 @@ final class User extends AggregateRoot
     }
 
     /**
-     * The instant the current lockout expires, or `null` when the identity is not locked. Read by
-     * {@see \Erpify\Iam\Identity\Application\NotifyLockedIdentities} once {@see awaitsLockoutNoticeAt()} has
-     * already confirmed the identity is locked, to record what expiry the notified owner was told about.
+     * The instant the latest lockout expires or expired; `null` when there was none, when it was lifted, and once a
+     * failed attempt after it lapsed starts a new run. Read by
+     * {@see \Erpify\Iam\Identity\Application\NotifyLockedIdentities}, to record the expiry of the lockout the owner
+     * was told about when it is still known.
      */
     public function lockedUntil(): ?DateTimeImmutable
     {

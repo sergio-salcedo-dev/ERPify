@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
 use Closure;
+use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender;
@@ -30,6 +31,7 @@ use Symfony\Component\Mime\Email;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one case per mail, so every sender is here
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") and so is every mail
  */
 #[CoversClass(SymfonyAccountLockedEmailSender::class)]
 #[CoversClass(SymfonyPasswordChangedEmailSender::class)]
@@ -188,6 +190,25 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             ],
         ];
 
+        yield from self::noticesOfTheLockout();
+        yield from self::alertsOfTheLockout();
+
+        yield from self::noticesOfTheSecondStep();
+
+        yield from self::noticesOfTheRecoveryCodes();
+
+        yield from self::noticesOfTheSecondFactor();
+    }
+
+    /**
+     * @return iterable<string, array{
+     *     Closure(CapturingMailer, MailLocale, MailRecipient): void,
+     *     array{string, string},
+     *     array{string, string},
+     * }>
+     */
+    private static function noticesOfTheLockout(): iterable
+    {
         yield 'the account locked' => [
             self::lockout(static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender->send($to)),
             ['Your ERPify account has been temporarily locked', 'Contact ' . MailBench::FROM . ' if you need help.'],
@@ -197,10 +218,59 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             ],
         ];
 
+        yield 'the account that was locked' => [
+            self::lockout(
+                static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
+                    ->sendPastLockNotice($to, null),
+            ),
+            ['Your ERPify account was temporarily locked', 'It is no longer locked.'],
+            ['Tu cuenta de ERPify estuvo bloqueada temporalmente', 'Ya no está bloqueada.'],
+        ];
+
+        yield 'the account that was locked, and when' => [
+            self::lockout(
+                static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
+                    ->sendPastLockNotice($to, new DateTimeImmutable('2041-03-07T10:15:20+00:00')),
+            ),
+            ['Your ERPify account was temporarily locked', 'The latest lock was on 2041-03-07 10:15 UTC.'],
+            ['Tu cuenta de ERPify estuvo bloqueada temporalmente', 'El último bloqueo fue el 2041-03-07 10:15 UTC.'],
+        ];
+
+        yield 'the account that was locked, and what to do' => [
+            self::lockout(
+                static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
+                    ->sendPastLockNotice($to, null),
+            ),
+            ['Your ERPify account was temporarily locked', 'If this was not you: sign in, review your active sessions'],
+            ['Tu cuenta de ERPify estuvo bloqueada temporalmente', 'Si no has sido tú: inicia sesión, revisa tus'],
+        ];
+    }
+
+    /**
+     * @return iterable<string, array{
+     *     Closure(CapturingMailer, MailLocale, MailRecipient): void,
+     *     array{string, string},
+     *     array{string, string},
+     * }>
+     */
+    private static function alertsOfTheLockout(): iterable
+    {
+        yield 'the administrator account locked, at an instant not known' => [
+            self::lockout(
+                static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
+                    ->sendAdministratorAlert($to, 2, null),
+            ),
+            ['An ERPify administrator account was temporarily locked', 'This alert stands for 2 lockouts.'],
+            [
+                'Una cuenta de administrador de ERPify se ha bloqueado temporalmente',
+                'Este aviso corresponde a 2 bloqueos.',
+            ],
+        ];
+
         yield 'the administrator account locked' => [
             self::lockout(
                 static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
-                    ->sendAdministratorAlert($to),
+                    ->sendAdministratorAlert($to, 2, new DateTimeImmutable('2041-03-07T10:15:20+00:00')),
             ),
             [
                 'An ERPify administrator account was temporarily locked',
@@ -212,11 +282,21 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             ],
         ];
 
-        yield from self::noticesOfTheSecondStep();
+        $repeated = [
+            1 => ['stands for one lockout, on 2041-', 'corresponde a un bloqueo, del 2041-'],
+            2 => ['stands for 2 lockouts, the latest on 2041-', 'corresponde a 2 bloqueos, el más reciente del 2041-'],
+        ];
 
-        yield from self::noticesOfTheRecoveryCodes();
-
-        yield from self::noticesOfTheSecondFactor();
+        foreach ($repeated as $lockouts => [$english, $spanish]) {
+            yield \sprintf('the administrator account locked, times: %d', $lockouts) => [
+                self::lockout(
+                    static fn (SymfonyAccountLockedEmailSender $sender, MailRecipient $to) => $sender
+                        ->sendAdministratorAlert($to, $lockouts, new DateTimeImmutable('2041-03-07T10:15:20+00:00')),
+                ),
+                ['An ERPify administrator account was temporarily locked', $english . '03-07 10:15 UTC.'],
+                ['Una cuenta de administrador de ERPify se ha bloqueado temporalmente', $spanish . '03-07 10:15 UTC.'],
+            ];
+        }
     }
 
     /**

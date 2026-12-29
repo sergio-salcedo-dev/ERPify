@@ -192,6 +192,7 @@ function PasswordProofForm({
     formState: { errors, isSubmitting },
   } = useZodForm<ConfirmCurrentPasswordFormValues>(ConfirmCurrentPasswordSchema, {
     defaultValues: { currentPassword: "", code: "" },
+    losesNothing: true,
   });
 
   const focusCode = useCallback(() => setFocus("code"), [setFocus]);
