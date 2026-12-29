@@ -17,7 +17,7 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
@@ -35,7 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Drives the public accept endpoint end-to-end against REAL Postgres and the real firewall. Proves the happy
- * path activates the identity, retires the invitation and mints exactly one session (Security::login fires the
+ * path creates the account, retires the invitation and mints exactly one session (Security::login fires the
  * login path once), that all six dead-token cases collapse to one uniform 400 invalid-token, and that a
  * cross-site POST is rejected 403 without mutation.
  *
@@ -95,7 +95,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testAcceptingActivatesTheIdentityRetiresTheInvitationAndMintsExactlyOneSession(): void
+    public function testAcceptingCreatesTheAccountRetiresTheInvitationAndMintsExactlyOneSession(): void
     {
         [$userId, $token] = $this->seedSentInvitation();
 
@@ -117,18 +117,27 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
     }
 
     /**
-     * The state a suspension committed between the accept and the sign-in leaves behind, set beforehand: the accept
-     * reads the identity and the invitation, and the membership is weighed by the mint alone.
+     * The state a suspension committed between the accept and the sign-in leaves behind. A trigger writes it with the
+     * membership, which the acceptance creates and only the mint weighs.
      */
     public function testAPersonSuspendedMeanwhileIsToldThatNoSessionWasOpened(): void
     {
         [$userId, $token] = $this->seedSentInvitation();
-        OwnerConnection::beside($this->connection)->executeStatement(
-            "UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)",
-            ['id' => $userId],
+        $owner = OwnerConnection::beside($this->connection);
+        $owner->executeStatement(<<<'SQL'
+            CREATE FUNCTION suspended_meanwhile() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN NEW.status := 'SUSPENDED'; RETURN NEW; END $$
+            SQL);
+        $owner->executeStatement(
+            'CREATE TRIGGER suspended_meanwhile BEFORE INSERT ON membership '
+            . 'FOR EACH ROW EXECUTE FUNCTION suspended_meanwhile()',
         );
 
-        $this->post($token, self::ORIGIN);
+        try {
+            $this->post($token, self::ORIGIN);
+        } finally {
+            $owner->executeStatement('DROP FUNCTION suspended_meanwhile CASCADE');
+        }
 
         $this->assertStatus(Response::HTTP_OK);
         $this->assertJsonStringEqualsJsonString(
@@ -209,9 +218,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $this->assertStatus(Response::HTTP_FORBIDDEN);
 
         $this->service(EntityManagerInterface::class)->clear();
-        $user = $this->service(UserRepository::class)->findById($userId);
-        $this->assertInstanceOf(User::class, $user);
-        $this->assertSame(IdentityStatus::INVITED, $user->status());
+        $this->assertNotInstanceOf(User::class, $this->service(UserRepository::class)->findById($userId));
         $this->assertSame([], $this->service(SessionRepository::class)->findByUserId($userId));
     }
 
@@ -245,30 +252,30 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
     }
 
     /**
-     * @return array{0: string, 1: string} the invited user id and the raw `<invitationId>.<secret>` token
+     * @return array{0: string, 1: string} the id the invitee will have and the raw `<invitationId>.<secret>` token
      */
     private function seedSentInvitation(?DateTimeImmutable $expiresAt = null): array
     {
-        $userId = Uuid::generate();
         // UUIDv7 shares a timestamp prefix between close-in-time mints, so the whole id (dashes stripped) is the
         // only collision-free local part when a single test seeds several invitees.
-        $email = \sprintf('invitee-%s@erpify.test', \str_replace('-', '', $userId));
-
-        $this->service(UserRepository::class)->save(User::invite($userId, $email));
-        $this->service(MembershipRepository::class)->save(
-            Membership::grant(Uuid::generate(), $userId, $this->organizationId),
-        );
+        $invitationId = Uuid::generate();
+        $email = \sprintf('invitee-%s@erpify.test', \str_replace('-', '', $invitationId));
 
         $generated = SingleUseToken::mint(
             $expiresAt ?? $this->service(Clock::class)->now()->add(new DateInterval('P3D')),
         );
-        $invitationId = Uuid::generate();
-        $invitation = Invitation::create($invitationId, $this->organizationId, $userId, $generated->token);
+        $invitation = Invitation::create(
+            $invitationId,
+            $this->organizationId,
+            $email,
+            $generated->token,
+            Role::VIEWER,
+        );
         $invitation->markSent();
         $invitation->pullDomainEvents();
         $this->seedInvitation($invitation);
 
-        return [$userId, $invitationId . '.' . $generated->plaintext()];
+        return [$invitation->invitedUserId(), $invitationId . '.' . $generated->plaintext()];
     }
 
     /**

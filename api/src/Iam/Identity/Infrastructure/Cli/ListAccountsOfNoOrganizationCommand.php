@@ -61,6 +61,7 @@ final class ListAccountsOfNoOrganizationCommand extends Command
             'None of them can sign in, and no administrator sees them. Decide each one:',
             'it is of an organization: `identity:membership:grant <id> --organization=<its id> --role=<role>`;',
             'it is of none: `identity:gdpr:erase-subject <id>`.',
+            'An INVITED or REVOKED one never had a password and is given to nobody: erase it, or invite its address.',
         ]);
 
         return Command::FAILURE;

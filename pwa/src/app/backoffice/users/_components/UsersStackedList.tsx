@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
@@ -24,6 +25,8 @@ interface UsersStackedListProps {
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
   onInvitationActionFailed: (problem: ProblemDetails) => void;
+  /** Takes the focus after a revocation, whose row is gone. */
+  focusOnRevoked: RefObject<HTMLElement | null>;
   className?: string;
 }
 
@@ -42,6 +45,7 @@ export function UsersStackedList({
   density = "compact",
   onInvitationChanged,
   onInvitationActionFailed,
+  focusOnRevoked,
   className,
 }: Readonly<UsersStackedListProps>) {
   const t = useTranslations("users");
@@ -120,6 +124,7 @@ export function UsersStackedList({
               surface="stacked"
               onInvitationChanged={onInvitationChanged}
               onInvitationActionFailed={onInvitationActionFailed}
+              focusOnRevoked={focusOnRevoked}
               className="relative z-10 flex-none"
             />
           </li>

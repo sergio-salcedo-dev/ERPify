@@ -1,14 +1,14 @@
 Feature: Invite a member from the console
   As an administrator
   In order to onboard people without minting credentials directly
-  I need one authenticated alta that provisions an INVITED identity, emails the accept link, and refuses
+  I need one authenticated alta that records whom the organization invites, emails the accept link, and refuses
   anyone but an administrator or a malformed payload before it ever touches the domain
 
   Background:
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
 
-  Scenario: An administrator invites a new member and the identity is provisioned INVITED
+  Scenario: An administrator invites a new member and nobody exists until they accept
     Given I am logged in as an administrator
     And the stored events are cleared
     And I reset the stats for all doctrine connections
@@ -21,8 +21,12 @@ Feature: Invite a member from the console
     """
     Then the response status code should be 201
     And the response should be empty
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'newbie@erpify.test' AND status = 'INVITED'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'newbie@erpify.test' AND roles::text LIKE '%EDITOR%' AND status = 'SENT'"
     And there should have 1 records in SQL result
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'newbie@erpify.test'"
+    And there should have 0 records in SQL result
+    And I execute the SQL query "SELECT m.id FROM membership m JOIN iam_invitation i ON i.invited_user_id = m.user_id WHERE i.address = 'newbie@erpify.test'"
+    And there should have 0 records in SQL result
     # Both invitation events land on the outbox inside the same transaction that persists the aggregate; the
     # plaintext accept token rides only in the email, never in an event.
     And there should be 1 event stored named "erpify.iam.invitation.created"
@@ -31,27 +35,23 @@ Feature: Invite a member from the console
     And 1 notification email was sent
     And The notification email subject should be equal to "Your ERPify invitation"
     And The notification email recipient should be "newbie@erpify.test"
-    # The roles an invitation grants are recorded against the invited subject, so the console's two delegation
-    # paths leave the same kind of evidence: without it, minting a second administrator off the record would be
-    # a matter of inviting one rather than promoting one.
-    # `resource_id` is asserted, not just the metadata: without it the row could name the acting administrator
-    # as its subject and the scenario would still pass, which is the half of the claim that matters.
-    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_GRANTED' AND level = 'security' AND resource_type = 'User' AND resource_id = (SELECT id FROM identity_user WHERE email = 'newbie@erpify.test') AND metadata = jsonb_build_object('previous_roles', jsonb_build_array(), 'new_roles', jsonb_build_array('EDITOR'))"
+    # The roles an invitation offers are recorded in the shape a change of roles is, so that minting a second
+    # administrator off the record is not a matter of inviting one rather than promoting one. The row is about the
+    # invitation: there is nobody it could be about yet, and it must not say whether the address has an account.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_REQUESTED' AND level = 'security' AND resource_type = 'Invitation' AND resource_id = (SELECT id FROM iam_invitation WHERE address = 'newbie@erpify.test') AND metadata = jsonb_build_object('previous_roles', jsonb_build_array(), 'new_roles', jsonb_build_array('EDITOR'))"
     And there should have 1 records in SQL result
-    # The wrapped write's query budget (auth/admission lookups are excluded from the counter): the atomic
-    # onboarding funnels through three contexts — identity, membership and invitation — and each aggregate's
-    # domain events are appended to the event store inside the same transaction, so the count is well above a
-    # single-table create. Exactly ONE of these is an `audit_log` write, the role-grant row above, written
-    # synchronously because it is `security`; no CDC row joins it, since only Bank and BankAccount are
-    # `AuditedEntity` and the generic access hook audits GET.
-    # A ceiling (the transaction measured 31 when written: the address is held and looked up first), not an equality: the aim is to catch an N+1, not
-    # to couple this scenario to every cross-cutting write the transaction folds in.
-    And at most 34 requests got executed only for doctrine connection "default"
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'INVITATION_CREATED' AND resource_id = (SELECT id FROM iam_invitation WHERE address = 'newbie@erpify.test')"
+    And there should have 1 records in SQL result
+    # The wrapped write's query budget (auth/admission lookups are excluded from the counter): the address held and
+    # looked up among the organization's people, the invitation, its two events appended and projected inside the
+    # request, and its two audit rows. An equality, because the address of somebody who has an account elsewhere is
+    # asserted below at the same number: one statement more there would be a way to tell the two apart.
+    And 26 requests got executed only for doctrine connection "default"
     # The envelope, asserted against the stored row rather than against the emitting code: the subject of an
-    # invitation event is the invited user, the payload is empty, and the schema version says so. Placed after
-    # the query budget above so these reads cannot move it. The empty payload is `{}`: the store writes both
-    # JSON columns as an object, never as the `[]` an empty PHP array would encode to.
-    And I execute the SQL query "SELECT 1 FROM event_store WHERE event_name = 'erpify.iam.invitation.created' AND aggregate_id = (SELECT id FROM identity_user WHERE email = 'newbie@erpify.test') AND payload = '{}'::jsonb AND event_version = 2"
+    # invitation event is whoever is invited, by the id they would be created with, the payload is empty, and the
+    # schema version says so. Placed after the query budget above so these reads cannot move it. The empty
+    # payload is `{}`: the store writes both JSON columns as an object, never as the `[]` an empty PHP array would encode to.
+    And I execute the SQL query "SELECT 1 FROM event_store WHERE event_name = 'erpify.iam.invitation.created' AND aggregate_id = (SELECT invited_user_id FROM iam_invitation WHERE address = 'newbie@erpify.test') AND payload = '{}'::jsonb AND event_version = 2"
     And there should have 1 records in SQL result
     # The half that matters: the invitation id is the selector of the acceptance link and keys its accept
     # budget, so no invitation event may be stored under it. Without this row the assertion above would still
@@ -82,7 +82,7 @@ Feature: Invite a member from the console
     And the response should be empty
     # `roles::text LIKE` rather than a jsonb containment test, because the step matcher reads its argument
     # from a double-quoted string and a JSON array literal would have to embed quotes inside it.
-    And I execute the SQL query "SELECT id FROM membership WHERE roles::text LIKE '%ADMIN%' AND user_id = (SELECT id FROM identity_user WHERE email = 'second-admin@erpify.test' AND status = 'INVITED')"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE roles::text LIKE '%ADMIN%' AND address = 'second-admin@erpify.test' AND status = 'SENT'"
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.invitation.sent"
 
@@ -102,7 +102,7 @@ Feature: Invite a member from the console
     And the JSON node "type" should be equal to "forbidden"
     And there should be 0 events stored named "erpify.iam.invitation.created"
     And 0 notification emails were sent
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'blocked-invite@erpify.test'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'blocked-invite@erpify.test'"
     And there should have 0 records in SQL result
 
   Scenario Outline: A malformed alta is refused 422 before the domain, with no write
@@ -118,7 +118,7 @@ Feature: Invite a member from the console
     And the JSON node "type" should be equal to "validation-failed"
     And there should be 0 events stored named "erpify.iam.invitation.created"
     And 0 notification emails were sent
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = '<email>'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = '<email>'"
     And there should have 0 records in SQL result
 
     # The two object bodies carry a legal role under a key. Every member-level constraint accepts them, so only
@@ -133,14 +133,15 @@ Feature: Invite a member from the console
       | email key     | candidate@erpify.test | { "email": "candidate@erpify.test", "roles": {"email": "EDITOR"} }                                  |
       | over the cap  | candidate@erpify.test | { "email": "candidate@erpify.test", "roles": ["VIEWER","EDITOR","MANAGER","ADMIN","AUDIT_READER","VIEWER"] } |
 
-  Scenario: Re-inviting an email already in use is refused 422 with no partial write
+  # Of the organization's own people: a member and somebody it is waiting for alike.
+  Scenario Outline: Inviting an address the organization has already is refused 422 with no partial write
     Given I am logged in as an administrator
     And the stored events are cleared
     And I reset the stats for all doctrine connections
     When I send a POST request to "/backoffice/invitations" with body:
     """
     {
-      "email": "admin@erpify.test",
+      "email": "<email>",
       "roles": ["VIEWER"]
     }
     """
@@ -150,10 +151,40 @@ Feature: Invite a member from the console
     And there should be 0 events stored named "erpify.iam.invitation.created"
     And 0 notification emails were sent
 
+    Examples:
+      | email             |
+      | admin@erpify.test |
+      | IRIS@erpify.test  |
+
+  # An address that has an account elsewhere is invited like any other: the answer, the mail and what the
+  # organization can read afterwards say nothing of the account.
+  Scenario: Inviting somebody who has an account in no way of this organization's answers as for anybody
+    Given I am logged in as an administrator
+    And I execute the SQL query "INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fb02', 'elsewhere@erpify.test', 'x', 'ACTIVE', 0, NOW(), NOW())" on connection "seed"
+    And I reset the stats for all doctrine connections
+    When I send a POST request to "/backoffice/invitations" with body:
+    """
+    {
+      "email": "elsewhere@erpify.test",
+      "roles": ["VIEWER"]
+    }
+    """
+    Then the response status code should be 201
+    And the response should be empty
+    And 26 requests got executed only for doctrine connection "default"
+    And 1 notification email was sent
+    And The notification email subject should be equal to "Your ERPify invitation"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'elsewhere@erpify.test' AND invited_user_id <> '0190f200-0000-7000-8000-00000000fb02'"
+    And there should have 1 records in SQL result
+    And I send a "GET" request to "/backoffice/users?limit=100"
+    And the response should not contain "0190f200-0000-7000-8000-00000000fb02"
+    And I execute the SQL query "SELECT id FROM audit_log WHERE resource_id = '0190f200-0000-7000-8000-00000000fb02'"
+    And there should have 0 records in SQL result
+
   # Handing out ADMIN re-proves the caller's own password, because a stolen administrator session could
   # otherwise plant an administrator that evicting the session does not reach. The proof is asked only when the
   # payload carries ADMIN: the first scenario above invites an EDITOR with none.
-  Scenario: Inviting an administrator with a wrong current password is refused and provisions nothing
+  Scenario: Inviting an administrator with a wrong current password is refused and invites nobody
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a POST request to "/backoffice/invitations" with body:
@@ -168,7 +199,7 @@ Feature: Invite a member from the console
     And the JSON node "type" should be equal to "invalid-current-password"
     And there should be 0 events stored named "erpify.iam.invitation.sent"
     And 0 notification emails were sent
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'planted-admin@erpify.test'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'planted-admin@erpify.test'"
     And there should have 0 records in SQL result
 
   Scenario: Inviting an administrator without a current password is a 422
@@ -185,5 +216,5 @@ Feature: Invite a member from the console
     And the JSON node "type" should be equal to "validation-failed"
     And the JSON node "violations[0].field" should be equal to "currentPassword"
     And 0 notification emails were sent
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'planted-admin@erpify.test'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'planted-admin@erpify.test'"
     And there should have 0 records in SQL result

@@ -123,6 +123,8 @@ Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNotices
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage => platform :: every notice owed; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityHandler => platform :: identities the application could not have written
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage => platform :: identities the application could not have written
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsHandler => platform :: retention over every pending invitation
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsMessage => platform :: retention over every pending invitation
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler => platform :: retention over every session
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage => platform :: retention over every session
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler => platform :: every reference to a person against the accounts that exist

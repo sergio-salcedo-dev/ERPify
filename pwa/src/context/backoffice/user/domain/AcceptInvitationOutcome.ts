@@ -10,6 +10,10 @@ import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDeta
 export const AcceptInvitationProblemType = {
   INVALID_TOKEN: "invalid-token",
   VALIDATION_FAILED: "validation-failed",
+  EXISTING_ACCOUNT: "invitation-for-existing-account",
+  INVALID_CURRENT_PASSWORD: "invalid-current-password",
+  INVALID_CODE: "invalid-second-factor-code",
+  RATE_LIMITED: "rate-limited",
 } as const;
 export type AcceptInvitationProblemType =
   (typeof AcceptInvitationProblemType)[keyof typeof AcceptInvitationProblemType];
@@ -24,6 +28,10 @@ export const AcceptInvitationOutcomeKind = {
   ACCEPTED_WITHOUT_ACCESS: "accepted-without-access",
   INVALID_LINK: "invalid-link",
   VALIDATION_ERROR: "validation-error",
+  EXISTING_ACCOUNT: "existing-account",
+  CREDENTIAL_REFUSED: "wrong-password",
+  CODE_NEEDED: "code-needed",
+  RATE_LIMITED: "rate-limited",
 } as const;
 export type AcceptInvitationOutcomeKind =
   (typeof AcceptInvitationOutcomeKind)[keyof typeof AcceptInvitationOutcomeKind];
@@ -39,6 +47,13 @@ export type AcceptInvitationOutcomeKind =
  *    wall. Deliberately indistinguishable across every dead-token reason.
  *  - `validation-error` — the password failed the server policy (422); the
  *    per-field violations surface on the form.
+ *  - `existing-account` — the address has an account: a new password is refused,
+ *    and the person is asked for the one they have. Only whoever holds the link is
+ *    told, never the organization that invited.
+ *  - `wrong-password` — not the password of that account.
+ *  - `code-needed` — the password is right and the account has two-step
+ *    verification on: no code was sent, or the one sent was refused.
+ *  - `rate-limited` — too many attempts at that account; nothing was looked at.
  *
  * Any other HTTP error (origin/CSRF rejection, transport fault) is NOT an accept
  * outcome and propagates so the form shows a generic, retryable error.
@@ -50,4 +65,8 @@ export type AcceptInvitationOutcome =
   | {
       kind: typeof AcceptInvitationOutcomeKind.VALIDATION_ERROR;
       violations: ProblemViolation[];
-    };
+    }
+  | { kind: typeof AcceptInvitationOutcomeKind.EXISTING_ACCOUNT }
+  | { kind: typeof AcceptInvitationOutcomeKind.CREDENTIAL_REFUSED }
+  | { kind: typeof AcceptInvitationOutcomeKind.CODE_NEEDED }
+  | { kind: typeof AcceptInvitationOutcomeKind.RATE_LIMITED };

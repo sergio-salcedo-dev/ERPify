@@ -41,7 +41,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * names, in one transaction — the `Uuid::ensure` edge (→ 400 `invalid-uuid`), the ≥1-active-admin guard (→ 409)
  * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. Two decisions
  * are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the 404 of an id that
- * never existed. And the absent id: the service reports `identityErased = false` when there was no live identity left,
+ * never existed. And the absent id: when neither an identity nor an invitation went, there was nobody left,
  * which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
@@ -86,8 +86,10 @@ final readonly class UserEraseController
         // another organization's. The console command does that.
         $this->people->ensureIncludes($id);
 
-        // Somebody else may have erased the person since.
-        if (!$this->fulfilIdentityErasure->execute($id)->identityErased) {
+        $erased = $this->fulfilIdentityErasure->execute($id);
+
+        // Somebody else may have erased the person since. A pending row names nobody: erasing it ends its invitation.
+        if (!$erased->identityErased && 0 === $erased->invitationsDeleted) {
             throw UserNotFound::withId($id);
         }
 

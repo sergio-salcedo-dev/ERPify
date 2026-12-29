@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
@@ -23,6 +24,8 @@ interface UsersCardsProps {
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
   onInvitationActionFailed: (problem: ProblemDetails) => void;
+  /** Takes the focus after a revocation, whose row is gone. */
+  focusOnRevoked: RefObject<HTMLElement | null>;
 }
 
 /**
@@ -61,6 +64,7 @@ export function UsersCards({
   density = "compact",
   onInvitationChanged,
   onInvitationActionFailed,
+  focusOnRevoked,
 }: Readonly<UsersCardsProps>) {
   const t = useTranslations("users");
   const dates = useDateTimeProvider();
@@ -105,6 +109,7 @@ export function UsersCards({
                   reveal="card"
                   onInvitationChanged={onInvitationChanged}
                   onInvitationActionFailed={onInvitationActionFailed}
+                  focusOnRevoked={focusOnRevoked}
                   className="users-cards__actions relative z-10 ml-auto"
                 />
               </div>

@@ -47,7 +47,7 @@ final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCa
             $clock = $this->service(Clock::class, Clock::class);
             $first = SingleUseToken::mint($clock->now()->modify('+7 days'));
             $id = Uuid::generate();
-            $invitation = Invitation::create($id, $this->enterOrganization(), Uuid::generate(), $first->token);
+            $invitation = Invitation::create($id, $this->enterOrganization(), self::RECIPIENT, $first->token);
             $invitation->markSent();
             $invitation->pullDomainEvents();
 

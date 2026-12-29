@@ -68,6 +68,9 @@ final readonly class SessionMintingSuccessListener
 {
     public const int PRIORITY = -128;
 
+    /** The passport attribute that names the organization to open, for a sign-in that already answers which. */
+    public const string ORGANIZATION_ATTRIBUTE = 'erpify.sign_in_organization';
+
     public function __construct(
         private StartSession $startSession,
         private ChooseSignInOrganization $organizations,
@@ -96,12 +99,14 @@ final readonly class SessionMintingSuccessListener
 
             $renewed = $this->sessionItRenews($request, $userId);
             $left = $renewed?->organizationId();
-            $chosen = $this->organizations->choose($userId, $left)
+            $stated = $event->getPassport()->getAttribute(self::ORGANIZATION_ATTRIBUTE);
+            $stated = \is_string($stated) ? $stated : null;
+            $chosen = $this->organizations->choose($userId, $stated ?? $left)
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
 
-            // Renewing a session answers nothing, so a question that was open stays open.
-            $choiceOwed = $chosen->isAGuess || true === $renewed?->isChoiceOwed();
+            // Renewing a session answers nothing, so a question that was open stays open. A stated one answers it.
+            $choiceOwed = $chosen->isAGuess || (null === $stated && true === $renewed?->isChoiceOwed());
 
             $opened = $this->startSession->start(
                 $userId,

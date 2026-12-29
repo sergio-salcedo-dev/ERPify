@@ -49,7 +49,7 @@ final class UserAdmissionTest extends TestCase
     {
         // Unreachable through the reset flow — a token is only ever minted for an ACTIVE identity and no
         // transition returns to INVITED — but the wall must still refuse it rather than admit by omission.
-        $user = User::invite(UserMother::DEFAULT_ID, UserMother::DEFAULT_EMAIL);
+        $user = UserMother::invited();
 
         $this->expectException(AccountDeactivated::class);
 

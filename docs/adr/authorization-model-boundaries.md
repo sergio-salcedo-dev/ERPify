@@ -172,32 +172,18 @@ one left. That is a separate invariant, and this ADR does not claim it.
 It subsumes the ≥1-admin invariant on the erasure path (the last active administrator necessarily carries the
 role), which now binds only on the transitions that can shrink the set.
 
-**Those transitions take their two `identity_user` locks in one fixed order, and the order is the invariant.**
-Each of them locks the target row and the active-admin set the guard reads, and the set is locked `ORDER BY id`
-— so an ACTIVE administrator target (carrying `ADMIN` is not enough; the set filters on status too) is a member
-of a set the transition would otherwise be holding one row of, out of order. Two concurrent transitions on
-administrators X and Y (`X.id < Y.id`) then each hold one and wait for the other: a textbook ABBA, surfacing as
-`40P01` and a 503 with nothing in the code to explain it. The set is therefore taken first, through
-`ActiveAdministratorDirectory::lockActiveAdministrators()` — a named operation rather than a side effect of the
-guard, because the guard is **conditional** (`ChangeUserRoles` asks it only when the change demotes an active
-administrator) and an order that holds only when a branch happens to run is not an order.
+**Those transitions hold one lock per organization before they read who administers it, and that is the invariant.**
+`OrganizationAdministrators::hold()` locks the organization's own row until the transaction ends, so two transitions
+that each take an administrator away never both find the other's still there. It is taken first and unconditionally,
+because the guard is **conditional** (`ChangeUserRoles` asks it only when the change demotes an active administrator)
+and an order that holds only when a branch happens to run is not an order. An accepted invitation that grants `ADMIN`
+does not take it: it only adds to the set, and a transition that missed it refuses where it could have allowed.
+The gate over the statement and its mode is `AdministratorSetLockStatementGateTest`.
 
-*Scope, because the guarantee is conditional and stating it absolutely would make the residual unfalsifiable:*
-the cycle is closed **between transitions that take this lock**. `AcceptInvitation` promotes an `INVITED`
-identity carrying `ADMIN` to `ACTIVE` without it, so a set member can appear under a transition whose set
-statement has already run — and the guard's later call is then a second acquisition rather than a re-read of
-one already held. Left open deliberately: that use case holds its row across a password KDF, and holding the
-whole administrator set across a KDF trades a rare deadlock for a routine one.
+*Discarded:* locking the administrators' own rows in id order. Whoever joins the set meanwhile is in nobody's set.
 
-*Cost, both halves of it:* one round trip per transition, and — because the lock is unconditional, first, and
-held to commit — role and status changes now serialise organization-wide instead of running in parallel when
-their targets differ. Both operations are rare enough for that to be the cheaper side of the trade, but the
-concurrency cost is the larger one and is not a latency figure.
-
-Nothing behavioural goes red if `ORDER BY id` is deleted — the verdict is an unordered containment test, the
-`pg_locks` mode is relation-level, and the statement count is unchanged — so a source gate
-(`AdministratorSetLockStatementGateTest`) is what holds the clause, and its own docblock states what a textual
-check can and cannot prove.
+*Cost:* one round trip per transition, and role, access and erasure acts on the people of one organization wait for
+each other. Those acts are rare enough for that to be the cheaper side.
 
 **Known gap, pre-existing and unchanged:** the *sole* active administrator has no path to erasure at all —
 demotion is refused by the ≥1-admin invariant, self-erasure by its own guard, and no peer exists to erase them.
@@ -293,10 +279,10 @@ was granted. *Discarded:* sorting by email for the reader's convenience: the add
 ordering by it needs a JOIN across contexts. The sealed cursor keeps any sort value out of the links' query
 string, so it is not the reason.
 
-**Who is listed.** Every membership whose identity exists, whatever its lifecycle state — an invited, suspended
-or deactivated identity is shown with its status, as the register shows it. A `REVOKED` invitee is not: it holds
-no membership, because revoking the invitation removes it ([`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md)
-D15), and the list filters nothing for it. A membership whose identity is gone is not listed; it is an
+**Who is listed.** Every membership whose identity exists, whatever its lifecycle state — a suspended
+or deactivated identity is shown with its status, as the register shows it. Somebody invited is not: they hold no
+membership until they accept ([`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D3), and the
+register is where a pending invitation is seen. A membership whose identity is gone is not listed; it is an
 unreconciled erasure, which the privacy reconciler reports.
 
 How the list reads identity data across the context boundary is not an authorization decision; it is recorded

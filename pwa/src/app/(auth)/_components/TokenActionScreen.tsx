@@ -23,12 +23,15 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { useOnlineStatus } from "@/context/shared/connectivity/infrastructure/useOnlineStatus";
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 import { OfflineNotice } from "@/context/shared/connectivity/infrastructure/ui/OfflineNotice";
+import { AcceptWithAccountForm } from "./AcceptWithAccountForm";
 
 const ACCEPT_REPOSITORY_KEY = "BackOfficeAcceptInvitationRepository";
 const PASSWORD_FIELD = "password";
 
 /**
- * Sets the credential that activates an invited account. The opaque token is
+ * Accepts an invitation: by choosing the password of a new account, or, once the
+ * API says that the address has one already, by proving that account
+ * ({@link AcceptWithAccountForm}). The opaque token is
  * read once from `?token=` and passed straight to the use case — never parsed,
  * persisted, or rendered; the query string is then stripped from the address
  * bar so the token survives only in memory. A missing or dead token collapses
@@ -51,6 +54,7 @@ export function TokenActionScreen() {
   const online = useOnlineStatus();
   const purposeId = useId();
   const [accepted, setAccepted] = useState(false);
+  const [hasAccount, setHasAccount] = useState(false);
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
   const [requestFailed, setRequestFailed] = useState(false);
   const {
@@ -61,6 +65,17 @@ export function TokenActionScreen() {
   } = useZodForm<AcceptInvitationFormValues>(AcceptInvitationSchema, {
     defaultValues: { password: "" },
   });
+
+  // The 204 has set the httpOnly session cookie; re-probe `/me` so the
+  // AuthProvider is authenticated before the success CTA enters the ERP
+  // (otherwise RequireAuth would bounce the stale unauthenticated state).
+  // An unconfirmed probe keeps the form on screen with the retryable error
+  // rather than handing the user a CTA that cannot enter.
+  const enter = async (): Promise<boolean> => {
+    const confirmed = Boolean(await login());
+    setAccepted(confirmed);
+    return confirmed;
+  };
 
   const onSubmit = handleSubmit(async (values) => {
     // Render already guards `!token`; this keeps the closure total for TS.
@@ -78,16 +93,7 @@ export function TokenActionScreen() {
     }
 
     if (outcome.kind === AcceptInvitationOutcomeKind.ACCEPTED) {
-      // The 204 has set the httpOnly session cookie; re-probe `/me` so the
-      // AuthProvider is authenticated before the success CTA enters the ERP
-      // (otherwise RequireAuth would bounce the stale unauthenticated state).
-      // An unconfirmed probe keeps the form on screen with the retryable error
-      // rather than handing the user a CTA that cannot enter.
-      if (!(await login())) {
-        setRequestFailed(true);
-        return;
-      }
-      setAccepted(true);
+      setRequestFailed(!(await enter()));
       return;
     }
     if (outcome.kind === AcceptInvitationOutcomeKind.INVALID_LINK) {
@@ -96,6 +102,14 @@ export function TokenActionScreen() {
     }
     if (outcome.kind === AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS) {
       setWall(AccessWallVariant.PASSWORD_SET_SUSPENDED);
+      return;
+    }
+    if (outcome.kind === AcceptInvitationOutcomeKind.EXISTING_ACCOUNT) {
+      setHasAccount(true);
+      return;
+    }
+    if (outcome.kind !== AcceptInvitationOutcomeKind.VALIDATION_ERROR) {
+      setRequestFailed(true);
       return;
     }
     // Validation error: map each password violation onto the same RHF error
@@ -121,6 +135,10 @@ export function TokenActionScreen() {
 
   if (accepted) {
     return <SecuritySignal testId="accept-invitation__success" />;
+  }
+
+  if (hasAccount) {
+    return <AcceptWithAccountForm token={token} onAccepted={enter} onRefused={setWall} />;
   }
 
   return (

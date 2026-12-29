@@ -834,13 +834,21 @@ you change anything here.
       at most its own share of it (`invitation_resend_per_actor_invitee`, 2 / day per invitee, spent first), so
       one session cannot drain it for the others. The cost is that a drained bucket blocks every administrator's
       HTTP resend of that person until it refills (§7); the console command `iam:invitation:resend`, which
-      neither budget covers, is the way round it. Each act writes a `security` row naming the invitee (`INVITATION_RESENT`,
-      `INVITATION_REVOKED`), because the event store records the transition and never who caused it. The row is
-      written by `Iam/Identity`'s `RecordInvitationAudit` — the context that owns and erases the person — under
-      the invitee's `identity_user` row lock, nested in the lever's transaction after the invitation rows: the
-      order `FulfilIdentityErasure` takes them in, so the row either commits before the erasure's pass over the
-      trail or finds the identity gone and is never written (`SubjectAuditWriteSerialisationGateTest`,
-      `PersonResourceErasureGateTest`).
+      neither budget covers, is the way round it. Each act writes a `security` row naming the
+      invitation and nobody (`INVITATION_RESENT`, `INVITATION_REVOKED`, and `INVITATION_CREATED` with
+      `USER_ROLES_REQUESTED` when it is sent), because the event store records the transition and never who caused it.
+      There is no person to name yet: the row carries the id of the invitation, and the ones written at the acceptance
+      (`USER_JOINED`, `USER_ROLES_GRANTED`) name the person and tie the two together.
+- [ ] **Inviting is bounded, and tells nothing of the address.** `POST /backoffice/invitations` reads no account: the
+      same statements run for an address some other organization knows and for a fresh one, and what the organization can
+      look at afterwards is the same (`InvitingOneAddressFromTwoOrganizationsFunctionalTest`, and the exact statement budget of
+      `invitation_create.feature`, asserted for both). `InvitationCreateThrottle` bounds how often one address can be
+      mailed, and answers a visible 429.
+- [ ] **Accepting asks an account for its own credentials.** An address that has one is never given a new password: the
+      page asks for the password it has, and for the second factor when it holds one, spending that account's own proof
+      budget (`CurrentPasswordProofThrottle`). Holding the link alone opens no existing account. The 409
+      `invitation-for-existing-account` tells whoever holds the link that the address has one, and only its mailbox
+      received the link.
 - [ ] **The recovery secret (`identity_recovery_secret`): the lockout edge that depends on no peer.** A
       `<selector>.<secret>` credential in its own aggregate, one row per identity (UNIQUE on `user_id`).
       **Minted** from a live session against a re-proof of the current password and shown in clear exactly
@@ -3427,8 +3435,9 @@ mitigated state. Accepting one means recording who accepted it and against which
 
 - [x] **Two-step verification is asked for on every path that mints a session or re-proves a password — closed
       by mfa-2 (2026-11-29).** Sign-in, reset-password completion and recovery redemption take the code in the same
-      request as their credential (no pending state), invitation accept states that an `INVITED` identity holds no
-      factor, the enrolment confirmation takes its proof from the confirming code, and every route that re-proves a
+      request as their credential (no pending state), invitation accept takes it from an address that has an account and
+      states "not required" only for whoever has just set a first password, the enrolment confirmation takes its proof
+      from the confirming code, and every route that re-proves a
       password requires the acting identity's code after it. One login-success gate fails closed on a programmatic
       login without a statement, and `ReauthenticateDevice` refuses a "not required" statement for an identity whose
       factor is enabled. ADR `two-step-verification.md` D5.
@@ -3811,16 +3820,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **`identity_user` has no policy and will have none**: an identity belongs to a person and not to an organization.
       The console's routes over people are held by the code, which asks for the members of the organization in context
       before it reads anybody, and by the harness that sends each one another organization's person.
-      **An organization can tell an address another one knows from a fresh one**, once a second organization exists. The
-      answer and the mail are the same, and what it can look at afterwards is not: its list does not show the person,
-      its trail has no `USER_ROLES_GRANTED` for them, and the answer is about 4 ms faster (medians of 92.0 and 96.4 ms;
-      of a pair, the known one is the faster 70 times in 100). It learns that somebody else knows the address and not who. No second
-      organization can be registered before the story that closes the three (mt-12).
       **The evidence of an erasure counts rows of every organization.** `GDPR_ERASURE_EXECUTED` belongs to the organization
       that asked and states `sessions_deleted`, `memberships_deleted`, `invitations_deleted` and `anonymized_event_rows`,
       each summed over all of them. No second organization can be created until they are bounded:
       `identity:gdpr:erase-subject` is marked in `api/.tenant-entry-points`.
-      **What reopens it:** a second organization before mt-12 and mt-14; a new caller of a read by a proven key.
+      **What reopens it:** a second organization before mt-14; a new caller of a read by a proven key.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 - [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
       **The refusal of an act on somebody's whole account tells one bit.** An
@@ -3839,9 +3843,13 @@ mitigated state. Accepting one means recording who accepted it and against which
       write when its person has one organization.
       **Realtime updates of the organization left behind can arrive for 15 minutes** to a browser that kept that cookie on
       purpose: the switch takes it away, and the hub asks nobody whether it was.
-      **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds an
-      address. Stated for the invitation that carries one, which is still to come; no organization can read another's, so the
-      administrator cannot be told of it either.
+      **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds the
+      person's address and the roles offered, until 33 days after it was last sent: the 3 of the link and the 30 it is kept after. No organization can
+      read another's, so the administrator is not told of it. The operator's erasure ends them all.
+      **An account is not told apart by its lock when it accepts.** Accepting with the right password neither clears a lockout
+      nor is refused by one: whoever holds the link and the password is the person, and the lock guards the public sign-in.
+      **Identities that earlier versions left at `INVITED` or `REVOKED` stay, address included, until the operator
+      erases them.** No organization sees them and `identity:membership:missing` lists them.
       **A browser without Web Locks can keep a session after a sign-out in another tab.** A sign-out waits for a change of
       session of its own page, and with Web Locks for one of any tab. Without them, a password change another tab has in
       flight can leave its new cookie after the sign-out was confirmed.

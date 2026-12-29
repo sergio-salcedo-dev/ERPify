@@ -57,7 +57,7 @@ Feature: Search the identity register
     And the JSON node "data[0].permissions" should not exist
 
   # status is an exact enum filter: eq over the enum-backed column selects only that lifecycle state. The
-  # two INVITED fixtures (ingrid, iris) pin both the filter and the enum hydration through the projection.
+  # two pending invitations (ingrid's, iris's) pin both the filter and the enum hydration through the projection.
   Scenario: Filtering by status selects only that lifecycle state
     When I send a "GET" request to "/backoffice/users?filters[0][field]=status&filters[0][operator]=eq&filters[0][value]=INVITED&limit=100"
     Then the response status code should be 200

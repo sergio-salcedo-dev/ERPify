@@ -16,18 +16,13 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * shell: a rogue or mistaken invite otherwise sits at `status=INVITED, roles=[…]` with a live token for three
  * days, and {@see \Erpify\Iam\Invitation\Application\AcceptInvitation} never re-checks the inviter's standing.
  *
- * Keyed by the USER, not by the invitation, and that is a boundary decision rather than a convenience: the
- * console operates on a row of the users register, which is owned by `Iam/Identity` and knows nothing of
- * `iam_invitation`. Surfacing an invitation id through that read model would mint an `Identity → Invitation`
- * read seam where only an erasure write crosses today. Resolving the user's invitations inside this context
- * costs none, because `invited_user_id` is Invitation's own column.
+ * Keyed by the id of the row of the users register and not by the invitation's: that id is all the console holds, and
+ * it is the same kind of id for a member and for a pending invitation.
  *
- * The plural follows from the schema: `invited_user_id` carries a plain index and no uniqueness, so nothing
- * constrains a user to one invitation and {@see RevokeInvitation::revokeForInvitedUser()} pulls every live
- * one atomically. Nothing revocable — an already-active person, spent invitations, an unknown id — is a 404
+ * Nothing revocable — a member, an invitation that ended, an unknown id — is a 404
  * {@see RevocableInvitationNotFound} carried by the RFC 9457 pipeline; a malformed id is refused as a 400
  * `invalid-uuid` by the use case's `Uuid::ensure` before any lookup. Success leaves nothing to serialize, so
- * it answers `204 No Content` and the console reloads the row to show its new state.
+ * it answers `204 No Content`, and the row is in the register no more.
  */
 #[Route('/users/{userId}/invitation', name: self::ROUTE_NAME, methods: ['DELETE'])]
 #[IsGranted('users.revokeInvitation')]

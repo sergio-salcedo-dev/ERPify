@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -204,7 +205,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->service(ActiveAdministratorDirectory::class),
             $this->service(PurgeUserSessions::class),
             $this->service(PurgeUserMembership::class),
-            $this->service(PurgeUserInvitations::class),
+            $this->service(EraseSubjectInvitations::class),
             new RecordingAuditLogger(),
             $this->service(ActorContextFactory::class),
             $this->service(TransactionManager::class),

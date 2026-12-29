@@ -5,32 +5,49 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Application;
 
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use SensitiveParameter;
 
 /**
- * Hard-deletes every invitation addressed to the user — the published seam a GDPR identity erasure consumes
- * so the delivery record that onboarded the person does not outlive them. `iam_invitation.invited_user_id`
- * is a plain id with no constraint behind it — nothing in the schema references `identity_user`, so
- * deleting the identity row cascades nowhere; and the terminal states
- * keep the id just as the pending ones do, because the lifecycle of an invitation has no bearing on whether
- * the column is personal data.
+ * Hard-deletes invitations, by the person they name or by the address they are for: the published seam through which
+ * another context ends them without learning how they are kept. `iam_invitation.invited_user_id` is a plain id with no
+ * constraint behind it, so deleting an identity cascades nowhere; and an accepted invitation keeps the id for good.
  *
- * It runs directed through the repository, so when the caller wraps it in a transaction — the erasure does —
- * the DELETE joins that unit of work and rolls back with it. It emits no event: the invitation's
- * observability is its domain events during its own lifecycle, and a subject being forgotten is not one of
- * them.
+ * It runs directed through the repository, so when the caller wraps it in a transaction — the erasure does — the
+ * DELETE joins that unit of work and rolls back with it. It emits no event: the invitation's observability is its
+ * domain events during its own lifecycle, and a subject being forgotten is not one of them.
+ *
+ * An address arrives in its canonical spelling, and whoever passes one holds it.
  */
 final readonly class PurgeUserInvitations
 {
     public function __construct(
         private InvitationRepository $invitations,
+        private TenantContext $tenant,
     ) {
     }
 
+    /**
+     * Those that name the person, in every organization: the ones they accepted, or the pending one a register shows
+     * by that id.
+     */
     public function purge(string $userId): int
     {
         Uuid::ensure($userId);
 
         return $this->invitations->deleteAllForInvitedUser($userId);
+    }
+
+    /** The one the organization in context has pending for the address. */
+    public function purgePendingTo(#[SensitiveParameter] string $address): int
+    {
+        return $this->invitations->deletePendingTo($this->tenant->organizationId(), $address);
+    }
+
+    /** The pending ones to the address, whichever organization sent them. */
+    public function purgeEveryPendingTo(#[SensitiveParameter] string $address): int
+    {
+        return $this->invitations->deleteEveryPendingTo($address);
     }
 }

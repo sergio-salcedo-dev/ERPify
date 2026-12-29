@@ -8,12 +8,10 @@ use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 
 /**
- * Raised when a second membership is granted to a user that already belongs — a user has exactly one
- * membership (the authoritative user↔organization link).
+ * Raised when somebody is granted a second membership of an organization they already belong to.
  *
- * A `Conflict` (409): the request targets a valid resource but collides with the current state. On the invitation
- * alta the duplicate-email case is caught earlier by `#[UniqueEntity(email)]` (422), so this stays a defensive
- * guard for the membership-level collision — never a raw 500.
+ * A `Conflict` (409): the request targets a valid resource but collides with the current state. Accepting an invitation
+ * reaches it when the operator gave the person to the organization while they were invited.
  */
 final class UserAlreadyMember extends DomainException implements Conflict
 {

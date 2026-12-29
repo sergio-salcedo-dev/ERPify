@@ -17,8 +17,8 @@ context:
 ## State of this file
 
 Three pull requests. The first is merged (#1479): roles and status on the membership, and the read on every request. The
-second, 2A, is #1481: several memberships, the switch, the sign-in and the open tab. The third, 2B, is not built: it is the
-plan of sections 2 and 6 and of every row marked 2B below. The story ends with it, so its status goes to `done` with it.
+second, 2A, is #1481: several memberships, the switch, the sign-in and the open tab. The third, 2B, is
+built on top of it: the invitation carries the address and the roles, and a person exists from the acceptance. The story ends with it, so its status goes to `done` with it.
 
 ### Answers to the open questions
 
@@ -193,6 +193,29 @@ Blind Hunter, Edge Case Hunter, Acceptance Auditor and an adversarial pass, laun
 author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
 Their 13 findings are applied in the same pull request. A second read of that round, at 025eef28, found nothing grave or major
 and 13 minor points, applied there too.
+
+## The second pull request, part B: the invitation carries the address
+
+Built as sections 2, 6 and 7 say. Where it departs from them:
+
+- **The address is locked before the invitation's row**, in the acceptance as in the invitation and the erasure: an erasure knows the address and not
+  which invitations there are.
+- **An invitation nobody answered ends as `EXPIRED` and not as `REVOKED`**, 30 days after its link lapsed, and publishes no event: it is one statement over every organization.
+- **A lockout of the account is neither cleared nor obeyed by accepting.** Whoever holds the link and the password is the person, and the lock guards the public sign-in.
+- **A withdrawn row leaves the register.** So the list takes the focus after it, and the page of a pending row offers to erase it and nothing about roles, access or second factor.
+- **`INVITED` and `REVOKED` identities of earlier versions stay in their table**. No organization sees them, `identity:membership:missing` lists them and
+  the operator erases them by id.
+- **`GET /organization/members` does not show who is invited**: they are members of nothing yet.
+- An address can be invited five times a day from one organization (`InvitationCreateThrottle`), because withdrawing and inviting again would go round the limit on sending again.
+
+**Time.** `SendInvitation` alone, 200 known and 200 fresh addresses interleaved, three rounds, median in ms: 14.79 and 14.71, 14.13 and 14.09,
+13.32 and 13.49. The known one was the faster of its pair in 96, 97 and 103 of 200. The routes send the same 26 statements for both.
+
+### Falsified, in part B
+
+Each line was planted alone and a test failed: a new password let through for an account; the proof of an account not run; the address not locked by the
+invitation (the two processes of the erasure and of two invitations) nor by the acceptance (only its unit test, because the row's lock covers the races there
+are today); the budget of proofs not spent; the sweep without its date; a newcomer over an account.
 
 ## Intent
 
@@ -502,7 +525,7 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 | admission and its membership | application | proven session, then the session's own | `ActiveMembershipFunctionalTest` |
 | sign-in, reset, recovery | application | memberships of the proven person | `SwitchOrganizationFunctionalTest`, `RecoverUnderAnotherSessionFunctionalTest` |
 | the switch | application | proven person, then each of the two | `SwitchOrganizationFunctionalTest` |
-| acceptance | application | the invitation's | 2B, to write |
+| acceptance | application | the invitation's | `AcceptWithAnExistingAccountFunctionalTest` |
 | both alert sweeps | application | each one of the person | `WorkWithNobodyInContextFunctionalTest` |
 | the end of expired invitations | sweep | all, one statement | the same |
 | `identity:gdpr:erase-subject` and its re-sweep | application | each, ascending; by address too | `InvitingAPersonBeingErasedFunctionalTest` |
@@ -532,13 +555,13 @@ In the first column, the pull request that owes it.
 | 2A | the refusal names no organization and is audited; the four acts against a membership granted meanwhile | `PersonOfTwoOrganizationsFunctionalTest`, `SwitchOrganizationRaceFunctionalTest` |
 | 2A | one person with two memberships does not end the alerts of the others; each organization hears | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
 | 2A | plans: person's memberships, latest session | `PeoplePlanFunctionalTest` |
-| 2B | an act on the account against an acceptance elsewhere | two processes, both orders |
-| 2B | list, trail, time | section 7, one each |
-| 2B | the link alone changes nothing on a known account; wrong password; wrong code; spent budget | to write |
-| 2B | A erases or withdraws while B's invitation is live, and B's is accepted | to write |
-| 2B | the address is gone after each of the four ends | to write |
-| 2B | the end of expired invitations; `iam:invitation:*` with `--organization` | to write |
-| 2B | plans of the register over pending invitations, by each sort | to write |
+| 2B | an act on the account against an acceptance elsewhere, both orders | `AccountActAgainstAnAcceptanceElsewhereFunctionalTest`, two processes |
+| 2B | list, trail and statements the same for a known address and a fresh one | `TenantIsolationHarnessTest` (`anInvitationOfAPersonKnownElsewhereIsListed`), `invitation_create.feature` (26 statements in both) |
+| 2B | the link alone changes nothing on a known account; wrong password; wrong code; spent budget | `AcceptWithAnExistingAccountFunctionalTest`, `tokenActionScreen.test.tsx` |
+| 2B | A erases or withdraws while B's invitation is live, and B's is accepted | `InvitingAPersonBeingErasedFunctionalTest`, `InvitingOneAddressFromTwoOrganizationsFunctionalTest` |
+| 2B | the address is gone after each of the four ends | `InvitationTest`, `DbalExpiredInvitationsTest`, `InvitingAPersonBeingErasedFunctionalTest`, and the `CHECK` of the table |
+| 2B | the end of expired invitations; `iam:invitation:*` with `--organization` | `DbalExpiredInvitationsTest`; `InvitationCliFunctionalTest`, `CommandTenantFunctionalTest` |
+| 2B | plans of the register over pending invitations, by each sort | `PeoplePlanFunctionalTest` |
 | 2B | the `until mt-12` marks of the isolation registry are gone | `TenantIsolationPolicyGateTest` |
 
 ## Two pull requests, as planned; the second became 2A and 2B

@@ -13,20 +13,6 @@ Erpify\Organization\Membership\Domain\Entity\Membership:
                 - '@user_mallory'
                 - '@the_organization'
                 - []
-    membership_ingrid:
-        # Provisioned at invitation time — an INVITED identity already belongs to the org before it activates.
-        __factory:
-            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
-                - '@user_ingrid'
-                - '@the_organization'
-                - ['VIEWER']
-    membership_iris:
-        # Provisioned at invitation time — iris belongs to the org before she accepts and activates.
-        __factory:
-            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
-                - '@user_iris'
-                - '@the_organization'
-                - ['VIEWER']
     membership_sam:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':

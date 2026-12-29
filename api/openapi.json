@@ -3144,13 +3144,27 @@
                         "maxLength": 512
                     },
                     "password": {
-                        "type": "string",
-                        "minLength": 1
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currentPassword": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64
                     }
                 },
                 "required": [
-                    "token",
-                    "password"
+                    "token"
                 ],
                 "additionalProperties": false
             },

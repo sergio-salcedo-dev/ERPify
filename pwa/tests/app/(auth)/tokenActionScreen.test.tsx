@@ -163,3 +163,105 @@ describe("TokenActionScreen — the session probe decides whether the sign-in ha
     expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
   });
 });
+
+describe("TokenActionScreen — the address has an account already", () => {
+  const { ACCEPTED, EXISTING_ACCOUNT, CREDENTIAL_REFUSED, CODE_NEEDED } =
+    AcceptInvitationOutcomeKind;
+
+  function type(testId: string, value: string): void {
+    fireEvent.change(screen.getByTestId(testId), { target: { value } });
+  }
+
+  async function reachTheAccountForm(): Promise<void> {
+    repoAccept.mockResolvedValueOnce({ kind: EXISTING_ACCOUNT });
+    renderWithIntl(<TokenActionScreen />);
+    submitWithPassword("chosen-for-a-new-account");
+    await screen.findByTestId("accept-with-account-form");
+    repoAccept.mockClear();
+  }
+
+  function sendTheirPassword(password = "the-one-they-have"): void {
+    type("accept-with-account-form__password", password);
+    fireEvent.click(screen.getByTestId("accept-with-account-form__submit"));
+  }
+
+  it("asks for the password they have, keeping nothing of the one they chose", async () => {
+    await reachTheAccountForm();
+
+    expect(screen.queryByTestId("accept-invitation-form")).not.toBeInTheDocument();
+    expect(screen.getByTestId("accept-with-account-form__password")).toHaveValue("");
+    expect(login).not.toHaveBeenCalled();
+
+    sendTheirPassword();
+    expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
+    expect(repoAccept.mock.calls).toEqual([
+      [{ token: TOKEN, currentPassword: "the-one-they-have", code: undefined }],
+    ]);
+  });
+
+  it("says that a wrong password was wrong and that the link is still good", async () => {
+    await reachTheAccountForm();
+    repoAccept.mockResolvedValueOnce({ kind: CREDENTIAL_REFUSED });
+    sendTheirPassword("not-theirs");
+
+    expect(await screen.findByTestId("accept-with-account-form__wrong-password")).toHaveTextContent(
+      "Your invitation is still valid",
+    );
+    expect(screen.getByTestId("accept-with-account-form__password")).toHaveValue("");
+  });
+
+  it("asks for a code only once the password was right, and repeats both together", async () => {
+    await reachTheAccountForm();
+    repoAccept.mockResolvedValueOnce({ kind: CODE_NEEDED });
+    sendTheirPassword();
+    await screen.findByTestId("accept-with-account-form__second-step");
+    expect(screen.queryByTestId("accept-with-account-form__code-refused")).not.toBeInTheDocument();
+
+    repoAccept.mockResolvedValueOnce({ kind: CODE_NEEDED });
+    type("accept-with-account-form__code", "111111");
+    fireEvent.click(screen.getByTestId("accept-with-account-form__code-submit"));
+    expect(await screen.findByTestId("accept-with-account-form__code-refused")).toBeInTheDocument();
+
+    repoAccept.mockResolvedValueOnce({ kind: ACCEPTED });
+    type("accept-with-account-form__code", "222222");
+    fireEvent.click(screen.getByTestId("accept-with-account-form__code-submit"));
+    expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
+    expect(repoAccept).toHaveBeenLastCalledWith({
+      token: TOKEN,
+      currentPassword: "the-one-they-have",
+      code: "222222",
+    });
+  });
+
+  it("goes back to the password from the code, forgetting it", async () => {
+    await reachTheAccountForm();
+    repoAccept.mockResolvedValueOnce({ kind: CODE_NEEDED });
+    sendTheirPassword();
+    fireEvent.click(await screen.findByTestId("accept-with-account-form__code-cancel"));
+
+    expect(screen.getByTestId("accept-with-account-form__password")).toHaveValue("");
+  });
+
+  it.each([
+    [AcceptInvitationOutcomeKind.INVALID_LINK, "access-wall--invalid-link"],
+    // Their password did not change, so the wall is not the one that says it was saved.
+    [AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS, "access-wall--suspended"],
+    [AcceptInvitationOutcomeKind.RATE_LIMITED, "accept-with-account-form__rate-limited"],
+  ] as const)("answers %s with %s", async (kind, testId) => {
+    await reachTheAccountForm();
+    repoAccept.mockResolvedValueOnce({ kind });
+    sendTheirPassword();
+
+    expect(await screen.findByTestId(testId)).toBeInTheDocument();
+  });
+
+  it("sends one request however many times Enter is pressed", async () => {
+    await reachTheAccountForm();
+    type("accept-with-account-form__password", "the-one-they-have");
+    fireEvent.submit(screen.getByTestId("accept-with-account-form"));
+    fireEvent.submit(screen.getByTestId("accept-with-account-form"));
+
+    await screen.findByTestId("accept-invitation__success");
+    expect(repoAccept).toHaveBeenCalledTimes(1);
+  });
+});

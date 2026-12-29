@@ -95,6 +95,33 @@ final class CommandTenantFunctionalTest extends KernelTestCase
         $this->assertNothingWasInvited();
     }
 
+    /** Each organization has its own invitation to one address, and a command acts on those of the one it is told. */
+    #[Test]
+    public function withTwoOrganizationsEachCommandActsForTheOneItIsTold(): void
+    {
+        [$ours, $theirs] = [$this->provision(), $this->provision()];
+        $this->assertSame(Command::SUCCESS, $this->invite(organizationId: $ours));
+        $this->assertSame(Command::SUCCESS, $this->invite(organizationId: $theirs));
+        $this->assertNotSame(Command::SUCCESS, $this->invite(organizationId: $theirs), 'it has one pending already');
+        $owner = OwnerConnection::beside($this->connection);
+        $id = $owner->fetchOne('SELECT id FROM iam_invitation WHERE organization_id = ?', [$theirs]);
+        $act = fn (string $command, string $organizationId): int => $this->console->run([
+            'command' => $command,
+            'invitationId' => $id,
+            '--organization' => $organizationId,
+        ]);
+
+        $this->assertNotSame(Command::SUCCESS, $act('iam:invitation:resend', $ours));
+        $this->assertNotSame(Command::SUCCESS, $act('iam:invitation:revoke', $ours));
+        $this->assertSame(Command::SUCCESS, $act('iam:invitation:resend', $theirs));
+        $this->assertSame(Command::SUCCESS, $act('iam:invitation:revoke', $theirs));
+
+        $this->assertSame(
+            [$ours => 'SENT', $theirs => 'REVOKED'],
+            $owner->fetchAllKeyValue('SELECT organization_id, status FROM iam_invitation'),
+        );
+    }
+
     #[Test]
     public function itClosesAfterEveryOtherListenerOfTheCommandsEnd(): void
     {

@@ -221,14 +221,24 @@ framework:
         # The cost is that a drained bucket blocks every administrator's resend of that person until it
         # refills — drained by three administrator identities, or by several operators retrying through a mail
         # outage, where each 503 has already rotated a link nobody received; one identity alone is held to its
-        # share (`invitation_resend_per_actor_invitee`, below). Revoking and re-inviting is NOT a way round it: a
-        # revoked identity keeps its address and `identity_user.email` is unique. The way round is the console
+        # share (`invitation_resend_per_actor_invitee`, below). Revoking and re-inviting is bounded by a
+        # budget of its own (`invitation_create_per_address`, below). The way round is the console
         # command `iam:invitation:resend <invitationId>`, which a shell operator runs and this budget does not
         # cover.
         invitation_resend_per_invitee:
             policy: 'sliding_window'
             limit: '%env(int:RATE_LIMIT_INVITATION_RESEND_PER_INVITEE_LIMIT)%'
             interval: '%env(RATE_LIMIT_INVITATION_RESEND_PER_INVITEE_INTERVAL)%'
+            lock_factory: null
+
+        # `invitation_create_per_address` — per-TARGET budget on POST /backoffice/invitations: 5 / day, keyed by an
+        # HMAC of the organization and the canonical address. An invitation that was taken back can be sent again, and
+        # each mails the address, so this is the same ceiling as the resend's over the other way of doing it. Shared by
+        # every administrator of the organization, and no other organization's.
+        invitation_create_per_address:
+            policy: 'sliding_window'
+            limit: '%env(int:RATE_LIMIT_INVITATION_CREATE_PER_ADDRESS_LIMIT)%'
+            interval: '%env(RATE_LIMIT_INVITATION_CREATE_PER_ADDRESS_INTERVAL)%'
             lock_factory: null
 
         # `invitation_resend_per_actor_invitee` — the share of the budget above that ONE caller may spend on

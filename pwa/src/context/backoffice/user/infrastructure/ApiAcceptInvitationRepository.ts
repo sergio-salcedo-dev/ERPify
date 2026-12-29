@@ -17,6 +17,20 @@ import {
 } from "../domain/AcceptInvitationOutcome";
 import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/sessionChange";
 
+type ProblemOutcomeKind = Exclude<
+  AcceptInvitationOutcome["kind"],
+  "accepted" | "accepted-without-access" | "validation-error"
+>;
+
+const KIND_BY_PROBLEM_TYPE: Readonly<Record<string, ProblemOutcomeKind | undefined>> = {
+  [AcceptInvitationProblemType.INVALID_TOKEN]: AcceptInvitationOutcomeKind.INVALID_LINK,
+  [AcceptInvitationProblemType.EXISTING_ACCOUNT]: AcceptInvitationOutcomeKind.EXISTING_ACCOUNT,
+  [AcceptInvitationProblemType.INVALID_CURRENT_PASSWORD]:
+    AcceptInvitationOutcomeKind.CREDENTIAL_REFUSED,
+  [AcceptInvitationProblemType.INVALID_CODE]: AcceptInvitationOutcomeKind.CODE_NEEDED,
+  [AcceptInvitationProblemType.RATE_LIMITED]: AcceptInvitationOutcomeKind.RATE_LIMITED,
+};
+
 /**
  * Maps the accept-invitation HTTP contract to an {@link AcceptInvitationOutcome}:
  *
@@ -26,6 +40,8 @@ import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/
  *  - type `invalid-token` → invalid-link (dead token — routed by type, never the
  *    status alone).
  *  - type `validation-failed` → validation-error (the password failed policy).
+ *  - types `invitation-for-existing-account`, `invalid-current-password`,
+ *    `invalid-second-factor-code` and `rate-limited` → the outcome each names.
  *  - anything else (403/401 origin/CSRF rejection, transport fault) → rethrow;
  *    it is not an accept outcome.
  *
@@ -42,10 +58,7 @@ export class ApiAcceptInvitationRepository implements AcceptInvitationRepository
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async accept(command: AcceptInvitationCommand): Promise<AcceptInvitationOutcome> {
-    const request: ApiRequestBody<"iam_invitation_accept"> = {
-      token: command.token,
-      password: command.password,
-    };
+    const request = this.toRequest(command);
     try {
       const body = await oneSessionChangeAtATime(() =>
         this.httpClient.post<typeof request, CredentialReplacedBody>(
@@ -68,16 +81,29 @@ export class ApiAcceptInvitationRepository implements AcceptInvitationRepository
     }
   }
 
+  private toRequest(command: AcceptInvitationCommand): ApiRequestBody<"iam_invitation_accept"> {
+    if ("password" in command) {
+      return { token: command.token, password: command.password };
+    }
+    const code = command.code?.trim();
+    return {
+      token: command.token,
+      currentPassword: command.currentPassword,
+      ...(code ? { code } : {}),
+    };
+  }
+
   private toOutcome(error: HttpError): AcceptInvitationOutcome {
     const { problem } = error;
-    if (problem.type === AcceptInvitationProblemType.INVALID_TOKEN) {
-      return { kind: AcceptInvitationOutcomeKind.INVALID_LINK };
-    }
     if (problem.type === AcceptInvitationProblemType.VALIDATION_FAILED) {
       return {
         kind: AcceptInvitationOutcomeKind.VALIDATION_ERROR,
         violations: problem.violations ?? [],
       };
+    }
+    const kind = KIND_BY_PROBLEM_TYPE[problem.type];
+    if (kind !== undefined) {
+      return { kind };
     }
     throw error;
   }

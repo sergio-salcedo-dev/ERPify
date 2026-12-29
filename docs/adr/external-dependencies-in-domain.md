@@ -94,11 +94,11 @@ The 6-symbol shape looks like the one already paid down for `EventBus` (D2 table
 port a **service call** (publish an event, commit a transaction) whose Symfony-ness is incidental to the
 contract Application actually needs. `Validator::ensure()` is different in kind — `Constraint` and its siblings
 are the **value types callers pass in**, and that is not an assumption, it is what a call-site survey of every
-production use shows. Eight callers (`BankCreator`, `BankUpdater`, `BankAccountCreator`,
-`BankAccountStatusChanger`, `BankAccountUpdater`, `CreateUser`, `InviteUser`, `ProvisionOrganization`) call
+production use shows. Seven callers (`BankCreator`, `BankUpdater`, `BankAccountCreator`,
+`BankAccountStatusChanger`, `BankAccountUpdater`, `CreateUser`, `ProvisionOrganization`) call
 `ensure($entity)` with no explicit constraint, relying on the entity's own `#[Assert]`/`#[UniqueEntity]` class
 metadata — validation rules that are themselves already blessed inward as passive metadata, so the native
-vocabulary is unavoidable at the value-object end regardless of what `Validator::ensure()` does. The ninth,
+vocabulary is unavoidable at the value-object end regardless of what `Validator::ensure()` does. The eighth,
 `PasswordPolicyCheck::violationsFor()`, validates a raw `string $plainPassword` — a value with no class to carry
 metadata — and hands `ensure()` an explicit `[new Assert\NotBlank(...), new PasswordPolicy()]`, this repo's own
 custom constraint included. That is exactly the "other inputs (uploads, non-id scalars) go through the shared

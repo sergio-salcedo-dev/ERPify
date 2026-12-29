@@ -7,8 +7,10 @@ namespace Erpify\Tests\Functional\Organization\Membership;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
 use Doctrine\Migrations\Exception\AbortMigration;
 use DoctrineMigrations\Version20261229110000;
+use DoctrineMigrations\Version20261229170000;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingLogger;
@@ -36,6 +38,7 @@ final class MembershipRolesMigrationTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229170000.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -44,6 +47,8 @@ final class MembershipRolesMigrationTest extends KernelTestCase
         $this->owner->executeStatement('TRUNCATE organization, identity_user CASCADE');
         $this->owner->executeStatement('TRUNCATE membership, iam_invitation, identity_owed_administrator_alert');
         $this->organizationId = $this->organization();
+        // It changes the view this one makes, so it is the first to go back.
+        $this->apply(new Version20261229170000($this->owner, new NullLogger()), 'down');
     }
 
     protected function tearDown(): void
@@ -284,7 +289,11 @@ final class MembershipRolesMigrationTest extends KernelTestCase
     {
         require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229110000.php';
 
-        $migration = new Version20261229110000($this->owner, $logger);
+        $this->apply(new Version20261229110000($this->owner, $logger), $direction);
+    }
+
+    private function apply(AbstractMigration $migration, string $direction): void
+    {
         'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
 
         foreach ($migration->getSql() as $query) {

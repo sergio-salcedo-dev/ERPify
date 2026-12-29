@@ -6,10 +6,11 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
 use Closure;
 use Doctrine\Persistence\ManagerRegistry;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -181,7 +182,7 @@ final class TenantExchange
     }
 
     /**
-     * Whether the link of the last mail opens an account, whoever it was sent to.
+     * Whether the link of the last mail lets in the person who has the account of its address.
      */
     public function acceptsTheLastInvitationMailed(): bool
     {
@@ -199,7 +200,7 @@ final class TenantExchange
         try {
             $this->service(AcceptInvitation::class)->accept(
                 $token[0],
-                static fn (): HashedPassword => HashedPassword::fromHash('accepted'),
+                AcceptanceProof::ofAccount(static fn (string $id): SecondStep => SecondStep::notRequired($id)),
             );
         } catch (InvalidToken) {
             return false;

@@ -22,6 +22,7 @@ use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -128,7 +129,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         $hash = $this->service(PasswordHasher::class)->hash(self::REGISTERED_PASSWORD);
         $users = $this->service(UserRepository::class);
         $users->save(User::register($activeId, $this->activeEmail, HashedPassword::fromHash($hash)));
-        $users->save(User::invite($invitedId, $this->invitedEmail));
+        $users->save(UserMother::invited($invitedId, $this->invitedEmail));
 
         $suspendedId = Uuid::generate();
         $this->suspendedEmail = \sprintf('opacity-suspended-%s@erpify.test', \str_replace('-', '', $suspendedId));

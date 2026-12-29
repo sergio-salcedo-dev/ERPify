@@ -15,6 +15,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: () => ({ run: () => new Promise(() => {}) }) },
 }));
 
+import { AcceptWithAccountForm } from "@/app/(auth)/_components/AcceptWithAccountForm";
 import { ForgotPasswordForm } from "@/app/(auth)/_components/ForgotPasswordForm";
 import LoginPage from "@/app/(auth)/login/page";
 import { RecoveryRedeemedNextStep } from "@/app/backoffice/_components/RecoveryRedeemedNextStep";
@@ -47,6 +48,12 @@ const STEPS: Step[] = [
   {
     surface: "sign-in, to the password reset",
     render: <LoginPage />,
+    name: { en: "Forgot password?", es: "¿Has olvidado tu contraseña?" },
+    href: "/forgot-password",
+  },
+  {
+    surface: "an invitation to somebody with an account, to the password reset",
+    render: <AcceptWithAccountForm token="t" onAccepted={vi.fn()} onRefused={vi.fn()} />,
     name: { en: "Forgot password?", es: "¿Has olvidado tu contraseña?" },
     href: "/forgot-password",
   },

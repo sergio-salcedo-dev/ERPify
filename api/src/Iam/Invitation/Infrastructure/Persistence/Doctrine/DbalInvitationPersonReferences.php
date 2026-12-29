@@ -6,6 +6,7 @@ namespace Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
+use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
@@ -20,10 +21,12 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * the at-rest `token_hash`, a credential digest that must reach neither an operator's console nor whatever
  * a monitoring check does with this output.
  *
- * `DISTINCT` is load-bearing here — a person can be invited more than once, so without it one subject is
- * reported once per invitation addressed to them. `invited_user_id` is indexed, so each page is a range scan
- * over that index however large the table grows; `ORDER BY` keeps the set stable across runs so a diffing
- * alert cannot fire on noise.
+ * Only an accepted invitation names a person. While one is pending, and when it ends any other way, the column holds
+ * an id of its own that no identity ever had, and reporting it would be reporting an erasure nobody missed.
+ *
+ * `DISTINCT` is load-bearing here — a person can join more than one organization, so without it one subject is
+ * reported once per invitation they accepted. `ORDER BY` keeps the set stable across runs so a diffing alert cannot
+ * fire on noise.
  *
  * On the connection no row-level security policy holds, because the question is about the ids every organization's rows
  * still name.
@@ -49,6 +52,11 @@ final readonly class DbalInvitationPersonReferences implements PersonReferenceSo
     #[Override]
     public function retainedPersonIds(): array
     {
-        return $this->ids->idsOf('iam_invitation', 'invited_user_id');
+        return $this->ids->idsOf(
+            'iam_invitation',
+            'invited_user_id',
+            'status = :accepted',
+            ['accepted' => InvitationStatus::ACCEPTED->value],
+        );
     }
 }

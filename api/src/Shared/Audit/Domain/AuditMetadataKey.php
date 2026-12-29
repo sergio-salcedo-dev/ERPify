@@ -47,6 +47,7 @@ enum AuditMetadataKey: string
             self::AdmittedWithoutCredential,
             self::Page,
             self::ExportedRows => AuditMetadataShape::Count,
+            self::InvitationId => AuditMetadataShape::RecordId,
             self::Resweep, self::Unlocked => AuditMetadataShape::Flag,
             self::EncryptionScopeId => AuditMetadataShape::EncryptionScope,
             self::PreviousRoles, self::NewRoles => AuditMetadataShape::RoleNames,
@@ -87,6 +88,7 @@ enum AuditMetadataKey: string
     case EncryptionScopeId = 'encryption_scope_id';
     case PreviousRoles = 'previous_roles';
     case NewRoles = 'new_roles';
+    case InvitationId = 'invitation_id';
     case Unlocked = 'unlocked';
     case LockedUntil = 'lockedUntil';
     case OrphanRoleValues = 'orphan_role_values';

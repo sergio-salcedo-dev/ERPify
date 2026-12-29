@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Application;
 
 use DateInterval;
-use Erpify\Iam\Identity\Application\RecordInvitationAudit;
-use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationNotFound;
-use Erpify\Iam\Invitation\Domain\Exception\InvitedIdentityUnavailable;
 use Erpify\Iam\Invitation\Domain\Exception\ResendableInvitationNotFound;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -26,29 +23,18 @@ use LogicException;
  * is published. The invitation stays `SENT`. Reusing the previous link after a resend collapses to the opaque
  * wall.
  *
- * Both entry points reach the invitations of the organization in context and no other.
+ * It goes to the address the invitation carries, whoever holds it by now, and no account is read.
  *
- * Two entry points for the same act, for the reason {@see RevokeInvitation} has two: the CLI holds the
- * invitation id it was handed, while the console holds a row of the users register, which knows the person and
- * not the delivery record — so {@see resendForInvitedUser()} resolves the invitations here, inside the context
- * that owns `invited_user_id`.
+ * Both entry points reach the invitations of the organization in context and no other. There are two for the reason
+ * {@see RevokeInvitation} has two: the CLI holds the invitation id it was handed, while the console holds a row of the
+ * users register.
  *
- * Each resend records who resent the person's invitation through {@see RecordInvitationAudit}, the seam the
- * identity context publishes for it, inside this transaction and after the invitations are locked — the order
- * the erasure takes them in. The identity is locked before anything is published: publishing takes the
- * projections' checkpoint row and holds it to the commit, so a resend that published first would wait for a person
- * whose holder is waiting for that checkpoint.
- *
- * The object coupling is the two entry points sharing one reissue: each adds the not-found answer its own
- * caller is owed, over the same token, mailer, event bus, audit and transaction collaborators.
- *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one transaction over the row, its new token and its trail
  */
 final readonly class ResendInvitation
 {
     public function __construct(
         private InvitationRepository $invitations,
-        private UserRepository $users,
         private SendInvitationEmailBestEffort $emailSender,
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
@@ -59,133 +45,65 @@ final readonly class ResendInvitation
     }
 
     /**
-     * @throws InvitationNotFound         when the id resolves to no invitation
-     * @throws InvitedIdentityUnavailable when the invitation names an identity that is gone or withdrawn
+     * @throws InvitationNotFound when the id resolves to no invitation of the organization in context
      */
     public function resend(string $invitationId): IssuedInvitation
     {
         Uuid::ensure($invitationId);
 
-        [$recipientEmail, $acceptToken] = $this->transactionManager->transactional(
-            function () use ($invitationId): array {
-                $invitation = $this->invitations->findByIdForUpdate($this->tenant->organizationId(), $invitationId)
-                    ?? throw new InvitationNotFound($invitationId);
-
-                $user = $this->users->findByIdForUpdate($invitation->invitedUserId())
-                    ?? throw InvitedIdentityUnavailable::missing();
-
-                // The invitation's own `SENT` guard is not sufficient: revoking one of several invitations
-                // addressed to the same user withdraws the identity once and leaves the others live, so a
-                // `SENT` row can point at an identity that can never activate. Re-tokenising it would mail a
-                // fresh link whose only possible outcome is the opaque wall.
-                if (!$this->canBeResent($invitation, $user->isInvited())) {
-                    throw InvitedIdentityUnavailable::withdrawn();
-                }
-
-                $acceptToken = $this->reissue($invitation, $invitationId);
-                $this->audit->resent($invitation->invitedUserId());
-
-                return [$user->email(), $acceptToken];
-            },
-        );
-
-        return new IssuedInvitation($acceptToken, $this->emailSender->send($recipientEmail, $acceptToken));
+        return $this->mail($this->transactionManager->transactional(
+            fn (): array => $this->reissue(
+                $this->invitations->findByIdForUpdate($this->tenant->organizationId(), $invitationId)
+                    ?? throw new InvitationNotFound($invitationId),
+            ),
+        ));
     }
 
     /**
-     * Re-sends EVERY still-live invitation addressed to a user, in one transaction, then mails each fresh link
-     * after the commit. More than one is defensive rather than expected — no write path produces it, but
-     * `invited_user_id` carries no uniqueness — and re-tokenising them all is the answer that leaves no row
-     * behind holding a link the operator believes was replaced. Each returned outcome carries its own
-     * `mailerAccepted`, so the caller can tell a delivered set from one the mailer refused.
-     *
-     * The read takes the row locks, so an invitee accepting concurrently drops out of the set rather than
-     * raising an invalid transition; an accept that lands first leaves nothing to resend, which is the 404
-     * below. An identity that is no longer `INVITED` is the same answer: from the console's side there is no
-     * pending invitation to re-deliver, and mailing one would only ever meet the opaque wall.
-     *
-     * @throws ResendableInvitationNotFound when the user has no `SENT` invitation, or is no longer pending
-     * @throws InvitedIdentityUnavailable   when the invitations name an identity that no longer exists — a
-     *                                      desync no write path produces, surfaced rather than swallowed
-     *
-     * @return list<IssuedInvitation> one per re-sent invitation, never empty
+     * @throws ResendableInvitationNotFound when no pending invitation is shown by that id
      */
-    public function resendForInvitedUser(string $userId): array
+    public function resendForInvitedUser(string $userId): IssuedInvitation
     {
         Uuid::ensure($userId);
 
-        [$recipientEmail, $acceptTokens] = $this->transactionManager->transactional(
-            function () use ($userId): array {
-                $invitations = $this->invitations->findSentByInvitedUserForUpdate(
-                    $this->tenant->organizationId(),
-                    $userId,
-                );
-
-                if ([] === $invitations) {
-                    throw new ResendableInvitationNotFound($userId);
-                }
-
-                $user = $this->users->findByIdForUpdate($userId) ?? throw InvitedIdentityUnavailable::missing();
-
-                $resendable = \array_filter(
-                    $invitations,
-                    fn (Invitation $invitation): bool => $this->canBeResent($invitation, $user->isInvited()),
-                );
-
-                if ([] === $resendable) {
-                    throw new ResendableInvitationNotFound($userId);
-                }
-
-                $acceptTokens = [];
-
-                foreach ($resendable as $invitation) {
-                    $acceptTokens[] = $this->reissue($invitation, $this->idOf($invitation));
-                }
-
-                // One row per act, not per invitation: several live rows for one person are one decision.
-                $this->audit->resent($userId);
-
-                return [$user->email(), $acceptTokens];
-            },
-        );
-
-        return \array_map(
-            fn (string $acceptToken): IssuedInvitation => new IssuedInvitation(
-                $acceptToken,
-                $this->emailSender->send($recipientEmail, $acceptToken),
+        return $this->mail($this->transactionManager->transactional(
+            fn (): array => $this->reissue(
+                $this->invitations->findSentByInvitedUserForUpdate($this->tenant->organizationId(), $userId)
+                    ?? throw new ResendableInvitationNotFound($userId),
             ),
-            $acceptTokens,
-        );
+        ));
     }
 
     /**
      * Swaps the invitation's digest for a fresh one and returns the raw `<selector>.<secret>` accept token — the
      * only copy of the secret, which leaves this class solely towards the email and the caller.
+     *
+     * @return array{string, string} the address and the token
      */
-    private function reissue(Invitation $invitation, string $selector): string
+    private function reissue(Invitation $invitation): array
     {
         $generated = SingleUseToken::mint($this->clock->now()->add(new DateInterval(Invitation::TTL_SPEC)));
 
         $invitation->resend($generated->token);
 
         $this->invitations->save($invitation);
+        $this->audit->resent($invitation);
         $this->eventBus->publish(...$invitation->pullDomainEvents());
 
-        return $selector . '.' . $generated->plaintext();
+        $selector = $invitation->getId() ?? throw new LogicException('A persisted invitation carries an id.');
+
+        return [$invitation->address(), $selector . '.' . $generated->plaintext()];
     }
 
     /**
-     * An identity this organization created is pending until it is accepted or withdrawn. Somebody who was already here
-     * when they were invited is whatever another organization made of them, and that is not this one's to learn: their
-     * invitation is resent whatever they are.
+     * After the commit, so a link that is mailed is one that works.
+     *
+     * @param array{string, string} $issued
      */
-    private function canBeResent(Invitation $invitation, bool $isInvited): bool
+    private function mail(array $issued): IssuedInvitation
     {
-        return !$invitation->provisionsIdentity() || $isInvited;
-    }
+        [$address, $acceptToken] = $issued;
 
-    private function idOf(Invitation $invitation): string
-    {
-        return $invitation->getId() ?? throw new LogicException('A persisted invitation carries an id.');
+        return new IssuedInvitation($acceptToken, $this->emailSender->send($address, $acceptToken));
     }
 }

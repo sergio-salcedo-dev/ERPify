@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Identity\Application\InviteUser;
-use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
@@ -22,21 +20,21 @@ use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Process\Process;
 
 /**
- * One organization invites a person while another erases them. Whichever gets there first, no invitation is left
- * naming somebody who no longer exists.
+ * One organization invites a person while another erases them. The two take turns on the address, so the erasure ends
+ * every pending invitation there was that is its to end, and one sent after it is for an address nobody has.
  *
  * @internal
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two use cases of two contexts, and the sweep that follows them
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two use cases of two contexts, in two processes
  */
 #[CoversClass(SendInvitation::class)]
-#[CoversClass(InviteUser::class)]
-#[CoversClass(ResweepErasedSubjects::class)]
+#[CoversClass(EraseSubjectInvitations::class)]
 final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
@@ -60,10 +58,7 @@ final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
         $this->empty();
         $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
         $this->enterOrganization();
-        $this->person = Uuid::generate();
-        $user = UserFixtureFactory::create($this->person, self::ADDRESS, 'a-password');
-        $user->pullDomainEvents();
-        $this->service(UserRepository::class)->save($user);
+        $this->person = $this->account(self::ADDRESS);
     }
 
     protected function tearDown(): void
@@ -86,38 +81,51 @@ final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
         });
 
         $this->assertSame('done', $this->outcomeOf($rival));
-        $invited = $this->invited();
-        $this->assertCount(1, $invited);
-        $this->assertNotContains($this->person, $invited);
-        $this->assertSame($invited, $this->owner->fetchFirstColumn('SELECT id FROM identity_user'));
+        $this->assertSame([self::ADDRESS], $this->invited());
+        $this->assertSame([], $this->owner->fetchFirstColumn('SELECT id FROM identity_user'));
+        $this->assertNotSame($this->person, $this->owner->fetchOne('SELECT invited_user_id FROM iam_invitation'));
     }
 
     /**
-     * The erasure looks for invitations before it waits for the person, so it cannot see the one it waited for. The
-     * sweep that repeats it does.
+     * The operator ends them all. An organization ends its own, and is not told that another has one.
+     *
+     * @param list<string> $left
      */
     #[Test]
-    public function anInvitationTheErasureWaitedForIsDeletedByTheSweepThatRepeatsIt(): void
+    #[DataProvider('provideAnErasureThatWaitedForAnInvitationEndsItWhenItIsItsToEndCases')]
+    public function anErasureThatWaitedForAnInvitationEndsItWhenItIsItsToEnd(bool $asAnAdministrator, array $left): void
     {
         $this->seatMember($this->person, FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $administrator = $this->account('administrator@erpify.test');
+        $this->seatMember($administrator, FixedTenantContext::OTHER_ORGANIZATION_ID, [Role::ADMIN->value]);
 
-        $rival = $this->service(TransactionManager::class)->transactional(function (): Process {
-            $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR);
-            $rival = $this->rival('erase', FixedTenantContext::OTHER_ORGANIZATION_ID, $this->person);
-            $this->untilItWaitsFor($this->connection, $rival);
+        $rival = $this->service(TransactionManager::class)->transactional(
+            function () use ($asAnAdministrator, $administrator): Process {
+                $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR);
+                $rival = $this->rival(
+                    'erase',
+                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                    $this->person,
+                    $asAnAdministrator ? $administrator : null,
+                );
+                $this->untilItWaitsFor($this->connection, $rival);
 
-            return $rival;
-        });
+                return $rival;
+            },
+        );
 
         $this->assertSame('done', $this->outcomeOf($rival));
-        $this->assertSame([], $this->owner->fetchFirstColumn('SELECT id FROM identity_user'));
-        $this->assertSame([$this->person], $this->invited());
+        $this->assertSame([$administrator], $this->owner->fetchFirstColumn('SELECT id FROM identity_user'));
+        $this->assertSame($left, $this->invited());
+    }
 
-        // The worker clears it after each message, so the sweep never meets the person this process still remembers.
-        $this->service(EntityManagerInterface::class)->clear();
-        $this->service(ResweepErasedSubjects::class)->resweep();
-
-        $this->assertSame([], $this->invited());
+    /**
+     * @return iterable<string, array{bool, list<string>}>
+     */
+    public static function provideAnErasureThatWaitedForAnInvitationEndsItWhenItIsItsToEndCases(): iterable
+    {
+        yield 'by the operator' => [false, []];
+        yield 'by an administrator of another organization' => [true, [self::ADDRESS]];
     }
 
     /**
@@ -125,7 +133,17 @@ final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
      */
     private function invited(): array
     {
-        return $this->owner->fetchFirstColumn('SELECT invited_user_id FROM iam_invitation');
+        return $this->owner->fetchFirstColumn('SELECT address FROM iam_invitation');
+    }
+
+    private function account(string $address): string
+    {
+        $id = Uuid::generate();
+        $user = UserFixtureFactory::create($id, $address, 'a-password');
+        $user->pullDomainEvents();
+        $this->service(UserRepository::class)->save($user);
+
+        return $id;
     }
 
     private function empty(): void

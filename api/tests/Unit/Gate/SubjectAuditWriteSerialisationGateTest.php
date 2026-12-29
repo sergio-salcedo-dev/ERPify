@@ -20,13 +20,11 @@ use PHPUnit\Framework\TestCase;
  * `identity_user` row, so it cannot commit after an erasure's pass over the trail has run. A row that does is
  * residue nothing clears: the erasure redacts only what is committed when it passes.
  *
- * A site is serialised in one of three ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
+ * A site is serialised in one of two ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
  *  - `row-lock` — the site, or a private method every call of which, sits inside the closure handed to
  *    {@see IdentityRowLock::whileHeld()} or {@see IdentityRowLock::whileHeldByEmail()};
  *  - `locking-read` — the site, or every call of the method holding it, sits inside a `->transactional(` closure, after
  *    a `->…ForUpdate(` read in that same closure;
- *  - `creates-subject` — every call of it follows a `User::invite(` in the same method, so the audited identity
- *    is created in the transaction that writes the row and no erasure can hold or reach it first;
  *  - `erasure-pass` — not a write: the resource is the target of an anonymising pass over the trail
  *    (`->beginForSubject(`), the use {@see FulfilIdentityErasure} makes of it, and reaches no `->log(`.
  *
@@ -61,10 +59,9 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'EnrolTotpFactor.php' => 'locking-read',
         'GenerateRecoveryCodes.php' => 'locking-read',
         'GiveAccountToOrganization.php' => 'locking-read',
-        'InviteUser.php' => 'creates-subject',
+        'JoinOrganization.php' => 'locking-read',
         // Holds no lock itself: each of its callers does, and is a site of its own here.
         'RecordIdentityAudit.php' => 'unserialised',
-        'RecordInvitationAudit.php' => 'locking-read',
         'RecordLockoutAuditBestEffort.php' => 'row-lock',
         'RecordLockoutNoticeAuditBestEffort.php' => 'row-lock',
         'RecordRecoverySecretAuditBestEffort.php' => 'row-lock',
@@ -284,24 +281,6 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
             final class A {
                 public function record(string $id): void {
                     $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $id));
-                }
-            }
-            PHP));
-    }
-
-    #[Test]
-    public function aWriteForAnIdentityCreatedInTheSameMethodIsSerialised(): void
-    {
-        $this->assertSame(['creates-subject'], $this->mechanismsOf(<<<'PHP'
-            <?php
-            final class A {
-                public function invite(string $e): User {
-                    $user = User::invite(Uuid::generate(), $e);
-                    $this->grant($user);
-                    return $user;
-                }
-                private function grant(User $u): void {
-                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $u->id));
                 }
             }
             PHP));

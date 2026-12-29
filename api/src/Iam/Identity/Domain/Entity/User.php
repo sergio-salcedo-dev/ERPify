@@ -13,7 +13,6 @@ use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Event\PasswordChanged;
 use Erpify\Iam\Identity\Domain\Event\PasswordResetCompleted;
 use Erpify\Iam\Identity\Domain\Event\UserDeactivated;
-use Erpify\Iam\Identity\Domain\Event\UserInvitationRevoked;
 use Erpify\Iam\Identity\Domain\Event\UserLocked;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
@@ -29,11 +28,10 @@ use Symfony\Component\Validator\Constraints as Assert;
  * lifecycle the admission check reads. It says who a person is and whether their account works, never what they may
  * do: roles and suspension are a person's in one organization, so they are on their membership of it.
  *
- * The credential is nullable until the identity activates: an `INVITED` identity is provisioned (with its
- * membership) before its owner ever sets a password, so `password_hash` is null until {@see activate()}.
- * Only an `ACTIVE` identity is admitted to a session; the {@see deactivate()} wall is
- * enforced before authentication completes, so a rejected login mints no session at all, never one that is then
- * revoked.
+ * An identity is created when its owner sets a password. Some rows are older than that rule: an `INVITED` or `REVOKED`
+ * one was created with an invitation and never had a credential, so `password_hash` is nullable until
+ * {@see activate()}. Only an `ACTIVE` identity is admitted to a session; the {@see deactivate()} wall is enforced
+ * before authentication completes, so a rejected login mints no session at all, never one that is then revoked.
  *
  * Deliberately does NOT implement {@see \Erpify\Shared\Audit\Domain\AuditedEntity}: the write-capture
  * listener records a field-level diff only for entities that opt into that marker, so staying out keeps
@@ -157,7 +155,7 @@ final class User extends AggregateRoot
     /**
      * Every construction path funnels through here, so the aggregate's invariants — canonical
      * (lower-cased) email — hold no matter which factory builds it. The
-     * credential is nullable so an `INVITED` identity can exist before a password is set.
+     * credential is nullable because an `INVITED` or `REVOKED` identity holds none.
      */
     private function __construct(
         string $id,
@@ -175,8 +173,8 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Builds an already-credentialed, `ACTIVE` identity — the bootstrap/administrator path where the
-     * password is known up front. The invitation path that begins credential-less is {@see invite()}.
+     * Builds an `ACTIVE` identity with the credential its owner chose, or the one the bootstrap of an administrator
+     * was given.
      */
     public static function register(
         string $id,
@@ -188,25 +186,16 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Provisions an `INVITED` identity with no credential yet: its owner sets the password when it
-     * {@see activate()}s the invitation.
-     */
-    public static function invite(
-        string $id,
-        #[SensitiveParameter]
-        string $email,
-    ): self {
-        return new self($id, $email, null, IdentityStatus::INVITED);
-    }
-
-    /**
-     * Fixes the credential and admits the identity: `INVITED → ACTIVE`.
+     * Fixes the first credential and admits the identity: `INVITED → ACTIVE`, and `REVOKED → ACTIVE` for one whose
+     * invitation was withdrawn. Neither ever held a credential, so none is replaced.
      *
-     * @throws InvalidIdentityTransition when the identity is not `INVITED`
+     * @throws InvalidIdentityTransition when the identity has or had a credential
      */
     public function activate(HashedPassword $password): void
     {
-        $this->guardTransitionTo(IdentityStatus::ACTIVE, IdentityStatus::INVITED);
+        if (!\in_array($this->status, [IdentityStatus::INVITED, IdentityStatus::REVOKED], true)) {
+            throw InvalidIdentityTransition::from($this->status, IdentityStatus::ACTIVE);
+        }
 
         $this->passwordHash = $password->toString();
         $this->status = IdentityStatus::ACTIVE;
@@ -239,24 +228,6 @@ final class User extends AggregateRoot
             IdentityStatus::DEACTIVATED,
             IdentityStatus::REVOKED => throw new AccountDeactivated(),
         };
-    }
-
-    /**
-     * Withdraws an identity that never came into service: `INVITED → REVOKED`, the terminal counterpart of
-     * {@see activate()} on the invitation machine. Reached only from the invitation context, when the
-     * delivery record that justified this identity is pulled — so the register stops offering a row that can
-     * never be activated, and stops offering to revoke what is already revoked.
-     *
-     * @throws InvalidIdentityTransition when the identity is not `INVITED`
-     */
-    public function revokeInvitation(): void
-    {
-        $this->guardTransitionTo(IdentityStatus::REVOKED, IdentityStatus::INVITED);
-
-        $this->status = IdentityStatus::REVOKED;
-        $this->updatedAt = SystemClock::now();
-
-        $this->record(new UserInvitationRevoked($this->id(), null, $this->updatedAt));
     }
 
     /**
@@ -515,16 +486,6 @@ final class User extends AggregateRoot
     public function isActive(): bool
     {
         return IdentityStatus::ACTIVE === $this->status;
-    }
-
-    /**
-     * Whether this identity is still awaiting the invitation it was provisioned for — the only state from which
-     * {@see revokeInvitation()} is legal. Exposed as a predicate so a caller can ask before acting instead of
-     * driving the aggregate into a guard it already knows will refuse.
-     */
-    public function isInvited(): bool
-    {
-        return IdentityStatus::INVITED === $this->status;
     }
 
     /**

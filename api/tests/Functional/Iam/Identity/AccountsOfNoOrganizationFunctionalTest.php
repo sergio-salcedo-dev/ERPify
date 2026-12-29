@@ -74,32 +74,32 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
 
     #[Test]
     #[DataProvider('provideAnAccountNoOrganizationHasIsListedCases')]
-    public function anAccountNoOrganizationHasIsListed(string $status, bool $listed): void
+    public function anAccountNoOrganizationHasIsListed(string $status): void
     {
         $this->seatMember($this->account(), self::ORGANIZATION);
         $this->seatMember($this->account(), self::ANOTHER);
         $lost = $this->account($status);
 
         $this->assertSame(
-            $listed ? [$lost => IdentityStatus::from($status)] : [],
+            [$lost => IdentityStatus::from($status)],
             $this->service(AccountsOfNoOrganization::class)->all(),
         );
 
         $console = $this->console();
         $exit = $console->run(['command' => 'identity:membership:missing']);
 
-        $this->assertSame($listed ? Command::FAILURE : Command::SUCCESS, $exit, $console->getDisplay());
-        $this->assertSame($listed, \str_contains($console->getDisplay(), $lost));
+        $this->assertSame(Command::FAILURE, $exit, $console->getDisplay());
+        $this->assertStringContainsString($lost, $console->getDisplay());
         $this->assertStringNotContainsString('@erpify.test', $console->getDisplay());
     }
 
-    /** @return iterable<string, array{string, bool}> */
+    /** @return iterable<string, array{string}> */
     public static function provideAnAccountNoOrganizationHasIsListedCases(): iterable
     {
-        yield 'active' => ['ACTIVE', true];
-        yield 'invited' => ['INVITED', true];
-        yield 'deactivated' => ['DEACTIVATED', true];
-        yield 'withdrawn, which keeps no membership by design' => ['REVOKED', false];
+        yield 'active' => ['ACTIVE'];
+        yield 'invited, by a version that created it then' => ['INVITED'];
+        yield 'deactivated' => ['DEACTIVATED'];
+        yield 'withdrawn' => ['REVOKED'];
     }
 
     #[Test]

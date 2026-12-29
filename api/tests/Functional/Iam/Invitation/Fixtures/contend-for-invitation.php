@@ -7,14 +7,15 @@ declare(strict_types=1);
  * connection, and prints how it ended. The test's process cannot play both parts — it is the one holding the
  * invitation row while this one waits for it.
  *
- * Usage: php contend-for-invitation.php <accept|revoke|revoke-by-id>, with the accept token (accept), the invited
- * user's id (revoke) or the invitation's (revoke-by-id) on stdin, so a token never appears in the process list. The
- * PHPUnit bootstrap supplies the environment and refuses to go on unless it names a test database.
+ * Usage: php contend-for-invitation.php <accept|revoke>, with the accept token (accept) or the id the register shows
+ * (revoke) on stdin, so a token never appears in the process list. The PHPUnit bootstrap supplies the environment and
+ * refuses to go on unless it names a test database.
  *
  * Prints "done", or the problem type the use case refused with.
  */
 
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
@@ -30,8 +31,8 @@ $arguments = $_SERVER['argv'] ?? [];
 $side = is_array($arguments) ? ($arguments[1] ?? null) : null;
 $subject = trim((string) stream_get_contents(STDIN));
 
-if (!in_array($side, ['accept', 'revoke', 'revoke-by-id'], true) || '' === $subject) {
-    fwrite(STDERR, "usage: contend-for-invitation.php <accept|revoke|revoke-by-id>, the subject on stdin\n");
+if (!in_array($side, ['accept', 'revoke'], true) || '' === $subject) {
+    fwrite(STDERR, "usage: contend-for-invitation.php <accept|revoke>, the subject on stdin\n");
 
     exit(2);
 }
@@ -46,19 +47,16 @@ try {
     if ('accept' === $side) {
         $accept = $services->get(AcceptInvitation::class);
         assert($accept instanceof AcceptInvitation);
-        $accept->accept($subject, static fn (): HashedPassword => HashedPassword::fromHash('contender-hash'));
+        $accept->accept($subject, AcceptanceProof::withNewPassword(
+            static fn (): HashedPassword => HashedPassword::fromHash('contender-hash'),
+        ));
     } else {
         $revoke = $services->get(RevokeInvitation::class);
         assert($revoke instanceof RevokeInvitation);
         $tenant = $services->get(ScopedTenantContext::class);
         assert($tenant instanceof ScopedTenantContext);
         $tenant->enter(FixedTenantContext::ORGANIZATION_ID);
-
-        if ('revoke' === $side) {
-            $revoke->revokeForInvitedUser($subject);
-        } else {
-            $revoke->revoke($subject);
-        }
+        $revoke->revokeForInvitedUser($subject);
     }
 
     fwrite(STDOUT, "done\n");

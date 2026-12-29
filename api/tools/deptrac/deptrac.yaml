@@ -690,24 +690,31 @@ deptrac:
             - Erpify\Iam\Session\Domain\SubjectAdmission
             - Erpify\Organization\Membership\Application\FindMembershipStanding
         Erpify\Iam\Invitation\Application\AcceptInvitation:
-            - Erpify\Iam\Identity\Domain\Repository\UserRepository
+            - Erpify\Iam\Identity\Application\IdentityAddressLock
+            - Erpify\Iam\Identity\Application\JoinOrganization
+            - Erpify\Iam\Identity\Application\SecondStep
+            - Erpify\Iam\Identity\Domain\Email
+            - Erpify\Iam\Identity\Domain\Exception\AccountDeactivated
+            - Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
+        Erpify\Iam\Invitation\Application\AcceptanceProof:
+            - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\HashedPassword
-            - Erpify\Iam\Identity\Domain\Enum\IdentityStatus
+        Erpify\Iam\Invitation\Application\AcceptedInvitation:
+            - Erpify\Iam\Identity\Application\SecondStep
         Erpify\Iam\Invitation\Application\SendInvitation:
             - Erpify\Iam\Identity\Application\AdministrationLock
+            - Erpify\Iam\Identity\Application\IdentityAddressLock
+            - Erpify\Iam\Identity\Application\OrganizationPeople
+            - Erpify\Iam\Identity\Domain\Email
             - Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
-            - Erpify\Iam\Identity\Application\InviteUser
+        Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle:
+            - Erpify\Iam\Identity\Domain\Email
+        Erpify\Iam\Identity\Application\JoinOrganization:
             - Erpify\Organization\Membership\Application\GrantMembership
-            - Erpify\Organization\Membership\Application\OrganizationMembers
-        Erpify\Iam\Invitation\Application\ResendInvitation:
-            - Erpify\Iam\Identity\Domain\Repository\UserRepository
-            - Erpify\Iam\Identity\Application\RecordInvitationAudit
-        Erpify\Iam\Invitation\Application\RevokeInvitation:
-            - Erpify\Organization\Membership\Application\PurgeUserMembership
-            - Erpify\Iam\Identity\Domain\Repository\UserRepository
-            - Erpify\Iam\Identity\Domain\Exception\UserNotFound
-            - Erpify\Iam\Identity\Application\RecordInvitationAudit
+            - Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
         Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController:
+            - Erpify\Iam\Identity\Application\ProveActorPassword
+            - Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle
             - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
@@ -748,10 +755,13 @@ deptrac:
         Erpify\Iam\Identity\Application\FulfilIdentityErasure:
             - Erpify\Iam\Session\Application\PurgeUserSessions
             - Erpify\Organization\Membership\Application\PurgeUserMembership
+        Erpify\Iam\Identity\Application\EraseSubjectInvitations:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Identity\Application\ResweepErasedSubjects:
             - Erpify\Iam\Session\Application\PurgeUserSessions
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
+        Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsHandler:
+            - Erpify\Iam\Invitation\Application\EndExpiredInvitations
         Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler:
             - Erpify\Iam\Session\Application\PruneRetiredSessions
         Erpify\Organization\Membership\Application\OrganizationAdministrators:

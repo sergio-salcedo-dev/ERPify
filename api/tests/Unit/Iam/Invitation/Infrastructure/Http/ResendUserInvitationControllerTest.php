@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http;
 
-use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\RecordInvitationAudit;
 use Erpify\Iam\Invitation\Application\InvitationEmailSender;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationEmailNotSent;
 use Erpify\Iam\Invitation\Infrastructure\Http\ResendUserInvitationController;
@@ -16,22 +13,18 @@ use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli\CapturingInvitationEmailSender;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -51,21 +44,20 @@ use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 #[CoversClass(InvitationEmailNotSent::class)]
 final class ResendUserInvitationControllerTest extends TestCase
 {
-    private const string INVITATION_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5ba0';
-
-    private const string ORG_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5ba1';
-
     private const string NOW = '2026-07-17T10:00:00+00:00';
 
     private const string ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
 
     private RecordingAuditLogger $auditLogger;
 
+    private Invitation $invitation;
+
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
         $this->auditLogger = new RecordingAuditLogger();
+        $this->invitation = InvitationMother::pending();
     }
 
     #[Test]
@@ -73,13 +65,13 @@ final class ResendUserInvitationControllerTest extends TestCase
     {
         $emailSender = CapturingInvitationEmailSender::accepting();
 
-        $response = $this->controller($emailSender)(UserMother::DEFAULT_ID);
+        $response = $this->controller($emailSender)($this->invitation->invitedUserId());
 
         $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('', (string) $response->getContent());
         // The send happened, and with a token the response could have echoed — which is what makes the empty
         // body an assertion rather than an accident of a flow that minted nothing.
-        $this->assertStringStartsWith(self::INVITATION_ID . '.', $emailSender->capturedToken());
+        $this->assertStringStartsWith(InvitationMother::DEFAULT_ID . '.', $emailSender->capturedToken());
     }
 
     #[Test]
@@ -88,7 +80,7 @@ final class ResendUserInvitationControllerTest extends TestCase
         $emailSender = CapturingInvitationEmailSender::refusing();
 
         try {
-            $this->controller($emailSender)(UserMother::DEFAULT_ID);
+            $this->controller($emailSender)($this->invitation->invitedUserId());
             $this->fail('Expected InvitationEmailNotSent.');
         } catch (InvitationEmailNotSent $invitationEmailNotSent) {
             $this->assertSame('invitation-email-not-sent', $invitationEmailNotSent->type());
@@ -104,11 +96,11 @@ final class ResendUserInvitationControllerTest extends TestCase
     {
         $emailSender = CapturingInvitationEmailSender::accepting();
         $controller = $this->controller($emailSender, budget: 1);
-        $controller(UserMother::DEFAULT_ID);
+        $controller($this->invitation->invitedUserId());
         $deliveredToken = $emailSender->capturedToken();
 
         try {
-            $controller(UserMother::DEFAULT_ID);
+            $controller($this->invitation->invitedUserId());
             $this->fail('A spent per-invitee budget must refuse out loud.');
         } catch (RateLimitExceeded) {
             // Asserted below: the budget protects the link the invitee holds, so a refusal reaches no row.
@@ -125,39 +117,22 @@ final class ResendUserInvitationControllerTest extends TestCase
         $controller = $this->controller(CapturingInvitationEmailSender::accepting(), budget: 1);
 
         try {
-            $controller(' ' . UserMother::DEFAULT_ID);
+            $controller(' ' . $this->invitation->invitedUserId());
             $this->fail('A padded id must be refused as a malformed UUID.');
         } catch (InvalidUuidException) {
             // Asserted below: the refusal must leave the real person's single slot untouched.
         }
 
-        $response = $controller(UserMother::DEFAULT_ID);
+        $response = $controller($this->invitation->invitedUserId());
         $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
     }
 
     private function controller(InvitationEmailSender $emailSender, int $budget = 5): ResendUserInvitationController
     {
-        $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-18T10:00:00+00:00'));
-        $invitation = Invitation::create(
-            self::INVITATION_ID,
-            self::ORG_ID,
-            UserMother::DEFAULT_ID,
-            $generated->token,
-        );
-        $invitation->markSent();
-        $invitation->pullDomainEvents();
-
-        $users = new InMemoryUserRepository(UserMother::invited(UserMother::DEFAULT_ID));
-
-        return new ResendUserInvitationController(new ResendInvitation(
-            new InMemoryInvitationRepository($invitation),
-            $users,
-            new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
-            new RecordingEventBus(),
-            new InlineTransactionManager(),
-            new FixedClock(new DateTimeImmutable(self::NOW)),
-            new RecordInvitationAudit($users, $this->auditLogger, new InlineTransactionManager()),
-            new FixedTenantContext(self::ORG_ID),
+        return new ResendUserInvitationController(InvitationActs::resend(
+            new InMemoryInvitationRepository($this->invitation),
+            $emailSender,
+            $this->auditLogger,
         ), new InvitationResendThrottle(
             new RateLimiterFactory(
                 ['id' => 'per_invitee', 'policy' => 'sliding_window', 'limit' => $budget, 'interval' => '1 day'],
@@ -169,7 +144,7 @@ final class ResendUserInvitationControllerTest extends TestCase
             ),
             new RequestStack(),
             new FixedActorContextFactory(ActorContext::forUser(self::ADMIN_ID)),
-            new FixedTenantContext(self::ORG_ID),
+            new FixedTenantContext(),
             'test-kernel-secret',
         ));
     }

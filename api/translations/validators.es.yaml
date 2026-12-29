@@ -70,6 +70,8 @@
 'Provide either `after` or `before`, never both.': 'Indica `after` o `before`, nunca los dos.'
 
 # A payload that does not fit what the route takes
+'Send a new password or the current one, not both.': 'Envía una contraseña nueva o la actual, no las dos.'
+'The current password is required.': 'La contraseña actual es obligatoria.'
 'This field is not part of this request.': 'Este campo no forma parte de esta solicitud.'
 'This attribute was not expected.': 'Este campo no se esperaba.'
 'This value was of an unexpected type.': 'Este valor es de un tipo que no se esperaba.'

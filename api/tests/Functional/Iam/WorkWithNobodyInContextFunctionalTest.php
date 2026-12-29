@@ -231,7 +231,7 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
     {
         $this->owner->executeStatement(
             'INSERT INTO iam_invitation (id, invited_user_id, organization_id, token_hash, status, expires_at, '
-            . "created_at, updated_at) VALUES (gen_random_uuid(), ?, ?, 'planted', 'SENT', now(), now(), now())",
+            . "created_at, updated_at) VALUES (gen_random_uuid(), ?, ?, 'planted', 'ACCEPTED', now(), now(), now())",
             [$person, $organizationId],
         );
     }
