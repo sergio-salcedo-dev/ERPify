@@ -263,6 +263,7 @@ the JSON should not be valid according to swagger :dumpPath dump schema :schemaN
 the anonymous API rate-limit budget is exhausted for client :clientIp => used
 the bank :bankId holds that image as its logo => used
 the canonical bytes of that image are removed from storage => used
+the canonical bytes of that image should be gone from storage => used
 the command output should be JSON with a :field field => refused
 the command output should contain :needle => refused
 the command output should not contain :needle => refused

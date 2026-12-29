@@ -8,12 +8,14 @@ use Behat\Behat\Context\Environment\InitializedContextEnvironment;
 use Behat\Behat\Hook\Scope\BeforeScenarioScope;
 use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
+use Behat\Step\Then;
 use Behat\Step\When;
 use Behat\Testwork\Environment\Environment;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
+use Erpify\Shared\Images\Domain\Storage\ImageBytesNotFound;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
@@ -109,6 +111,21 @@ final class ImageFixtureContext extends AbstractContext
     public function theCanonicalBytesOfThatImageAreRemovedFromStorage(): void
     {
         $this->storage->delete($this->identifier());
+    }
+
+    /**
+     * Asked of the storage, because a route that answers 404 may be hiding an image that is still kept.
+     */
+    #[Then('the canonical bytes of that image should be gone from storage')]
+    public function theCanonicalBytesOfThatImageShouldBeGoneFromStorage(): void
+    {
+        try {
+            $this->storage->read($this->identifier());
+        } catch (ImageBytesNotFound) {
+            return;
+        }
+
+        throw new RuntimeException('The canonical bytes of that image are still in storage.');
     }
 
     /**
