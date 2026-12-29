@@ -18,7 +18,9 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\ChainedPersonReferenceErasure;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -46,11 +48,13 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
 {
     use PlantsDocumentRows;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
     }
 
@@ -213,9 +217,13 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
         $documentId = $this->plantDocument(Uuid::generate());
         $this->plantCustody($documentId, 1, $person);
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-            . "VALUES (:id, :document, 2, 'scan_ready', NULL, NOW())",
-            ['id' => Uuid::generate(), 'document' => $documentId],
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+            . "VALUES (:id, :organization, :document, 2, 'scan_ready', NULL, NOW())",
+            [
+                'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'document' => $documentId,
+            ],
         );
 
         // The NULL is in the table, and what the detective source lists is the person only.

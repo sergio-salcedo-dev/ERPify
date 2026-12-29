@@ -32,7 +32,10 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Images\Application\CanonicalImageFinder;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -65,6 +68,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class PreviewDocumentFunctionalTest extends KernelTestCase
 {
     use PlantsPreviewableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 
@@ -74,6 +78,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->beginPreviewCase();
         $this->outside = DriverManager::getConnection($this->connection()->getParams());
         $this->log = new TestHandler();
@@ -340,7 +345,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
     #[Test]
     public function theRenderLockExcludesASecondSessionForTheSameDocumentOnly(): void
     {
-        $lock = new DbalPreviewRenderLock($this->connection(), 1);
+        $lock = new DbalPreviewRenderLock($this->application(), 1);
         $outside = $this->outside;
         $held = '0198c5a0-0000-7000-8000-000000000001';
         $other = '0198c5a0-0000-7000-8000-000000000002';
@@ -380,7 +385,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
     #[Test]
     public function theRenderLockIsLetGoWhenTheWorkThrows(): void
     {
-        $lock = new DbalPreviewRenderLock($this->connection(), 1);
+        $lock = new DbalPreviewRenderLock($this->application(), 1);
         $id = '0198c5a0-0000-7000-8000-000000000003';
 
         try {
@@ -399,7 +404,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
     #[Test]
     public function theRenderLockRefusesToBeTakenInsideATransaction(): void
     {
-        $lock = new DbalPreviewRenderLock($this->connection(), 1);
+        $lock = new DbalPreviewRenderLock($this->application(), 1);
 
         $this->expectException(LogicException::class);
 
@@ -451,13 +456,14 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
             $this->service(MaterialiseDocumentDerivative::class),
             $this->service(KeptPages::class),
             $audit ?? $this->service(AuditLogger::class),
+            $this->service(TenantContext::class),
             new Logger('observability', [$this->log]),
         );
     }
 
     private function scopeOf(string $id): string
     {
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
 
         return $document->scopeId();

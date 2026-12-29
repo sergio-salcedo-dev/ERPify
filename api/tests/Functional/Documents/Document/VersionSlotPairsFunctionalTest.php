@@ -22,7 +22,9 @@ use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentVersionSlots;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -56,11 +58,13 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
     use InterleavesWithASecondConnection;
     use PlantsVersionSeries;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
@@ -181,7 +185,12 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $holder->fetchOne('SELECT id FROM document_series WHERE id = CAST(:id AS UUID) FOR UPDATE', ['id' => $first]);
 
         $this->assertFalse($this->waits(
-            fn () => $this->service(DocumentScanLeases::class)->settle($scanning, 1, DocumentState::Quarantined),
+            fn () => $this->service(DocumentScanLeases::class)->settle(
+                FixedTenantContext::ORGANIZATION_ID,
+                $scanning,
+                1,
+                DocumentState::Quarantined,
+            ),
         ));
         $this->assertFalse($this->waits(fn () => $this->erase($first)));
         $this->assertFalse($this->waits(fn () => $this->erase($sibling)));
@@ -258,17 +267,19 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $this->holder()->executeStatement($insert, $parameters);
 
         // A closing with no bound of its own would wait for ever; this ends it with an error other than the expected.
-        $this->connection()->executeStatement("SET statement_timeout = '15s'");
+        $this->application()->executeStatement("SET statement_timeout = '15s'");
 
         try {
             $this->assertRefusedWith(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
         } finally {
-            $this->connection()->executeStatement('SET statement_timeout = 0');
+            $this->application()->executeStatement('SET statement_timeout = 0');
         }
 
         $this->assertSame([], FakeErasureLedger::attempts(), 'a closing refused by the lock starts no version');
         $this->assertSame('ready', $this->stateOfDocument($first));
-        $this->assertFalse($this->service(DocumentVersionSlots::class)->isSeriesClosed($first));
+        $this->assertFalse(
+            $this->service(DocumentVersionSlots::class)->isSeriesClosed(FixedTenantContext::ORGANIZATION_ID, $first),
+        );
         $this->holder()->commit();
 
         $erasure = $this->eraseSeries($first);
@@ -299,12 +310,14 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $id = Uuid::generate();
 
         return [
-            'INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
-            . 'next_scan_at, created_at, updated_at) VALUES (:id, :scope, :series, :predecessor, :uploader, :state, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, '
+            . 'digest, size_bytes, '
+            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, :predecessor, '
+            . ':uploader, :state, '
             . ':digest, 10, NOW(), NOW(), NOW())',
             [
                 'id' => $id,
-                'scope' => RandomUuid::v4()->toRfc4122(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => RandomUuid::v4()->toRfc4122(),
                 'series' => $this->seriesOf($predecessorId),
                 'predecessor' => $predecessorId,
                 'uploader' => Uuid::generate(),

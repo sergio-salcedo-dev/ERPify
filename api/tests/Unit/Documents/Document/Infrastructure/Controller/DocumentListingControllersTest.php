@@ -27,6 +27,7 @@ use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\InactiveErasureLedgerOverride;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -137,7 +138,11 @@ final class DocumentListingControllersTest extends TestCase
         ErasureLedgerOverride $override,
     ): ListDocumentsController {
         return new ListDocumentsController(
-            new ListDocuments($repository, new DocumentNameOpener($this->createStub(EnvelopeEncryptor::class))),
+            new ListDocuments(
+                $repository,
+                new DocumentNameOpener($this->createStub(EnvelopeEncryptor::class)),
+                new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+            ),
             new DocumentListingMapper(),
             (new ReflectionClass(SearchResponder::class))->newInstanceWithoutConstructor(),
             $override,
@@ -153,6 +158,7 @@ final class DocumentListingControllersTest extends TestCase
                 $repository,
                 $this->createStub(DocumentCustodyRepository::class),
                 new DocumentNameOpener($this->createStub(EnvelopeEncryptor::class)),
+                new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
             ),
             new DocumentListingMapper(),
             (new ReflectionClass(ResourceResponder::class))->newInstanceWithoutConstructor(),
@@ -167,7 +173,7 @@ final class DocumentListingControllersTest extends TestCase
         $series->expects($this->never())->method('versionsOf');
 
         return new DocumentSeriesController(
-            new ReadDocumentSeries($series),
+            new ReadDocumentSeries($series, new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID)),
             new DocumentSeriesMapper(),
             (new ReflectionClass(ResourceResponder::class))->newInstanceWithoutConstructor(),
             $override,

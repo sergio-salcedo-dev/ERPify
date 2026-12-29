@@ -62,7 +62,7 @@ final class DocumentsErasureContext extends AbstractContext implements Context
     #[Given('the erasure ledger override is set')]
     public function theErasureLedgerOverrideIsSet(): void
     {
-        $this->entityManager->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
             'INSERT INTO erasure_ledger_override (id, reason, record_ref, set_at) VALUES (:id, :reason, :ref, NOW())',
             ['id' => Uuid::generate(), 'reason' => 'ledger_lost', 'ref' => Uuid::generate()],
         );
@@ -101,7 +101,7 @@ final class DocumentsErasureContext extends AbstractContext implements Context
 
     private function tombstoneOf(string $id): ?string
     {
-        $reason = $this->entityManager->getConnection()->fetchOne(
+        $reason = OwnerConnection::beside($this->entityManager->getConnection())->fetchOne(
             'SELECT destroy_reason FROM dek_keystore WHERE encryption_scope_id = :scope AND destroyed_at IS NOT NULL',
             ['scope' => EncryptionScopeId::forDocument($this->scopeOf($id))->toString()],
         );
@@ -111,7 +111,7 @@ final class DocumentsErasureContext extends AbstractContext implements Context
 
     private function scopeOf(string $id): string
     {
-        $scope = $this->entityManager->getConnection()->fetchOne(
+        $scope = OwnerConnection::beside($this->entityManager->getConnection())->fetchOne(
             'SELECT scope_id FROM document WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );

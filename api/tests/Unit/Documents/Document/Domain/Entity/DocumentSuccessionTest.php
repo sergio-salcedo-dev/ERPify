@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\IntakeMetadata;
 use Erpify\Documents\Document\Domain\OriginalContent;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -80,7 +81,12 @@ final class DocumentSuccessionTest extends TestCase
 
         Document::succeed(
             $document,
-            new DocumentIdentifiers($document->documentId(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                $document->documentId(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
             null,
             new IntakeMetadata(),
@@ -100,7 +106,12 @@ final class DocumentSuccessionTest extends TestCase
     private function documentIn(DocumentState $state): Document
     {
         $document = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
         );
         $this->setState($document, $state);
@@ -112,7 +123,12 @@ final class DocumentSuccessionTest extends TestCase
     {
         return Document::succeed(
             $predecessor,
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
             null,
             new IntakeMetadata(),

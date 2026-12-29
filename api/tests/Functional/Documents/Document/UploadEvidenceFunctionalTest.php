@@ -82,6 +82,7 @@ final class UploadEvidenceFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         $this->authenticateClient($this->client);
         $this->forgetIntentsOf(self::FUNCTIONAL_USER_EMAIL);
     }
@@ -293,6 +294,7 @@ final class UploadEvidenceFunctionalTest extends WebTestCase
         $this->assertFalse($this->service(DocumentStorage::class)->has(StorageArea::Staging, $scope));
         $this->assertSame(0, $this->numberFrom('SELECT COUNT(*) FROM document WHERE scope_id = :s', ['s' => $scope]));
 
+        $this->enterOrganization();
         $this->assertTrue($this->service(ReapUploadIntents::class)->reapOne($upload));
 
         $this->assertFalse($this->connection()->fetchOne(
@@ -327,6 +329,7 @@ final class UploadEvidenceFunctionalTest extends WebTestCase
         $this->assertSame('expired', $this->intentState($upload));
         $this->assertFalse($this->service(DocumentStorage::class)->has(StorageArea::Staging, $scope));
 
+        $this->enterOrganization();
         $this->assertTrue($this->service(ReapUploadIntents::class)->reapOne($upload));
 
         $this->assertSame(

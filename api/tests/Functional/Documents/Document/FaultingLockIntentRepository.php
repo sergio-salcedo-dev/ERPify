@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Documents\Document;
 use DateTimeImmutable;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
+use Erpify\Documents\Document\Domain\Upload\LiveStreams;
 use Override;
 use RuntimeException;
 
@@ -23,7 +24,7 @@ final readonly class FaultingLockIntentRepository implements UploadIntentReposit
     }
 
     #[Override]
-    public function lockForUpdate(string $id): ?UploadIntent
+    public function lockForUpdate(string $organizationId, string $id): ?UploadIntent
     {
         throw $this->fault;
     }
@@ -41,9 +42,9 @@ final readonly class FaultingLockIntentRepository implements UploadIntentReposit
     }
 
     #[Override]
-    public function findByKeyHash(string $keyHash): ?UploadIntent
+    public function findByKeyHash(string $organizationId, string $keyHash): ?UploadIntent
     {
-        return $this->inner->findByKeyHash($keyHash);
+        return $this->inner->findByKeyHash($organizationId, $keyHash);
     }
 
     #[Override]
@@ -71,45 +72,27 @@ final readonly class FaultingLockIntentRepository implements UploadIntentReposit
     }
 
     #[Override]
-    public function countLiveStreamingFor(string $actorId, DateTimeImmutable $now): int
+    public function liveStreams(string $organizationId, string $actorId, DateTimeImmutable $now): LiveStreams
     {
-        return $this->inner->countLiveStreamingFor($actorId, $now);
+        return $this->inner->liveStreams($organizationId, $actorId, $now);
     }
 
     #[Override]
-    public function countLiveStreaming(DateTimeImmutable $now): int
+    public function countLiveDeclaredFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
     {
-        return $this->inner->countLiveStreaming($now);
+        return $this->inner->countLiveDeclaredFor($organizationId, $actorId, $now);
     }
 
     #[Override]
-    public function countLiveDeclaredFor(string $actorId, DateTimeImmutable $now): int
+    public function deleteCommittedAmong(string $organizationId, array $ids, DateTimeImmutable $cutoff): int
     {
-        return $this->inner->countLiveDeclaredFor($actorId, $now);
+        return $this->inner->deleteCommittedAmong($organizationId, $ids, $cutoff);
     }
 
     #[Override]
-    public function reapCandidates(int $limit, ?string $afterId = null): array
+    public function lockByScope(string $organizationId, string $scopeId): void
     {
-        return $this->inner->reapCandidates($limit, $afterId);
-    }
-
-    #[Override]
-    public function deleteCommittedBefore(DateTimeImmutable $cutoff, int $limit): int
-    {
-        return $this->inner->deleteCommittedBefore($cutoff, $limit);
-    }
-
-    #[Override]
-    public function lockByScope(string $scopeId): void
-    {
-        $this->inner->lockByScope($scopeId);
-    }
-
-    #[Override]
-    public function hasLiveIntentForScope(string $scopeId): bool
-    {
-        return $this->inner->hasLiveIntentForScope($scopeId);
+        $this->inner->lockByScope($organizationId, $scopeId);
     }
 
     #[Override]

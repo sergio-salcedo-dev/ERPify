@@ -46,7 +46,7 @@ use LogicException;
 #[ORM\Entity]
 #[ORM\Table(name: 'upload_intent')]
 #[ORM\UniqueConstraint(name: self::SCOPE_ID_CONSTRAINT, columns: ['scope_id'])]
-#[ORM\UniqueConstraint(name: self::KEY_HASH_CONSTRAINT, columns: ['key_hash'])]
+#[ORM\UniqueConstraint(name: self::KEY_HASH_CONSTRAINT, columns: ['organization_id', 'key_hash'])]
 #[ORM\Index(name: 'idx_upload_intent_actor_id', columns: ['actor_id'])]
 #[ORM\Index(name: 'idx_upload_intent_state', columns: ['state'])]
 final class UploadIntent
@@ -55,7 +55,7 @@ final class UploadIntent
 
     public const string SCOPE_ID_CONSTRAINT = 'uniq_upload_intent_scope_id';
 
-    public const string KEY_HASH_CONSTRAINT = 'uniq_upload_intent_key_hash';
+    public const string KEY_HASH_CONSTRAINT = 'uniq_upload_intent_organization_key_hash';
 
     #[ORM\Column(name: 'document_id', type: Types::GUID, nullable: true)]
     private ?string $documentId = null;
@@ -93,6 +93,9 @@ final class UploadIntent
         #[ORM\Id]
         #[ORM\Column(type: Types::GUID)]
         private string $id,
+        /** The organization the upload was declared in, and the one its document is filed in. */
+        #[ORM\Column(name: 'organization_id', type: Types::GUID, updatable: false)]
+        private readonly string $organizationId,
         #[ORM\Column(name: 'actor_id', type: Types::GUID)]
         #[PersonSubjectReference(erasedBy: 'src/Documents/Document/Application/PurgeUserDocumentReferences.php')]
         private string $actorId,
@@ -120,9 +123,12 @@ final class UploadIntent
 
     /**
      * @throws DeclaredSizeOutOfRange when the size is zero, negative or above the cap
+     *
+     * @SuppressWarnings("PHPMD.ExcessiveParameterList") the facts of one row, which only this method files
      */
     public static function declare(
         string $id,
+        string $organizationId,
         string $actorId,
         string $scopeId,
         int $declaredSize,
@@ -138,6 +144,7 @@ final class UploadIntent
             throw DeclaredSizeOutOfRange::create();
         }
 
+        Uuid::ensure($organizationId);
         self::ensureIdentifiers($id, $actorId, $scopeId);
         self::ensureDigests($declaredSha256, $keyHash);
 
@@ -147,6 +154,7 @@ final class UploadIntent
 
         $intent = new self(
             $id,
+            $organizationId,
             $actorId,
             $scopeId,
             $declaredSize,
@@ -301,6 +309,11 @@ final class UploadIntent
     public function id(): string
     {
         return $this->id;
+    }
+
+    public function organizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function actorId(): string

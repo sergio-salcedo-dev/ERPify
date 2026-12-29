@@ -24,12 +24,16 @@ use Erpify\Documents\Document\Domain\OriginalFilename;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -64,6 +68,7 @@ final class UploadLockOrderPairsFunctionalTest extends KernelTestCase
     use InterleavesWithASecondConnection;
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** @var list<string> */
     private array $scopes = [];
@@ -72,6 +77,7 @@ final class UploadLockOrderPairsFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void
@@ -381,9 +387,12 @@ final class UploadLockOrderPairsFunctionalTest extends KernelTestCase
         $documents = $this->service(DocumentRepository::class);
         $promoted = (new RollForwardPromotions(
             $documents,
+            $this->service(UploadBacklog::class),
             $this->service(PromoteDocument::class),
             $this->service(DocumentScanWakeUp::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$log]),
         ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
 

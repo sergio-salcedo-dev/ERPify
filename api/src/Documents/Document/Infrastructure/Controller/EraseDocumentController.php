@@ -20,6 +20,7 @@ use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -56,6 +57,7 @@ final readonly class EraseDocumentController
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
         private DocumentRepository $documents,
+        private TenantContext $tenant,
         private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
@@ -96,7 +98,10 @@ final readonly class EraseDocumentController
 
         $this->eraseDocument->erase($id, $request->reason, $actorId);
 
-        $document = $this->documents->findById($id) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $id,
+        ) ?? throw DocumentNotFound::create();
 
         return $this->resourceResponder->respond($this->mapper->toReceipt($document));
     }

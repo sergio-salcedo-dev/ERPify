@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Domain\IntakeMetadata;
 use Erpify\Documents\Document\Domain\OriginalContent;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,7 +37,7 @@ final class DocumentTest extends TestCase
         $uploader = Uuid::generate();
 
         $document = Document::receive(
-            new DocumentIdentifiers($id, $scope, $uploader),
+            new DocumentIdentifiers($id, FixedTenantContext::ORGANIZATION_ID, $scope, $uploader),
             new OriginalContent(self::DIGEST, 4096),
         );
 
@@ -60,7 +61,7 @@ final class DocumentTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Document::receive(
-            new DocumentIdentifiers($id, $id, Uuid::generate()),
+            new DocumentIdentifiers($id, FixedTenantContext::ORGANIZATION_ID, $id, Uuid::generate()),
             new OriginalContent(self::DIGEST, 1),
         );
     }
@@ -71,7 +72,12 @@ final class DocumentTest extends TestCase
         $this->expectException(InvalidUuidException::class);
 
         Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), 'not-a-uuid', Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                'not-a-uuid',
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
         );
     }
@@ -82,7 +88,12 @@ final class DocumentTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), \strtoupper(RandomUuid::v4()->toRfc4122()), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                \strtoupper(RandomUuid::v4()->toRfc4122()),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
         );
     }
@@ -94,7 +105,12 @@ final class DocumentTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent($digest, $size),
             $hash,
         );
@@ -119,7 +135,12 @@ final class DocumentTest extends TestCase
         $hash = \hash('sha256', 'key');
 
         $document = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
             $hash,
         );
@@ -133,7 +154,12 @@ final class DocumentTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), ErasedPersonMarker::UUID),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                ErasedPersonMarker::UUID,
+            ),
             new OriginalContent(self::DIGEST, 1),
         );
     }
@@ -142,7 +168,12 @@ final class DocumentTest extends TestCase
     public function theOptionalSealedFilenameAndRetentionFieldsAreKeptWhenSuppliedAndNullOtherwise(): void
     {
         $plain = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
         );
 
@@ -153,7 +184,12 @@ final class DocumentTest extends TestCase
 
         $review = new DateTimeImmutable('2031-01-01T00:00:00+00:00');
         $full = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 1),
             intake: new IntakeMetadata(
                 filenameCiphertext: 'sealed',

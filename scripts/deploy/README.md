@@ -7,7 +7,7 @@ This directory holds the scripts for the prod / staging profile:
 | `deploy-local.sh` | `make deploy.local`            | **First stand-up** on a host: preflight → `docker.up` → migrate → smoke → internal-CA export + trust guidance.                       |
 | —                 | `make deploy.local.down`       | **Stop** the stack `deploy.local` stood up; volumes kept.                                                                            |
 | `trust-local.sh`  | `sudo make deploy.local.trust` | **Privileged client-trust** steps (`/etc/hosts`, system CA store, Chromium NSS). Splits the root-requiring work out of the stand-up. |
-| `deploy.sh`       | `./scripts/deploy/deploy.sh`   | **Post-deploy operations on an already-running stack**: migrations, cache warmup, worker reload, health checks (+ a `--ci` mode).    |
+| `deploy.sh`       | `./scripts/deploy/deploy.sh`   | **Post-deploy operations on an already-running stack**: workers stopped, migrations, cache warmup, workers started, health checks (+ a `--ci` mode). |
 | `backup-prod.sh`  | `make backup.prod`             | **Backup**: a timestamped `pg_dump -Fc` of Postgres and `images-<stamp>.tar`, the bytes of the images it names (`lib/images.sh`), each verified by full read-back. Sealed documents are not included.                            |
 | `restore-prod.sh` | `STAMP=<s> make restore.prod`  | **Restore** (inverse of the backup) — verifies the dump and the image archive (full read-back), atomic DB restore (`--single-transaction`), replaces the image store, replays the erasure ledger, restarts writers on any failure. **Destructive**; any non-local target needs `ALLOW_PROD_RESTORE=1` + a typed confirmation.  |
 
@@ -22,7 +22,7 @@ runbook (secret setup, TLS trust, VPS promotion) is in
 
 ## Quick Commands
 
-**Simple Deployment** (migrations → cache → workers)
+**Simple Deployment** (workers stopped → migrations → cache → workers started)
 
 ```bash
 ./scripts/deploy/deploy.sh --simple
@@ -73,9 +73,10 @@ docker compose -p <project> … exec php tail -F /var/log/caddy/access.log
 If scripts fail, run directly from repository root:
 
 ```bash
+make docker.workers.stop       # No worker runs while the schema changes
 make db.migrate                # Run migrations
 make sf.cache.warmup           # Warm cache
-make sf.messenger.stop-workers # Reload workers
+make docker.workers.start      # Start them again
 ```
 
 ## Environment Variables
@@ -97,7 +98,8 @@ HEALTH_URL=https://app.example.com/api/v1/health  # Override the health endpoint
 | **"Makefile not found"**  | Run from repo root: `cd /path/to/ERPify`              |
 | **Migrations fail**       | Check status: `make db.status` then `make db.migrate` |
 | **Health check fails**    | Wait for containers: `sleep 5 && make ENV=prod docker.ps` |
-| **Workers not reloading** | `make ENV=prod sf.messenger.stop-workers` (they exit and `restart:` brings them back) |
+| **The migration step failed** | The workers stay stopped on purpose. Repair the migration or run its `down()`, then `make ENV=prod docker.workers.start` |
+| **Workers not reloading** | `make ENV=prod docker.workers.stop docker.workers.start` |
 
 ## CI/CD Integration
 

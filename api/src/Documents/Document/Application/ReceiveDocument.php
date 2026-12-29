@@ -16,6 +16,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -42,6 +43,7 @@ final readonly class ReceiveDocument
     public function __construct(
         private DocumentRepository $documents,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -88,7 +90,12 @@ final readonly class ReceiveDocument
         ?Document $predecessor = null,
     ): Document {
         $documentId = Uuid::generate();
-        $identifiers = new DocumentIdentifiers($documentId, $scopeId, $uploaderId);
+        $identifiers = new DocumentIdentifiers(
+            $documentId,
+            $this->tenant->organizationId(),
+            $scopeId,
+            $uploaderId,
+        );
 
         $document = $predecessor instanceof Document
             ? Document::succeed(
@@ -102,6 +109,7 @@ final readonly class ReceiveDocument
             : Document::receive($identifiers, $content, $idempotencyKeyHash, $intake, $receivedAt);
         $received = DocumentCustody::record(
             Uuid::generate(),
+            $document->organizationId(),
             $documentId,
             self::FIRST_SEQUENCE,
             CustodyEvent::Received,

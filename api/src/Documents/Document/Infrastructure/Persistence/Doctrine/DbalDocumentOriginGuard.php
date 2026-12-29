@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Images\Application\OriginGuard;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use LogicException;
 use Override;
 
@@ -23,6 +24,7 @@ final readonly class DbalDocumentOriginGuard implements OriginGuard
 {
     public function __construct(
         private Connection $connection,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -42,8 +44,8 @@ final readonly class DbalDocumentOriginGuard implements OriginGuard
         }
 
         $state = $this->connection->fetchOne(
-            'SELECT state FROM document WHERE id = CAST(:id AS UUID) FOR SHARE',
-            ['id' => $origin->id],
+            'SELECT state FROM document WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id FOR SHARE',
+            ['id' => $origin->id, 'organization_id' => $this->tenant->organizationId()],
         );
 
         return DocumentState::Ready->value === $state;

@@ -106,6 +106,10 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
 
     private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
 
+    /** Answers with an error, and not with nothing, to whoever names no organization. */
+    private const string REFUSING_EXPRESSION = '(organization_id = ( SELECT required_organization() '
+        . 'AS required_organization))';
+
     /**
      * The policy of a log some rows of which belong to nobody. Such a row is written by a connection that acts for
      * nobody, and read by none. What follows is the one way past the organization: the rows that name a person whose
@@ -256,7 +260,10 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
-        $held = $this->heldBy(self::EXPRESSION, self::EXPRESSION);
+        $held = [
+            ...$this->heldBy(self::EXPRESSION, self::EXPRESSION),
+            ...$this->heldBy(self::REFUSING_EXPRESSION, self::REFUSING_EXPRESSION),
+        ];
         $heldAsLogs = $this->heldBy(self::LOG_READ, self::LOG_WRITTEN);
         $entities = $this->organizationFixedByEntity();
         $facts = [];

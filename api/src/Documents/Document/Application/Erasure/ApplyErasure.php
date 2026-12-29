@@ -14,6 +14,7 @@ use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -42,6 +43,7 @@ final readonly class ApplyErasure
         private AppendCustody $custody,
         private Keystore $keystore,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -73,16 +75,17 @@ final readonly class ApplyErasure
         ): bool {
             $this->erasures->boundTransactionTime();
 
-            $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+            $organizationId = $this->tenant->organizationId();
+            $document = $this->documents->findById($organizationId, $documentId) ?? throw DocumentNotFound::create();
             $scopeId = $document->scopeId();
 
-            $this->intents->lockByScope($scopeId);
-            $this->documents->lockForUpdate($documentId);
+            $this->intents->lockByScope($organizationId, $scopeId);
+            $this->documents->lockForUpdate($organizationId, $documentId);
 
             $scope = EncryptionScopeId::forDocument($scopeId);
             $this->keystore->lockState($scope);
 
-            $erased = $this->erasures->markErased($documentId);
+            $erased = $this->erasures->markErased($organizationId, $documentId);
 
             if ($erased) {
                 $this->custody->append($documentId, CustodyEvent::Erased, $actorId, $reason);
@@ -91,7 +94,7 @@ final readonly class ApplyErasure
             $this->keystore->destroy($scope, DestroyReason::Erasure);
 
             if ($reopenObjectDeletion) {
-                $this->erasures->reopenObjectDeletion($documentId);
+                $this->erasures->reopenObjectDeletion($organizationId, $documentId);
             }
 
             return $erased;
@@ -101,12 +104,18 @@ final readonly class ApplyErasure
     /**
      * Tombstones the scope of a ledger entry that no document holds, under the intent lock the commit and the reaper
      * share, so a writer that arrives later cannot mint a key under it.
+     *
+     * @param string|null $organizationId the organization of the intent that holds the scope, or null when none does
+     *                                    and there is nothing to lock
      */
-    public function tombstoneScopeWithoutRow(string $scopeId): void
+    public function tombstoneScopeWithoutRow(string $scopeId, ?string $organizationId): void
     {
-        $this->transactionManager->transactional(function () use ($scopeId): void {
+        $this->transactionManager->transactional(function () use ($scopeId, $organizationId): void {
             $this->erasures->boundTransactionTime();
-            $this->intents->lockByScope($scopeId);
+
+            if (null !== $organizationId) {
+                $this->intents->lockByScope($organizationId, $scopeId);
+            }
 
             $scope = EncryptionScopeId::forDocument($scopeId);
             $this->keystore->lockState($scope);

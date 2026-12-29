@@ -42,6 +42,7 @@ use InvalidArgumentException;
 #[ORM\Table(name: 'document_custody')]
 #[ORM\UniqueConstraint(name: self::SEQUENCE_CONSTRAINT, columns: ['document_id', 'seq'])]
 #[ORM\Index(name: 'idx_document_custody_actor_id', columns: ['actor_id'])]
+#[ORM\Index(name: 'idx_document_custody_organization_document', columns: ['organization_id', 'document_id'])]
 final readonly class DocumentCustody
 {
     /**
@@ -61,6 +62,9 @@ final readonly class DocumentCustody
         #[ORM\Id]
         #[ORM\Column(type: Types::GUID)]
         private string $id,
+        /** The organization of the document, copied from its row. */
+        #[ORM\Column(name: 'organization_id', type: Types::GUID)]
+        private string $organizationId,
         #[ORM\Column(name: 'document_id', type: Types::GUID)]
         private string $documentId,
         #[ORM\Column(type: Types::INTEGER)]
@@ -75,6 +79,7 @@ final readonly class DocumentCustody
         private ?string $reason = null,
     ) {
         Uuid::ensure($this->id);
+        Uuid::ensure($this->organizationId);
         Uuid::ensure($this->documentId);
 
         if (null !== $this->actorId) {
@@ -100,18 +105,24 @@ final readonly class DocumentCustody
      */
     public static function record(
         string $id,
+        string $organizationId,
         string $documentId,
         int $seq,
         CustodyEvent $event,
         ?string $actorId,
         ?string $reason = null,
     ): self {
-        return new self($id, $documentId, $seq, $event, $actorId, $reason);
+        return new self($id, $organizationId, $documentId, $seq, $event, $actorId, $reason);
     }
 
     public function id(): string
     {
         return $this->id;
+    }
+
+    public function organizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function documentId(): string

@@ -50,7 +50,9 @@ On a VPS with a real domain:
 4. **Deploy:** `ENV=prod make docker.build`, then `make deploy.local` (or
    `ENV=prod make docker.up.wait && ENV=prod make db.migrate`). The first builds the
    images from scratch (`--pull --no-cache`), which is what the weekly image scan checks;
-   the second reuses those layers. Without it the host ships whatever package versions its
+   the second reuses those layers and stops both workers before the new
+   `php` starts, because `php` migrates as it starts and no old worker may run
+   over the new schema. Without it the host ships whatever package versions its
    layer cache holds, and a green scan says nothing about them. No compose edits
    — the overlay is identical. ACME needs ports 80/443 reachable from the
    internet to issue the cert on first boot. **The new image is up before the

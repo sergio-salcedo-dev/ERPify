@@ -302,11 +302,12 @@ final class BankAccountListPlanFunctionalTest extends KernelTestCase
             'WITH held AS (SELECT gen_random_uuid() AS document, id AS account, organization_id '
             . 'FROM (SELECT id, organization_id, ROW_NUMBER() OVER () AS n FROM bank_account) numbered, '
             . 'generate_series(1, 2) WHERE n % 5 = 0), '
-            . 'series AS (INSERT INTO document_series (id, created_at) SELECT document, now() FROM held), '
-            . 'documents AS (INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
-            . 'retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . "SELECT document, document, document, document, 'ready', repeat('b', 64), 5, 'contract-execution', "
-            . "'legitimate-interests', now(), now(), now() FROM held) "
+            . 'series AS (INSERT INTO document_series (id, organization_id, created_at) '
+            . 'SELECT document, organization_id, now() FROM held), '
+            . 'documents AS (INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, '
+            . 'digest, size_bytes, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
+            . "SELECT document, organization_id, document, document, document, 'ready', repeat('b', 64), 5, "
+            . "'contract-execution', 'legitimate-interests', now(), now(), now() FROM held) "
             . 'INSERT INTO bank_account_evidence '
             . '(id, organization_id, bank_account_id, document_id, kind, attached_at) '
             . "SELECT gen_random_uuid(), organization_id, account, document, 'ownership-certificate', now() FROM held",

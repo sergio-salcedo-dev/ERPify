@@ -8,6 +8,7 @@ use Erpify\Documents\Document\Domain\Projection\DocumentListRow;
 use Erpify\Documents\Document\Domain\Repository\DocumentListingRepository;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * One keyset page of documents with their names opened. The names of the whole page cost ONE keystore query
@@ -21,6 +22,7 @@ final readonly class ListDocuments
     public function __construct(
         private DocumentListingRepository $documents,
         private DocumentNameOpener $nameOpener,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -29,7 +31,7 @@ final readonly class ListDocuments
      */
     public function list(SearchCriteria $criteria): Page
     {
-        $page = $this->documents->search($criteria);
+        $page = $this->documents->search($this->tenant->organizationId(), $criteria);
         $names = $this->nameOpener->open(\array_map(NameSource::fromRow(...), $page->items));
 
         return new Page(

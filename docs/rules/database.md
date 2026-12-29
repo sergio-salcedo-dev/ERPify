@@ -397,7 +397,12 @@ carries `organization_id` and every query names it. Decisions:
      WITH CHECK (organization_id = (SELECT current_organization()));
    ```
 
-   Exactly this and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
+   With no organization on the connection that answers no rows. When a caller *acts* on an absence, above all by deleting
+   what no row accounts for, write `required_organization()` in both places instead: a row that is there is then `42501`
+   and not "no such row". That protects against the workers of the previous image too, which run over the migrated schema
+   until a deploy stops them and cannot be patched.
+
+   One of these two and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
    `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
    `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
@@ -422,6 +427,19 @@ carries `organization_id` and every query names it. Decisions:
     listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`. A
     test of one commits what it plants, or plants it on that connection: it cannot see another's open transaction.
+
+    **A sweep lists on one connection and writes on the other.** Its queue is one `SELECT` on `sweep` that answers each
+    row with its organization; the write runs in `within()` for that organization, on the application's connection, and
+    checks the state again in its own `WHERE`. Order the queue by due time, not by organization, and let a run set aside
+    an organization whose items keep failing, or one company's broken rows stop everybody's (`SweepBudget`). The
+    `sweep` connection sets `row_security = off`, so a role the policies hold gets `42501` and not an empty queue. Test
+    it with nobody in context, a full queue of one organization ahead of another's single row
+    (`DocumentSweepFairnessFunctionalTest`), rows of two organizations, and the connection made read-only
+    (`DocumentSweepsAcrossOrganizationsFunctionalTest`).
+
+    What a *request* must do to every organization (count a cap of the installation, clear a person's id) cannot use `sweep`:
+    that process has no credential for it. `EachOrganization::sum()` repeats the statement under each one's policy in the
+    caller's transaction.
 
     **The erasure of a person** has to reach every organization from a request, which has no sweep credential. Its adapter
     wraps its statements in `RowSecurityOrganization::reachingRowsNaming([$personId, $pseudonym], …)`, and the policy of the

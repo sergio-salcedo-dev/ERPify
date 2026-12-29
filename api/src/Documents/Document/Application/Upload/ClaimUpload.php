@@ -17,8 +17,8 @@ use Erpify\Documents\Document\Domain\Exception\UploadInProgress;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
-use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
@@ -47,6 +47,7 @@ final readonly class ClaimUpload
         private UploadIntentRepository $intents,
         private DocumentRepository $documents,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -70,7 +71,10 @@ final readonly class ClaimUpload
 
     private function claimWithin(UploadEvidenceCommand $command): ClaimedUpload|Document
     {
-        $intent = $this->intents->lockForUpdate(\strtolower($command->uploadId));
+        $intent = $this->intents->lockForUpdate(
+            $this->tenant->organizationId(),
+            \strtolower($command->uploadId),
+        );
 
         if (!$intent instanceof UploadIntent || !$intent->isHeldBy($command->actorId)) {
             throw UploadGone::create();
@@ -103,10 +107,7 @@ final readonly class ClaimUpload
 
         $this->intents->lockClaimSlots($intent->actorId());
 
-        if (
-            $this->intents->countLiveStreamingFor($intent->actorId(), $now) >= UploadLimits::MAX_STREAMING_PER_ACTOR
-            || $this->intents->countLiveStreaming($now) >= UploadLimits::MAX_STREAMING_GLOBAL
-        ) {
+        if (!$this->intents->liveStreams($intent->organizationId(), $intent->actorId(), $now)->haveRoom()) {
             throw UploadCapacityExhausted::create();
         }
 
@@ -125,7 +126,7 @@ final readonly class ClaimUpload
     private function committedDocument(UploadIntent $intent): Document
     {
         $documentId = $intent->documentId();
-        $document = null === $documentId ? null : $this->documents->findById($documentId);
+        $document = null === $documentId ? null : $this->documents->findById($intent->organizationId(), $documentId);
 
         if (!$document instanceof Document) {
             throw new LogicException('A committed upload intent names a document that does not exist.');

@@ -3381,8 +3381,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       `messenger_messages` insert, rolls the mark back: the object has moved to `final` and the row stays
       unpromoted until a roll-forward tick retries it, which the scan keyed on `promoted_at` waits for. The delay is
       the roll-forward age plus the one-minute tick, and each failing row is logged by its id; the writer logs a
-      warning with the document's id. The sweep stops after five failures in a row and never examines more than ten
-      times its limit per tick, so an outage cannot hold the single-replica scheduler. **Recorded — a consequence of
+      warning with the document's id. The sweep leaves an organization out after five failures in a row and stops
+      after ten organizations left out, so an outage of the transport or the store costs a tick at most fifty failed
+      items, each with its `error` line, and never more than twenty-five times its limit examined: it cannot hold the
+      single-replica scheduler. **Recorded — a consequence of
       the transactional-publish guard (#872); revisit if the scan stops keying on `promoted_at`.**
 - [x] **Rotating `APP_SECRET` no longer unmatches the stored idempotency keys — closed 2026-11-27.** The key
       hashes on upload intents and documents are HMAC-SHA256 under `DOCUMENTS_IDEMPOTENCY_SECRET`
@@ -3739,9 +3741,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
-- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence` and
-      `audit_log` are held by the database to the organization of the connection. What stays outside it, by design or by
-      what the platform allows:
+- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
+      `audit_log` and the four Documents tables are held by the database to the organization of the connection. What stays
+      outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3751,8 +3753,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. The same goes for the setting that opens the audit rows of a person while they are erased. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password** for the retention prune and the reconcilers of the audit
-      trail, which are the only holders of that connection. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** The retention prune and the reconcilers of the audit trail use it, and
+      the prune deletes with it. The Documents sweeps, alarms and person-reference sources read every organization's rows
+      with it and only select, which a test holds by making the connection read-only; the role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
       exports are running" tells the third to ask that others are.
       **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
@@ -3768,7 +3771,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       has no `DELETE`.
       **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
       **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
-      **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
+      **What reopens it:** a holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
       **Accepted by:** the director, under the owner's delegation, 2026-12-28. **Pending the owner**, who has not accepted it.

@@ -23,6 +23,7 @@ make docker.ps           # Compose ps.
 make docker.info         # Show this checkout's resolved stack identity (project + host ports).
 make php.bash            # Shell into the php container (also: make php.sh, make php.exec cmd='…').
 make docker.down.clean-volumes  # Stop stack and REMOVE volumes (destructive).
+make docker.workers.stop|start  # The background workers alone (scheduler_worker too with ENV=prod): none may run while a migration does.
 make docker.worker.cache.reset  # Drop the messenger_worker's PRIVATE compiled-container cache. Its factories
                                 # live in a volume of their own, so a changed constructor signature boot-loops
                                 # it on ArgumentCountError (exit 255) while the web container stays healthy —

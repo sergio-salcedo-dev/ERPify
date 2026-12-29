@@ -20,14 +20,19 @@ final readonly class DbalDocumentPromotions
     ) {
     }
 
-    public function markPromoted(string $id): bool
+    public function markPromoted(string $organizationId, string $id): bool
     {
         Uuid::ensure($id);
 
         return 1 === (int) $this->connection->executeStatement(
             'UPDATE document SET promoted_at = NOW() '
-            . 'WHERE id = CAST(:id AS UUID) AND state = :received AND promoted_at IS NULL',
-            ['id' => \strtolower($id), 'received' => DocumentState::Received->value],
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id '
+            . 'AND state = :received AND promoted_at IS NULL',
+            [
+                'id' => \strtolower($id),
+                'organization_id' => $organizationId,
+                'received' => DocumentState::Received->value,
+            ],
         );
     }
 }
