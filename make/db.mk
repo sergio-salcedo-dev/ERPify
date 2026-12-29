@@ -38,7 +38,7 @@ db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay pr
 # one would stop the next `db.migrate` at a function that already exists. What an extension owns is the extension's.
 DROP_FUNCTIONS_SQL := DO 'DECLARE found record; BEGIN FOR found IN SELECT p.oid::regprocedure AS name FROM pg_proc p WHERE p.pronamespace = ''public''::regnamespace AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = ''pg_proc''::regclass AND d.objid = p.oid AND d.deptype = ''e'') LOOP EXECUTE format(''DROP ROUTINE IF EXISTS %s CASCADE'', found.name); END LOOP; END'
 
-db.drop: ## Drop every table, sequence and function (destructive; dev/test only)
+db.drop: ## Drop every table, sequence and function, dev/test only (destructive)
 	$(call guard_dev_database,db.drop)
 	@$(SYMFONY_DB_OWNER) doctrine:schema:drop --force --full-database --no-interaction
 	@$(SYMFONY_DB_OWNER) dbal:run-sql "$(DROP_FUNCTIONS_SQL)"

@@ -74,7 +74,7 @@ make db.diff                        # Generate migration from entity/schema diff
 make db.status                      # Migration status.
 make db.validate                    # Validate ORM mapping against the database.
 make db.load.fixtures               # Load Hautelook Alice fixtures, then replay every projection.
-make db.reset                       # Drop → migrate → fixtures (destructive).
+make db.reset                       # Drop → migrate → fixtures (destructive). This, db.drop, db.load.fixtures and the e2e seed refuse a stack that is not dev or test.
 make db.test.prepare                # Create + migrate the APP_ENV=test database (<dbname>_test); idempotent, a prerequisite of php.unit.
 make db.test.reset                  # Drop every <dbname>_test* database, recreate the PHPUnit one (destructive; test DBs only).
 make db.test.shell                  # Interactive psql on the test database (db.shell opens the runtime one).
