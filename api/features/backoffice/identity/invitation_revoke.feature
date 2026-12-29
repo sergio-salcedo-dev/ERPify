@@ -57,7 +57,8 @@ Feature: Revoke a pending invitation from the console
     # of work (savepoint, the identity row re-locked, the insert, release). Before any of it the caller's organization is
     # asked whether the person is one of its members, and before the membership is deleted, which organizations hold
     # one. Measured, not derived: a drop here means one of those stopped happening.
-    And 29 requests got executed only for doctrine connection "default"
+    # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
+    And 31 requests got executed only for doctrine connection "default"
 
   Scenario: The delivered token stops working the moment the invitation is revoked
     Given I am logged in as an administrator
