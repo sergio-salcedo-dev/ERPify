@@ -91,8 +91,8 @@ context:
   carries: MANAGER by a declared grant row, ADMIN by the wildcard, never EDITOR or VIEWER. `document.download` is no
   longer asked and stays ADMIN-only. The scope is object-level (`VersionReach`): an actor files a version of a document
   it did not upload only if it may read documents (`document.download`); otherwise only of a document it uploaded, and
-  any other predecessor answers exactly as an absent one. The remaining residuals are accepted in
-  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Three; the decision is ADR D12.
+  any other predecessor answers exactly as an absent one. The remaining residuals are recorded in
+  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Three, and nobody has accepted them yet; the decision is ADR D12.
 
 - 2026-12-28 (the owner's decision of 2026-12-02 that a budget exists, carried until then by a handoff; the value and the
   rest derived here): a series erasure is bounded in time. It supersedes the frozen "every non-`Erased` version" for one
@@ -140,6 +140,10 @@ and add to the same entry: "A series erasure closes the series first (closed_at)
 **Applied on 2026-12-24** (the three entries through `memlog.py`, in this order; the doc-9 entry of `stories.yaml`
 and the version bullet of `SPEC.md` re-derived to `document.write` + `document.version`). Kept below as the record of
 what was applied.
+
+**Corrected on 2026-12-29.** The first entry below records a delegation the owner did not give. The mechanism and the
+object-level scope are decisions by the director under the general delegation. Accepting the four residuals was never
+delegated, so the third entry's "Residuals accepted" does not hold either: nobody has accepted them yet.
 
 ```
 - (direction) Owner (2026-12-24): the mechanism of the version permission, its object-level scope and the acceptance of its residuals are delegated to the director; who may file a version stays the owner's.

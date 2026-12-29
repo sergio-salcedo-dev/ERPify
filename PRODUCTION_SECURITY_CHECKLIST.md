@@ -2990,9 +2990,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       clamd could exfiltrate what it is sent; narrowing that means a signature mirror reachable from the
       backend network and a scanner with no egress, which is not built; **(5) a signature reload pauses
       scanning** (`ConcurrentDatabaseReload no`, chosen so the container's 2 GiB suffices) and documents wait
-      `Received` for those seconds, deliberately. **Open — accepted while no deployment is live; closing (1)
-      is a host configuration check before the first customer, (3) and (4) are design work with no owner.**
-- [ ] **The Documents scan has five operational blind spots, each accepted by the design of doc-4.**
+      `Received` for those seconds, deliberately. **Open while no deployment is live. That `freshclam` keeps
+      its egress (4) and that a reload pauses scanning (5) are the owner's decisions (2026-11-11); what remains is
+      accepted by: nobody yet; it is the owner's to accept. Closing (1) is a host configuration check before the first customer, (3) and (4) are design work with no owner.**
+- [ ] **The Documents scan has five operational blind spots, left open by the design of doc-4.**
       **(1) Outage detection latency:** a scanner that fails its probe claims nothing and logs nothing, so the rows
       it has not yet claimed are reported only by the stuck-document bound (10 hours); the outage-return alarm
       (5 returns) covers only rows a claim already touched. **(2) Signature freshness is unmonitored:** if
@@ -3004,8 +3005,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       only for 100 MiB flat streams, and a full tmpfs fails the scan (a return), not the host. **(5) A scan pass
       starts no document after 60 seconds, but the one in flight can run to clamd's `MaxScanTime` plus a 30 second
       margin** on the same consumer as the upload reaper, so the reaper's one-minute cadence can slip by about two
-      minutes under a slow scan (the staging sweep's margin was computed with room for it). **Open — accepted;
-      owner: the Documents scan.**
+      minutes under a slow scan (the staging sweep's margin was computed with room for it). **Open — to be
+      closed by the Documents scan. How an outage is counted (3) is the owner's decision (2026-11-04); the blind spots
+      themselves are accepted by: nobody yet; they are the owner's to accept.**
 - [ ] **Nothing reconciles a Document tombstone until the Documents erasure story delivers the Document-driven
       reconciler.** `DbalSubjectErasureReconciler` excludes Document scopes by construction (a Document's
       erasure is recorded in its own custody, not as a `GDPR_SUBJECT_ERASED` entry) and no other reader takes
@@ -3013,8 +3015,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       Documents erasure story; it does not go live before that reconciler exists.**
 - [ ] **A code rollback past the `dek_keystore.destroy_reason` migration breaks `destroy()`.** The migration's
       `down()` is not run by a code rollback, and the previous release's `destroy()` then violates
-      `dek_keystore_destroy_reason_check` and fails. **Accepted — basis: no deployment is live, so there is no
-      release to roll back to; revisit with the first production deploy.**
+      `dek_keystore_destroy_reason_check` and fails. **Judged tolerable because no deployment is live, so there
+      is no release to roll back to. Accepted by: nobody yet; it is the owner's to accept. Revisit with the first production deploy.**
 - [ ] **The Documents custody log is no longer absolutely append-only, and nothing but a source gate says
       so.** A person's erasure rewrites `document_custody.actor_id` (and `document.uploader_id`, and nulls the
       idempotency hash) to the nil UUID with one sanctioned `UPDATE`; `make php.lint.document-custody` holds
@@ -3244,21 +3246,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       source — the audit trail among them, which names every document an administrator opened to any holder of
       `auditTrail.read`. Four things remain.
       (i) **A manager learns that its own version was erased.** Replaying its declare under the same idempotency key
-      answers the state of the version it filed, `erased` included. **Accepted — director under the owner's
-      delegation, 2026-12-24 (no deployment yet); reopen if** an erasure must stay unknown to the uploader.
+      answers the state of the version it filed, `erased` included. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** an erasure must stay unknown to the uploader.
       (ii) **The permission and the reach are read at the declare only.** The PUT asks `document.write` and
       authorises the intent's own actor, so an actor demoted to EDITOR after declaring still commits that version
       until the intent expires, 24 h at most (`UploadLimits::DECLARED_TTL_SECONDS`), and an ADMIN demoted to MANAGER
       still commits a version of a document it no longer reaches; a demotion to VIEWER is refused at the PUT. The
-      EDITOR and VIEWER cases are pinned by `DeclareVersionReachFunctionalTest`. **Accepted — director under the owner's delegation, 2026-12-24 (no
-      deployment yet); reopen if** a demotion must take effect on uploads already declared.
+      EDITOR and VIEWER cases are pinned by `DeclareVersionReachFunctionalTest`. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** a demotion must take effect on uploads already declared.
       (iii) **The declare budget is the only bound on a caller probing its own ids**: 30 declares per 10 minutes per
-      actor. The cap of ten live intents bounds nothing here, since a refusal creates no intent. **Accepted —
-      director under the owner's delegation, 2026-12-24 (no deployment yet); reopen if** the state of a document
+      actor. The cap of ten live intents bounds nothing here, since a refusal creates no intent. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** the state of a document
       must be hidden from the actor who uploaded it.
       (iv) **Nothing tells an administrator that a version was filed.** The trace is the new version's custody row
       and the generic access-log audit row; a manager can replace its own evidence and no reader is notified.
-      **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet); reopen if** a consumer
+      **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** a consumer
       relies on the head of a series without reviewing it.
       **Four — the series page names uploaders.** `GET /api/v1/documents/series/{seriesId}`
       (ADMIN, `document.custody`) returns the uploader id of every version that is not `Erased`, as the listing does
@@ -3589,19 +3592,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`second_factor_code_per_identity`, an attenuator reset on deploy) is not cleared by a reset either, so a
       re-enrolment right after one may meet a spent bucket for at most one window. Refusing an accepted statement
       at mint time when no factor exists any more was weighed and declined: it adds a read to every second-step
-      sign-in and closes nothing the password does not already open. **Accepted — by design (mfa-4 review).**
+      sign-in and closes nothing the password does not already open. **Left open by design (mfa-4 review).
+      Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The command-line reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
       `system`, asks for no secret (the operator holds root) and writes `SECOND_FACTOR_RESET` with no actor id, so the
       trail says the installation's operator acted, never which person. It is governance, not continuity (ADR
-      `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **Accepted — by design.**
+      `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **Left open by design.
+      Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **A key destroyed as `credential-retired` on a second-factor scope is left out of the subject-erasure
       reconciliation.** A disable (and mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because
       nobody was erased; the reconciler skips only that label on that scope type, so the label on any other scope is
       still reported, and the identity erasure keeps labelling its tombstone `erasure`, reconciled against
       `GDPR_SUBJECT_ERASED`. A second-factor key mislabelled `credential-retired` would still escape it for ever, the
       caution `aborted-upload` carries; `CredentialRetiredDestroyReasonGateTest` pins the files that may write the
-      label (the disable and the administrative reset). **Accepted — by design (ADR `two-step-verification.md`
-      D8).**
+      label (the disable and the administrative reset). **Left open by design (ADR `two-step-verification.md`
+      D8). Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
