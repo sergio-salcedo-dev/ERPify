@@ -328,13 +328,14 @@ export function ProblemDisplay({
 
       {debug ? <DebugSection debug={debug} rule={tone.rule} /> : null}
 
-      <footer className="problem-display__footer flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center">
+      {/* It wraps by the room it has, not by the width of the window: a card or a dialog is narrow on any screen. */}
+      <footer className="problem-display__footer flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <CorrelationIdChip
           id={problem["correlation-id"]}
           label={t("problem.errorId")}
           className="min-w-0"
         />
-        {action ? <div className="problem-display__action shrink-0">{action}</div> : null}
+        {action ? <div className="problem-display__action min-w-0">{action}</div> : null}
       </footer>
     </section>
   );

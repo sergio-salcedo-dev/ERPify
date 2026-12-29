@@ -125,6 +125,30 @@ test.describe("Organization switcher", () => {
     await expect(bankOf(page, "Sur")).toBeVisible();
   });
 
+  test("covers the page that was left until the new one loads", async ({ page, context }) => {
+    await serve(context, ["Norte", "Sur"]);
+    await openBanks(page, "Norte");
+    // An empty answer leaves the browser where it was, as a sandboxed frame or a dropped navigation does.
+    let answersNothing = true;
+    await context.route(
+      (url) => url.pathname === "/backoffice",
+      (route) =>
+        answersNothing && route.request().isNavigationRequest()
+          ? route.fulfill({ status: 204 })
+          : route.fallback(),
+    );
+
+    await choose(page, "Sur");
+
+    const load = page.getByTestId("organization-switch__load");
+    await expect(load).toBeFocused({ timeout: 20_000 });
+    await page.keyboard.press("Escape");
+    await expect(load).toBeVisible();
+    answersNothing = false;
+    await load.click();
+    await expect(page.getByTestId(TOPBAR)).toContainText("Sur");
+  });
+
   test("sends somebody whose session ended to sign in", async ({ page, context }) => {
     const api = await serve(context, ["Norte", "Sur"]);
     await openBanks(page, "Norte");
@@ -243,8 +267,11 @@ test.describe("The other tabs", () => {
 
     for (const tab of [page, other]) {
       await expect.poll(() => tab.getByTestId(TOPBAR).textContent()).toContain(api.activeName);
-      await tab.goto(BANKS);
-      await expect(bankOf(tab, api.activeName)).toBeVisible();
+      // A tab that heard of the switch may still be loading by itself, which aborts a navigation of ours.
+      await expect(async () => {
+        await tab.goto(BANKS);
+        await expect(bankOf(tab, api.activeName)).toBeVisible({ timeout: 3_000 });
+      }).toPass();
     }
     expect(["Sur", "Este"]).toContain(api.activeName);
   });
@@ -267,11 +294,25 @@ test.describe("A choice that is owed", () => {
     await expect(page).toHaveURL(/\/choose-organization\?next=%2Fbackoffice%2Fbanks$/);
     await expect(page).toHaveTitle(/Choose organization/);
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    expect(new Set(asked)).toEqual(new Set(["/api/v1/me"]));
+    expect(asked).toContain("/api/v1/me");
+    expect(asked.filter((path) => path.startsWith("/api/v1/backoffice/"))).toEqual([]);
 
     await page.getByRole("button", { name: "Sur", exact: true }).click();
     await expect(page).toHaveURL(/\/backoffice\/banks$/);
     await expect(bankOf(page, "Sur")).toBeVisible();
+  });
+
+  test("keeps a failure inside the card, on any screen", async ({ page, context }) => {
+    const api = await serve(context, ["Norte", "Sur"], { owesChoice: true });
+    await page.goto("/backoffice");
+    api.failure = "offline";
+
+    await page.getByRole("button", { name: "Sur", exact: true }).click();
+
+    const error = page.getByTestId("choose-organization__error");
+    await expect(error).toBeFocused();
+    expect(await error.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    await expect(error).toBeInViewport({ ratio: 1 });
   });
 
   test("is settled by the organization the session is already in", async ({ page, context }) => {

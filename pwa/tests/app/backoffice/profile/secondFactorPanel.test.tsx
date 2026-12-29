@@ -1,3 +1,9 @@
+import {
+  claimDeparture,
+  DepartureReason,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -265,5 +271,19 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__title")).toHaveFocus();
     add.mockRestore();
     remove.mockRestore();
+  });
+
+  it("warns before the codes are lost, except to somebody changing organization, who was asked already", async () => {
+    renderPanel();
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes");
+    const isWarned = () =>
+      !globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+    expect(hasUnsavedWork()).toBe(true);
+    expect(isWarned()).toBe(true);
+    claimDeparture(DepartureReason.ORGANIZATION_SWITCH);
+    expect(isWarned()).toBe(false);
+    releaseDeparture();
   });
 });

@@ -156,13 +156,13 @@ describe("the organization in the back-office shell", () => {
   });
 
   it("lists them by name, whatever order they were joined in", async () => {
-    renderShell(["Norte", "Zaragoza", "Ávila"]);
+    renderShell(["Norte", "Zaragoza 10", "Zaragoza 2", "Ávila"]);
 
     expect(
       within(await openList())
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Ávila", "NorteYou are here", "Zaragoza"]);
+    ).toEqual(["Ávila", "NorteYou are here", "Zaragoza 2", "Zaragoza 10"]);
   });
 
   it("offers no filter over a list that is read at a glance", async () => {

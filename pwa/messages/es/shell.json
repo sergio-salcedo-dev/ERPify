@@ -104,7 +104,7 @@
     "unconfirmed": "No se ha podido confirmar el cambio de organización",
     "unsaved": {
       "title": "Perderás lo que no has guardado",
-      "body": "En esta página hay cambios sin guardar o una operación en curso. Se perderán si cambias a {name}.",
+      "body": "Si cambias a {name}, se perderán los cambios sin guardar o la operación en curso de esta página.",
       "stay": "Quedarme aquí",
       "discard": "Descartar y cambiar"
     },

@@ -104,7 +104,7 @@
     "unconfirmed": "The change of organization could not be confirmed",
     "unsaved": {
       "title": "You will lose what you have not saved",
-      "body": "This page holds unsaved changes or something still in progress. They will be lost if you switch to {name}.",
+      "body": "If you switch to {name}, the unsaved changes or the operation in progress on this page will be lost.",
       "stay": "Stay here",
       "discard": "Discard and switch"
     },

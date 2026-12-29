@@ -12,6 +12,11 @@ import type { Membership } from "../../domain/Identity";
 /** From this many on, a list is searched rather than read. */
 const FILTER_FROM = 9;
 
+/** Sorts "Delegación 2" before "Delegación 10", and accents with their letter, alike in every language. */
+function byName({ organizationName }: Membership): string {
+  return folded(organizationName).replaceAll(/\d+/g, (digits) => digits.padStart(12, "0"));
+}
+
 interface OrganizationListProps {
   memberships: readonly Membership[];
   /** Says which one is in use, and offers it no more. */
@@ -38,7 +43,7 @@ export function OrganizationList({
   const wanted = folded(query.trim());
   const found = memberships
     .filter((membership) => folded(membership.organizationName).includes(wanted))
-    .sort((a, b) => (folded(a.organizationName) < folded(b.organizationName) ? -1 : 1));
+    .sort((a, b) => (byName(a) < byName(b) ? -1 : 1));
 
   const status = (): string => {
     if (opening) return t("switching", { name: opening.organizationName });

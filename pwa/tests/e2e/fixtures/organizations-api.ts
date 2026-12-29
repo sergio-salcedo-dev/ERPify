@@ -101,7 +101,10 @@ export class OrganizationsApi {
 
   private async switch(route: Route): Promise<void> {
     this.switches += 1;
+    const askedFrom = this.session;
     await this.gate;
+    // Another tab went first, and the session this one was asked under is over.
+    if (askedFrom !== this.session) return problem(route, 404, "membership-not-found");
     const failure = this.failure;
     this.failure = null;
     if (failure === "offline") return route.abort("internetdisconnected");
