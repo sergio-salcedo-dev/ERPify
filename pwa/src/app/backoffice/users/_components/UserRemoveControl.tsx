@@ -1,0 +1,53 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { SLOT } from "@/components/erpify";
+import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
+import { RemoveUserFromOrganization } from "@/context/backoffice/user/application/RemoveUserFromOrganization";
+import type { User } from "@/context/backoffice/user/domain/User";
+import { IrreversibleUserActControl } from "./IrreversibleUserActControl";
+
+interface UserRemoveControlProps {
+  user: User;
+}
+
+/**
+ * Takes a person out of this organization, and erases their account when no other one has them. Which of the two it
+ * will be cannot be shown: it would tell the operator that the person works elsewhere, and the API answers the same
+ * in both cases. So the words state the rule, before the act and after it.
+ */
+export function UserRemoveControl({ user }: Readonly<UserRemoveControlProps>) {
+  const t = useTranslations("users");
+
+  return (
+    <IrreversibleUserActControl
+      act="remove"
+      words={{
+        title: t("remove.title"),
+        self: t("remove.self"),
+        purpose: t("remove.purpose"),
+        action: t("remove.action"),
+        actionHint: t("remove.actionHint", { email: user.email }),
+        question: t("remove.question"),
+        consequence: t("remove.consequence", { email: SLOT }),
+        type: t("remove.type", { email: SLOT }),
+        cancel: t("remove.cancel"),
+        cancelLabel: t("remove.cancelLabel"),
+        continue: t("remove.continue"),
+        continueLabel: t("remove.continueLabel"),
+        continueHint: t("remove.continueHint", { email: user.email }),
+        proofTitle: t("remove.proofTitle"),
+        proofBody: t("remove.proofBody", { email: user.email }),
+        confirm: t("remove.confirm"),
+        done: t("remove.done"),
+        failed: t("remove.failed"),
+      }}
+      user={user}
+      run={(id, proof) =>
+        container
+          .get<RemoveUserFromOrganization>("BackOfficeRemoveUserFromOrganization")
+          .run(id, proof)
+      }
+    />
+  );
+}

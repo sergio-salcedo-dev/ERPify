@@ -139,6 +139,26 @@
     "done": "Invitation revoked",
     "failed": "Couldn't revoke the invitation — see error details"
   },
+  "remove": {
+    "title": "Remove from the organization",
+    "self": "You cannot remove yourself from the organization. Another administrator has to do it.",
+    "purpose": "Ends their membership, sessions and pending invitation in this organization, and takes their identity out of its records. If they work in no other organization, their account is erased and cannot be recovered.",
+    "action": "Remove user from the organization",
+    "actionHint": "Remove {email} from the organization",
+    "question": "Remove this person from the organization",
+    "consequence": "{email} loses access to this organization now, and its records keep what they did without saying it was them. Whatever they have in another organization stays as it is, and so does their sign-in. If they work in no other organization, their account is erased and cannot be recovered. This cannot be undone.",
+    "type": "Type {email} to confirm.",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel removal",
+    "continue": "Continue",
+    "continueLabel": "Continue to remove",
+    "continueHint": "Continue to remove {email}",
+    "proofTitle": "Confirm with your password",
+    "proofBody": "Enter your password to remove {email} from the organization. This cannot be undone.",
+    "confirm": "Remove from the organization",
+    "done": "User removed from the organization",
+    "failed": "Couldn't remove user — see error details"
+  },
   "erase": {
     "title": "Erase (GDPR)",
     "self": "You cannot erase your own identity. Another administrator has to perform the erasure.",

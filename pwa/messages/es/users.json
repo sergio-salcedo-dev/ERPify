@@ -139,6 +139,26 @@
     "done": "Invitación revocada",
     "failed": "No se ha podido revocar la invitación: consulta los detalles del error"
   },
+  "remove": {
+    "title": "Quitar de la organización",
+    "self": "No puedes quitarte de la organización. Tiene que hacerlo otro administrador.",
+    "purpose": "Termina su acceso, sus sesiones y su invitación pendiente en esta organización, y desvincula de su identidad los registros de esta. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar.",
+    "action": "Quitar de la organización a este usuario",
+    "actionHint": "Quitar a {email} de la organización",
+    "question": "Quitar a esta persona de la organización",
+    "consequence": "{email} pierde ahora el acceso a esta organización, y sus registros conservan lo que hizo sin decir que fue esta persona. Lo que tenga en otra organización sigue igual, y también su inicio de sesión. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar. Esta acción no se puede deshacer.",
+    "type": "Escribe {email} para confirmar.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar y no quitar a nadie",
+    "continue": "Continuar",
+    "continueLabel": "Continuar para quitar de la organización",
+    "continueHint": "Continuar para quitar a {email} de la organización",
+    "proofTitle": "Confirma con tu contraseña",
+    "proofBody": "Introduce tu contraseña para quitar a {email} de la organización. Esta acción no se puede deshacer.",
+    "confirm": "Quitar de la organización",
+    "done": "Usuario quitado de la organización",
+    "failed": "No se ha podido quitar al usuario: consulta los detalles del error"
+  },
   "erase": {
     "title": "Suprimir (RGPD)",
     "self": "No puedes suprimir tu propia identidad. La supresión tiene que hacerla otro administrador.",

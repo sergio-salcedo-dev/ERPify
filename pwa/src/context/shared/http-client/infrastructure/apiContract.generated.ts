@@ -371,6 +371,10 @@ export interface ApiSchemas {
     secret: string;
     code?: string | null;
   };
+  RemoveFromOrganizationRequest: {
+    currentPassword: string;
+    code?: string | null;
+  };
   RescanDocumentRequest: {
     reason: ApiSchemas["RescanReason"];
   };
@@ -870,6 +874,16 @@ export interface ApiOperations {
     };
     query: never;
     requestBody: never;
+    responses: {
+      204: undefined;
+    };
+  };
+  backoffice_user_remove: {
+    pathParams: {
+      id: string;
+    };
+    query: never;
+    requestBody: ApiSchemas["RemoveFromOrganizationRequest"];
     responses: {
       204: undefined;
     };
