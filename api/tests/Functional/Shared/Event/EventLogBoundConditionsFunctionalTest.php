@@ -70,14 +70,18 @@ final class EventLogBoundConditionsFunctionalTest extends KernelTestCase
 
         $plan = \implode("\n", \array_map(
             static fn (mixed $line): string => \is_scalar($line) ? (string) $line : '',
-            $this->connection->fetchFirstColumn('EXPLAIN ' . $statements[0], ['class' => 1163284301]),
+            $this->connection->fetchFirstColumn(
+                'EXPLAIN (VERBOSE, COSTS OFF) ' . $statements[0],
+                ['class' => 1163284301],
+            ),
         ));
 
         $this->assertMatchesRegularExpression(
-            '/Nested Loop.*Seq Scan on event_store_sequence_seq.*Aggregate.*Function Scan on pg_lock_status[^\n]*\n'
-            . '\s+Filter: [^\n]*last_value/s',
+            '/^Nested Loop.*\n  ->  Result\n\s+Output: COALESCE\(pg_sequence_last_value.*->  Aggregate\n'
+            . '\s+Output: min\(LEAST\([^\n]*pg_sequence_last_value.*'
+            . '->  Function Scan on pg_catalog\.pg_lock_status/s',
             $plan,
-            'the scan of the locks is the inner side, and its filter needs the number the outer one reads',
+            'the scan of the locks is the inner side, under an aggregate that needs the number the outer one reads',
         );
     }
 

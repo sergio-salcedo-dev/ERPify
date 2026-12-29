@@ -40,16 +40,21 @@ final readonly class DbalEventLogBound implements EventLogHoldReader
 
     private const int LOCK_CLASSES = 65536;
 
-    /** What a sequence that has given out nothing calls its last value is the first it will give. */
-    private const string LAST = '(last_value - CASE WHEN is_called THEN 0 ELSE 1 END)';
+    /**
+     * The last `sequence` given out, 0 for none. Asked of the function, which takes the lock of the sequence's page: to
+     * log it, `nextval` writes a number up to 32 ahead in that page and then puts the right one back, and a `SELECT` of
+     * `last_value` can read the first.
+     */
+    private const string LAST = "(SELECT COALESCE(pg_sequence_last_value('event_store_sequence_seq'::regclass), 0) "
+        . 'AS last OFFSET 0)';
 
     /**
      * Takes the floor of an event inside the statement that inserts it, as one more source of its row: PostgreSQL has
      * the row of every source before it gives out the `sequence` of the new one.
      */
-    public const string HOLD = '(SELECT pg_advisory_xact_lock_shared(CAST(' . self::LOCK_CLASS . ' + ('
-        . self::LAST . ' >> 31) AS INTEGER), CAST(' . self::LAST . ' & 2147483647 AS INTEGER)) '
-        . 'FROM event_store_sequence_seq OFFSET 0)';
+    public const string HOLD = '(SELECT pg_advisory_xact_lock_shared(CAST(' . self::LOCK_CLASS
+        . ' + (given.last >> 31) AS INTEGER), CAST(given.last & 2147483647 AS INTEGER)) FROM ' . self::LAST
+        . ' given OFFSET 0)';
 
     private const string FLOOR = '(((l.classid::bigint - CAST(:class AS BIGINT)) << 31) + l.objid::bigint)';
 
@@ -65,16 +70,17 @@ final readonly class DbalEventLogBound implements EventLogHoldReader
     /**
      * The events of the transaction in course are visible to it, so its own floors hold nothing back.
      *
-     * The floors are compared with the last `sequence` given out, which changes no answer and fixes the order: they
-     * cannot be looked for until it has been read.
+     * Each floor is compared with the last `sequence` given out, which changes no answer and fixes the order: they
+     * cannot be looked for until it has been read. A prepared transaction has no process, and its floors count.
+     *
+     * 0 for a sequence that restarted, at whatever number, until it gives one out.
      */
     public function read(): int
     {
         $row = $this->connection->fetchAssociative(
             "SELECT given.last, floors.lowest, current_setting('transaction_isolation') AS isolation FROM "
-            . '(SELECT ' . self::LAST . ' AS last FROM event_store_sequence_seq OFFSET 0) given CROSS JOIN LATERAL '
-            . '(SELECT MIN(held.floor) AS lowest FROM (SELECT ' . self::FLOOR . ' AS floor ' . self::FLOORS
-            . ' AND l.pid <> pg_backend_pid() AND ' . self::FLOOR . ' <= given.last) held) floors',
+            . self::LAST . ' given CROSS JOIN LATERAL (SELECT MIN(LEAST(' . self::FLOOR . ', given.last)) AS lowest '
+            . self::FLOORS . ' AND l.pid IS DISTINCT FROM pg_backend_pid()) floors',
             ['class' => self::LOCK_CLASS],
         );
         $last = \is_array($row) ? $row['last'] ?? null : null;

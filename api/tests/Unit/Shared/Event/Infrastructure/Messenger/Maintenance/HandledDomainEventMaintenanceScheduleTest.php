@@ -57,6 +57,15 @@ final class HandledDomainEventMaintenanceScheduleTest extends TestCase
         );
     }
 
+    /** The tick of each minute would otherwise repeat once for every minute the worker was down, before any other. */
+    #[Test]
+    public function oneRunStandsForAllTheMissedOnes(): void
+    {
+        $schedule = (new HandledDomainEventMaintenanceSchedule(new ArrayAdapter()))->getSchedule();
+
+        $this->assertTrue($schedule->shouldProcessOnlyLastMissedRun());
+    }
+
     #[Test]
     public function theFailedPruneWindowStaysFarWiderThanTheBacklogAlarmItSharesATableWith(): void
     {

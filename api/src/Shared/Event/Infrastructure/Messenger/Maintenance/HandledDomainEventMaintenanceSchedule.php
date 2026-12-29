@@ -30,6 +30,9 @@ use Symfony\Contracts\Cache\CacheInterface;
  * comes due, and the hourly backlog check sits exactly on the boundary, racing the process that would emit
  * it.
  *
+ * **One run stands for all the missed ones.** Each tick acts on what the tables hold when it runs, so after a day
+ * without the worker it owes one catch-up and not 1,440 in a row.
+ *
  * **The pool is named rather than autowired, and that is the load-bearing half.** The autowired `app` pool
  * is the filesystem adapter under `var/cache`, which no production service mounts a volume over, so a
  * deploy recreates the container with an empty checkpoint; `Checkpoint::acquire()` seeds it to `now` and
@@ -50,6 +53,7 @@ final readonly class HandledDomainEventMaintenanceSchedule implements SchedulePr
     {
         return (new Schedule())
             ->stateful($this->checkpointState)
+            ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('1 day', new PruneHandledDomainEventsMessage()))
             ->add(RecurringMessage::every('1 day', new PruneFailedMessagesMessage()))
             ->add(RecurringMessage::every('1 hour', new ReportDeadLetterBacklogMessage()))

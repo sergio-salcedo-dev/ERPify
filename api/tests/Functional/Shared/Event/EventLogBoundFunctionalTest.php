@@ -129,6 +129,21 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
         $this->assertSame(0, $this->bound());
     }
 
+    /** Whatever number it restarts at, it has given out none: nothing is read until it does, and nothing is passed. */
+    #[Test]
+    public function aSequenceThatRestartsAtANumberHasGivenOutNoneOfThem(): void
+    {
+        $this->owner->executeStatement('ALTER SEQUENCE event_store_sequence_seq RESTART WITH 500');
+        $this->assertSame(0, $this->bound());
+
+        $this->writer->beginTransaction();
+        $this->appendOn($this->writer);
+        $this->assertSame(0, $this->bound());
+
+        $this->writer->commit();
+        $this->assertSame(500, $this->bound());
+    }
+
     /** A number above 32 bits does not fit in one half of the key. */
     #[Test]
     public function aFloorOfMoreThan32BitsIsReadBackWhole(): void
@@ -160,12 +175,14 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
     #[Test]
     public function noOtherLockIsReadAsAFloor(string $lock): void
     {
+        $this->writer->beginTransaction();
         $this->writer->executeStatement($lock);
 
         $this->assertSame(1, $this->writer->fetchOne(
             "SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()",
         ));
         $this->assertSame(self::GIVEN, $this->bound());
+        $this->assertNull($this->service(EventLogHoldReader::class)->oldest());
     }
 
     /**
@@ -202,6 +219,8 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
 
         $this->appendOn($this->writer);
         $this->writer->executeStatement('SELECT pg_sleep(1.1)');
+        $this->reader->beginTransaction();
+        $this->appendOn($this->reader);
         $hold = $holds->oldest();
 
         $this->assertNotNull($hold);
@@ -209,6 +228,7 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
         $this->assertGreaterThanOrEqual(1, $hold->openForSeconds);
 
         $this->writer->rollBack();
+        $this->reader->rollBack();
         $this->assertNull($holds->oldest());
     }
 

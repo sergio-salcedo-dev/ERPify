@@ -10,10 +10,14 @@ use Doctrine\DBAL\DriverManager;
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Shared\Event\Application\DomainEventSerializer;
+use Erpify\Shared\Event\Application\EventLogHoldReader;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\CatchUpProjectionsHandler;
+use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldHandler;
+use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldMessage;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventLogBound;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
+use Erpify\Shared\Event\Infrastructure\Projection\DbalProjectionCheckpointStore;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -24,6 +28,7 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -36,6 +41,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 #[CoversClass(DbalEventStore::class)]
 #[CoversClass(DbalEventLogBound::class)]
+#[CoversClass(DbalProjectionCheckpointStore::class)]
 #[CoversClass(ProjectionRunner::class)]
 #[CoversClass(CatchUpProjectionsHandler::class)]
 final class EventStoreLateCommitFunctionalTest extends KernelTestCase
@@ -111,11 +117,60 @@ final class EventStoreLateCommitFunctionalTest extends KernelTestCase
         $this->late->beginTransaction();
         $this->bankCreatedOn($this->late);
         $this->bankCreatedOn($this->service(Connection::class));
+        $this->service(ProjectionRunner::class)->catchUp(self::PROJECTION);
+        $this->assertSame(0, $this->total());
         $this->late->rollBack();
 
         $this->service(CatchUpProjectionsHandler::class)();
 
         $this->assertSame(1, $this->total());
+    }
+
+    /**
+     * A use case that publishes an event no transport routes projects inside its own transaction and keeps the
+     * checkpoint to its end. Whether the row was there before or is its own, the tick goes on without it.
+     */
+    #[DataProvider('provideTheTickNeverWaitsForATransactionThatHoldsAProjectionCases')]
+    #[Test]
+    public function theTickNeverWaitsForATransactionThatHoldsAProjection(bool $isTheRowThere): void
+    {
+        $application = $this->service(Connection::class);
+        $checkpoints = new DbalProjectionCheckpointStore($this->late);
+
+        if ($isTheRowThere) {
+            $checkpoints->reset(self::PROJECTION);
+        }
+
+        $this->late->beginTransaction();
+        $this->bankCreatedOn($this->late);
+        $checkpoints->lockAndRead(self::PROJECTION);
+        // A tick that waited would fail here instead of stopping the suite.
+        $application->executeStatement("SET lock_timeout = '2s'");
+
+        try {
+            $this->service(CatchUpProjectionsHandler::class)();
+            $this->late->executeStatement('SELECT pg_sleep(1.1)');
+            $logger = $this->createMock(LoggerInterface::class);
+            $logger->expects($this->once())->method('error');
+            (new ReportEventLogHoldHandler($this->service(EventLogHoldReader::class), $logger))(
+                new ReportEventLogHoldMessage(0),
+            );
+        } finally {
+            $application->executeStatement('RESET lock_timeout');
+        }
+
+        $this->late->commit();
+        $this->service(ProjectionRunner::class)->catchUpAll();
+        $this->assertSame(1, $this->total());
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideTheTickNeverWaitsForATransactionThatHoldsAProjectionCases(): iterable
+    {
+        yield 'whose checkpoint was there' => [true];
+        yield 'whose checkpoint it created' => [false];
     }
 
     /** What the transaction in course appended it sees, so its own projections do not wait for it. */

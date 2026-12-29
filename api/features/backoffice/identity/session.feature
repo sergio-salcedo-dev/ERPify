@@ -100,7 +100,8 @@ Feature: Server-side session registry and admission gate
   # active sessions, which is what refuses a session evicted while its request waited, and the bulk UPDATE,
   # each run for every organization the user holds a session of and so preceded by the read of which those are;
   # the rest is the transaction envelope and the event-store write plus projection catch-up that publishing through the
-  # outbox costs, one of them asking how far the log can be read. No audit row is among them, because the policy audits GETs and lets writes fall through.
+  # outbox costs, one of them asking how far the log can be read. No audit row is among them, because the policy
+  # audits GETs and lets writes fall through.
   # So the assertion is not a statement about what a sign-out should cost: it is the absence of ONE more
   # query, the one a controller resolving the admitted session for itself would add.
   #
