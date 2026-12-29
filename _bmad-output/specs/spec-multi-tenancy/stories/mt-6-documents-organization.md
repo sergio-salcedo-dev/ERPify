@@ -148,11 +148,12 @@ The predicate removed by hand from one class at a time, policies on:
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make -k php.quality.dry-run` (with `php.stan` and every gate) | 2 | one red, `composer.check.missing-deps`, which cannot run here (no `apcu`; CI decides) |
-| `make php.unit` | 2 | 8280 tests, 4 failures, 19 skipped. The four go through the running application, whose cached container the sweep before had just deleted; after restarting it the four pass, exit 0 |
+| `make -k php.quality.dry-run` (with `php.stan` and every gate) | 2 | `composer.check.missing-deps`, which cannot run here (no `apcu`; CI decides), and one PHPMD finding, silenced with its reason; `make php.md` afterwards: 0 |
+| `make php.unit` | 0 | 8348 tests, 19 skipped |
 | `make php.behat` | 0 | 772 scenarios |
 | `make shell.lint` | 0 | no findings |
 | the migration down and up with rows; down with two organizations | 0, 0, 1 | refused, as it must be |
+| `make db.reset`, twice in a row | 0, 0 | a function left by the first does not stop the second |
 | `make db.diff` | - | "No changes detected" |
 
 **Not run:** the scanner and renderer against their real daemons, the restore rehearsal, the browser suite (nothing in `pwa/` changes) and a
