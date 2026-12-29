@@ -39,15 +39,17 @@ final class UserLockoutNoticeTest extends TestCase
         $staleFrom = $now->sub(new DateInterval('P1D'));
 
         $neverNotified = $this->lockedAt($now);
-        $this->assertTrue($neverNotified->awaitsLockoutNoticeAt($now, $staleFrom));
+        $this->assertSame(1, $neverNotified->lockoutOwedToOwner($staleFrom));
 
         $insideTheWindow = $this->lockedAt($now);
-        $insideTheWindow->markLockoutNotified($now->sub(new DateInterval('PT23H59M')));
-        $this->assertFalse($insideTheWindow->awaitsLockoutNoticeAt($now, $staleFrom));
+        $insideTheWindow->markLockoutNotified(1, $now->sub(new DateInterval('PT23H59M')));
+        $this->lockAgain($insideTheWindow, $now);
+        $this->assertNull($insideTheWindow->lockoutOwedToOwner($staleFrom));
 
         $justPastTheWindow = $this->lockedAt($now);
-        $justPastTheWindow->markLockoutNotified($staleFrom->sub(new DateInterval('PT1S')));
-        $this->assertTrue($justPastTheWindow->awaitsLockoutNoticeAt($now, $staleFrom));
+        $justPastTheWindow->markLockoutNotified(1, $staleFrom->sub(new DateInterval('PT1S')));
+        $this->lockAgain($justPastTheWindow, $now);
+        $this->assertSame(2, $justPastTheWindow->lockoutOwedToOwner($staleFrom));
     }
 
     /**
@@ -61,35 +63,58 @@ final class UserLockoutNoticeTest extends TestCase
         $staleFrom = $now->sub(new DateInterval('P1D'));
 
         $user = $this->lockedAt($now);
-        $user->markLockoutNotified($staleFrom);
+        $user->markLockoutNotified(1, $staleFrom);
+        $this->lockAgain($user, $now);
 
-        $this->assertFalse($user->awaitsLockoutNoticeAt($now, $staleFrom));
+        $this->assertNull($user->lockoutOwedToOwner($staleFrom));
     }
 
     /**
-     * The two conjuncts that are not about the window, each answering a sequence the sweep can actually
-     * reach: a lock survives {@see User::deactivate()}, and {@see User::clearLockout()} spares the stamp, so
-     * an owner who signs in between the candidate query and this check would otherwise be told their live
-     * account was locked *and* have a day of their budget burnt by the false notice.
+     * What is owed is the lockout and not the lock: it lasts fifteen minutes, and a sign-in, an unlock or a password
+     * reset may lift it sooner, so a notice that needed it in force would be lost with it.
      */
     #[Test]
-    public function aRetiredOrRecoveredIdentityIsOwedNoNotice(): void
+    public function aLockThatLapsedOrWasLiftedUntoldIsStillOwedOnce(): void
     {
         $now = new DateTimeImmutable(self::NOW);
-        $staleFrom = $now->sub(new DateInterval('P1D'));
+        $later = $now->add(new DateInterval('P3D'));
+        $staleFrom = $later->sub(new DateInterval('P1D'));
 
-        $deactivated = $this->lockedAt($now);
-        $deactivated->deactivate();
-        $this->assertFalse($deactivated->awaitsLockoutNoticeAt($now, $staleFrom));
-
-        $recovered = $this->lockedAt($now);
-        $recovered->clearLockout();
-        $this->assertFalse($recovered->awaitsLockoutNoticeAt($now, $staleFrom));
+        $lifted = $this->lockedAt($now);
+        $lifted->clearLockout();
+        $this->assertSame(1, $lifted->lockoutOwedToOwner($staleFrom));
 
         $lapsed = $this->lockedAt($now);
-        $this->assertFalse(
-            $lapsed->awaitsLockoutNoticeAt($now->add(new DateInterval('PT16M')), $staleFrom),
-        );
+        $lapsed->recordFailedAttempt($later);
+        $this->assertNull($lapsed->lockedUntil(), 'the attempt after the lapse drops the expiry');
+        $this->assertSame(1, $lapsed->lockoutOwedToOwner($staleFrom));
+
+        $lapsed->markLockoutNotified(1, $later);
+        $this->assertNull($lapsed->lockoutOwedToOwner($later->add(new DateInterval('P2D'))), 'one lockout, one notice');
+    }
+
+    /** One tripped while the notice of another was in flight was not told by it. */
+    #[Test]
+    public function aNoticeDischargesOnlyTheLockoutItReported(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $user = $this->lockedAt($now);
+        $this->lockAgain($user, $now);
+
+        $user->markLockoutNotified(1, $now);
+
+        $this->assertSame(2, $user->lockoutOwedToOwner($now->add(new DateInterval('PT1S'))));
+    }
+
+    #[Test]
+    public function aRetiredIdentityIsOwedNoNotice(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $user = $this->lockedAt($now);
+
+        $user->deactivate();
+
+        $this->assertNull($user->lockoutOwedToOwner($now->sub(new DateInterval('P1D'))));
     }
 
     /**
@@ -105,7 +130,7 @@ final class UserLockoutNoticeTest extends TestCase
 
         $before = $user->getUpdatedAt();
 
-        $user->markLockoutNotified($now);
+        $user->markLockoutNotified(1, $now);
 
         $this->assertSame($before, $user->getUpdatedAt());
         $this->assertSame([], $user->pullDomainEvents(), 'The lock is the fact worth replaying, not the mail.');
@@ -114,11 +139,17 @@ final class UserLockoutNoticeTest extends TestCase
     private function lockedAt(DateTimeImmutable $now): User
     {
         $user = UserMother::create();
-
-        for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
-            $user->recordFailedAttempt($now);
-        }
+        $this->lockAgain($user, $now);
 
         return $user;
+    }
+
+    private function lockAgain(User $user, DateTimeImmutable $at): void
+    {
+        $user->clearLockout();
+
+        for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+            $user->recordFailedAttempt($at);
+        }
     }
 }

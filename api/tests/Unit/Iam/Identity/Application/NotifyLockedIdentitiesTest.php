@@ -8,7 +8,6 @@ use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\NotifyLockedIdentities;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Repository\LockedIdentityDirectory;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -61,8 +60,9 @@ final class NotifyLockedIdentitiesTest extends TestCase
 
         $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID, self::SECOND_ID);
 
-        $this->assertSame($this->emailsOf(self::FIRST_ID, self::SECOND_ID), $sender->sentTo);
-        $this->assertSame([self::FIRST_ID, self::SECOND_ID], \array_column($sender->recipients, 'userId'));
+        $served = $this->served([self::FIRST_ID, self::SECOND_ID]);
+        $this->assertSame($this->emailsOf(...$served), $sender->sentTo);
+        $this->assertSame($served, \array_column($sender->recipients, 'userId'));
         $this->assertCount(2, $repository->saved);
     }
 
@@ -94,7 +94,8 @@ final class NotifyLockedIdentitiesTest extends TestCase
             $this->lockedAt($now, self::SECOND_ID),
             $this->lockedAt($now, self::THIRD_ID),
         );
-        $sender = new RecordingAccountLockedEmailSender([$this->emailFor(self::SECOND_ID)]);
+        [$first, $second, $third] = $this->allServed();
+        $sender = new RecordingAccountLockedEmailSender([$this->emailFor($second)]);
 
         $this->sweep(
             $repository,
@@ -105,11 +106,10 @@ final class NotifyLockedIdentitiesTest extends TestCase
             self::THIRD_ID,
         );
 
-        $everyone = $this->emailsOf(self::FIRST_ID, self::SECOND_ID, self::THIRD_ID);
-        $this->assertSame($everyone, $sender->attempted);
-        $this->assertSame($this->emailsOf(self::FIRST_ID, self::THIRD_ID), $sender->sentTo);
+        $this->assertSame($this->emailsOf($first, $second, $third), $sender->attempted);
+        $this->assertSame($this->emailsOf($first, $third), $sender->sentTo);
         $this->assertCount(2, $repository->saved, 'A send that failed must not consume the day.');
-        $this->assertNotContains(self::SECOND_ID, $this->idsOf($repository->saved));
+        $this->assertNotContains($second, $this->idsOf($repository->saved));
     }
 
     /**
@@ -131,8 +131,9 @@ final class NotifyLockedIdentitiesTest extends TestCase
             $this->lockedAt($now, self::SECOND_ID),
             $this->lockedAt($now, self::THIRD_ID),
         );
-        $repository->onSave = static function (User $user): void {
-            if (self::SECOND_ID === $user->getId()) {
+        [$first, $second] = $this->allServed();
+        $repository->onSave = static function (User $user) use ($second): void {
+            if ($second === $user->getId()) {
                 throw new RuntimeException('the flush failed');
             }
         };
@@ -152,15 +153,15 @@ final class NotifyLockedIdentitiesTest extends TestCase
             $this->assertSame('the flush failed', $runtimeException->getMessage());
         }
 
-        $this->assertSame([self::FIRST_ID], $this->idsOf($repository->saved));
-        $this->assertSame($this->emailsOf(self::FIRST_ID, self::SECOND_ID), $sender->sentTo);
+        $this->assertSame([$first], $this->idsOf($repository->saved));
+        $this->assertSame($this->emailsOf($first, $second), $sender->sentTo);
     }
 
     /**
      * One `now` for the execution, asserted rather than merely implemented. A {@see FixedClock} cannot see
      * this: it answers the same instant however often it is read, so a per-row read produces identical output.
      * Here every read is a second later than the one before, and the sweep's wall-clock budget reads the clock
-     * too, so what is pinned is the instant itself: the query and every stamp carry the first one.
+     * too, so what is pinned is the instant itself: every stamp carries the first one.
      */
     #[Test]
     public function readsTheClockOnceForTheWholeSweep(): void
@@ -172,22 +173,14 @@ final class NotifyLockedIdentitiesTest extends TestCase
             $this->lockedAt($now, self::SECOND_ID),
             $this->lockedAt($now, self::THIRD_ID),
         );
-        $directory = new InMemoryLockedIdentityDirectory([self::FIRST_ID, self::SECOND_ID, self::THIRD_ID]);
+        $directory = new FixedUntoldLockoutDirectory([self::FIRST_ID, self::SECOND_ID, self::THIRD_ID]);
 
         $this->notifierWith($repository, new RecordingAccountLockedEmailSender(), $clock, $directory)
             ->notifyLockedOwners()
         ;
 
-        $this->assertSame([$now], $directory->queriedAt);
         $this->assertCount(3, $repository->saved);
-
-        foreach ($repository->saved as $user) {
-            $this->assertFalse(
-                $user->awaitsLockoutNoticeAt($now, $now),
-                'A clock read per row makes predicate and stamp disagree.',
-            );
-            $this->assertTrue($user->awaitsLockoutNoticeAt($now, $now->add(new DateInterval('PT1S'))));
-        }
+        $this->assertAllStampedAt($now, $repository);
     }
 
     /**
@@ -212,48 +205,60 @@ final class NotifyLockedIdentitiesTest extends TestCase
 
         $this->sweep($repository, $sender, $clock, self::FIRST_ID, self::SECOND_ID, self::THIRD_ID);
 
-        $this->assertSame($this->emailsOf(self::FIRST_ID), $sender->attempted, 'one send, then the budget was spent');
-        $this->assertSame([self::FIRST_ID], $this->idsOf($repository->saved));
+        [$first, $second] = $this->allServed();
+        $this->assertSame($this->emailsOf($first), $sender->attempted, 'one send, then the budget was spent');
+        $this->assertSame([$first], $this->idsOf($repository->saved));
         $this->assertSame(
-            [self::FIRST_ID, self::SECOND_ID],
+            [$first, $second],
             \array_values(\array_unique($repository->findByIdCalls)),
             'the first refusal ended the tick',
         );
     }
 
     /**
-     * The obligation lives only while the lock does, so the sweep serves the candidates in the order the directory
-     * hands them — the lock nearest to lapsing first ({@see LockedIdentityDirectory}) — and never re-sorts them: when
-     * the budget allows one send, it is the one whose notice would otherwise be lost first.
+     * A mail server down for longer than the lock lasts delays the notice and never loses it. It is told in the past
+     * tense, once, and the notice of a live lock would not be true of it.
      */
     #[Test]
-    public function theLockNearestToLapsingIsServedFirstWhenTheBudgetAllowsOne(): void
+    public function aLockThatLapsedBeforeAnySendIsStillToldInThePastTense(): void
     {
         $now = new DateTimeImmutable(self::NOW);
-        $lapsesLater = $this->lockedAt($now, self::FIRST_ID);
-        $lapsesFirst = $this->lockedAt($now->sub(new DateInterval('PT10M')), self::SECOND_ID);
-        $this->assertLessThan($lapsesLater->lockedUntil(), $lapsesFirst->lockedUntil());
-        $repository = $this->repositoryOf($lapsesLater, $lapsesFirst);
-        $clock = ManualClock::at(self::NOW);
-        $sender = new RecordingAccountLockedEmailSender(sample: static function () use ($clock): bool {
-            $clock->advance('PT16S');
+        $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
+        $later = $now->add(new DateInterval('PT3H'));
+        SystemClock::set(new FixedClock($later));
+        $sender = new RecordingAccountLockedEmailSender();
 
-            return true;
-        });
+        $this->sweep($repository, $sender, new FixedClock($later), self::FIRST_ID);
+        $this->sweep($repository, $sender, new FixedClock($later), self::FIRST_ID);
 
-        $this->notifierWith(
-            $repository,
-            $sender,
-            $clock,
-            new InMemoryLockedIdentityDirectory([self::SECOND_ID, self::FIRST_ID]),
-        )->notifyLockedOwners();
-
-        $this->assertSame($this->emailsOf(self::SECOND_ID), $sender->attempted);
-        $this->assertSame([self::SECOND_ID], $this->idsOf($repository->saved));
+        $this->assertSame([], $sender->sentTo, 'the notice of a lock in force was sent about one that is over');
+        $this->assertSame($this->emailsOf(self::FIRST_ID), $sender->toldOfPastLock);
     }
 
     /**
-     * Every row is stamped with the very instant the candidate query was made with. Asserted through the
+     * A failed send is put off by nothing, so in a fixed order a mailbox that hangs would be first on every tick.
+     */
+    #[Test]
+    public function theOwnersAreServedInTheOrderOfTheTickAndNotTheDirectorys(): void
+    {
+        $ids = [self::FIRST_ID, self::SECOND_ID, self::THIRD_ID];
+        $served = $this->served($ids);
+        $this->assertNotSame($ids, $served, 'the seed leaves the list as it was, so this proves nothing');
+        $now = new DateTimeImmutable(self::NOW);
+        $sender = new RecordingAccountLockedEmailSender();
+
+        $this->sweep(
+            $this->repositoryOf(...\array_map(fn (string $id): User => $this->lockedAt($now, $id), $ids)),
+            $sender,
+            new FixedClock($now),
+            ...$ids,
+        );
+
+        $this->assertSame($this->emailsOf(...$served), $sender->attempted);
+    }
+
+    /**
+     * Every row is stamped with the instant of the tick. Asserted through the
      * aggregate's own predicate rather than a getter the production code has no use for: a stamp is strictly
      * older than the cutoff or it is not, so bracketing the cutoff on either side of an instant pins the
      * stamp to exactly that instant.
@@ -276,17 +281,7 @@ final class NotifyLockedIdentitiesTest extends TestCase
         );
 
         $this->assertCount(2, $repository->saved);
-
-        foreach ($repository->saved as $user) {
-            $this->assertFalse(
-                $user->awaitsLockoutNoticeAt($now, $now),
-                'A cutoff at the stamp itself must suppress: the stamp is no older than it.',
-            );
-            $this->assertTrue(
-                $user->awaitsLockoutNoticeAt($now, $now->add(new DateInterval('PT1S'))),
-                'A cutoff one second later must not: the stamp is no newer than it either.',
-            );
-        }
+        $this->assertAllStampedAt($now, $repository);
     }
 
     /**
@@ -316,8 +311,7 @@ final class NotifyLockedIdentitiesTest extends TestCase
 
     /**
      * The candidate query is candidacy and nothing more, so the aggregate has to be able to veto a row the
-     * SQL handed over. Both vetoes are reachable: a lock outlives {@see User::deactivate()}, and an owner who
-     * signs in between the query and the hydration clears the lock while the stamp stands.
+     * SQL handed over: one retired since, whose owner has no account left to look after.
      */
     #[Test]
     public function anIdentityTheAggregateRefusesIsNeverMailed(): void
@@ -327,13 +321,10 @@ final class NotifyLockedIdentitiesTest extends TestCase
         $deactivated = $this->lockedAt($now, self::FIRST_ID);
         $deactivated->deactivate();
 
-        $recovered = $this->lockedAt($now, self::SECOND_ID);
-        $recovered->clearLockout();
-
-        $repository = $this->repositoryOf($deactivated, $recovered);
+        $repository = $this->repositoryOf($deactivated);
         $sender = new RecordingAccountLockedEmailSender();
 
-        $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID, self::SECOND_ID);
+        $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID);
 
         $this->assertSame([], $sender->attempted);
         $this->assertSame([], $repository->saved);
@@ -354,5 +345,34 @@ final class NotifyLockedIdentitiesTest extends TestCase
         $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID, self::SECOND_ID);
 
         $this->assertSame($this->emailsOf(self::SECOND_ID), $sender->sentTo);
+    }
+
+    /**
+     * Read through the aggregate's own predicate, with a lockout tripped again: a stamp is older than the cutoff or it
+     * is not, so bracketing it on either side of an instant pins it to exactly that instant.
+     */
+    private function assertAllStampedAt(DateTimeImmutable $instant, InMemoryUserRepository $repository): void
+    {
+        foreach ($repository->saved as $user) {
+            $user->clearLockout();
+
+            for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+                $user->recordFailedAttempt($instant);
+            }
+
+            $this->assertNull($user->lockoutOwedToOwner($instant), 'the stamp is older than the tick');
+            $this->assertSame(2, $user->lockoutOwedToOwner($instant->add(new DateInterval('PT1S'))));
+        }
+    }
+
+    /**
+     * @return array{string, string, string} the three ids in the order a tick over them serves them
+     */
+    private function allServed(): array
+    {
+        $served = $this->served([self::FIRST_ID, self::SECOND_ID, self::THIRD_ID]);
+        $this->assertCount(3, $served);
+
+        return $served;
     }
 }

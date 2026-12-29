@@ -115,10 +115,10 @@ final class TotpFactorSecondStepTest extends TestCase
     {
         $factor = $this->lockedFactor();
 
-        $lockedAt = $factor->secondStepLockedAt();
-        $this->assertInstanceOf(DateTimeImmutable::class, $lockedAt);
+        $lock = $factor->untoldLock();
+        $this->assertSame(1, $lock);
 
-        $factor->markLockNoticeSent($lockedAt, $this->at());
+        $factor->markLockNoticeSent($lock, $this->at());
 
         $this->assertFalse($factor->awaitsLockNotice());
         $this->assertFalse($factor->recordRefusedCode($this->at()), 'a refusal on a locked factor locks nothing anew');
@@ -130,9 +130,20 @@ final class TotpFactorSecondStepTest extends TestCase
     {
         $factor = $this->lockedFactor();
 
-        $factor->markLockNoticeSent(new DateTimeImmutable('2000-01-01T00:00:00+00:00'), $this->at());
+        $factor->markLockNoticeSent(2, $this->at());
 
         $this->assertTrue($factor->awaitsLockNotice(), 'a notice about a different lock discharged this one');
+    }
+
+    #[Test]
+    public function aLateNoticeOfAnEarlierLockDoesNotOweAToldOneAgain(): void
+    {
+        $factor = $this->lockedFactor();
+        $factor->markLockNoticeSent(1, $this->at());
+
+        $factor->markLockNoticeSent(0, $this->at());
+
+        $this->assertFalse($factor->awaitsLockNotice());
     }
 
     #[Test]
@@ -140,7 +151,7 @@ final class TotpFactorSecondStepTest extends TestCase
     {
         $factor = TotpFactorMother::enabledFor();
 
-        $factor->markLockNoticeSent($this->at(), $this->at());
+        $factor->markLockNoticeSent(0, $this->at());
 
         $this->assertNull($factor->secondStepLockedAt());
         $this->assertFalse($factor->awaitsLockNotice());

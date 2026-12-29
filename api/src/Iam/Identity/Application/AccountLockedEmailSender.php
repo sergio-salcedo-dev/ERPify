@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use SensitiveParameter;
 
@@ -22,9 +23,18 @@ interface AccountLockedEmailSender
 {
     public function send(#[SensitiveParameter] MailRecipient $recipient): void;
 
+    /** To the owner of an identity whose lock is over by the time the mail leaves. */
+    public function sendPastLockNotice(#[SensitiveParameter] MailRecipient $recipient): void;
+
     /**
-     * To another active administrator: an administrator account was locked. It names no account — the audit trail
+     * To another active administrator: an administrator account was locked, `$lockouts` times since the last alert
+     * about it, the latest at `$latestAt`. It names no account — the audit trail
      * does, for an administrator who signs in to look — and, like the owner's notice, carries nothing exercisable.
      */
-    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void;
+    public function sendAdministratorAlert(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        int $lockouts,
+        DateTimeImmutable $latestAt,
+    ): void;
 }

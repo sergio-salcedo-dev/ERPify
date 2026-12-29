@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentit
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesMessage;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueAdministratorAlertsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsMessage;
 use Erpify\Tests\Support\ScheduledTicks;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -21,6 +22,8 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one message for each recurring job
  */
 #[CoversClass(IdentityMaintenanceSchedule::class)]
 final class IdentityMaintenanceScheduleTest extends TestCase
@@ -54,6 +57,7 @@ final class IdentityMaintenanceScheduleTest extends TestCase
                 NotifySecondStepNoticesMessage::class . ' @ every 5 minutes',
                 PruneRetiredSessionsMessage::class . ' @ every 1 day',
                 ReconcilePersonReferencesMessage::class . ' @ every 1 day',
+                ReportOverdueAdministratorAlertsMessage::class . ' @ every 1 hour',
                 ResweepErasedSubjectsMessage::class . ' @ every 5 minutes',
             ],
             ScheduledTicks::describe($schedule),

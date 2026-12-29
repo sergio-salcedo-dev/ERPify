@@ -192,7 +192,7 @@ final readonly class DeliverOwedAdministratorAlerts
         DateTimeImmutable $now,
         MailSweepBudget $budget,
     ): void {
-        $reached = $this->sendTo($recipients, $alert->kind(), $budget);
+        $reached = $this->sendTo($recipients, $alert, $budget);
 
         if (null === $reached) {
             // Refused before its first send: nothing was tried, so nothing is counted.
@@ -221,7 +221,7 @@ final readonly class DeliverOwedAdministratorAlerts
      *
      * @return int|null how many were reached, or `null` when the budget refused the very first send
      */
-    private function sendTo(array $recipients, AdministratorAlertKind $kind, MailSweepBudget $budget): ?int
+    private function sendTo(array $recipients, OwedAdministratorAlert $alert, MailSweepBudget $budget): ?int
     {
         $reached = 0;
 
@@ -230,7 +230,7 @@ final readonly class DeliverOwedAdministratorAlerts
                 return 0 === $position ? null : $reached;
             }
 
-            if ($this->send($kind, $recipient)) {
+            if ($this->send($alert, $recipient)) {
                 ++$reached;
             }
         }
@@ -261,10 +261,14 @@ final readonly class DeliverOwedAdministratorAlerts
         }
     }
 
-    private function send(AdministratorAlertKind $kind, #[SensitiveParameter] MailRecipient $recipient): bool
+    private function send(OwedAdministratorAlert $alert, #[SensitiveParameter] MailRecipient $recipient): bool
     {
-        return match ($kind) {
-            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert($recipient),
+        return match ($alert->kind()) {
+            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert(
+                $recipient,
+                $alert->occurrences(),
+                $alert->lastOccurredAt(),
+            ),
             AdministratorAlertKind::SecondStepLock => $this->sender->sendAdministratorAlert($recipient),
             AdministratorAlertKind::FactorReset => $this->sender->sendFactorResetAdministratorAlert($recipient),
         };

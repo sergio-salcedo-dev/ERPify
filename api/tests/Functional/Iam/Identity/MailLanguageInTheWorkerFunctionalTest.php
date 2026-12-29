@@ -68,6 +68,9 @@ final class MailLanguageInTheWorkerFunctionalTest extends KernelTestCase
         $this->service(NotifyLockedIdentitiesHandler::class)(new NotifyLockedIdentitiesMessage());
 
         $subjects = $this->subjectsByRecipient();
+        // The tick serves the owners in an order of its own.
+        \ksort($expected);
+        \ksort($subjects);
         $this->assertSame($expected, \array_intersect_key($subjects, $expected));
     }
 
@@ -97,7 +100,7 @@ final class MailLanguageInTheWorkerFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return array<string, ?string> in the order the owners were seeded, which is the order of their ids
+     * @return array<string, ?string>
      */
     private function subjectsByRecipient(): array
     {

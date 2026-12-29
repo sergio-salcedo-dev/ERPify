@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
-use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UnreportedLockoutDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -19,8 +18,9 @@ use Random\Randomizer;
 
 /**
  * Turns each sign-in lockout into what is owed about it: one alert ({@see OwedAdministratorAlert}) to every
- * organization the locked person is an active administrator of, at most once a day per person, and nothing for anybody
- * else. {@see DeliverOwedAdministratorAlerts} sends them. The owner of the locked identity is told by
+ * organization the locked person is an active administrator of, no oftener than
+ * {@see \Erpify\Iam\Identity\Domain\LockoutAlertPace} allows, and nothing for anybody else.
+ * {@see DeliverOwedAdministratorAlerts} sends them. The owner of the locked identity is told by
  * {@see NotifyLockedIdentities}; the administrators are the second audience, because an administrator's account is the
  * one whose takeover owns the back-office.
  *
@@ -34,8 +34,8 @@ use Random\Randomizer;
  *
  * **One transaction per person, with their row held.** So the alerts and the mark that they are owed commit together,
  * and an erasure, which takes that row first, either deletes the alerts or runs before them. A lockout tripped inside
- * the window of an administrator's last alert stays as it is, so the first tick after the window reports it. A lockout
- * of anybody who administers nothing is discharged with no window opened.
+ * the wait after the last alert stays as it is, so the first tick after the wait reports it, with how many there were
+ * and when the latest was. A lockout of anybody who administers nothing is discharged and starts no wait.
  *
  * **Served in a fresh random order each tick**, because a fault ends the tick: a failed flush closes Doctrine's unit of
  * work, as {@see NotifyLockedIdentities} records. In a fixed order one row that cannot be read would keep every lockout
@@ -43,13 +43,6 @@ use Random\Randomizer;
  */
 final readonly class AlertAdministratorsOfLockouts
 {
-    /**
-     * How long one alert suppresses the next about the same identity. A sustained attack re-locks the account every
-     * fifteen minutes, and every alert goes to every administrator, so the lock's own rhythm would let an attacker
-     * mail the whole back-office at will.
-     */
-    private const string ALERT_INTERVAL = 'P1D';
-
     public function __construct(
         private UnreportedLockoutDirectory $directory,
         private UserRepository $users,
@@ -64,19 +57,18 @@ final readonly class AlertAdministratorsOfLockouts
     public function oweAlerts(): void
     {
         $now = $this->clock->now();
-        $staleFrom = $now->sub(new DateInterval(self::ALERT_INTERVAL));
 
         foreach ($this->randomizer->shuffleArray($this->directory->lockouts()) as $userId) {
-            $this->transactions->transactional(fn () => $this->settle($userId, $now, $staleFrom));
+            $this->transactions->transactional(fn () => $this->settle($userId, $now));
         }
     }
 
-    private function settle(string $userId, DateTimeImmutable $now, DateTimeImmutable $staleFrom): void
+    private function settle(string $userId, DateTimeImmutable $now): void
     {
         $user = $this->users->findByIdForUpdate($userId);
-        $lockout = $user?->lockoutOwedToAdministrators($staleFrom);
+        $lockouts = $user?->lockoutsOwedToAdministrators($now);
 
-        if (!$user instanceof User || null === $lockout) {
+        if (!$user instanceof User || !$lockouts instanceof OwedLockouts) {
             return;
         }
 
@@ -89,21 +81,17 @@ final readonly class AlertAdministratorsOfLockouts
         }
 
         if ([] === $administered) {
-            $user->dischargeLockout($lockout);
+            $user->dischargeLockout($lockouts->latestOrdinal);
             $this->users->save($user);
 
             return;
         }
 
         foreach ($administered as $organizationId) {
-            $this->alerts->owe(OwedAdministratorAlert::owe(
-                AdministratorAlertKind::SignInLock,
-                $userId,
-                $organizationId,
-            ));
+            $this->alerts->owe(OwedAdministratorAlert::oweOfLockouts($userId, $organizationId, $lockouts));
         }
 
-        $user->markLockoutAlertOwed($lockout, $now);
+        $user->markLockoutAlertOwed($lockouts->latestOrdinal, $now);
         $this->users->save($user);
     }
 }

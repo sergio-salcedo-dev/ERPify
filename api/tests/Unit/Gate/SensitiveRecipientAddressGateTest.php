@@ -73,7 +73,9 @@ final class SensitiveRecipientAddressGateTest extends TestCase
     private const array GOVERNED_SITES = [
         \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::sendPastLockNotice($recipient)',
         \Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\NotifyLockedIdentities::class . '::tell($owner)',
         \Erpify\Iam\Identity\Application\NotifySecondStepNotices::class . '::tellOwnerOfTheLock($owner)',
         \Erpify\Iam\Identity\Application\PasswordChangedEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\PasswordResetEmailSender::class . '::send($recipient)',
@@ -93,6 +95,7 @@ final class SensitiveRecipientAddressGateTest extends TestCase
         \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class
             . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class . '::sendPastLockNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\SendPasswordResetEmailBestEffort::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort::class . '::send($recipient)',
@@ -116,6 +119,8 @@ final class SensitiveRecipientAddressGateTest extends TestCase
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class
             . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class
+            . '::sendPastLockNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordChangedEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondFactorEnabledEmailSender::class . '::send($recipient)',

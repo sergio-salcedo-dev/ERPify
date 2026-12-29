@@ -13,12 +13,13 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Identity-owned maintenance schedule, carrying eight recurring jobs: a reconciliation of the places that hold
+ * Identity-owned maintenance schedule, carrying nine recurring jobs: a reconciliation of the places that hold
  * a person's id against the identities still alive, the sweep that tells the owner of a locked identity that
  * it is locked, the sweep that alerts the other active administrators when an administrator was locked out, the sweep
  * that sends the notices an enabled second factor's row owes its owner (a locked second step,
  * refusals an accepted code cleared, a recovery code used), the delivery of the alerts the other administrators are
- * owed in rows of their own (a second step that locked, an administrator's factor reset), an inspection of the
+ * owed in rows of their own (a second step that locked, an administrator's factor reset), the hourly alarm on one
+ * owed for a day, an inspection of the
  * identity rows the authentication path reads without complaint, the retention sweep over the session registry, and
  * the re-sweep of recently erased subjects. It gets its own `scheduler_identity_maintenance` transport —
  * wired into the `scheduler_worker` (prod) and folded into the `messenger_worker` (dev) `messenger:consume`
@@ -55,18 +56,18 @@ use Symfony\Contracts\Cache\CacheInterface;
  * answer only changes when an erasure runs, and the repair is an operator action that does not happen within
  * the hour anyway. The stored-identity inspection observes the same kind of state — a role value outside the
  * enum or a credential the authentication path cannot read stays wrong until someone repairs the row — so it
- * shares that cadence. The lockout sweep observes a state that lives fifteen minutes
- * ({@see \Erpify\Iam\Identity\Domain\Entity\User::LOCK_DURATION}), so a daily tick would see a given
- * lockout only by coincidence and would usually report nothing about an attack that had already run its
- * course. The administrators' lockout alert shares those five minutes because it reports the same lock to its second
- * audience, and the delivery of the owed alerts because it reports the second-step lock to that audience. The
- * second-step notice sweep shares that five minutes for the same reason seen from the owner's side:
- * a lock or a cleared run of refusals is news about an attack in progress, and a notice that arrives a day later
- * reports one that has finished. The session prune is daily for a third reason again — not what it observes but
- * what it removes: its windows are 30 and 90 days, so the finest cadence that changes any outcome is a day, and
- * anything shorter would re-run a DELETE that matched nothing. The erasure re-sweep is the one whose period is a
- * product decision rather than a derivation: it bounds how long a row a late writer committed can name an erased
- * subject, and it was set at five minutes together with the window
+ * shares that cadence. The lockout sweep reports a lock that lives fifteen minutes
+ * ({@see \Erpify\Iam\Identity\Domain\Entity\User::LOCK_DURATION}), so a daily tick would usually report an
+ * attack that had already run its course. The administrators' lockout alert shares those five minutes because it
+ * reports the same lock to its second audience, and the delivery of the owed alerts because it reports the
+ * second-step lock to that audience. The second-step notice sweep shares that five minutes for the same reason seen
+ * from the owner's side: a lock or a cleared run of refusals is news about an attack in progress, and a notice that
+ * arrives a day later reports one that has finished. The overdue alarm is hourly, as the dead-letter one is: the
+ * alert it reads remembers when it was last reported, so a replay repeats nothing. The session prune is daily for a
+ * third reason again — not what it observes but what it removes: its windows are 30 and 90 days, so the finest
+ * cadence that changes any outcome is a day, and anything shorter would re-run a DELETE that matched nothing. The
+ * erasure re-sweep is the one whose period is a product decision rather than a derivation: it bounds how long a row a
+ * late writer committed can name an erased subject, and it was set at five minutes together with the window
  * ({@see \Erpify\Iam\Identity\Domain\Entity\ErasureResweep::WINDOW}) it ticks through.
  *
  * A missed tick is caught up rather than dropped (the generator yields one message per elapsed period), so an
@@ -137,6 +138,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new AlertAdministratorsOfLockoutsMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new DeliverOwedAdministratorAlertsMessage()))
+            ->add(RecurringMessage::every('1 hour', new ReportOverdueAdministratorAlertsMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))

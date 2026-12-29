@@ -158,9 +158,10 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The re-lock arm: a lockout later than the one reported, once the window lapsed, is alerted again.
+     * The re-lock arm: a lockout behind a decoy is alerted once the hour is over, and its mail says how many there were
+     * and when the latest was.
      */
-    public function testALaterLockoutPastTheWindowIsAlertedAgain(): void
+    public function testALockoutBehindADecoyIsAlertedAfterAnHourWithItsCountAndItsInstant(): void
     {
         $this->scene(function (): void {
             [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
@@ -168,14 +169,27 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
             $this->tick();
             $this->connection->executeStatement(
-                'UPDATE identity_user SET lockout_seq = lockout_seq + 1, '
-                . "lockout_alerted_at = lockout_alerted_at - interval '2 days' "
+                'UPDATE identity_user SET lockout_seq = lockout_seq + 2, '
+                . "last_lockout_at = TIMESTAMP '2041-03-07 10:55:20', "
+                . "lockout_alerted_at = lockout_alerted_at - interval '59 minutes' "
+                . 'WHERE id = CAST(:id AS uuid)',
+                ['id' => $lockedId],
+            );
+            $this->tick();
+            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]), 'held by the wait');
+
+            $this->connection->executeStatement(
+                "UPDATE identity_user SET lockout_alerted_at = lockout_alerted_at - interval '2 minutes' "
                 . 'WHERE id = CAST(:id AS uuid)',
                 ['id' => $lockedId],
             );
             $this->tick();
 
             $this->assertSame([$otherEmail, $otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
+            $this->assertStringContainsString(
+                'stands for 2 lockouts, the latest on 2041-03-07 10:55 UTC.',
+                $this->lastAlertText(),
+            );
         });
     }
 
@@ -200,8 +214,8 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     /**
      * Two lockouts in the same stored second are two: the clock is frozen for the whole test, so the lockout tripped
-     * after an unlock lands in the second of the one the alert reported, and it is still owed — held by the window,
-     * then alerted once the window lapsed.
+     * after an unlock lands in the second of the one the alert reported, and it is still owed — held by the wait,
+     * then alerted once it is over.
      */
     public function testALockoutTrippedInTheReportedOnesStoredSecondIsStillOwed(): void
     {
@@ -233,7 +247,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             );
 
             $this->tick();
-            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]), 'held by the window');
+            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]), 'held by the wait');
 
             $this->connection->executeStatement(
                 'UPDATE identity_user '
@@ -340,6 +354,22 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         }
 
         return $recipients;
+    }
+
+    private function lastAlertText(): string
+    {
+        $logger = self::getContainer()->get('mailer.message_logger_listener');
+        $this->assertInstanceOf(MessageLoggerListener::class, $logger);
+        $text = '';
+
+        foreach ($logger->getEvents()->getMessages() as $message) {
+            if ($message instanceof Email && self::ALERT_SUBJECT === $message->getSubject()) {
+                $body = $message->getTextBody();
+                $text = \is_string($body) ? $body : '';
+            }
+        }
+
+        return \preg_replace('/\s+/', ' ', $text) ?? '';
     }
 
     /**

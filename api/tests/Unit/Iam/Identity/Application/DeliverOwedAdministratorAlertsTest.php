@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Access\Domain\Role;
@@ -354,15 +355,16 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function aSignInLockIsAlertedWithItsOwnMailAndRecordedUnderItsOwnAction(): void
     {
-        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
-            AdministratorAlertKind::SignInLock,
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::oweOfLockouts(
             UserMother::DEFAULT_ID,
             FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(7, 3, new DateTimeImmutable('2041-03-06T22:41:00+00:00')),
         ));
 
         $this->deliver($alerts, Role::ADMIN);
 
         $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $this->lockedEmails->alertedTo);
+        $this->assertSame([3, '2041-03-06 22:41'], $this->lockedEmails->alertedLockouts[0] ?? null);
         $this->assertSame([], $this->emails->sent);
         $this->assertSame([], $alerts->all());
         $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], $this->actions());

@@ -228,6 +228,43 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertSame(['a-kind-from-a-later-release', 'factor-reset'], $this->kindsOwedAbout($subjectId));
     }
 
+    /**
+     * The alarm reads the row owed for the longest whether it is due or put off, never one of a kind this release does
+     * not know — it could not say anything about it — and the mark it leaves survives the unit.
+     */
+    public function testTheOldestAlertOwedIsReadThoughItIsPutOffAndKeepsThatItWasReported(): void
+    {
+        [$subjectId] = $this->seed();
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+        $oldest = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId);
+        $alerts->owe($oldest);
+        $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId));
+        $this->connection->executeStatement(
+            "UPDATE identity_owed_administrator_alert SET created_at = TIMESTAMP '1990-01-01 00:00:00', "
+            . "next_attempt_at = TIMESTAMP '2999-01-01 00:00:00' WHERE id = CAST(:id AS uuid)",
+            ['id' => $oldest->getId()],
+        );
+        $this->connection->executeStatement(
+            'INSERT INTO identity_owed_administrator_alert (id, user_id, kind, created_at, attempts, next_attempt_at) '
+            . "VALUES (CAST(:id AS uuid), CAST(:user AS uuid), 'a-kind-from-a-later-release', "
+            . "TIMESTAMP '1980-01-01 00:00:00', 0, TIMESTAMP '1980-01-01 00:00:00')",
+            ['id' => Uuid::generate(), 'user' => $subjectId],
+        );
+        $this->entityManager->clear();
+        $now = new DateTimeImmutable('1990-01-02T00:00:00+00:00');
+
+        $read = $alerts->oldest();
+        $this->assertSame($oldest->getId(), $read?->getId());
+        $this->assertInstanceOf(OwedAdministratorAlert::class, $read);
+        $this->assertTrue($read->isOverdueToReportAt($now));
+        $read->markOverdueReported($now);
+        $alerts->save($read);
+        $this->entityManager->clear();
+
+        $this->assertFalse($alerts->oldest()?->isOverdueToReportAt(new DateTimeImmutable('1990-01-02T23:59:59+00:00')));
+        $this->assertTrue($alerts->oldest()?->isOverdueToReportAt(new DateTimeImmutable('1990-01-03T00:00:00+00:00')));
+    }
+
     private function tick(): void
     {
         $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());

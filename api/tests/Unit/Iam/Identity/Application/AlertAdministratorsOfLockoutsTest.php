@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -24,7 +25,8 @@ use Random\Randomizer;
 
 /**
  * The half of the lockout alert that decides who is owed one: every organization the locked person actively
- * administers, once a day per person, and nobody for anybody else — in one unit of work per person with their row held.
+ * administers, at the pace of its alerts, and nobody for anybody else — in one unit of work per person with their row
+ * held.
  *
  * @internal
  *
@@ -74,7 +76,7 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         );
         $this->assertSame([true, true], $this->alerts->owedInside);
         $this->assertSame([UserMother::DEFAULT_ID], $users->forUpdateCalls);
-        $this->assertCount(1, $users->saved, 'the window is stamped once, whatever the number of organizations');
+        $this->assertCount(1, $users->saved, 'the wait starts once, whatever the number of organizations');
     }
 
     /**
@@ -95,10 +97,10 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     }
 
     /**
-     * It opens no window: somebody made an administrator the same day is still alerted about at their next lockout.
+     * It starts no wait: somebody made an administrator the same day is still alerted about at their next lockout.
      */
     #[Test]
-    public function aLockoutOfSomebodyWhoAdministersNothingIsDischargedWithNoWindowOpened(): void
+    public function aLockoutOfSomebodyWhoAdministersNothingIsDischargedWithNoWaitStarted(): void
     {
         $user = $this->lockedAt(self::NOW);
         $membership = $this->memberships->join(
@@ -112,7 +114,7 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
         $this->assertSame([], $this->alerts->all());
         $this->assertSame([$user], $users->saved, 'the discharge was not saved');
-        $this->assertNull($user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-09T00:00:00+00:00')));
+        $this->assertNull($user->lockoutsOwedToAdministrators(new DateTimeImmutable('2041-03-09T00:00:00+00:00')));
 
         $membership->changeRoles(Role::ADMIN);
         $this->lock($user, '2041-03-07T12:00:00+00:00');
@@ -122,26 +124,36 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     }
 
     /**
-     * A lockout tripped again inside the window is held, not dropped, and the first tick after the window reports it.
+     * A cheap lockout tripped on purpose holds back the next one for an hour and not for a day, and what the next alert
+     * says is how many lockouts it held and when the latest was.
      */
     #[Test]
-    public function aLockoutInsideTheWindowWaitsForItAndIsThenOwedOnce(): void
+    public function aLockoutBehindADecoyIsOwedOnceTheWaitIsOverWithItsCountAndItsInstant(): void
     {
         $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
         $user = $this->lockedAt(self::NOW);
         $users = new InMemoryUserRepository($user);
 
         $this->sweep($users, self::NOW);
-        $this->lock($user, '2041-03-07T12:00:00+00:00');
-        $this->sweep($users, '2041-03-07T12:05:00+00:00');
-        $this->sweep($users, '2041-03-08T10:00:00+00:00');
+        $this->lock($user, '2041-03-07T10:35:00+00:00');
+        $this->lock($user, '2041-03-07T10:55:00+00:00');
+        $this->sweep($users, '2041-03-07T11:15:20+00:00');
 
-        $this->assertCount(1, $this->alerts->all(), 'nothing more inside the window');
+        $this->assertCount(1, $this->alerts->all(), 'nothing more inside the wait');
 
-        $this->sweep($users, '2041-03-08T10:20:00+00:00');
-        $this->sweep($users, '2041-03-08T10:25:00+00:00');
+        $this->sweep($users, '2041-03-07T11:20:00+00:00');
+        $this->sweep($users, '2041-03-07T11:25:00+00:00');
 
-        $this->assertCount(2, $this->alerts->all(), 'the held lockout is owed once the window lapsed, and only once');
+        $this->assertSame(
+            [[1, self::NOW], [2, '2041-03-07T10:55:00+00:00']],
+            \array_map(
+                static fn (OwedAdministratorAlert $alert): array => [
+                    $alert->occurrences(),
+                    $alert->lastOccurredAt()->format(DateTimeInterface::ATOM),
+                ],
+                $this->alerts->all(),
+            ),
+        );
     }
 
     /**

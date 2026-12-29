@@ -7,6 +7,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
@@ -35,15 +36,15 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
     }
 
     /**
-     * Only a row {@see due()} returned is saved — a delivery counting an attempt on it — so it is already managed and
-     * the write is the flush alone. A row that is not managed (cleared, detached by {@see remove()}, or never read)
+     * Only a row {@see due()} or {@see oldest()} returned is saved, so it is already managed and the write is the
+     * flush alone. A row that is not managed (cleared, detached by {@see remove()}, or never read)
      * would be flushed as nothing, losing its backoff in silence, so it is refused instead of persisted as new.
      */
     #[Override]
     public function save(OwedAdministratorAlert $alert): void
     {
         if (!$this->entityManager->contains($alert)) {
-            throw new LogicException('Only an owed alert read by due() and still managed can be saved.');
+            throw new LogicException('Only an owed alert read from here and still managed can be saved.');
         }
 
         $this->entityManager->flush();
@@ -67,35 +68,31 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
         $this->entityManager->detach($alert);
     }
 
-    /**
-     * Only the kinds this release knows. `kind` hydrates into {@see AdministratorAlertKind}, and a value outside it —
-     * a row a later release wrote, read by this one after a rollback — would make the hydration of the whole batch
-     * throw, on every tick, for every row behind it. Filtered here instead, such a row waits, still owed, for the
-     * release that knows it; the erasure and the detective source read it by `user_id` whatever its kind.
-     */
     #[Override]
     public function due(DateTimeImmutable $now, int $limit): array
     {
         /** @phpstan-var list<OwedAdministratorAlert> */
-        return $this->entityManager->createQueryBuilder()
-            ->select('a')
-            ->from(OwedAdministratorAlert::class, 'a')
-            ->where('a.nextAttemptAt <= :now')
-            ->andWhere('a.kind IN (:kinds)')
+        return $this->ofTheKindsKnown()
+            ->andWhere('a.nextAttemptAt <= :now')
             ->setParameter('now', $now, 'datetime_immutable')
-            ->setParameter(
-                'kinds',
-                \array_map(
-                    static fn (AdministratorAlertKind $kind): string => $kind->value,
-                    AdministratorAlertKind::cases(),
-                ),
-                ArrayParameterType::STRING,
-            )
             ->orderBy('a.nextAttemptAt', NativeSortDirection::Ascending)
             ->addOrderBy('a.id', NativeSortDirection::Ascending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult()
+        ;
+    }
+
+    #[Override]
+    public function oldest(): ?OwedAdministratorAlert
+    {
+        /** @phpstan-var OwedAdministratorAlert|null */
+        return $this->ofTheKindsKnown()
+            ->orderBy('a.createdAt', NativeSortDirection::Ascending)
+            ->addOrderBy('a.id', NativeSortDirection::Ascending)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult()
         ;
     }
 
@@ -111,5 +108,28 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
         ;
 
         return AffectedRows::from($affected);
+    }
+
+    /**
+     * Only the kinds this release knows. `kind` hydrates into {@see AdministratorAlertKind}, and a value outside it —
+     * a row a later release wrote, read by this one after a rollback — would make the hydration of the whole batch
+     * throw, on every tick, for every row behind it. Filtered here instead, such a row waits, still owed, for the
+     * release that knows it; the erasure and the detective source read it by `user_id` whatever its kind.
+     */
+    private function ofTheKindsKnown(): QueryBuilder
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(OwedAdministratorAlert::class, 'a')
+            ->where('a.kind IN (:kinds)')
+            ->setParameter(
+                'kinds',
+                \array_map(
+                    static fn (AdministratorAlertKind $kind): string => $kind->value,
+                    AdministratorAlertKind::cases(),
+                ),
+                ArrayParameterType::STRING,
+            )
+        ;
     }
 }

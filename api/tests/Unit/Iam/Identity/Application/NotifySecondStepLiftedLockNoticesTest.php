@@ -91,6 +91,34 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
         $this->assertSame(TotpFactor::MAX_FAILED_CODES, $factor->clearedFailuresPendingNotice());
     }
 
+    /**
+     * A lock lifted and tripped again within the second its notice was in flight is another lock, so the notice of the
+     * first leaves it owed.
+     */
+    #[Test]
+    public function aLockTrippedInTheSameSecondAsTheOneBeingToldIsToldToo(): void
+    {
+        $factor = $this->lockedFactor();
+        $factor->replaceRecoveryCodes(['digest-a'], $this->now());
+
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->onSend = function () use ($factor): void {
+            $factor->acceptRecoveryCode('digest-a', $this->now());
+
+            for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+                $factor->recordRefusedCode($this->now());
+            }
+        };
+
+        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
+        $this->assertTrue($factor->awaitsLockNotice(), 'the second lock was discharged by the notice of the first');
+
+        $emails->onSend = null;
+        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
+
+        $this->assertCount(2, \array_keys($emails->sent, 'lock ' . UserMother::DEFAULT_EMAIL, true));
+    }
+
     private function sweep(
         User $owner,
         TotpFactor $factor,

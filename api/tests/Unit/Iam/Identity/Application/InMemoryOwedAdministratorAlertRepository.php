@@ -86,6 +86,21 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
     }
 
     #[Override]
+    public function oldest(): ?OwedAdministratorAlert
+    {
+        $rows = \array_values($this->rows);
+        \usort(
+            $rows,
+            static fn (OwedAdministratorAlert $left, OwedAdministratorAlert $right): int => [
+                $left->createdAt(),
+                $left->getId(),
+            ] <=> [$right->createdAt(), $right->getId()],
+        );
+
+        return $rows[0] ?? null;
+    }
+
+    #[Override]
     public function deleteAllForUser(string $userId): int
     {
         $deleted = 0;

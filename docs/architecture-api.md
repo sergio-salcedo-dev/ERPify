@@ -351,7 +351,8 @@ Full reference (mapping table, header rules, observability, code map, test surfa
   carries an **empty payload** for the persisted-transport reason below: a per-identity fan-out would put the
   address in `messenger_messages` and `failed`. Its best-effort wrapper is the one that returns `bool`, because
   the caller stamps a day-long suppression window on the subject's own row and may only do so behind a send
-  that reported success. **Every security mail asserts its channel before composing** — `SecuritySenderAddress`
+  that reported success. The notice is owed by the lockout counted (`lockout_seq` past `lockout_notified_seq`), so one
+  whose lock lapsed or was lifted first is still sent, in the past tense. **Every security mail asserts its channel before composing** — `SecuritySenderAddress`
   refuses a blank, no-reply or reserved-domain sender, and `DeliverableSecurityTransport` refuses the
   `null://` discard transport outside dev/test, since that transport reports success for mail it drops and
   would otherwise let the sweep record a notice that was never transmitted. **An administrator's lockout has a second
@@ -359,22 +360,25 @@ Full reference (mapping table, header rules, observability, code map, test surfa
   (`lockout_seq`, an ordinal, so two lockouts in one stored second are two; no extra statement, no mail),
   and `AlertAdministratorsOfLockouts`, on its own five-minute `AlertAdministratorsOfLockoutsMessage` of the same
   schedule, reads the person's memberships and writes one owed alert for each organization they are an active
-  administrator of, at most once per locked identity per day, discharging the lockout it read
-  (`lockout_reported_seq`) and opening the window (`lockout_alerted_at`) in the same transaction; a lockout of
+  administrator of, at a pace that slows as an attack goes on (`LockoutAlertPace`: at once, then after 1, 2, 4, 8 and 16
+  hours, then daily), discharging the lockouts it read (`lockout_reported_seq`) and starting the wait
+  (`lockout_alerted_at`, `lockout_alert_run`) in the same transaction; a lockout of
   anybody else is discharged with no mail. The count, not the lock, is the obligation, so a lock lifted before the
-  tick is still alerted, and a lockout tripped in flight or inside the window is held for the next one; the mail
-  names no account. **Every alert the administrators are owed is a row**: `identity_owed_administrator_alert`
-  (id, `user_id`, `organization_id`, `kind`, `created_at`, `attempts`, `next_attempt_at`), one per owed alert — that sign-in lockout, a second step that
+  tick is still alerted, and a lockout tripped in flight or inside the wait is held for the next one; the mail
+  names no account and says how many lockouts it stands for and when the latest was. **Every alert the administrators are owed is a row**: `identity_owed_administrator_alert`
+  (id, `user_id`, `organization_id`, `kind`, `created_at`, `attempts`, `next_attempt_at`, `occurrences`, `last_occurred_at`, `overdue_reported_at`), one per owed alert — that sign-in lockout, a second step that
   locked, written by the locking refusal, and an administrator's factor reset, written by the reset — delivered by
   `DeliverOwedAdministratorAlerts` on `DeliverOwedAdministratorAlertsMessage`: a delivery that reached someone
   deletes the row and records `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`, one that reached nobody counts an attempt and puts the row off
   (5 minutes doubling to 6 hours), a row whose delivery throws is reported on `observability` by class and put off
-  the same way, and the identity erasure deletes what is still owed. Every send of the four mail sweeps is checked
+  the same way, and the identity erasure deletes what is still owed. The hourly
+  `ReportOverdueAdministratorAlertsMessage` writes one `error` line on `observability` when the alert owed for the longest
+  has been for a day, and again each time its age doubles. Every send of the four mail sweeps is checked
   against a 15-second wall-clock budget (`MailSweepBudget`); the first send it refuses ends the sweep and leaves what
-  it did not reach owed, so a tick spends at most four budgets plus one send's overrun each. The sign-in lockout
-  notice serves the lock nearest to lapsing first; the administrators' lockout alert and the second-step notices
-  serve their candidates in a fresh random order, since neither backs off one that keeps failing (ADR
+  it did not reach owed, so a tick spends at most four budgets plus one send's overrun each. The owners'
+  two notices and the administrators' lockout alert serve their candidates in a fresh random order, since none of them
+  backs off one that keeps failing (ADR
   `two-step-verification.md` D9, D10).
 - **A person's aggregate id may not ride a persisted transport.** `async` and `failed` are Doctrine tables no
   erasure path touches — `async` unbounded, `failed` swept at 30 days by `DbalFailedMessagePruner`, which

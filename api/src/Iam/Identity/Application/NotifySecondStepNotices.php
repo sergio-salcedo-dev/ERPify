@@ -37,7 +37,7 @@ use SensitiveParameter;
  * **Read under the locks, sent outside them, stamped under them again.** What is owed is read with the identity's
  * row and then the factor's held, in the erasure's lock order, and the transaction ends before any mail leaves, so
  * no row is held across an SMTP exchange. A notice is stamped only behind a send that succeeded, re-reading the rows
- * first, and discharges only what the notice reported — the lock that was in force when it was read, the numbers of
+ * first, and discharges only what the notice reported — the ordinal of the lock it told, the numbers of
  * cleared refusals and of recovery-code uses it counted: a mailer outage never buys silence about a live lock, and a
  * delivery whose stamp then fails is sent again on the next tick, the at-least-once side
  * {@see NotifyLockedIdentities} takes too. A factor deleted in between — a disable, a reset, an erasure — stamps
@@ -149,7 +149,7 @@ final readonly class NotifySecondStepNotices
                 $factor->untoldLock(),
                 $factor->clearedFailuresPendingNotice(),
                 $factor->recoveryCodesUsedPendingNotice(),
-                $factor->secondStepLockedAt(),
+                !$factor->isSecondStepLocked(),
             );
 
             return $owed->owesAnyNotice() ? $owed : null;
@@ -172,7 +172,7 @@ final readonly class NotifySecondStepNotices
                 return;
             }
 
-            if ($told->noticedLock instanceof DateTimeImmutable) {
+            if (null !== $told->noticedLock) {
                 $factor->markLockNoticeSent($told->noticedLock, $now);
             }
 

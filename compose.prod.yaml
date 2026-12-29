@@ -269,7 +269,7 @@ services:
   # the person-reference ReconcilePersonReferencesMessage, the stored-identity InspectStoredIdentityMessage,
   # the session PruneRetiredSessionsMessage, the five-minute NotifyLockedIdentitiesMessage,
   # AlertAdministratorsOfLockoutsMessage, NotifySecondStepNoticesMessage and
-  # DeliverOwedAdministratorAlertsMessage, the five-minute
+  # DeliverOwedAdministratorAlertsMessage, the hourly ReportOverdueAdministratorAlertsMessage, the five-minute
   # erasure ResweepErasedSubjectsMessage, and the Documents upload reaper ReapUploadIntentsMessage, the
   # RollForwardPromotionsMessage, the SweepStagedOrphansMessage, the PruneCommittedIntentsMessage and the daily
   # ReportDocumentStorageMessage) from an

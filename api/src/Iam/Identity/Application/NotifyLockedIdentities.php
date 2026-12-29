@@ -8,12 +8,15 @@ use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\MailRecipient;
-use Erpify\Iam\Identity\Domain\Repository\LockedIdentityDirectory;
+use Erpify\Iam\Identity\Domain\Repository\UntoldLockoutDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
+use Random\Randomizer;
+use SensitiveParameter;
 
 /**
- * Tells the owners of currently locked identities that their account is locked, once per day at most.
+ * Tells the owner of each identity whose sign-in locked, once per day at most: in the present tense while the lock
+ * holds, in the past tense when it lapsed or was lifted first.
  *
  * **It runs from a maintenance tick and never from a request, and that placement is the security property.**
  * Doing this work on the failing login would make the tenth attempt against a resolved identity cost an SMTP
@@ -44,27 +47,25 @@ final readonly class NotifyLockedIdentities
     private const string NOTICE_INTERVAL = 'P1D';
 
     public function __construct(
-        private LockedIdentityDirectory $lockedIdentities,
+        private UntoldLockoutDirectory $directory,
         private UserRepository $users,
         private SendAccountLockedEmailBestEffort $sender,
         private Clock $clock,
         private RecordLockoutNoticeAuditBestEffort $noticeAudit,
+        private Randomizer $randomizer,
     ) {
     }
 
     /**
-     * **One `now` for the whole sweep**, read once and used for the candidate query, for the staleness cutoff
-     * and for the stamp. Reading the clock per row would let a row be selected as locked against one instant
-     * and stamped with another, so a sweep that straddled a suppression boundary would leave stamps that
-     * disagree with the query that produced them. The wall-clock {@see MailSweepBudget} is the one exception, read
-     * before each send: the first send it refuses ends the tick, and the owners left are not reached and stay
-     * unstamped.
+     * **One `now` for the whole sweep**, read once and used for the staleness cutoff, for the tense of the notice and
+     * for the stamp, so a sweep that straddles a suppression boundary judges every row alike. The wall-clock
+     * {@see MailSweepBudget} is the one exception, read before each send: the first send it refuses ends the tick, and
+     * the owners left are not reached and stay unstamped.
      *
-     * **This notice is owed only while the lock holds**, so a candidate the budget leaves behind is found again by
-     * the next tick only if its lock has not lapsed by then; one that lapses first is never told. The directory
-     * therefore hands the candidates over with the lock nearest to lapsing first, so the budget is spent on the
-     * notices that would be lost soonest — which narrows that loss to sustained mailer slowness, and does not close
-     * it (ADR `two-step-verification.md` D10).
+     * **What is owed is the lockout counted, not the lock**, so one the budget leaves behind, or a mail server that is
+     * down for longer than the lock lasts, delays the notice and never loses it. A failed send is not put off, so the
+     * owners are served in a fresh random order each tick: in a fixed one, an owner whose mailbox hangs for the whole
+     * budget would be first on every tick and nobody behind them would be told.
      */
     public function notifyLockedOwners(): void
     {
@@ -72,7 +73,7 @@ final readonly class NotifyLockedIdentities
         $staleFrom = $now->sub(new DateInterval(self::NOTICE_INTERVAL));
         $budget = MailSweepBudget::startingNow($this->clock);
 
-        foreach ($this->lockedIdentities->findLockedAt($now) as $userId) {
+        foreach ($this->randomizer->shuffleArray($this->directory->lockouts()) as $userId) {
             $this->notifyOwner($userId, $now, $staleFrom, $budget);
 
             if ($budget->refusedASend()) {
@@ -93,8 +94,7 @@ final readonly class NotifyLockedIdentities
      * `failed`, so Messenger logs the throw at `critical` and Sentry captures it — the same asymmetry
      * {@see \Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler}
      * takes, where a control that cannot run is an engineering fault rather than a domain outcome. Stopping
-     * stamps nothing that was not sent, so the next tick finds the same candidates five minutes later — those whose
-     * lock still holds then.
+     * stamps nothing that was not sent, so the next tick finds the same candidates five minutes later.
      *
      * The one failure that genuinely is per-row is the send, and it never reaches here — the mailer sits
      * behind {@see SendAccountLockedEmailBestEffort}, which swallows it and reports `false`.
@@ -116,25 +116,35 @@ final readonly class NotifyLockedIdentities
     ): void {
         $user = $this->users->findById($userId);
 
-        // Re-read rather than trusted from the query: an owner who signs in between the two clears the
-        // lock, and the aggregate is the only thing that knows a cleared lock leaves the stamp standing.
-        if (!$user instanceof User || !$user->awaitsLockoutNoticeAt($now, $staleFrom)) {
+        $lockout = $user?->lockoutOwedToOwner($staleFrom);
+
+        if (!$user instanceof User || null === $lockout) {
             return;
         }
 
-        if (!$budget->allowsAnotherSend() || !$this->sender->send(new MailRecipient($userId, $user->email()))) {
+        $owner = new MailRecipient($userId, $user->email());
+
+        if (!$budget->allowsAnotherSend() || !$this->tell($owner, $user->isLockedAt($now))) {
             return;
         }
 
         // Stamped only behind a send that reported success, so a mailer outage never buys a day of
         // silence about a live lockout. The converse — a delivery whose stamp then fails — re-sends on
         // the next tick, which is the at-least-once side this deliberately takes.
-        $user->markLockoutNotified($now);
+        $user->markLockoutNotified($lockout, $now);
 
         $this->users->save($user);
 
         // Reported AFTER the stamp already committed, so a lost audit projection can never look like the
         // notification itself failed — the mail already sent, and the suppression window already stands.
         $this->noticeAudit->record($userId, $user->lockedUntil());
+    }
+
+    /**
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") which of the two sentences is true now
+     */
+    private function tell(#[SensitiveParameter] MailRecipient $owner, bool $isStillLocked): bool
+    {
+        return $isStillLocked ? $this->sender->send($owner) : $this->sender->sendPastLockNotice($owner);
     }
 }

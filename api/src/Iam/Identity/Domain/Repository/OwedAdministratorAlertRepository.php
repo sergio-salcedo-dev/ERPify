@@ -18,7 +18,7 @@ interface OwedAdministratorAlertRepository
     /** Records `$alert` in the caller's unit of work. */
     public function owe(OwedAdministratorAlert $alert): void;
 
-    /** Persists a counted attempt and its next due instant on an alert {@see due()} returned. */
+    /** Persists what changed on an alert {@see due()} or {@see oldest()} returned. */
     public function save(OwedAdministratorAlert $alert): void;
 
     /** Discharges `$alert`; a row an erasure deleted first is no fault. */
@@ -31,6 +31,9 @@ interface OwedAdministratorAlertRepository
      * @return list<OwedAdministratorAlert>
      */
     public function due(DateTimeImmutable $now, int $limit): array;
+
+    /** The alert owed for the longest, due or put off, or `null` when none is owed. */
+    public function oldest(): ?OwedAdministratorAlert;
 
     /**
      * Deletes every alert owed about `$userId`, for the identity erasure.
