@@ -388,9 +388,9 @@ you change anything here.
       That subsumes the ≥1-active-admin invariant on the erasure path; the invariant still
       binds on role and status transitions. **The demotion is itself recorded** —
       `ChangeUserRoles` writes an explicit `USER_ROLES_CHANGED` `security` row naming the
-      subject in the resource columns and carrying both role sets, because `User`
-      deliberately does not implement `AuditedEntity` (a field-level diff would carry
-      `password_hash` into the trail) and the generic hook audits only `GET`. Without that
+      subject in the resource columns and carrying both role sets, because `Membership`
+      deliberately does not implement `AuditedEntity` (a field-level diff would name
+      the membership, not the person, and no erasure pass looks for one) and the generic hook audits only `GET`. Without that
       row the refusal would be procedure without evidence; **never** satisfy it by marking
       `User` as audited. Naming the subject in `resource_id` is safe only because erasure
       anonymises **both** axes in one transaction — the resource axis alongside `actor_id`
@@ -1101,7 +1101,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       choose.** `AuditLogEntry::create()` refuses any key outside `AuditMetadataKey`, any value outside its key's
       shape and any `metadata` over 16 KiB, so a producer can no longer drop an `iban` or a request body into the
       one column no erasure pass rewrites. **Closed 2026-11-25: `orphan_role_values`** carried a sample of the raw
-      `identity_user.roles` text the integrity probe could not explain — whatever the corruption wrote there, a
+      stored roles text the integrity probe could not explain — whatever the corruption wrote there, a
       person's email included. It now admits only a value shaped like a role name (`[A-Z][A-Z0-9_]{0,63}`; a cell
       longer than that is the sentinel, never a prefix of itself), the
       `<null>` sentinel (reserved: the one producer today hands over strings, so it is exercised by the vocabulary test
@@ -2679,8 +2679,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       closed 2026-11-02.** Each was read AFTER the firewall verified the password, so the right password was the
       one answer that differed (a 403) while nothing counted the guesses: a locked identity records no failure
       and a walled one is never locked. All three are now refused before verification with the uniform 401 behind
-      the `PreIdentityTimingFloor` — `SUSPENDED`/`DEACTIVATED` in `UserChecker::checkPreAuth`, the lock in
-      `LockedIdentityLoginRefusalListener` on `CheckPassportEvent`, because `Security::login()` runs
+      the `PreIdentityTimingFloor` — `DEACTIVATED` in `UserChecker::checkPreAuth`, a suspension (a status of the
+      membership) in `SuspendedMemberLoginRefusalListener` and the lock in
+      `LockedIdentityLoginRefusalListener`, both on `CheckPassportEvent`, because `Security::login()` runs
       `checkPreAuth` too and the recovery-secret redemption signs in before it lifts the lock. D12 of
       `identity-invitation-lifecycle.md` was re-decided to match: on login a password proves no identity a
       refusal may reveal. Pinned by `login.feature` (correct password on each state → 401, no cookie, the lock
@@ -2691,7 +2692,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `account-deactivated`, a race on an administrator's write that `DbalSessionSubjectLock` grades rather than
       leaks; a walled or locked member typing the right password sees a stranger's message — a locked one learns
       why from the lockout notice and can reset, a walled one only from the administrator or by redeeming a
-      recovery secret, since the reset flow mints no token for a non-`ACTIVE` identity; the lock is read from the
+      recovery secret, since the reset flow mints no token for a non-`ACTIVE` identity and tells a suspended
+      member nothing; the lock is read from the
       snapshot the request resolved, so guesses already in flight when the tenth failure commits are still
       verified, and a correct one among them signs in and clears the lock (not new: the post-verification read had the same
       window, and re-reading at the mint would refuse the redemption, which signs in before it lifts the lock);
@@ -2790,7 +2792,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       authorize controllers set `mercureAuthorization`, a JWT the hub accepts without checking revocation.
       `RealtimeCookieListener` takes it away with any answer that changes or ends the session the browser came
       with: a sign-in, a sign-out, a sign-in withheld at the second step, and the first request of a session that
-      was revoked or whose identity changed its roles, status, password or address, or was erased. Each is
+      was revoked, whose identity changed its status, password or address or was erased, or whose person is suspended in
+      or gone from the organization. A change of roles ends every session too, best-effort: if that
+      revoke fails, the cookie goes with the next answer once it names a feed the caller may no longer read
+      (`NarrowedRealtimeCookieListener`). Each is
       best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
       **Residual:** revoking *other* sessions, a suspension, a deactivation, a role taken away or a membership
@@ -3459,9 +3464,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       so the administrators learn that it happened, not when; the second-step lock, the one that means the password is
       known, is not windowed and cannot be silenced this way; (2) **volume** is bounded by N·(N−1) mails a day for N
       administrators from sign-in lockouts, plus one per second-step lock, which needs a recovery code or a reset to
-      re-arm; (3) **privilege is read at different moments** — at the trip for a sign-in lockout (a demoted or
-      suspended identity is still reported), at delivery for a second-step lock (an identity demoted before it is
-      not), at the act for a reset, and demotion needs a re-proven administrator; (4) **one tick serves the sign-in
+      re-arm; (3) **privilege is read when the alert is delivered**, from the person's active membership: an administrator
+      demoted, suspended or gone between the lock and the tick is not reported, and each of those acts needs a
+      re-proven administrator; (4) **one tick serves the sign-in
       lockouts in a fresh random order** (mfa-7 review), so a row whose processing keeps failing ends the tick it is
       reached in, not every tick — a persistence fault still ends the tick, as the owners' lockout notice accepts; the
       owed alerts are served earliest due first, a failed or throwing delivery putting its row off, and every send of
@@ -3521,7 +3526,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       administrators' lockout alert and the second-step notices — serve their candidates in a fresh random order, so
       one hanging mailbox spends a tick now and then rather than every tick. (7)
       `privileged_lockout_at`/`privileged_lockout_reported_at` are replaced by the ordinals
-      `privileged_lockout_seq`/`privileged_lockout_reported_seq`, pinned against Postgres with two lockouts at one
+      `lockout_seq`/`lockout_reported_seq` (every lockout is counted; who is an administrator is read at the tick), pinned against Postgres with two lockouts at one
       frozen instant (`PrivilegedLockoutAlertFunctionalTest`). *What stays open:* (3) and (5) as accepted above —
       (5) now only for the owner's notice, since no disable or reset sends the administrators anything — and the
       residuals of the item below.
@@ -3815,10 +3820,27 @@ mitigated state. Accepting one means recording who accepted it and against which
       that asked and states `sessions_deleted`, `memberships_deleted`, `invitations_deleted` and `anonymized_event_rows`,
       each summed over all of them. No second organization can be created until they are bounded:
       `identity:gdpr:erase-subject` is marked in `api/.tenant-entry-points`.
-      **Whether a person belongs to an organization is asked before an act's transaction and not again under its lock.** A
-      membership ends today with a withdrawal or an erasure alone, so nobody can leave between the two and stay elsewhere.
+      **Whether a person belongs to an organization is asked before an act on their whole account and not again under its
+      lock** (an unlock, a second-factor reset, a deactivation, an erasure); a change of roles and a suspension read the
+      membership they write under the lock. A membership ends today with a withdrawal or an erasure alone, so nobody can leave
+      between the two and stay elsewhere.
       **What reopens it:** a second organization before mt-12 and mt-14; a new caller of a read by a proven key.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
+- [ ] **What roles and suspension on the membership do not close (mt-12, first half).**
+      **The refusal of an act on somebody's whole account tells one bit.** Once a person can belong to two organizations, an
+      administrator who tries to deactivate, unlock, reset or erase them is answered 409 `account-not-manageable`: the
+      person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Nobody can
+      belong to two yet, so nobody can meet it. The refusal leaves no row of its own in the trail until then.
+      **A suspended person costs a sign-in one read more than an unknown address does**, and so does everybody whose account
+      is in service: their memberships are read before the password is. The floor of one password hashing hides the rest;
+      this is the difference of store work every uniform 401 here already carries.
+      **A suspended person's password can be reset and their attempts are counted.** The password is theirs and the
+      suspension is not, so the reset succeeds and opens no session, and enough attempts lock the account and mail its owner.
+      The answer to that reset says that the access is suspended, to somebody who has just proven the mailbox.
+      **What reopens it:** a second organization; a new act on the whole account that does not ask `AccountActPolicy`.
+      **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
+      the 409 and the one bit it tells are the director's, under the owner's delegation, and the owner was not asked about
+      them. The others are stated by the change that found them.
 
 ## 8. Deploy & verify
 

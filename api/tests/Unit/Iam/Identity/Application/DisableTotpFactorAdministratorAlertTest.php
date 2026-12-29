@@ -8,7 +8,6 @@ use Erpify\Iam\Identity\Application\DisableTotpFactor;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
 use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
@@ -50,7 +49,7 @@ final class DisableTotpFactorAdministratorAlertTest extends TestCase
     public function anAdministratorsDisableMailsTheOwnerAloneAndReportsTheUntoldLock(): void
     {
         [$factors, $code] = $this->lockedFactorAndARecoveryCode();
-        $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD), roles: [Role::ADMIN]);
+        $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
 
         $this->useCase($factors, users: new InMemoryUserRepository($owner))
             ->disable(UserMother::DEFAULT_ID, $this->password(true), $code)

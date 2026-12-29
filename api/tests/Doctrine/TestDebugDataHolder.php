@@ -142,7 +142,7 @@ class TestDebugDataHolder extends DebugDataHolder
             return true;
         }
 
-        return $this->isSessionAdmissionLookup($backtraces);
+        return $this->isSessionAdmissionLookup($backtraces) || $this->isMembershipAdmissionLookup($backtraces);
     }
 
     /**
@@ -222,6 +222,25 @@ class TestDebugDataHolder extends DebugDataHolder
             $class = $backtrace['class'] ?? null;
 
             if (\is_string($class) && \str_contains($class, 'SessionAdmissionGate')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The roles and the standing a request is decided by are read once for it, from the membership of the organization
+     * its session names. Dropped for the reason the two lookups above are; what it costs is pinned by its own test.
+     *
+     * @param array<int, array<string, mixed>> $backtraces
+     */
+    private function isMembershipAdmissionLookup(array $backtraces): bool
+    {
+        foreach ($backtraces as $backtrace) {
+            $class = $backtrace['class'] ?? null;
+
+            if (\is_string($class) && \str_contains($class, 'ActiveMembershipListener')) {
                 return true;
             }
         }

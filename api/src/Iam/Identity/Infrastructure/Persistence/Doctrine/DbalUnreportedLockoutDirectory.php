@@ -6,17 +6,17 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\CorruptIdentityRow;
-use Erpify\Iam\Identity\Domain\Repository\PrivilegedLockoutDirectory;
+use Erpify\Iam\Identity\Domain\Repository\UnreportedLockoutDirectory;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@see PrivilegedLockoutDirectory} over `identity_user`: a privileged lockout whose ordinal is past the one the
- * last alert reported. Rare by construction — an administrator's lock — so a scan of the table is the whole
- * plan, as for {@see DoctrineLockedIdentityDirectory}.
+ * {@see UnreportedLockoutDirectory} over `identity_user`: a lockout whose ordinal is past the last one dealt
+ * with. Its rows leave on the tick that finds them, and a scan of the table is the whole plan, as for
+ * {@see DoctrineLockedIdentityDirectory}.
  */
-#[AsAlias(PrivilegedLockoutDirectory::class)]
-final readonly class DbalPrivilegedLockoutDirectory implements PrivilegedLockoutDirectory
+#[AsAlias(UnreportedLockoutDirectory::class)]
+final readonly class DbalUnreportedLockoutDirectory implements UnreportedLockoutDirectory
 {
     public function __construct(private Connection $connection)
     {
@@ -29,13 +29,13 @@ final readonly class DbalPrivilegedLockoutDirectory implements PrivilegedLockout
      * @return list<string>
      */
     #[Override]
-    public function owedAlerts(): array
+    public function lockouts(): array
     {
         $ids = $this->connection->fetchFirstColumn(
             <<<'SQL'
                 SELECT id
                 FROM identity_user
-                WHERE privileged_lockout_seq > privileged_lockout_reported_seq
+                WHERE lockout_seq > lockout_reported_seq
                 ORDER BY id
                 SQL,
         );

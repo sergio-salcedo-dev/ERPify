@@ -11,7 +11,6 @@ use Erpify\Iam\Identity\Application\OwedSecondStepNotice;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
@@ -81,13 +80,13 @@ final class NotifySecondStepNoticesTest extends TestCase
         $emails = new RecordingSecondStepNoticeEmailSender();
         $emails->failFor = [UserMother::DEFAULT_EMAIL];
 
-        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
+        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
 
         $this->assertSame([], $emails->sent, 'the administrators are not alerted from here');
         $this->assertTrue($factor->awaitsLockNotice(), 'the owner was not reached, so the lock is still owed to them');
 
         $emails->failFor = [];
-        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
+        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
 
         $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL], $emails->sent);
         $this->assertFalse($factor->awaitsLockNotice());

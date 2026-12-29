@@ -12,14 +12,16 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\LockedIdentityLoginRefusalListener;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
+use Erpify\Iam\Identity\Infrastructure\Security\SuspendedMemberLoginRefusalListener;
 use Erpify\Iam\Identity\Infrastructure\Security\UniformLoginFailureListener;
 use Erpify\Iam\Identity\Infrastructure\Security\UserChecker;
 use Erpify\Iam\Identity\Infrastructure\Security\UserProvider;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -58,6 +60,7 @@ use Symfony\Component\HttpFoundation\Response;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(LockedIdentityLoginRefusalListener::class)]
+#[CoversClass(SuspendedMemberLoginRefusalListener::class)]
 #[CoversClass(ProblemDetailsAuthenticationFailureHandler::class)]
 #[CoversClass(UniformLoginFailureListener::class)]
 #[CoversClass(UserChecker::class)]
@@ -66,6 +69,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 {
     use ComparesOpaqueRefusals;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string LOGIN_PATH = '/api/v1/backoffice/login';
 
@@ -81,7 +85,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
     private const string INVITED_CASE = 'an INVITED identity that never set a credential';
 
-    private const string SUSPENDED_CASE = 'the correct password of a SUSPENDED identity';
+    private const string SUSPENDED_CASE = 'the correct password of somebody their organization suspended';
 
     private const string DEACTIVATED_CASE = 'the correct password of a DEACTIVATED identity';
 
@@ -123,15 +127,14 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
         $hash = $this->service(PasswordHasher::class)->hash(self::REGISTERED_PASSWORD);
         $users = $this->service(UserRepository::class);
-        $users->save(User::register($activeId, $this->activeEmail, HashedPassword::fromHash($hash), Role::VIEWER));
-        $users->save(User::invite($invitedId, $this->invitedEmail, Role::VIEWER));
+        $users->save(User::register($activeId, $this->activeEmail, HashedPassword::fromHash($hash)));
+        $users->save(User::invite($invitedId, $this->invitedEmail));
 
         $suspendedId = Uuid::generate();
         $this->suspendedEmail = \sprintf('opacity-suspended-%s@erpify.test', \str_replace('-', '', $suspendedId));
-        $suspended = User::register($suspendedId, $this->suspendedEmail, HashedPassword::fromHash($hash), Role::VIEWER);
-        $suspended->suspend();
-
+        $suspended = User::register($suspendedId, $this->suspendedEmail, HashedPassword::fromHash($hash));
         $users->save($suspended);
+        $this->seatMember($suspendedId, status: 'SUSPENDED');
 
         $deactivatedId = Uuid::generate();
         $this->deactivatedEmail = \sprintf('opacity-deactivated-%s@erpify.test', \str_replace('-', '', $deactivatedId));
@@ -139,7 +142,6 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
             $deactivatedId,
             $this->deactivatedEmail,
             HashedPassword::fromHash($hash),
-            Role::VIEWER,
         );
         $deactivated->deactivate();
 
@@ -147,7 +149,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
         $lockedId = Uuid::generate();
         $this->lockedEmail = \sprintf('opacity-locked-%s@erpify.test', \str_replace('-', '', $lockedId));
-        $locked = User::register($lockedId, $this->lockedEmail, HashedPassword::fromHash($hash), Role::VIEWER);
+        $locked = User::register($lockedId, $this->lockedEmail, HashedPassword::fromHash($hash));
 
         for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
             $locked->recordFailedAttempt(SystemClock::now());
@@ -163,6 +165,9 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         // Scoped to the rows this test minted rather than a truncate: the suite runs against a shared
         // database, so removing anything else would be destroying another test's fixture.
         foreach ($this->seededUserIds as $seededUserId) {
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('DELETE FROM membership WHERE user_id = ?', [$seededUserId])
+            ;
             $this->connection->executeStatement('DELETE FROM identity_user WHERE id = ?', [$seededUserId]);
         }
 
@@ -187,6 +192,8 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
             $answers[$case] = [
                 'content-type' => $response->headers->get('Content-Type'),
+                'headers' => \array_keys($response->headers->all()),
+                'cookies' => $response->headers->getCookies(),
                 'body' => $body,
             ];
         }

@@ -21,10 +21,10 @@ final class InvalidIdentityTransitionTest extends TestCase
     #[Test]
     public function itDescribesTheRejectedTransition(): void
     {
-        $exception = InvalidIdentityTransition::from(IdentityStatus::SUSPENDED, IdentityStatus::ACTIVE);
+        $exception = InvalidIdentityTransition::from(IdentityStatus::DEACTIVATED, IdentityStatus::ACTIVE);
 
         $this->assertSame('invalid-identity-transition', $exception->type());
-        $this->assertSame('Cannot transition an identity from SUSPENDED to ACTIVE.', $exception->title());
+        $this->assertSame('Cannot transition an identity from DEACTIVATED to ACTIVE.', $exception->title());
     }
 
     #[Test]

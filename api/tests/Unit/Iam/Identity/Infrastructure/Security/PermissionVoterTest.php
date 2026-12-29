@@ -6,6 +6,9 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionCatalog;
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionVoter;
+use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security\Fixtures\RecordingAuthorizationPolicy;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -20,12 +23,14 @@ use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 #[CoversClass(PermissionVoter::class)]
 final class PermissionVoterTest extends TestCase
 {
+    private const string SOMEBODY_ELSE = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02';
+
     #[DataProvider('provideItAbstainsOnAttributesTheCatalogDoesNotPublishCases')]
     public function testItAbstainsOnAttributesTheCatalogDoesNotPublish(string $attribute): void
     {
         $policy = new RecordingAuthorizationPolicy(true);
-        $voter = new PermissionVoter($policy, new PermissionCatalog());
-        $token = $this->tokenWithRoles(['ROLE_AUDIT_READER']);
+        $voter = $this->voter($policy, Role::AUDIT_READER);
+        $token = $this->tokenOf(UserMother::DEFAULT_ID);
 
         $this->assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, null, [$attribute]));
         // The stronger invariant: a non-permission attribute never reaches the policy at all.
@@ -48,22 +53,22 @@ final class PermissionVoterTest extends TestCase
 
     public function testItGrantsOrDeniesPermissionShapedAttributesFollowingThePolicy(): void
     {
-        $token = $this->tokenWithRoles(['ROLE_VIEWER']);
+        $token = $this->tokenOf(UserMother::DEFAULT_ID);
+        $membership = ActiveMemberships::of(UserMother::DEFAULT_ID, Role::VIEWER);
 
-        $granting = new PermissionVoter(new RecordingAuthorizationPolicy(true), new PermissionCatalog());
-        $denying = new PermissionVoter(new RecordingAuthorizationPolicy(false), new PermissionCatalog());
+        $granting = new PermissionVoter(new RecordingAuthorizationPolicy(true), new PermissionCatalog(), $membership);
+        $denying = new PermissionVoter(new RecordingAuthorizationPolicy(false), new PermissionCatalog(), $membership);
 
         $this->assertSame(VoterInterface::ACCESS_GRANTED, $granting->vote($token, null, ['bank.read']));
         $this->assertSame(VoterInterface::ACCESS_DENIED, $denying->vote($token, null, ['bank.write']));
     }
 
-    public function testItStripsTheRolePrefixAndBuildsThePermissionBeforeDelegating(): void
+    public function testItHandsThePolicyTheRolesOfTheMembershipAndThePermission(): void
     {
         $policy = new RecordingAuthorizationPolicy(true);
-        $voter = new PermissionVoter($policy, new PermissionCatalog());
-        $token = $this->tokenWithRoles(['ROLE_VIEWER', 'ROLE_AUDIT_READER']);
+        $voter = $this->voter($policy, Role::VIEWER, Role::AUDIT_READER);
 
-        $voter->vote($token, null, ['bank.read']);
+        $voter->vote($this->tokenOf(UserMother::DEFAULT_ID), null, ['bank.read']);
 
         $this->assertSame([['VIEWER', 'AUDIT_READER']], \array_column($policy->calls, 'roles'));
         $this->assertSame(
@@ -72,16 +77,35 @@ final class PermissionVoterTest extends TestCase
         );
     }
 
-    public function testItIgnoresRoleTokensWithoutThePrefix(): void
+    /**
+     * A token outlives the withdrawal of a role, so what it names is never read.
+     */
+    public function testTheRolesATokenNamesAreNotRead(): void
     {
-        $policy = new RecordingAuthorizationPolicy(true);
-        $voter = new PermissionVoter($policy, new PermissionCatalog());
-        // A bare 'ADMIN' (no ROLE_ prefix) must be dropped, never honoured as the ADMIN tier.
-        $token = $this->tokenWithRoles(['ROLE_VIEWER', 'ADMIN']);
+        $policy = new RecordingAuthorizationPolicy(false);
+        $token = $this->createStub(TokenInterface::class);
+        $token->method('getUser')->willReturn(new SecurityUser(UserMother::create()));
+        $token->method('getRoleNames')->willReturn(['ROLE_ADMIN', 'ADMIN']);
 
-        $voter->vote($token, null, ['bank.read']);
+        $this->voter($policy, Role::VIEWER)->vote($token, null, ['bank.read']);
 
         $this->assertSame([['VIEWER']], \array_column($policy->calls, 'roles'));
+    }
+
+    /**
+     * Nobody admitted, or somebody other than the person admitted, holds no role: the attribute is denied, never
+     * decided from what was bound for somebody else.
+     */
+    public function testWithNoMembershipBoundForThePersonThePolicyIsGivenNoRole(): void
+    {
+        $policy = new RecordingAuthorizationPolicy(false);
+        $unbound = new PermissionVoter($policy, new PermissionCatalog(), ActiveMemberships::ofNobody());
+
+        $unbound->vote($this->tokenOf(UserMother::DEFAULT_ID), null, ['bank.read']);
+        $this->voter($policy, Role::ADMIN)->vote($this->tokenOf(self::SOMEBODY_ELSE), null, ['bank.read']);
+        $this->voter($policy, Role::ADMIN)->vote($this->createStub(TokenInterface::class), null, ['bank.read']);
+
+        $this->assertSame([[], [], []], \array_column($policy->calls, 'roles'));
     }
 
     public function testTheDecisionIsIndependentOfTheSubject(): void
@@ -92,7 +116,7 @@ final class PermissionVoterTest extends TestCase
         // (attribute, roles) alone. This holds for a subject of any shape and needs no knowledge of the
         // parameter's name, so it stands even if the voter's subject parameter were renamed.
         $outcomes = \array_map(
-            fn (mixed $subject): array => $this->voteOutcome(['ROLE_VIEWER'], 'bank.read', $subject),
+            fn (mixed $subject): array => $this->voteOutcome('bank.read', $subject),
             [null, new stdClass(), (object) ['id' => 'row-7', 'ownerId' => 'someone-else']],
         );
 
@@ -106,16 +130,14 @@ final class PermissionVoterTest extends TestCase
      * permission built), for one authorization under the given subject. Equality of this tuple across
      * subjects is the subject-independence property.
      *
-     * @param list<string> $roles
-     *
      * @return array{vote: int, roles: list<list<string>>, permissions: list<string>}
      */
-    private function voteOutcome(array $roles, string $attribute, mixed $subject): array
+    private function voteOutcome(string $attribute, mixed $subject): array
     {
         $policy = new RecordingAuthorizationPolicy(false);
-        $voter = new PermissionVoter($policy, new PermissionCatalog());
+        $voter = $this->voter($policy, Role::VIEWER);
 
-        $vote = $voter->vote($this->tokenWithRoles($roles), $subject, [$attribute]);
+        $vote = $voter->vote($this->tokenOf(UserMother::DEFAULT_ID), $subject, [$attribute]);
 
         return [
             'vote' => $vote,
@@ -127,13 +149,19 @@ final class PermissionVoterTest extends TestCase
         ];
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function tokenWithRoles(array $roles): TokenInterface
+    private function voter(RecordingAuthorizationPolicy $policy, Role ...$roles): PermissionVoter
+    {
+        return new PermissionVoter(
+            $policy,
+            new PermissionCatalog(),
+            ActiveMemberships::of(UserMother::DEFAULT_ID, ...$roles),
+        );
+    }
+
+    private function tokenOf(string $userId): TokenInterface
     {
         $token = $this->createStub(TokenInterface::class);
-        $token->method('getRoleNames')->willReturn($roles);
+        $token->method('getUser')->willReturn(new SecurityUser(UserMother::create(id: $userId)));
 
         return $token;
     }

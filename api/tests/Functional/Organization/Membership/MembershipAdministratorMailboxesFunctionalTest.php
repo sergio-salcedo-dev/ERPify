@@ -59,10 +59,12 @@ final class MembershipAdministratorMailboxesFunctionalTest extends KernelTestCas
     {
         $userId = Uuid::generate();
         $email = $name . '-' . \substr($userId, -12) . '@erpify.test';
+        // Suspended is what an organization makes of a member; the other states are the account's own.
+        $suspended = 'SUSPENDED' === $status;
         $this->service(UserRepository::class)->save(
-            UserFixtureFactory::createWithPasswordHash($userId, $email, 'unusable', $roles, $status),
+            UserFixtureFactory::createWithPasswordHash($userId, $email, 'unusable', $suspended ? 'ACTIVE' : $status),
         );
-        $this->seatMember($userId, $organizationId);
+        $this->seatMember($userId, $organizationId, $roles, $suspended ? 'SUSPENDED' : 'ACTIVE');
 
         return $email;
     }

@@ -69,6 +69,12 @@ const STEPS: Step[] = [
     href: "/login",
   },
   {
+    surface: "a password saved without access, to sign-in",
+    render: <AccessWall variant={AccessWallVariant.PASSWORD_SET_SUSPENDED} />,
+    name: { en: "Sign in", es: "Iniciar sesión" },
+    href: "/login",
+  },
+  {
     surface: "a dead reset link, to a new one",
     render: <AccessWall variant={AccessWallVariant.INVALID_RESET_LINK} />,
     name: { en: "Request a new link", es: "Solicitar un enlace nuevo" },

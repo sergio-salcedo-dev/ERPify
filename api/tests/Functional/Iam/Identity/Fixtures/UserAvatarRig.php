@@ -95,9 +95,9 @@ trait UserAvatarRig
     {
         $id = Uuid::generate();
         $this->outside->executeStatement(
-            'INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, '
-            . 'updated_at, avatar_image_id) VALUES (?, ?, ?, ?, ?, 0, NOW(), NOW(), ?)',
-            [$id, 'avatar-' . $id . '@erpify.test', 'x', '[]', 'ACTIVE', $avatarImageId],
+            'INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, '
+            . 'updated_at, avatar_image_id) VALUES (?, ?, ?, ?, 0, NOW(), NOW(), ?)',
+            [$id, 'avatar-' . $id . '@erpify.test', 'x', 'ACTIVE', $avatarImageId],
         );
         $this->userIds[] = $id;
 

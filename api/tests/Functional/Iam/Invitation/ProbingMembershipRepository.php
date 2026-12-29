@@ -60,8 +60,20 @@ final readonly class ProbingMembershipRepository implements MembershipRepository
     }
 
     #[Override]
-    public function userIdsOf(string $organizationId): array
+    public function findInForUpdate(string $organizationId, string $userId): ?Membership
     {
-        return $this->inner->userIdsOf($organizationId);
+        return $this->inner->findInForUpdate($organizationId, $userId);
+    }
+
+    #[Override]
+    public function standingsOf(string $userId): array
+    {
+        return $this->inner->standingsOf($userId);
+    }
+
+    #[Override]
+    public function administratorsOf(string $organizationId): array
+    {
+        return $this->inner->administratorsOf($organizationId);
     }
 }

@@ -7,7 +7,6 @@ namespace Erpify\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
@@ -74,7 +73,6 @@ final readonly class EnrolTotpFactor
      * @param string|null                   $code          the code from the identity's second factor, required
      *                                                     when it already holds an enabled one
      *
-     * @throws AccountSuspended           when the identity is SUSPENDED (403)
      * @throws AccountDeactivated         when the identity is DEACTIVATED or still INVITED (403)
      * @throws InvalidCurrentPassword     when the submitted current password does not match the stored one (403)
      * @throws InvalidSecondFactorCode    when the identity's factor is enabled and the code is missing or refused

@@ -3,6 +3,7 @@ Erpify\Iam\Identity\Domain\Entity\User:
         # dev/test seed only — credentials are NEVER seeded into migrations. `seedPasswordHash` hashes this
         # plaintext with the hasher the environment configures, so the login flow can authenticate as
         # alice@erpify.test / alice-password at the same cost the timing floor pays for an unknown address.
+        # The roles of everybody here are seeded with their membership, in Membership.yaml.
         # The default session for every non-@anonymous scenario: MANAGER grants bank read/write/delete so the
         # gated bank routes stay reachable, AUDIT_READER grants the audit trail (which opts out of tiering).
         __factory:
@@ -10,7 +11,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
                 - 'alice@erpify.test'
                 - '<seedPasswordHash("alice-password")>'
-                - ['AUDIT_READER', 'MANAGER']
     user_mallory:
         # An authenticated but role-less user: proves the role gate answers 403 (authenticated, not
         # authorized) rather than 401, distinct from the anonymous baseline.
@@ -19,7 +19,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'
                 - 'mallory@erpify.test'
                 - '<seedPasswordHash("mallory-password")>'
-                - []
     user_trent:
         # A fully-tiered MANAGER who still cannot read the audit trail: proves auditTrail opts out of tier
         # auto-grant, so a generic business tier (read/write/delete) earns no access to the trail.
@@ -28,7 +27,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d'
                 - 'trent@erpify.test'
                 - '<seedPasswordHash("trent-password")>'
-                - ['MANAGER']
     user_victor:
         # A VIEWER (read-only tier): granted bank.read, denied bank.write/bank.delete. Pins that the bank read
         # routes are gated read and the write routes are gated write — a write route weakened to bank.read would
@@ -38,7 +36,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'
                 - 'victor@erpify.test'
                 - '<seedPasswordHash("victor-password")>'
-                - ['VIEWER']
     user_edith:
         # An EDITOR (read+write tier): granted bank.read/bank.write, denied bank.delete. Pins that the delete
         # route is gated delete specifically — a delete route weakened to bank.write would let Edith through, so
@@ -48,7 +45,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f'
                 - 'edith@erpify.test'
                 - '<seedPasswordHash("edith-password")>'
-                - ['EDITOR']
     user_ingrid:
         # INVITED: identity + membership provisioned by invitation, credential not set yet (no password). A
         # login attempt is indistinguishable from an unknown email — pre-identity, so it collapses to a 401.
@@ -58,7 +54,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60'
                 - 'ingrid@erpify.test'
                 - 'unused-invited-credential'
-                - ['VIEWER']
                 - 'INVITED'
     user_iris:
         # INVITED with a live invitation (see Invitation.yaml): the invitation-accept flow activates her from
@@ -68,18 +63,15 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70'
                 - 'iris@erpify.test'
                 - 'unused-invited-credential'
-                - ['VIEWER']
                 - 'INVITED'
     user_sam:
-        # SUSPENDED with a correct credential: refused before the password is verified, with the uniform
-        # pre-identity 401 and no session cookie; reset and redemption still meet the 403 account-suspended wall.
+        # Suspended in the organization (see Membership.yaml), with a correct credential: refused with the 403
+        # account-suspended once the password is verified, and with the uniform 401 when it is wrong.
         __factory:
             'Erpify\Tests\DataFixtures\UserFixtureFactory::createWithPasswordHash':
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61'
                 - 'sam@erpify.test'
                 - '<seedPasswordHash("sam-password")>'
-                - ['MANAGER']
-                - 'SUSPENDED'
     user_dan:
         # DEACTIVATED with a correct credential: refused before the password is verified, with the uniform
         # pre-identity 401 and no session; reset and redemption still meet the 403 account-deactivated wall.
@@ -88,7 +80,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62'
                 - 'dan@erpify.test'
                 - '<seedPasswordHash("dan-password")>'
-                - ['MANAGER']
                 - 'DEACTIVATED'
     user_nora:
         # ACTIVE, one failed attempt below the lockout threshold (seeded per scenario). The next wrong password
@@ -98,7 +89,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63'
                 - 'nora@erpify.test'
                 - '<seedPasswordHash("nora-password")>'
-                - []
     user_leo:
         # ACTIVE, seeded locked per scenario. Within the window a correct password and a wrong one both get the
         # uniform 401: the lock is refused before the password is verified.
@@ -107,7 +97,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a64'
                 - 'leo@erpify.test'
                 - '<seedPasswordHash("leo-password")>'
-                - []
     user_lena:
         # ACTIVE with a lapsed lock (seeded per scenario): a successful login admits (204) and clears the counter.
         # Needs a membership so session minting resolves her organization.
@@ -116,7 +105,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a65'
                 - 'lena@erpify.test'
                 - '<seedPasswordHash("lena-password")>'
-                - ['VIEWER']
     user_admin:
         # dev/test seed only — a full ADMIN so a fresh `make db.load.fixtures` yields an administrator login
         # without the CLI bootstrap (admin@erpify.test / admin-password, per the seed convention; credentials
@@ -126,4 +114,3 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'
                 - 'admin@erpify.test'
                 - '<seedPasswordHash("admin-password")>'
-                - ['ADMIN']

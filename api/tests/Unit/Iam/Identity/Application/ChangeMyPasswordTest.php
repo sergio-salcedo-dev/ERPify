@@ -11,7 +11,6 @@ use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -165,17 +164,17 @@ final class ChangeMyPasswordTest extends TestCase
      * announces a lifecycle transition nobody asked for. Zero KDF runs is the load-bearing half of this: the
      * refusal is decided before either comparison closure is invoked.
      */
-    public function testASuspendedIdentityIsWalledBeforeAnyComparison(): void
+    public function testADeactivatedIdentityIsWalledBeforeAnyComparison(): void
     {
-        $suspended = UserMother::create();
-        $suspended->suspend();
-        $suspended->pullDomainEvents();
+        $deactivated = UserMother::create();
+        $deactivated->deactivate();
+        $deactivated->pullDomainEvents();
 
         $this->assertRefusedWithoutEffect(
-            AccountSuspended::class,
+            AccountDeactivated::class,
             $this->credentialMatches(),
             $this->credentialDoesNotMatch(),
-            $suspended,
+            $deactivated,
             expectedKdfRuns: 0,
         );
     }

@@ -7,11 +7,8 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Persistence\Doctri
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Organization\Membership\Application\OrganizationAdministrators;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -59,8 +56,6 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
 
     private const string UNKNOWN_ID = '0190f100-0000-7000-8000-0000000000af';
 
-    private const string ORPHAN_MEMBERSHIP = '0190f100-0000-7000-8000-0000000000b1';
-
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -76,7 +71,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $this->members());
+        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $this->administrators());
     }
 
     public function testAnotherActiveAdministratorLetsTheSetSurviveTheRemoval(): void
@@ -139,6 +134,37 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         });
     }
 
+    public function testOnlyWhoAdministersThisOrganizationNowIsIncluded(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
+            $this->seed(self::SUSPENDED_ADMIN, 'suspended-admin@erpify.test', [Role::ADMIN->value], 'SUSPENDED');
+            $this->seed(self::DEACTIVATED_ADMIN, 'deactivated-admin@erpify.test', [Role::ADMIN->value], 'DEACTIVATED');
+            $this->seed(self::ACTIVE_VIEWER, 'viewer@erpify.test', [Role::VIEWER->value]);
+            $this->seed(
+                self::ADMIN_B,
+                'admin-b@erpify.test',
+                [Role::ADMIN->value],
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+
+            $this->assertTrue($this->directory->includes(self::ADMIN_A));
+            $this->assertTrue($this->directory->includes(\strtoupper(self::ADMIN_A)));
+
+            $others = [
+                self::SUSPENDED_ADMIN,
+                self::DEACTIVATED_ADMIN,
+                self::ACTIVE_VIEWER,
+                self::ADMIN_B,
+                self::UNKNOWN_ID,
+            ];
+
+            foreach ($others as $id) {
+                $this->assertFalse($this->directory->includes($id), $id);
+            }
+        });
+    }
+
     public function testAnIdentityOutsideTheActiveAdminSetIsRemovedFromNothing(): void
     {
         $this->inRolledBackTransaction(function (): void {
@@ -166,40 +192,18 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         });
     }
 
-    public function testTheGuardLocksTheActiveAdminSetToSerializeConcurrentTransitions(): void
+    /**
+     * The mode is what this can say from one connection: `NO KEY UPDATE` is held on the organization, and a foreign key
+     * check still gets through. That a second process waits for it is measured with two of them.
+     */
+    public function testTakingTheLockHoldsTheOrganizationInContext(): void
     {
         $this->inRolledBackTransaction(function (): void {
-            $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
-            $this->seed(self::ADMIN_B, 'admin-b@erpify.test', [Role::ADMIN->value]);
+            $before = $this->rowLocksHeldOnTheOrganization();
 
-            $this->directory->survivesRemovalOf(self::ADMIN_A);
+            $this->directory->lockAdministration();
 
-            // `SELECT ... FOR UPDATE` takes a RowShareLock on identity_user held until commit; a plain read
-            // would only take AccessShareLock. Its presence proves the guard locks the admin set — the lock
-            // that makes two concurrent last-two-admin transitions serialize (the loser re-reads the committed
-            // state and is rejected) instead of both draining every administrator from a stale snapshot.
-            $this->assertGreaterThan(0, $this->rowShareLocksHeldOnIdentityUser());
-        });
-    }
-
-    public function testTakingTheLockAloneAcquiresTheSameLockTheGuardDoes(): void
-    {
-        // The lock-only member exists so a caller can take the set BEFORE the single row it is about to
-        // change; degraded to a plain read it would order nothing while every other gate stayed green.
-        //
-        // What this proves is narrow, and narrower than the name suggests: RowShareLock is a RELATION-level
-        // mode that any `FOR UPDATE` against identity_user takes, whatever its predicate, its ordering or the
-        // number of rows it matches. So a one-row `FOR UPDATE` on a nonexistent id would satisfy it. What it
-        // does establish is that the void member issues a row-locking statement at all rather than a plain
-        // read — the predicate and the ordering are pinned by AdministratorSetLockStatementGateTest, which is
-        // the only thing in the suite that goes red when `ORDER BY id` is deleted.
-        $this->inRolledBackTransaction(function (): void {
-            $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
-            $this->seed(self::ADMIN_B, 'admin-b@erpify.test', [Role::ADMIN->value]);
-
-            $this->directory->lockActiveAdministrators();
-
-            $this->assertGreaterThan(0, $this->rowShareLocksHeldOnIdentityUser());
+            $this->assertGreaterThan($before, $this->rowLocksHeldOnTheOrganization());
         });
     }
 
@@ -222,44 +226,31 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         });
     }
 
+    public function testAnAdministratorOfAnotherOrganizationCarriesTheRole(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seed(
+                self::ADMIN_B,
+                'admin-b@erpify.test',
+                [Role::ADMIN->value],
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+
+            $this->assertTrue($this->directory->holdsAdministratorRole(self::ADMIN_B));
+        });
+    }
+
+    /**
+     * What an erasure interrupted between the two contexts leaves behind: a membership with the role and no account.
+     * Counting the memberships alone would take it for an administrator who stays.
+     */
     public function testAnAdministratorMembershipWhoseIdentityIsGoneCannotKeepTheSetAlive(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
-            // A membership whose user is not a live identity — what an erasure interrupted between the two
-            // contexts leaves behind. It refutes exactly one reading of the invariant, that belonging is
-            // authority: measured, an implementation counting `membership.user_id` alongside the identity rows
-            // turns this method red and no other in the class, and deleting the seed lets the same
-            // implementation pass.
-            //
-            // That is all it refutes, which is narrower than "the directory never joins membership". A
-            // re-pointing that read a role off membership would need a column the table does not have, and one
-            // that INNER JOINed membership to `identity_user` would discount this row for the same reason the
-            // directory does. Such a move needs coverage of its own; this seed only keeps the degenerate
-            // reading from shipping in silence.
-            $seeded = $this->connection->executeStatement(
-                <<<'SQL'
-                    INSERT INTO membership (id, user_id, organization_id, created_at, updated_at)
-                    VALUES (:id, :userId, :organizationId, NOW(), NOW())
-                    SQL,
-                [
-                    'id' => self::ORPHAN_MEMBERSHIP,
-                    'userId' => self::UNKNOWN_ID,
-                    'organizationId' => FixedTenantContext::ORGANIZATION_ID,
-                ],
-            );
+            $this->seatMember(self::UNKNOWN_ID, roleValues: [Role::ADMIN->value]);
 
-            // Without this the whole test is vacuous: both assertions below already hold on the ADMIN_A-only
-            // seed, so a membership that failed to insert would read exactly like one the directory ignores.
-            // Cast because `Connection::executeStatement()` is the one API here typed `int|string`: a driver
-            // reporting the count as a numeric string would turn the anti-vacuity guard into a spurious red.
-            $this->assertSame(
-                1,
-                (int) $seeded,
-                'The orphan membership was not seeded — nothing below proves anything.',
-            );
             $this->assertFalse($this->directory->survivesRemovalOf(self::ADMIN_A));
-            $this->assertFalse($this->directory->holdsAdministratorRole(self::UNKNOWN_ID));
         });
     }
 
@@ -274,24 +265,19 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         });
     }
 
-    /**
-     * `SELECT … FOR UPDATE` takes a RowShareLock on `identity_user` held until commit; a plain read would only
-     * take AccessShareLock. Counting it is how both locking members are shown to lock rather than merely read.
-     */
-    private function rowShareLocksHeldOnIdentityUser(): int
+    private function rowLocksHeldOnTheOrganization(): int
     {
-        $rowShareLocks = $this->connection->fetchOne(
+        $locks = $this->connection->fetchOne(
             <<<'SQL'
                 SELECT count(*)
                 FROM pg_locks
-                WHERE relation = 'identity_user'::regclass
+                WHERE relation = 'organization'::regclass
                   AND mode = 'RowShareLock'
                   AND pid = pg_backend_pid()
                 SQL,
         );
 
-        // pg_locks count(*) surfaces as an int or a numeric string depending on the driver.
-        return \is_numeric($rowShareLocks) ? (int) $rowShareLocks : 0;
+        return \is_numeric($locks) ? (int) $locks : 0;
     }
 
     /**
@@ -304,24 +290,21 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         string $status = 'ACTIVE',
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): void {
+        // Suspended is what an organization makes of a member; the other states are the account's own.
+        $suspended = 'SUSPENDED' === $status;
         $this->entityManager->persist(
-            UserFixtureFactory::create($id, $email, 'seed-password', $roleValues, $status),
+            UserFixtureFactory::create($id, $email, 'seed-password', $suspended ? 'ACTIVE' : $status),
         );
         $this->entityManager->flush();
-        $this->memberships()->save(Membership::grant(Uuid::generate(), $id, $organizationId));
+        $this->seatMember($id, $organizationId, $roleValues, $suspended ? 'SUSPENDED' : 'ACTIVE');
     }
 
-    private function memberships(): MembershipRepository
+    private function administrators(): OrganizationAdministrators
     {
-        $memberships = self::getContainer()->get(MembershipRepository::class);
-        $this->assertInstanceOf(MembershipRepository::class, $memberships);
+        $administrators = self::getContainer()->get(OrganizationAdministrators::class);
+        $this->assertInstanceOf(OrganizationAdministrators::class, $administrators);
 
-        return $memberships;
-    }
-
-    private function members(): OrganizationMembers
-    {
-        return new OrganizationMembers($this->memberships(), new FixedTenantContext());
+        return $administrators;
     }
 
     private function inRolledBackTransaction(callable $testBody): void

@@ -685,21 +685,14 @@ deptrac:
         Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock:
             - Erpify\Iam\Session\Application\SessionSubjectLock
             - Erpify\Iam\Session\Domain\SubjectAdmission
-        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook:
-            - Erpify\Organization\Membership\Application\OrganizationMembers
-        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOrganizationPeople:
-            - Erpify\Organization\Membership\Application\OrganizationMembers
-        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory:
-            - Erpify\Organization\Membership\Application\OrganizationMembers
-        Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts:
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
-        Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts:
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
         Erpify\Iam\Invitation\Application\AcceptInvitation:
             - Erpify\Iam\Identity\Domain\Repository\UserRepository
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Domain\Enum\IdentityStatus
         Erpify\Iam\Invitation\Application\SendInvitation:
+            - Erpify\Iam\Identity\Application\AdministrationLock
+            - Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
             - Erpify\Iam\Identity\Application\InviteUser
             - Erpify\Organization\Membership\Application\GrantMembership
             - Erpify\Organization\Membership\Application\OrganizationMembers
@@ -716,6 +709,8 @@ deptrac:
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
             - Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort
+            - Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome
+            - Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource
         Erpify\Iam\Invitation\Infrastructure\Http\CreateInvitationController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
             - Erpify\Iam\Identity\Domain\HashedPassword
@@ -730,6 +725,7 @@ deptrac:
             - Erpify\Iam\Session\Application\RevokeAllSessions
         Erpify\Iam\Identity\Application\ResetSecondFactor:
             - Erpify\Iam\Session\Application\RevokeAllSessions
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
         Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort:
             - Erpify\Iam\Session\Application\CurrentSessionReference
             - Erpify\Iam\Session\Application\RevokeSession
@@ -747,3 +743,39 @@ deptrac:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler:
             - Erpify\Iam\Session\Application\PruneRetiredSessions
+        Erpify\Organization\Membership\Application\OrganizationAdministrators:
+            - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
+        Erpify\Iam\Identity\Infrastructure\Security\ActiveMembershipListener:
+            - Erpify\Iam\Session\Domain\Entity\Session
+            - Erpify\Iam\Session\Domain\Exception\SessionNoLongerActive
+            - Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
+            - Erpify\Iam\Session\Infrastructure\Security\AdmittedTenantListener
+            - Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+            - Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Infrastructure\Security\SuspendedMemberLoginRefusalListener:
+            - Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Infrastructure\Security\ActiveMembership:
+            - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory:
+            - Erpify\Organization\Membership\Application\OrganizationAdministrators
+        Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook:
+            - Erpify\Organization\Membership\Application\OrganizationAdministrators
+        Erpify\Iam\Identity\Application\ChangeUserRoles:
+            - Erpify\Organization\Membership\Application\ChangeMembership
+            - Erpify\Organization\Membership\Domain\Exception\NotAMember
+        Erpify\Iam\Identity\Application\ChangeUserStatus:
+            - Erpify\Organization\Membership\Application\ChangeMembership
+        Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts:
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+        Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts:
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Application\InspectStoredIdentity:
+            - Erpify\Organization\Membership\Application\StoredMembershipRoles
+            - Erpify\Organization\Membership\Application\StoredMembershipRolesUnreadable
+        Erpify\Iam\Identity\Application\AccountActPolicy:
+            - Erpify\Organization\Membership\Application\OrganizationMembers

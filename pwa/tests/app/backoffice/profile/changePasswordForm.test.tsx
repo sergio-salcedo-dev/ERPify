@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Component, type ReactNode } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { PasswordChange } from "@/context/shared/access/domain/IdentityRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type {
@@ -89,6 +90,25 @@ describe("<ChangePasswordForm>", () => {
     // Above the fields: the order is the advice, so the hint is read before anything is typed.
     const field = screen.getByTestId("change-password-form__current-password");
     expect(hint.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("tells a person suspended meanwhile that the device is signed out, and links to sign-in", async () => {
+    changePassword.mockResolvedValue(PasswordChange.ACCESS_SUSPENDED);
+
+    renderWithIntl(<ChangePasswordForm />);
+    fillAndSubmit();
+
+    const success = await screen.findByTestId("change-password-form__success");
+    expect(within(success).getByRole("status")).toHaveTextContent(
+      "Your access was suspended in the meantime, so this device is signed out.",
+    );
+    expect(within(success).getByRole("link", { name: "Go to the sign-in page" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+    expect(
+      within(success).queryByTestId("change-password-form__change-again"),
+    ).not.toBeInTheDocument();
   });
 
   it("posts both passwords and swaps the form for the success signal", async () => {

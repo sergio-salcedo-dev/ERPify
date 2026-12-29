@@ -47,33 +47,6 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
         $this->initialiseHarness();
     }
 
-    #[Test]
-    public function aValidSecretOverAWalledIdentityIsRefusedWithoutConsumingIt(): void
-    {
-        // The one IDENTIFIED refusal on this endpoint. The presenter has already proven possession, so
-        // telling them the account is suspended reveals nothing they could not learn by redeeming a working
-        // one — and the row stays live for an attempt after the account is reinstated.
-        $user = UserMother::create();
-        $user->suspend();
-        $user->pullDomainEvents();
-
-        $users = new InMemoryUserRepository($user);
-        $secrets = new InMemoryRecoverySecretRepository();
-        $generated = $this->mintFor($secrets, UserMother::DEFAULT_ID);
-
-        $this->expectException(AccountSuspended::class);
-
-        try {
-            $this->useCase($users, $secrets)->redeem($generated->plaintext(), $this->sessionSeam());
-        } finally {
-            $this->assertSame([], $secrets->removed);
-            // Refused BEFORE the login runs, so there is no session to compensate for — and asserting that
-            // is what keeps this case distinct from its sibling below, where the wall arrives too late.
-            $this->assertSame([], $this->signedIn);
-            $this->assertSame([], $this->sessions->saved, 'a refusal before the login touched the session store');
-        }
-    }
-
     /**
      * @param Closure(): User $identity
      */
@@ -91,8 +64,8 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
         try {
             $this->useCase($users, $secrets)->redeem($generated->plaintext(), $this->sessionSeam());
         } finally {
-            // Same shape as the suspended sibling: refused BEFORE the login, so the row survives and there is
-            // no committed session to compensate for.
+            // Refused BEFORE the login runs, so the row survives and there is no committed session to
+            // compensate for.
             $this->assertSame([], $secrets->removed);
             $this->assertSame([], $this->signedIn);
             $this->assertSame([], $this->sessions->saved, 'a refusal before the login touched the session store');
@@ -104,10 +77,10 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
      */
     public static function provideAValidSecretOverAnUnadmittedIdentityIsRefusedWithoutConsumingItCases(): iterable
     {
-        // The three states behind the OTHER wall — one refusal type covering more of them than its
-        // `AccountSuspended` sibling covers. The PWA builds a whole terminal wall for `account-deactivated`
-        // and proves it against a double, so this side is where the claim that the API produces that type at
-        // all has to be made.
+        // The three states behind the wall. The presenter has already proven possession, so an identified refusal
+        // reveals nothing they could not learn by redeeming a working one. The PWA builds a whole terminal wall for
+        // `account-deactivated` and proves it against a double, so this side is where the claim that the API produces
+        // that type at all has to be made.
         yield 'deactivated' => [static function (): User {
             $user = UserMother::create();
             $user->deactivate();
@@ -117,6 +90,31 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
         }];
         yield 'invited, never activated' => [static fn (): User => UserMother::invited()];
         yield 'invitation revoked' => [static fn (): User => UserMother::revoked()];
+    }
+
+    /**
+     * Whether the person may work in the organization is the sign-in's to decide, and it decides after this flow's own
+     * checks: its refusal leaves the secret as it was, for the day the suspension ends, and nothing to compensate for.
+     */
+    #[Test]
+    public function aPersonSuspendedInTheirOrganizationKeepsTheSecret(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $secrets = new InMemoryRecoverySecretRepository();
+        $generated = $this->mintFor($secrets, UserMother::DEFAULT_ID);
+
+        $this->expectException(AccountSuspended::class);
+
+        try {
+            $this->useCase($users, $secrets)->redeem(
+                $generated->plaintext(),
+                static fn (): never => throw new AccountSuspended(),
+            );
+        } finally {
+            $this->assertSame([], $secrets->removed);
+            $this->assertSame([], $this->auditedActions());
+            $this->assertSame([], $this->logger->records, 'an expected refusal is no fault to report');
+        }
     }
 
     #[Test]

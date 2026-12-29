@@ -138,8 +138,8 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
     #[Test]
     public function theErasureDeletesWhatEveryOrganizationHoldsOfThePerson(): void
     {
-        $erased = $this->person(Role::VIEWER);
-        $kept = $this->person(Role::VIEWER);
+        $erased = $this->person();
+        $kept = $this->person();
         $this->plantEverythingOf($erased, self::ORGANIZATIONS[1]);
         $this->plantSession($erased, self::ORGANIZATIONS[0], 'now()');
         $this->plantInvitation($erased, self::ORGANIZATIONS[0]);
@@ -166,11 +166,13 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
             }
         };
         [$ours, $theirs] = self::ORGANIZATIONS;
-        $this->seatMember($this->person(Role::ADMIN, 'bystander'), $ours);
-        $this->seatMember($this->person(Role::ADMIN, 'locked', $lock), $theirs);
-        $this->seatMember($this->person(Role::ADMIN, 'colleague'), $theirs);
+        $this->seatMember($this->person('bystander'), $ours, [Role::ADMIN->value]);
+        $this->seatMember($this->person('locked', $lock), $theirs, [Role::ADMIN->value]);
+        $this->seatMember($this->person('colleague'), $theirs, [Role::ADMIN->value]);
 
         $this->service(AlertAdministratorsOfLockoutsHandler::class)(new AlertAdministratorsOfLockoutsMessage());
+        $this->service(EntityManagerInterface::class)->clear();
+        $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
 
         $this->assertSame(['colleague@erpify.test'], $this->mailed());
     }
@@ -179,10 +181,10 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
     public function anOwedAlertIsDeliveredToTheAdministratorsOfThePersonsOrganizationAlone(): void
     {
         [$ours, $theirs] = self::ORGANIZATIONS;
-        $subject = $this->person(Role::ADMIN, 'reset');
-        $this->seatMember($this->person(Role::ADMIN, 'bystander'), $ours);
-        $this->seatMember($subject, $theirs);
-        $this->seatMember($this->person(Role::ADMIN, 'colleague'), $theirs);
+        $subject = $this->person('reset');
+        $this->seatMember($this->person('bystander'), $ours, [Role::ADMIN->value]);
+        $this->seatMember($subject, $theirs, [Role::ADMIN->value]);
+        $this->seatMember($this->person('colleague'), $theirs, [Role::ADMIN->value]);
         $alerts = $this->service(OwedAdministratorAlertRepository::class);
         $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subject));
         $this->service(EntityManagerInterface::class)->flush();
@@ -196,10 +198,10 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
     /**
      * @param (Closure(User): void)|null $shape
      */
-    private function person(Role $role, ?string $name = null, ?Closure $shape = null): string
+    private function person(?string $name = null, ?Closure $shape = null): string
     {
         $id = Uuid::generate();
-        $user = UserFixtureFactory::create($id, ($name ?? $id) . '@erpify.test', 'a-password', [$role->value]);
+        $user = UserFixtureFactory::create($id, ($name ?? $id) . '@erpify.test', 'a-password');
         $shape?->__invoke($user);
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
@@ -253,8 +255,8 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
     private function empty(): void
     {
         $this->owner->executeStatement(
-            'TRUNCATE iam_invitation, iam_session, membership, organization, identity_user, event_store, audit_log '
-            . 'CASCADE',
+            'TRUNCATE iam_invitation, iam_session, membership, organization, identity_user, event_store, audit_log, '
+            . 'identity_owed_administrator_alert CASCADE',
         );
     }
 }

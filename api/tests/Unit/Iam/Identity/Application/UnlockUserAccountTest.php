@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -35,6 +37,7 @@ use PHPUnit\Framework\TestCase;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome
  */
 #[CoversClass(UnlockUserAccount::class)]
 final class UnlockUserAccountTest extends TestCase
@@ -159,6 +162,27 @@ final class UnlockUserAccountTest extends TestCase
         $this->assertTrue($result->unlocked);
     }
 
+    public function testAnAccountOfAnotherOrganizationTooIsNotTheirsToUnlock(): void
+    {
+        $user = UserMother::create();
+        $this->lockOut($user);
+        $repository = new InMemoryUserRepository($user);
+        $audit = new RecordingAuditLogger();
+
+        try {
+            $this->makeUseCase(
+                $repository,
+                $audit,
+                accountActs: AccountActs::onAPersonOfAnotherOrganizationToo(UserMother::DEFAULT_ID),
+            )->run(UserMother::DEFAULT_ID);
+            $this->fail('Expected AccountNotManageable.');
+        } catch (AccountNotManageable) {
+            $this->assertSame([UserMother::DEFAULT_ID], $repository->forUpdateCalls, 'decided under the row lock');
+            $this->assertSame([], $repository->saved);
+            $this->assertSame([], $audit->records);
+        }
+    }
+
     public function testAnOffRequestSystemActorNeverTripsTheSelfUnlockGuard(): void
     {
         // The CLI's `system` actor carries no id, so `strcasecmp(null, ...)` must never be reached — the
@@ -205,12 +229,14 @@ final class UnlockUserAccountTest extends TestCase
         InMemoryUserRepository $repository,
         ?RecordingAuditLogger $audit = null,
         ?ActorContext $actor = null,
+        ?AccountActPolicy $accountActs = null,
     ): UnlockUserAccount {
         return new UnlockUserAccount(
             $repository,
             $audit ?? new RecordingAuditLogger(),
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
+            $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 }

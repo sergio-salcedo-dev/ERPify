@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
@@ -20,6 +21,8 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
 import { SecuritySignal } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { Routes } from "@/context/shared/routing/domain/Routes";
 import { useOnlineStatus } from "@/context/shared/connectivity/infrastructure/useOnlineStatus";
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 import { OfflineNotice } from "@/context/shared/connectivity/infrastructure/ui/OfflineNotice";
@@ -34,7 +37,8 @@ const PASSWORD_FIELD = "password";
  * persisted, or rendered; the query string is then stripped from the address
  * bar so the token survives only in memory. A missing or dead token collapses
  * to the neutral invalid-link wall (indistinguishable from every other
- * dead-token reason); a suspended/deactivated account shows the matching wall;
+ * dead-token reason); a suspended/deactivated account shows the matching wall,
+ * and one the reset succeeded for without opening a session says so on its own;
  * a successful reset signs the user in and hands off to the
  * {@link SecuritySignal} success surface (which reports that other sessions
  * were closed).
@@ -122,6 +126,10 @@ export function ResetPasswordForm() {
       return;
     }
     setPendingPassword(null);
+    if (outcome.kind === ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS) {
+      setWall(AccessWallVariant.PASSWORD_SET_SUSPENDED);
+      return;
+    }
     if (outcome.kind === ResetPasswordOutcomeKind.INVALID_LINK) {
       setWall(AccessWallVariant.INVALID_RESET_LINK);
       return;
@@ -221,6 +229,15 @@ export function ResetPasswordForm() {
         >
           {t("reset.unconfirmed.continue")}
         </button>
+        <Link
+          href={safeHref(Routes.LOGIN)}
+          className="block text-sm underline underline-offset-2"
+          aria-label={t("wall.signIn")}
+          title={t("wall.signInHint")}
+          data-testid="reset-password-form__sign-in"
+        >
+          {t("wall.signIn")}
+        </Link>
       </div>
     );
   }

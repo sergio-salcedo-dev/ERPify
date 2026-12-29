@@ -9,6 +9,14 @@ export interface ChangePasswordCommand extends PasswordProof {
   newPassword: string;
 }
 
+/** What a replaced password left the device with. */
+export const PasswordChange = {
+  SIGNED_IN: "signed-in",
+  /** The person was suspended while the change was in flight: it stands, and no session was opened. */
+  ACCESS_SUSPENDED: "access-suspended",
+} as const;
+export type PasswordChange = (typeof PasswordChange)[keyof typeof PasswordChange];
+
 /**
  * Port for the signed-in identity: resolving it from the gated `who-am-i`
  * endpoint and changing its own credential. The adapter owns the HTTP calls and
@@ -27,9 +35,10 @@ export interface IdentityRepository {
 
   /**
    * Replace the signed-in identity's password, proving ownership with the
-   * current one. Resolves on the 204; every rejection is the transport's
+   * current one. Resolves once it is replaced, saying whether
+   * this device is still signed in; every rejection is the transport's
    * `HttpError`, so the caller reads the problem `type` (`invalid-current-password`,
    * `invalid-second-factor-code`, `new-password-must-differ`) rather than a bespoke outcome union.
    */
-  changePassword(command: ChangePasswordCommand): Promise<void>;
+  changePassword(command: ChangePasswordCommand): Promise<PasswordChange>;
 }

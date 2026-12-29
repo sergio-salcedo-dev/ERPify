@@ -15,7 +15,7 @@ Feature: Assign an identity's roles
 
   # Fixtures are restored per feature, not per scenario, so every mutated target below (trent, sam, dan) is one
   # this feature never logs in as — a committed change revokes that identity's registry session, which would
-  # strand a later scenario that needs it. The exceptions are the administrator, suspended, and victor — the
+  # strand a later scenario that needs it. The exceptions are the administrator, whose account is closed, and victor — the
   # viewer login — promoted, both by SQL and only in the last scenario for exactly this reason.
   Scenario: An administrator replaces a member's role set
     Given I am logged in as an administrator
@@ -36,7 +36,7 @@ Feature: Assign an identity's roles
     And the JSON node "data.roles" should have 2 elements
     And the JSON node "data.roles[0]" should be equal to "EDITOR"
     And the JSON node "data.roles[1]" should be equal to "AUDIT_READER"
-    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d" named "erpify.iam.identity.roles-changed"
+    And there should be 1 event stored named "erpify.organization.membership.roles-changed"
     And there should be 1 event stored named "erpify.iam.session.all-revoked"
     And 0 outbox events were created on the queue "async"
     # The compliance record of the change, carrying both role sets and nothing else — `User` stays out of the
@@ -50,23 +50,25 @@ Feature: Assign an identity's roles
     # `[MANAGER]`; the assigned one is the request's, sorted.
     And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_CHANGED' AND resource_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d' AND metadata = jsonb_build_object('previous_roles', jsonb_build_array('MANAGER'), 'new_roles', jsonb_build_array('AUDIT_READER', 'EDITOR'))"
     And there should have 1 records in SQL result
-    # Budget canary: the admission gate read, the active-admin set lock, the wrapped write (+2 BEGIN/COMMIT)
+    # Budget canary: the lock on the organization's row, the identity held, its membership held and read, held again by the
+    # change, the wrapped write (+2 BEGIN/COMMIT)
     # and the wrapped session revoke (+4: the identity held against an erasure, then the ordered lock on its
     # active sessions), with NO
     # guard read — the target is not an administrator, so the
     # directory is never ASKED its question, only told to take the lock. That lock is unconditional on purpose:
-    # it fixes the order in which this transaction and a concurrent one acquire `identity_user` rows, and an
-    # order that only holds when the guard happens to run is not an order.
+    # two changes of who administers one organization have to meet somewhere, and one that is taken only when the guard
+    # happens to run is not met by the other.
     # One of the writes is the USER_ROLES_CHANGED insert, written synchronously because it is `security`.
     # A shift means an added round trip; re-measure rather than nudging the number.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
-    # active-admin set is taken from, and +1 before the lock and
-    # +1 before the revoke of the sessions, which organizations the target holds one of.
-    And 34 requests got executed for doctrine connection "default"
+    # Belonging costs reads of its own: +1 whether the target is a person of the caller's organization, and +1 before the
+    # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
+    # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
+    # of them has an account in service.
+    And 39 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
   # set simply stays inert until the identity can act again. sam holds no registry session (the fixtures seat
@@ -85,7 +87,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 200
     And the JSON node "data.status" should be equal to "SUSPENDED"
     And the JSON node "data.roles[0]" should be equal to "VIEWER"
-    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61" named "erpify.iam.identity.roles-changed"
+    And there should be 1 event stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
   # Duplicates collapse to the set the identity already holds, so this is the redundant-save path: it answers
@@ -103,7 +105,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 200
     And the JSON node "data.roles" should have 1 element
     And the JSON node "data.roles[0]" should be equal to "MANAGER"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     # The only path on which "a change that did not happen leaves no compliance record" is observable: this one
     # answers 200 and COMMITS, so a row written before the set was compared would still be here to count. On the
@@ -111,17 +113,18 @@ Feature: Assign an identity's roles
     # row it had written would have rolled back with it.
     And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_CHANGED' AND resource_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62'"
     And there should have 0 records in SQL result
-    # Its own budget, far below the change path: the transaction opens and closes around the set lock and a
-    # single read, with nothing written and no revoke behind it. The lock is here too, and not because this
+    # Its own budget, far below the change path: the transaction opens and closes around the lock on the organization's row
+    # and the reads of the identity and of its membership, with nothing written and no revoke behind it. The lock is here too, and not because this
     # branch could deadlock on its own — holding one row and asking for nothing more never closes a cycle —
     # but because which branch this is only becomes knowable after the target row is locked.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
-    # active-admin set is taken from.
-    And 11 requests got executed for doctrine connection "default"
+    # Belonging costs a read of its own: +1 whether the target is a person of the caller's organization.
+    # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
+    # of them has an account in service.
+    And 14 requests got executed for doctrine connection "default"
 
   @anonymous
   Scenario: An unauthenticated role change is a 401, not a 403
@@ -176,11 +179,11 @@ Feature: Assign an identity's roles
     Then the response status code should be 409
     And the header "Content-Type" should be equal to "application/problem+json"
     And the JSON node "type" should be equal to "self-role-change-forbidden"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_CHANGED' AND resource_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And there should have 0 records in SQL result
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND roles::jsonb = jsonb_build_array('ADMIN')"
+    And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND roles::jsonb = jsonb_build_array('ADMIN')"
     And there should have 1 records in SQL result
     # The refusal is recorded, once, on the actor axis alone: the target is the actor by definition, so the row
     # names no resource, and its metadata is the problem type and the route — never the request body.
@@ -220,7 +223,7 @@ Feature: Assign an identity's roles
     """
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
 
     # The two object bodies carry a legal role under a key. Every member-level constraint accepts them, so only
     # the list check stands between a JSON object and a variadic spread that would read its keys as named
@@ -251,7 +254,7 @@ Feature: Assign an identity's roles
     And the JSON node "type" should be equal to "validation-failed"
     And the JSON node "violations" should have 1 elements
     And the JSON node "violations[0].field" should be equal to "status"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
   Scenario: Every surplus member is named, not just the first
@@ -269,7 +272,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
     And the JSON node "violations" should have 2 elements
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
 
   Scenario Outline: A malformed id returns a 400 invalid-uuid Problem Details body
     Given I am logged in as an administrator
@@ -284,7 +287,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 400
     And the JSON node "type" should be equal to "invalid-uuid"
     And the JSON node "status" should be equal to the number 400
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
     Examples:
@@ -304,23 +307,20 @@ Feature: Assign an identity's roles
     """
     Then the response status code should be 404
     And the JSON node "type" should be equal to "user-not-found"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
-  # Since an actor may not target itself, the last-admin guard can only be met over sequential HTTP by an actor that no
-  # longer counts: the seeded administrator is suspended and its session is seated FROM that suspended row (the
-  # firewall drops a session whose copy of the identity no longer matches the stored one, status included, so a
-  # suspension written beneath a live session would sign it out), and victor is promoted to be the one ACTIVE
-  # administrator left. Demoting
-  # him would drain the pool. The shape the guard exists for — two administrators acting on each other
-  # concurrently — is not drivable here. Kept LAST in the feature: it suspends the identity every other
-  # scenario logs in as.
-  Scenario: Demoting the last active administrator is refused with 409 and nothing changes
-    Given I execute the SQL query "UPDATE identity_user SET roles = jsonb_build_array('ADMIN')::json WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
-    And I execute the SQL query "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+  # The permission is decided when the request arrives and asked again once the organization is held, so somebody who
+  # stopped administering in between is refused. One request at a time shows it with an account closed beneath a session
+  # seated from the closed row (the firewall drops a session whose copy of the identity no longer matches the stored
+  # one). That the last administrator stays is drivable only by two at once, and is proven with two processes.
+  # It closes the account the other scenarios log in as.
+  Scenario: An administrator who stopped being one demotes nobody
+    Given I execute the SQL query "UPDATE membership SET roles = jsonb_build_array('ADMIN')::json WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
-    And I execute the SQL query "SELECT id FROM identity_user WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN')"
+    And I execute the SQL query "SELECT id FROM membership WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN') AND user_id IN (SELECT id FROM identity_user WHERE status = 'ACTIVE')"
     And there should have 1 records in SQL result
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/roles" with body:
     """
@@ -329,10 +329,10 @@ Feature: Assign an identity's roles
       "roles": ["EDITOR"]
     }
     """
-    Then the response status code should be 409
+    Then the response status code should be 403
     And the header "Content-Type" should be equal to "application/problem+json"
-    And the JSON node "type" should be equal to "last-active-administrator-protected"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And the JSON node "type" should be equal to "administration-no-longer-held"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
   # Re-proving the caller's password is what turns "whoever holds the session cookie" into "whoever holds the
@@ -351,7 +351,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 403
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "invalid-current-password"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'INVALID_CURRENT_PASSWORD'"
     And there should have 1 records in SQL result
@@ -368,4 +368,4 @@ Feature: Assign an identity's roles
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
     And the JSON node "violations[0].field" should be equal to "currentPassword"
-    And there should be 0 events stored named "erpify.iam.identity.roles-changed"
+    And there should be 0 events stored named "erpify.organization.membership.roles-changed"

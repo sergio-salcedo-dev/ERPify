@@ -157,21 +157,20 @@ final readonly class TwoOrganizations
      */
     private function people(string $organizationId, string $token): array
     {
-        $roles = \array_column(Role::cases(), 'value');
         $image = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
         $portrait = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
-        $administrator = $this->user('administrator-' . $token, $roles, 'ACTIVE', $portrait);
-        $colleague = $this->user('colleague-' . $token, $roles, 'ACTIVE');
-        $member = $this->user('member-' . $token, [Role::VIEWER->value], 'ACTIVE', $image);
-        $invitee = $this->user('invitee-' . $token, [Role::VIEWER->value], 'INVITED');
+        $administrator = $this->user('administrator-' . $token, avatar: $portrait);
+        $colleague = $this->user('colleague-' . $token);
+        $member = $this->user('member-' . $token, avatar: $image);
+        $invitee = $this->user('invitee-' . $token, 'INVITED');
         $factorScope = $this->enableSecondFactor($member);
 
         $invitation = Uuid::generate();
         $memberships = [
-            'administratorMembership' => $this->membership($administrator, $organizationId),
-            'colleagueMembership' => $this->membership($colleague, $organizationId),
-            'memberMembership' => $this->membership($member, $organizationId),
-            'inviteeMembership' => $this->membership($invitee, $organizationId),
+            'administratorMembership' => $this->membership($administrator, $organizationId, ...Role::cases()),
+            'colleagueMembership' => $this->membership($colleague, $organizationId, ...Role::cases()),
+            'memberMembership' => $this->membership($member, $organizationId, Role::VIEWER),
+            'inviteeMembership' => $this->membership($invitee, $organizationId, Role::VIEWER),
         ];
         $invited = Invitation::create(
             $invitation,
@@ -210,7 +209,7 @@ final readonly class TwoOrganizations
      */
     private function withdrawn(string $organizationId, string $token): string
     {
-        $userId = $this->user('withdrawn-' . $token, [Role::VIEWER->value], 'REVOKED');
+        $userId = $this->user('withdrawn-' . $token, 'REVOKED');
         $invitation = Invitation::create(
             Uuid::generate(),
             $organizationId,
@@ -224,13 +223,10 @@ final readonly class TwoOrganizations
         return $userId;
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function user(string $name, array $roles, string $status, ?string $avatar = null): string
+    private function user(string $name, string $status = 'ACTIVE', ?string $avatar = null): string
     {
         $id = Uuid::generate();
-        $user = UserFixtureFactory::create($id, $this->email($name), self::PASSWORD, $roles, $status);
+        $user = UserFixtureFactory::create($id, $this->email($name), self::PASSWORD, $status);
 
         if (null !== $avatar) {
             $user->changeAvatar($avatar);
@@ -246,10 +242,10 @@ final readonly class TwoOrganizations
         return \strtolower($name) . '@erpify.test';
     }
 
-    private function membership(string $userId, string $organizationId): string
+    private function membership(string $userId, string $organizationId, Role ...$roles): string
     {
         $id = Uuid::generate();
-        $this->keep(Membership::grant($id, $userId, $organizationId));
+        $this->keep(Membership::grant($id, $userId, $organizationId, ...$roles));
 
         return $id;
     }

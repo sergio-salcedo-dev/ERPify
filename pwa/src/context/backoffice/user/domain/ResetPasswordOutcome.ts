@@ -28,6 +28,7 @@ export type ResetPasswordProblemType =
  */
 export const ResetPasswordOutcomeKind = {
   RESET: "reset",
+  RESET_WITHOUT_ACCESS: "reset-without-access",
   SECOND_FACTOR_REQUIRED: "second-factor-required",
   SECOND_FACTOR_REFUSED: "second-factor-refused",
   RATE_LIMITED: "rate-limited",
@@ -45,6 +46,8 @@ export type ResetPasswordOutcomeKind =
  *
  *  - `reset` — 204; the httpOnly session cookie is set server-side (the user is
  *    now signed in on this device).
+ *  - `reset-without-access` — the password changed and the link is spent, and no
+ *    session was opened: the person's organization suspended their access.
  *  - `invalid-link` — the token is dead; the screen shows the neutral access
  *    wall. Deliberately indistinguishable across every dead-token reason.
  *  - `suspended` / `deactivated` — 403; the account cannot be recovered this way
@@ -65,6 +68,7 @@ export type ResetPasswordOutcomeKind =
  */
 export type ResetPasswordOutcome =
   | { kind: typeof ResetPasswordOutcomeKind.RESET }
+  | { kind: typeof ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS }
   | { kind: typeof ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED }
   | { kind: typeof ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED }
   | { kind: typeof ResetPasswordOutcomeKind.RATE_LIMITED }

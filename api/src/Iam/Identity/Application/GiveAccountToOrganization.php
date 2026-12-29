@@ -9,9 +9,11 @@ use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use InvalidArgumentException;
 
 /**
  * Makes an account of no organization ({@see AccountsOfNoOrganization}) a member of the one in context, on the word of
@@ -19,7 +21,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * The account is locked first, so the membership is not granted to a person an erasure is deleting, and the row of the
  * trail about them is not written after the erasure has gone over it. That row is in the trail of the organization
- * given, and an action of its own rather than a grant of roles: the person keeps the ones they had.
+ * given, and an action of its own that names the roles, because nobody inside the organization gave them. The operator
+ * names them too: a person of no organization holds none, since a role is held in a membership.
  */
 final readonly class GiveAccountToOrganization
 {
@@ -35,21 +38,29 @@ final readonly class GiveAccountToOrganization
     }
 
     /**
-     * @throws UserNotFound when no account has the id, or its invitation was withdrawn
+     * @throws InvalidArgumentException when no role is named: a member with none can sign in and do nothing
+     * @throws UserNotFound             when no account has the id, or its invitation was withdrawn
      */
-    public function give(string $userId): void
+    public function give(string $userId, Role ...$roles): void
     {
+        if ([] === $roles) {
+            throw new InvalidArgumentException('Name at least one role.');
+        }
+
         Uuid::ensure($userId);
 
-        $this->transactions->transactional(function () use ($userId): void {
+        $this->transactions->transactional(function () use ($userId, $roles): void {
             $user = $this->users->findByIdForUpdate($userId);
 
             if (!$user instanceof User || IdentityStatus::REVOKED === $user->status()) {
                 throw UserNotFound::withId($userId);
             }
 
-            $this->grantMembership->grantIn($this->tenant->organizationId(), $userId);
-            $this->audit->record(self::MEMBERSHIP_GRANTED_ACTION, $userId);
+            $this->grantMembership->grantIn($this->tenant->organizationId(), $userId, ...$roles);
+            $this->audit->record(self::MEMBERSHIP_GRANTED_ACTION, $userId, [
+                'previous_roles' => [],
+                'new_roles' => \array_values(\array_unique(\array_column($roles, 'value'))),
+            ]);
         });
     }
 }

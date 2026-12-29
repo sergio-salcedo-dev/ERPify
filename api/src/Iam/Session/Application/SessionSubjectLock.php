@@ -22,8 +22,8 @@ use Erpify\Iam\Session\Domain\SubjectAdmission;
  * Two strengths, one per caller. A revocation only needs the identity to EXIST — it revokes precisely the
  * identities that stopped being active — so {@see holdsLive()} excludes the erasure and nothing else. A login
  * mints a session that must belong to an identity that is still admitted, so {@see holdForAdmission()} also
- * excludes a concurrent status change and reads the status it waited for: a suspension committing while a login
- * mints would otherwise run its revoke-everything before the new row exists, and leave a suspended identity
+ * excludes a concurrent status change and reads the status it waited for: a deactivation committing while a login
+ * mints would otherwise run its revoke-everything before the new row exists, and leave a retired identity
  * holding a live session.
  */
 interface SessionSubjectLock
@@ -41,11 +41,13 @@ interface SessionSubjectLock
      * of its status, and answers whether the identity may be signed in — or which wall it stands behind. A
      * write of the row already in flight is waited for, and its committed outcome is what the answer reflects.
      *
-     * The walls mirror the identity's own admission rule (`User::ensureActive()`): `SUSPENDED` is
-     * {@see SubjectAdmission::Suspended}, every other non-`ACTIVE` status {@see SubjectAdmission::Deactivated},
-     * and an identity with no row {@see SubjectAdmission::Gone}.
+     * The first wall mirrors the identity's own admission rule (`User::ensureActive()`): every non-`ACTIVE` status is
+     * {@see SubjectAdmission::Deactivated}, and an identity with no row {@see SubjectAdmission::Gone}. The second is
+     * the organization's: suspended there is {@see SubjectAdmission::Suspended}, and no longer a member of it is
+     * {@see SubjectAdmission::Gone} too. Whoever changes the membership holds the identity's row first, so both answers
+     * are the committed ones.
      *
      * **Must run inside that transaction**, for the reason {@see holdsLive()} gives.
      */
-    public function holdForAdmission(string $userId): SubjectAdmission;
+    public function holdForAdmission(string $userId, string $organizationId): SubjectAdmission;
 }

@@ -18,8 +18,8 @@ use Throwable;
  * The half of the adapter a real database will not perform on demand: a read that fails, and a read that
  * succeeds while returning something that is not an answer.
  *
- * Both matter for one reason. `0` and `[]` are the values that mean CLEAN, so an adapter that degraded to
- * either on a surprise would turn "the database could not be questioned" into "the table is fine" — and the
+ * Both matter for one reason. `0` is the value that means CLEAN, so an adapter that degraded to it on a surprise
+ * would turn "the database could not be questioned" into "the table is fine" — and the
  * caller has an exit code, `INVALID`, that exists precisely to keep those apart. A test that only ever sees
  * healthy reads cannot tell the two designs apart.
  *
@@ -33,18 +33,6 @@ use Throwable;
 final class DbalStoredIdentityIntegrityFailureTest extends TestCase
 {
     #[Test]
-    public function itReachesNoVerdictWhenTheRolesReadFails(): void
-    {
-        $connection = $this->createStub(Connection::class);
-        $connection->method('fetchFirstColumn')->willThrowException($this->driverFailure());
-
-        $this->expectException(StoredIdentityProbeFailed::class);
-        $this->expectExceptionMessageMatches('/identity_user\.roles/');
-
-        (new DbalStoredIdentityIntegrity($connection))->roleValuesOutsideTheEnum();
-    }
-
-    #[Test]
     public function itReachesNoVerdictWhenACountReadFails(): void
     {
         $connection = $this->createStub(Connection::class);
@@ -54,20 +42,6 @@ final class DbalStoredIdentityIntegrityFailureTest extends TestCase
         $this->expectExceptionMessageMatches('/identity_user\.password_hash/');
 
         (new DbalStoredIdentityIntegrity($connection))->identitiesWithAnUnreadableCredential();
-    }
-
-    #[Test]
-    public function itRefusesARolesResultThatIsNotAListOfValues(): void
-    {
-        // Never filtered away to an empty list: discarding what the read could not explain is how a probe
-        // comes to answer "nothing to report" from a result nobody understood.
-        $connection = $this->createStub(Connection::class);
-        $connection->method('fetchFirstColumn')->willReturn([['GHOST_ROLE']]);
-
-        $this->expectException(StoredIdentityProbeFailed::class);
-        $this->expectExceptionMessageMatches('/not a count|identity_user\.roles/');
-
-        (new DbalStoredIdentityIntegrity($connection))->roleValuesOutsideTheEnum();
     }
 
     #[Test]
@@ -81,7 +55,7 @@ final class DbalStoredIdentityIntegrityFailureTest extends TestCase
         $this->expectException(StoredIdentityProbeFailed::class);
         $this->expectExceptionMessageMatches('/not a count/');
 
-        (new DbalStoredIdentityIntegrity($connection))->identitiesWithMalformedRoles();
+        (new DbalStoredIdentityIntegrity($connection))->admittedIdentitiesWithoutACredential();
     }
 
     /**

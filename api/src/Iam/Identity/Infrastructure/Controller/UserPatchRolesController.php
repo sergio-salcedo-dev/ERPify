@@ -28,7 +28,8 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
 /**
  * Role-assignment surface, gated by `users.changeRoles` — a resource is governed, not a route, the same
  * string-literal pattern as the read controllers. Mounts under `/api/v1`, resolving to
- * `/api/v1/backoffice/users/{id}/roles`. The payload is the identity's complete resulting set, so a client
+ * `/api/v1/backoffice/users/{id}/roles`. The payload is the complete resulting set of
+ * the person's roles in the organization in context, so a client
  * never has to reason about which roles it is adding or removing.
  *
  * The controller only turns the validated wire strings into the domain vocabulary; the "keep ≥1 active ADMIN"
@@ -109,10 +110,10 @@ final readonly class UserPatchRolesController
 
         $this->people->ensureIncludes($id);
 
-        $user = $this->changeUserRoles->run($id, ...$roles);
+        $this->changeUserRoles->run($id, ...$roles);
 
         return $this->resourceResponder->respond(
-            $this->userResourceMapper->toDetailResource($user),
+            $this->userResourceMapper->toDetailResource($this->people->get($id)),
         );
     }
 

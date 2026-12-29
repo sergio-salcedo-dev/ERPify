@@ -14,7 +14,7 @@ Feature: Stored identity integrity inspection
     Given I reload the fixtures
     When I run the "identity:integrity:inspect" command
     Then the last run should succeed
-    And the last run output should contain "identity_user.roles"
+    And the last run output should contain "membership.roles"
     And the last run output should contain "identity_user.password_hash"
     # A clean run writes nothing: a trail that gains a row every time a scheduled check finds nothing buries
     # the runs that found something.
@@ -26,9 +26,9 @@ Feature: Stored identity integrity inspection
   # but the traffic of a broken account. Two drifted identities and a single row is the assertion that says so.
   Scenario: A run that finds drift records exactly one security entry, whatever the finding's size
     Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['MANAGER','GHOST_ROLE']) WHERE email = 'alice@erpify.test'"
+    And I execute the SQL query "UPDATE membership SET roles = to_json(ARRAY['MANAGER','GHOST_ROLE']) WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test')"
     And I execute the SQL query "UPDATE identity_user SET password_hash = '' WHERE email = 'victor@erpify.test'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE roles::text LIKE '%GHOST_ROLE%' OR password_hash = ''"
+    And I execute the SQL query "SELECT id FROM membership WHERE roles::text LIKE '%GHOST_ROLE%' UNION ALL SELECT id FROM identity_user WHERE password_hash = ''"
     And there should have 2 records in SQL result
     When I run the "identity:integrity:inspect" command
     Then the last run should fail
@@ -44,8 +44,8 @@ Feature: Stored identity integrity inspection
 
   Scenario: A role value the enum no longer knows is reported by name
     Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['MANAGER','GHOST_ROLE']) WHERE email = 'alice@erpify.test'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'alice@erpify.test' AND roles::text LIKE '%GHOST_ROLE%'"
+    And I execute the SQL query "UPDATE membership SET roles = to_json(ARRAY['MANAGER','GHOST_ROLE']) WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test')"
+    And I execute the SQL query "SELECT id FROM membership WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test') AND roles::text LIKE '%GHOST_ROLE%'"
     And there should have 1 records in SQL result
     When I run the "identity:integrity:inspect" command
     Then the last run should fail
@@ -92,8 +92,8 @@ Feature: Stored identity integrity inspection
   # to find, which is the one failure a detective control may not have.
   Scenario: A null element inside the role array is reported, not silently dropped
     Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET roles = '[null]'::json WHERE email = 'alice@erpify.test'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'alice@erpify.test' AND roles::text = '[null]'"
+    And I execute the SQL query "UPDATE membership SET roles = '[null]'::json WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test')"
+    And I execute the SQL query "SELECT id FROM membership WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test') AND roles::text = '[null]'"
     And there should have 1 records in SQL result
     When I run the "identity:integrity:inspect" command
     Then the last run should fail
@@ -107,9 +107,9 @@ Feature: Stored identity integrity inspection
   # credential column, which is read after.
   Scenario: A roles column that is not a JSON array is a finding, not a failed read
     Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET roles = '{}'::json WHERE email = 'alice@erpify.test'"
+    And I execute the SQL query "UPDATE membership SET roles = '{}'::json WHERE user_id = (SELECT id FROM identity_user WHERE email = 'alice@erpify.test')"
     And I execute the SQL query "UPDATE identity_user SET password_hash = '' WHERE email = 'victor@erpify.test'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE json_typeof(roles) <> 'array'"
+    And I execute the SQL query "SELECT id FROM membership WHERE json_typeof(roles) <> 'array'"
     And there should have 1 records in SQL result
     When I run the "identity:integrity:inspect" command
     Then the last run should fail

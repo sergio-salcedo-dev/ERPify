@@ -18,18 +18,6 @@ use Override;
 final readonly class FailingStoredIdentityIntegrity implements StoredIdentityIntegrity
 {
     #[Override]
-    public function roleValuesOutsideTheEnum(): array
-    {
-        throw StoredIdentityProbeFailed::uncountableResultFrom('identity_user.roles');
-    }
-
-    #[Override]
-    public function identitiesWithMalformedRoles(): int
-    {
-        throw StoredIdentityProbeFailed::uncountableResultFrom('identity_user.roles');
-    }
-
-    #[Override]
     public function identitiesWithAnUnreadableCredential(): int
     {
         throw StoredIdentityProbeFailed::uncountableResultFrom('identity_user.password_hash');

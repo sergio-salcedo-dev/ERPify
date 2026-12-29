@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Infrastructure\Security\DeactivatedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\LockedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
-use Erpify\Iam\Identity\Infrastructure\Security\SuspendedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\UniformLoginFailureListener;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -67,8 +66,6 @@ final class UniformLoginFailureListenerTest extends TestCase
      */
     public static function provideEveryFailureIsTheUniformUnauthorisedAnswerCases(): iterable
     {
-        yield 'suspended' => [new SuspendedAccountException()];
-
         yield 'deactivated' => [new DeactivatedAccountException()];
 
         yield 'locked' => [new LockedAccountException()];

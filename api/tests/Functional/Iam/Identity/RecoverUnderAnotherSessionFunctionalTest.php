@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Infrastructure\Http\CompletePasswordResetController;
 use Erpify\Iam\Identity\Infrastructure\Http\RedeemRecoverySecretController;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -69,7 +68,6 @@ final class RecoverUnderAnotherSessionFunctionalTest extends WebTestCase
             $this->person,
             'recovers-elsewhere@erpify.test',
             'the-password-they-forgot',
-            [Role::VIEWER->value],
         ));
         $this->entityManager->flush();
         $this->seatMember($this->person, self::MEMBER_OF);

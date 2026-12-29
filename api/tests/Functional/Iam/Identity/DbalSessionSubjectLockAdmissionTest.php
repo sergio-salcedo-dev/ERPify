@@ -9,11 +9,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -34,6 +36,8 @@ use Throwable;
 #[CoversClass(DbalSessionSubjectLock::class)]
 final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -57,7 +61,6 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
             $userId,
             \sprintf('admission-%s@erpify.test', \str_replace('-', '', $userId)),
             'hashed-password-placeholder',
-            [],
             $status->value,
         );
 
@@ -67,8 +70,9 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
             $this->entityManager->persist($user);
             $this->entityManager->flush();
             $this->entityManager->clear();
+            $this->seatMember($userId);
 
-            $admission = (new DbalSessionSubjectLock($this->connection))->holdForAdmission($userId);
+            $admission = $this->lock()->holdForAdmission($userId, FixedTenantContext::ORGANIZATION_ID);
         } finally {
             $this->connection->rollBack();
         }
@@ -95,7 +99,10 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            $admission = (new DbalSessionSubjectLock($this->connection))->holdForAdmission(Uuid::generate());
+            $admission = $this->lock()->holdForAdmission(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+            );
         } finally {
             $this->connection->rollBack();
         }
@@ -103,12 +110,59 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
         $this->assertSame(SubjectAdmission::Gone, $admission);
     }
 
+    /**
+     * What the organization being entered says of an active account: its member may work, a suspended one may not, and
+     * one of another organization alone is nobody there.
+     */
+    #[DataProvider('provideAnActiveAccountIsAdmittedAsTheOrganizationSaysCases')]
+    public function testAnActiveAccountIsAdmittedAsTheOrganizationSays(
+        string $organizationId,
+        string $status,
+        SubjectAdmission $expected,
+    ): void {
+        $userId = Uuid::generate();
+        $this->connection->beginTransaction();
+
+        try {
+            $this->entityManager->persist(
+                UserFixtureFactory::createWithPasswordHash($userId, $userId . '@erpify.test', 'unusable'),
+            );
+            $this->entityManager->flush();
+            $this->seatMember($userId, $organizationId, [], $status);
+
+            $admission = $this->lock()->holdForAdmission($userId, FixedTenantContext::ORGANIZATION_ID);
+        } finally {
+            $this->connection->rollBack();
+            $this->entityManager->clear();
+        }
+
+        $this->assertSame($expected, $admission);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, SubjectAdmission}>
+     */
+    public static function provideAnActiveAccountIsAdmittedAsTheOrganizationSaysCases(): iterable
+    {
+        [$here, $elsewhere] = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
+
+        yield 'a member' => [$here, 'ACTIVE', SubjectAdmission::Admissible];
+        yield 'a suspended member' => [$here, 'SUSPENDED', SubjectAdmission::Suspended];
+        yield 'a member of another alone' => [$elsewhere, 'ACTIVE', SubjectAdmission::Gone];
+    }
+
+    private function lock(): DbalSessionSubjectLock
+    {
+        $memberships = self::getContainer()->get(FindMembershipStanding::class);
+        $this->assertInstanceOf(FindMembershipStanding::class, $memberships);
+
+        return new DbalSessionSubjectLock($this->connection, $memberships);
+    }
+
     private function whatTheAggregateSays(User $user): SubjectAdmission
     {
         try {
             $user->ensureActive();
-        } catch (AccountSuspended) {
-            return SubjectAdmission::Suspended;
         } catch (AccountDeactivated) {
             return SubjectAdmission::Deactivated;
         } catch (Throwable $unexpected) {

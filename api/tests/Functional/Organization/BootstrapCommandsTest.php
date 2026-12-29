@@ -87,10 +87,10 @@ final class BootstrapCommandsTest extends KernelTestCase
         $this->assertInstanceOf(User::class, $admin);
         $adminId = $admin->getId();
         $this->assertNotNull($adminId);
-        $this->assertSame([Role::ADMIN], $admin->roles());
 
         $membership = $this->memberships->findByUserId($adminId);
         $this->assertInstanceOf(Membership::class, $membership);
+        $this->assertSame([Role::ADMIN], $membership->standing()->roles);
 
         $this->assertMembershipNamesTheProvisionedOrganization($membership->organizationId());
     }

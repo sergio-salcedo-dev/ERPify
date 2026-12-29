@@ -25,6 +25,9 @@ final class RecordingSessionSubjectLock implements SessionSubjectLock
      */
     public array $calls = [];
 
+    /** @var list<string> */
+    public array $organizationsAskedAbout = [];
+
     /** What {@see holdsLive()} answers: false plays an identity erased before the lock was granted. */
     public bool $live = true;
 
@@ -46,8 +49,9 @@ final class RecordingSessionSubjectLock implements SessionSubjectLock
     }
 
     #[Override]
-    public function holdForAdmission(string $userId): SubjectAdmission
+    public function holdForAdmission(string $userId, string $organizationId): SubjectAdmission
     {
+        $this->organizationsAskedAbout[] = $organizationId;
         $this->record($userId, 'holdForAdmission');
 
         return $this->admission;

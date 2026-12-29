@@ -7,7 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
 use Erpify\Iam\Session\Application\StartSession;
@@ -38,7 +37,10 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Two writer shapes: the explicit `FOR UPDATE` every status writer here takes, and a bare `UPDATE`, which holds
  * only `FOR NO KEY UPDATE` and is the one a `FOR KEY SHARE` hold would not wait for. Measured with the mint's hold
- * at `FOR KEY SHARE`, the bare-`UPDATE` cases never wait and mint an `ACTIVE` session for the walled identity.
+ * at `FOR KEY SHARE`, the bare-`UPDATE` case never waits and mints an `ACTIVE` session for the walled identity.
+ *
+ * A suspension is written on the membership, behind the identity's row: the lock is one for both, so it has the first
+ * shape only. A writer that skipped it would not be waited for, and the member's next request would refuse them.
  *
  * The reverse order — the login committing first — is driven through the real status change, whose revocation
  * then retires the session the login minted. The positive control logs in with nothing in the way.
@@ -123,7 +125,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
     #[DataProvider('provideALoginArrivingBehindAStatusWriteWaitsForItAndMeetsItsWallCases')]
     public function testALoginArrivingBehindAStatusWriteWaitsForItAndMeetsItsWall(
         string $shape,
-        IdentityStatus $status,
+        string $status,
         string $wall,
     ): void {
         [$process, $stdout, $stderr] = $this->writeInAnotherProcess($shape, $status);
@@ -146,19 +148,18 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
         $this->assertSame(0, $exitCode, 'the writing process exited cleanly: ' . $errors);
         $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode(), (string) $response->getContent());
         $this->assertStringContainsString('"type":"' . $wall . '"', (string) $response->getContent());
-        $this->assertSame($status->value, $this->identityStatus());
+        $this->assertSame($status, $this->statusShown());
         $this->assertSame(0, $this->sessionCount('ACTIVE'), 'no live session names the walled identity');
     }
 
     /**
-     * @return iterable<string, array{string, IdentityStatus, string}>
+     * @return iterable<string, array{string, string, string}>
      */
     public static function provideALoginArrivingBehindAStatusWriteWaitsForItAndMeetsItsWallCases(): iterable
     {
-        yield 'suspended under FOR UPDATE' => ['for-update', IdentityStatus::SUSPENDED, 'account-suspended'];
-        yield 'suspended by a bare UPDATE' => ['plain', IdentityStatus::SUSPENDED, 'account-suspended'];
-        yield 'deactivated under FOR UPDATE' => ['for-update', IdentityStatus::DEACTIVATED, 'account-deactivated'];
-        yield 'deactivated by a bare UPDATE' => ['plain', IdentityStatus::DEACTIVATED, 'account-deactivated'];
+        yield 'suspended under FOR UPDATE' => ['for-update', 'SUSPENDED', 'account-suspended'];
+        yield 'deactivated under FOR UPDATE' => ['for-update', 'DEACTIVATED', 'account-deactivated'];
+        yield 'deactivated by a bare UPDATE' => ['plain', 'DEACTIVATED', 'account-deactivated'];
     }
 
     /**
@@ -177,7 +178,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
         $this->enterOrganization();
         $this->service(ChangeUserStatus::class)->suspend($this->userId);
 
-        $this->assertSame(IdentityStatus::SUSPENDED->value, $this->identityStatus());
+        $this->assertSame('SUSPENDED', $this->statusShown());
         $this->assertSame(0, $this->sessionCount('ACTIVE'), 'no live session survives the suspension');
         $this->assertSame(1, $this->sessionCount('REVOKED'), 'the session the login minted was revoked');
     }
@@ -215,7 +216,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
      *
      * @return array{resource, resource, resource} the process, its stdout and its stderr
      */
-    private function writeInAnotherProcess(string $shape, IdentityStatus $status): array
+    private function writeInAnotherProcess(string $shape, string $status): array
     {
         $process = \proc_open(
             [
@@ -223,7 +224,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
                 __DIR__ . '/Fixtures/hold-and-suspend-identity.php',
                 $this->userId,
                 $shape,
-                $status->value,
+                $status,
             ],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
@@ -251,15 +252,15 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
     private function connectionParameters(): array
     {
         return \array_intersect_key(
-            $this->connection->getParams(),
+            $this->outsideConnection()->getParams(),
             \array_flip(['driver', 'host', 'port', 'user', 'password', 'dbname', 'charset', 'serverVersion']),
         );
     }
 
-    private function identityStatus(): string
+    private function statusShown(): string
     {
         $status = $this->outsideConnection()->fetchOne(
-            'SELECT status FROM identity_user WHERE id = CAST(:u AS UUID)',
+            'SELECT status FROM organization_people WHERE id = CAST(:u AS UUID)',
             ['u' => $this->userId],
         );
         $this->assertIsString($status);

@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -44,18 +43,9 @@ final class SecurityUserTest extends TestCase
         $this->assertNull($securityUser->getPassword());
     }
 
-    public function testMapsDomainRolesToPrefixedSymfonyRoles(): void
+    public function testCarriesNoRole(): void
     {
-        $securityUser = new SecurityUser(UserMother::create(roles: [Role::AUDIT_READER]));
-
-        $this->assertSame(['ROLE_AUDIT_READER'], $securityUser->getRoles());
-    }
-
-    public function testHasNoRolesWhenTheUserCarriesNone(): void
-    {
-        $securityUser = new SecurityUser(UserMother::create(roles: []));
-
-        $this->assertSame([], $securityUser->getRoles());
+        $this->assertSame([], (new SecurityUser(UserMother::create()))->getRoles());
     }
 
     public function testExposesTheWrappedUuidForAuditAttribution(): void

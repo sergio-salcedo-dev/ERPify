@@ -148,6 +148,7 @@ final class FulfilIdentityErasureCredentialArtefactTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 }

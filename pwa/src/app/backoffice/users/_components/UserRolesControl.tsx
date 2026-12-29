@@ -8,6 +8,7 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import { ChangeUserRoles } from "@/context/backoffice/user/application/ChangeUserRoles";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { ALL_ROLES, Role } from "@/context/shared/access/domain/Role";
+import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useCan } from "@/context/shared/access/application/useCan";
@@ -41,8 +42,8 @@ interface UserRolesControlProps {
 }
 
 /**
- * Role re-grant for an identity, gated by `users.changeRoles`. Offered in every lifecycle status: authorization
- * is orthogonal to the identity lifecycle, so a suspended or invited member's roles stay editable. The checkboxes
+ * Role re-grant for a member, gated by `users.changeRoles`. Offered to a suspended or invited one too, whose roles
+ * stay editable, and not where an invitation was withdrawn: the roles are the membership's, and there is none. The checkboxes
  * carry the COMPLETE target set (never a delta), pre-checked from the identity's current roles, so re-saving the
  * same set is a legitimate no-op. A 422 maps onto the `roles` field; every other failure (403 / 409 last-admin /
  * 429 spent proof budget) surfaces in the persistent {@link MutationError}.
@@ -123,6 +124,10 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
       handleHttpError(err);
     }
   };
+
+  if (user.status === UserStatus.REVOKED) {
+    return null;
+  }
 
   if (isOwnIdentity(session, user.id)) {
     return (

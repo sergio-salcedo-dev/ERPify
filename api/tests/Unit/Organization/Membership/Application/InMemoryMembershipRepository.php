@@ -7,7 +7,11 @@ namespace Erpify\Tests\Unit\Organization\Membership\Application;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Override;
+use Throwable;
 
 /**
  * In-memory {@see MembershipRepository} that records saves, so a test can assert which membership a use
@@ -30,10 +34,22 @@ final class InMemoryMembershipRepository implements MembershipRepository
     /** @var list<Membership> */
     public array $saved = [];
 
+    public int $saves = 0;
+
+    /** Set when a test is asserting where this table's row lock falls among other tables'. */
+    public ?LockOrderJournal $lockOrderJournal = null;
+
+    /** Raised by the read of a person's standings, as the driver raises it when the store does not answer. */
+    public ?Throwable $unreadable = null;
+
     #[Override]
     public function save(Membership $membership): void
     {
-        $this->saved[] = $membership;
+        ++$this->saves;
+
+        if (!\in_array($membership, $this->saved, true)) {
+            $this->saved[] = $membership;
+        }
     }
 
     /**
@@ -102,12 +118,47 @@ final class InMemoryMembershipRepository implements MembershipRepository
     }
 
     #[Override]
-    public function userIdsOf(string $organizationId): array
+    public function findInForUpdate(string $organizationId, string $userId): ?Membership
+    {
+        $this->lockOrderJournal?->locked(LockOrderJournal::MEMBERSHIP);
+
+        return \array_find(
+            $this->saved,
+            static fn (Membership $m): bool => 0 === \strcasecmp($m->userId(), $userId)
+                && 0 === \strcasecmp($m->organizationId(), $organizationId),
+        );
+    }
+
+    #[Override]
+    public function standingsOf(string $userId): array
+    {
+        if ($this->unreadable instanceof Throwable) {
+            throw $this->unreadable;
+        }
+
+        $standings = [];
+
+        foreach ($this->saved as $membership) {
+            if (0 === \strcasecmp($membership->userId(), $userId)) {
+                $standings[\strtolower($membership->organizationId())] = $membership->standing();
+            }
+        }
+
+        \ksort($standings);
+
+        return $standings;
+    }
+
+    #[Override]
+    public function administratorsOf(string $organizationId): array
     {
         $userIds = [];
 
         foreach ($this->saved as $membership) {
-            if (0 === \strcasecmp($membership->organizationId(), $organizationId)) {
+            if (
+                0 === \strcasecmp($membership->organizationId(), $organizationId)
+                && $membership->standing()->administers()
+            ) {
                 $userIds[] = $membership->userId();
             }
         }
@@ -115,5 +166,17 @@ final class InMemoryMembershipRepository implements MembershipRepository
         \sort($userIds);
 
         return $userIds;
+    }
+
+    /**
+     * Seeds a membership as if it had always been there: it counts as no save and leaves no event.
+     */
+    public function join(string $userId, string $organizationId, Role ...$roles): Membership
+    {
+        $membership = Membership::grant(Uuid::generate(), $userId, $organizationId, ...$roles);
+        $membership->pullDomainEvents();
+        $this->saved[] = $membership;
+
+        return $membership;
     }
 }

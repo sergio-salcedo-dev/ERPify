@@ -115,6 +115,7 @@ final class FulfilIdentityErasureEventStoreTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 
@@ -147,6 +148,7 @@ final class FulfilIdentityErasureEventStoreTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 
