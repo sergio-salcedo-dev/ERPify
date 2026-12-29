@@ -116,7 +116,7 @@
     },
     "moved": {
       "title": "This page is out of date",
-      "body": "In another tab you changed organization or renewed your access. What you have not saved here can no longer be saved: copy it if you need it, then load the page again.",
+      "body": "Your session changed or ended in another tab. What you have not saved here can no longer be saved: copy it if you need it, then load the page again. You may have to sign in.",
       "reload": "Load again"
     }
   }

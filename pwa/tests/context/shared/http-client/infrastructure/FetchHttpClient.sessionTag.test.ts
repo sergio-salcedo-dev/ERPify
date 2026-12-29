@@ -287,4 +287,37 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
 
     expect(currentSessionTag()).toBeNull();
   });
+
+  it.each([
+    ["401", () => new Response(null, { status: 401 })],
+    ["409", () => Response.json(STALE, { status: 409 })],
+  ])(
+    "takes a %s to what it sent before its own change of session for nothing about the page",
+    async (_status, late) => {
+      const { client, rememberSessionTag } = await fresh();
+      const { registerUnsavedWork } =
+        await import("@/context/shared/navigation/application/unsavedWork");
+      const { isMoveHeld } = await import("@/context/shared/navigation/application/heldMove");
+      rememberSessionTag("0123456789abcdef");
+      let answer!: (response: Response) => void;
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const list = client.get("/api/v1/backoffice/banks");
+
+      // What a password change does in the tab that asked for it.
+      rememberSessionTag("fedcba9876543210");
+      localStorage.setItem(MARK, String(Date.now()));
+      const release = registerUnsavedWork(() => true);
+      answer(late());
+      await expect(list).rejects.toMatchObject({ problem: { status: Number(_status) } });
+      expect(isMoveHeld()).toBe(false);
+      release();
+
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+      const current = client.get("/api/v1/backoffice/banks");
+      expect(replace).not.toHaveBeenCalled();
+      answer(late());
+      await current.catch(() => undefined);
+      expect(replace).toHaveBeenCalledTimes(1);
+    },
+  );
 });

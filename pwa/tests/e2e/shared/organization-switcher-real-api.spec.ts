@@ -134,11 +134,18 @@ test("a draft outlives the switch of another tab and a save the server refuses",
   await expect(other.getByTestId(TOPBAR)).toContainText(SECOND);
 });
 
-test("a switch whose answer is lost ends at the sign-in page, which says why", async ({
+test("a switch whose answer is lost ends at the sign-in page, which says why, and keeps the draft of another tab", async ({
   page,
+  context,
   playwright,
 }) => {
   await openInFirst(page);
+  await page.goto(`${BANKS}?actorId=0190`);
+  await expect(page.getByTestId(TOPBAR)).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`${BANKS}/new`);
+  const name = other.getByTestId("bank-form__name");
+  await name.fill("Banco sin guardar");
   await page.route("**/api/v1/sessions/switch-organization", async (route) => {
     // Sent from outside the browser, which therefore never gets the cookie of the new session.
     const { cookie = "" } = await route.request().allHeaders();
@@ -154,8 +161,13 @@ test("a switch whose answer is lost ends at the sign-in page, which says why", a
 
   await choose(page, SECOND);
 
-  await expect(page).toHaveURL(/\/login\?/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fbackoffice%2Fbanks&reason=access-unconfirmed$/);
   await expect(page.getByTestId("login-form__access-unconfirmed")).toBeVisible();
+
+  await expect(other.getByTestId("moved-session-notice")).toBeVisible();
+  await expect(name).toHaveValue("Banco sin guardar");
+  await other.getByTestId("moved-session-notice__reload").click();
+  await expect(other).toHaveURL(/\/login\?next=%2Fbackoffice%2Fbanks%2Fnew/);
 });
 
 test("a choice that is owed is asked, and answered goes on to the page asked for", async ({

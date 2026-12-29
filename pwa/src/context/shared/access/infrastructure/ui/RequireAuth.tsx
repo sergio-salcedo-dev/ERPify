@@ -6,6 +6,7 @@ import { useSession } from "../../application/useSession";
 import { AuthStatus } from "./AuthContext";
 import { SignInReason } from "../../domain/SignInReason";
 import { isReplacementUnconfirmed } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import { pathForMovedSession } from "@/context/shared/navigation/infrastructure/movedSession";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
@@ -41,13 +42,17 @@ export function RequireAuth({ children }: Readonly<{ children: ReactNode }>) {
     // preserved without pulling useSearchParams + a Suspense boundary into the
     // guard. safeInternalPath keeps a tampered target from becoming an open
     // redirect even though this one originates from our own routing.
+    const isUnconfirmed = isReplacementUnconfirmed();
+    // Nobody confirmed a change of organization, so the next session may be in the other one.
     const target = safeInternalPath(
-      `${globalThis.location.pathname}${globalThis.location.search}`,
+      isUnconfirmed
+        ? pathForMovedSession()
+        : `${globalThis.location.pathname}${globalThis.location.search}`,
       Routes.BACKOFFICE,
     );
     const destination = status === AuthStatus.UNAVAILABLE ? Routes.MAINTENANCE : Routes.LOGIN;
     const why =
-      status === AuthStatus.UNAUTHENTICATED && isReplacementUnconfirmed()
+      status === AuthStatus.UNAUTHENTICATED && isUnconfirmed
         ? `&reason=${SignInReason.ACCESS_UNCONFIRMED}`
         : "";
     router.replace(`${destination}?next=${encodeURIComponent(target)}${why}`);

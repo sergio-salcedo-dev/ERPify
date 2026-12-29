@@ -54,6 +54,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
   releaseDeparture();
 });
 
@@ -65,9 +66,9 @@ describe("RequireAuth", () => {
     render(guarded());
 
     expect(replace).toHaveBeenCalledWith(
-      `/login?next=${encodeURIComponent("/backoffice/users?page=2")}&reason=access-unconfirmed`,
+      // The query may name a record of the organization that was left.
+      `/login?next=${encodeURIComponent("/backoffice/users")}&reason=access-unconfirmed`,
     );
-    localStorage.clear();
   });
 
   it("replaces the route with /maintenance, carrying the blocked target, never /login", () => {

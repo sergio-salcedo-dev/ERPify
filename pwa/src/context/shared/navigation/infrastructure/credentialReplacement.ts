@@ -46,8 +46,8 @@ export function rememberCredentialReplacement(mark: number | null): void {
 
 /**
  * Called by the flows that put another session cookie in this browser while its tabs are open: a password change, a
- * completed reset, a second factor enabled, another organization. The cookie is shared, so a request another tab had in flight with the old one
- * is answered 401, and that is not "the session ended": the marker is what tells the tab.
+ * completed reset, a second factor enabled, another organization. The cookie is shared, so a request another tab had in
+ * flight with the old one is answered 401, and that is not "the session ended": the marker is what tells the tab.
  *
  * What another tab sends afterwards leaves with the new cookie and the tag of the session it was drawn for. A write, and
  * any request that carries a tag, is then refused as stale with a 409, which loads that tab again, or holds it while it
@@ -82,9 +82,10 @@ export function announceCredentialReplacement(
   writeInstant(ANNOUNCEMENT_KEY, now);
   return (outcome) => {
     if (outcome === ReplacementOutcome.REFUSED) writeInstant(ANNOUNCEMENT_KEY, null);
-    else markCredentialReplaced();
-    // Left beside the marker, it says that nobody confirmed the replacement.
-    if (outcome === ReplacementOutcome.UNKNOWN) writeInstant(ANNOUNCEMENT_KEY, now);
+    if (outcome === ReplacementOutcome.DONE) markCredentialReplaced();
+    // The announcement left beside the marker says that nobody confirmed the replacement. This page does not know what
+    // became of it either, so the marker is news to it as to any other.
+    if (outcome === ReplacementOutcome.UNKNOWN) writeInstant(STORAGE_KEY, Date.now());
   };
 }
 

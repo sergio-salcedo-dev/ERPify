@@ -62,7 +62,7 @@ By the director under the owner's delegation, 2026-12-29.
 | A 401 around the switch, in both orders, takes no tab to sign in | `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("401 before") |
 | A sign-out or a second switch, from any tab, waits for the switch; the chooser says signed out only when it is so | `sessionChange.test.ts`; `ApiSessionsRepository.test.ts`; `chooseOrganization.test.tsx`; `organization-switcher.spec.ts` ("two of them switch at once") |
 | Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
-| A draft survives a refused save, a 409 nobody clicked for and an open dialog | `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts` |
+| A draft survives a refused save, a 409 nobody clicked for, an open dialog and the end of the session in another tab | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts` |
 | The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |
 | The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher-real-api.spec.ts`, with the exact set of requests; `organization-switcher.spec.ts` ("A choice that is owed") |
 | Only a path inside the back office is gone on to | `chooseOrganization.test.tsx` |
@@ -79,4 +79,5 @@ gone, a late 401, fifty names. The other browser suite uses the people `make pwa
 ## Where the review layers ran
 
 Four reviews, the director's, read `10ad249b` on 2026-12-29. Their merged findings, fourteen items, are applied in the push
-after it, which no review has read.
+after it. Another review read `323c49ad`, with `025eef28` merged; its six findings are applied in what follows, which no
+review has read.

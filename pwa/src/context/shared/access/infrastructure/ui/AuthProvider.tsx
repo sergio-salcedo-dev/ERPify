@@ -15,6 +15,7 @@ import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { AuthContext, AuthStatus, type AuthContextValue } from "./AuthContext";
 import { SessionExpiryCurtain } from "./SessionExpiryCurtain";
 import {
+  holdForMovedSession,
   reloadForMovedSession,
   waitsForThePerson,
 } from "@/context/shared/navigation/infrastructure/movedSession";
@@ -243,6 +244,9 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       reloadForMovedSession();
       return false;
     }
+    // Without a session the guard takes the page away, and what somebody typed on it. It keeps what it already shows
+    // and gets nothing more: the server refuses whatever is asked from it.
+    if (held && !probe.session && holdForMovedSession()) return false;
     applyProbe(probe);
     return true;
   }, [resolveSession, applyProbe]);

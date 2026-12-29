@@ -19,11 +19,13 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 vi.mock("@/context/shared/observability/infrastructure", () => ({
   telemetry: { warn: vi.fn(), error: vi.fn() },
 }));
-const { reloadForMovedSession, waitsForThePerson } = vi.hoisted(() => ({
+const { holdForMovedSession, reloadForMovedSession, waitsForThePerson } = vi.hoisted(() => ({
+  holdForMovedSession: vi.fn(() => false),
   reloadForMovedSession: vi.fn(),
   waitsForThePerson: vi.fn(() => false),
 }));
 vi.mock("@/context/shared/navigation/infrastructure/movedSession", () => ({
+  holdForMovedSession,
   reloadForMovedSession,
   waitsForThePerson,
 }));

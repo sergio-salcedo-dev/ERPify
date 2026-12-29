@@ -407,12 +407,14 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
         options?.onUploadProgress,
         options?.onUploadSent,
       );
+      // Sent for the session this page had before it changed its own, whose end says nothing about the page now.
+      const isOfAnEarlierSession = tag !== null && tag !== currentSessionTag();
       rememberSessionTag(res.headers.get(SESSION_TAG_HEADER));
       const token = res.headers.get("X-Debug-Token");
       if (token) {
         this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
       }
-      if (res.status === HttpStatus.UNAUTHORIZED) {
+      if (res.status === HttpStatus.UNAUTHORIZED && !isOfAnEarlierSession) {
         // The 401 still travels back to its caller and still throws: the HTTP contract is
         // unchanged, so no caller has to learn a second failure shape. What stops the error UI
         // painting during the unload window is <SessionExpiryCurtain>, which reads the claim this
@@ -428,7 +430,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
       const raw = await readBody(res);
-      if (isRefusedAsStale(res, raw)) reloadForMovedSession();
+      if (!isOfAnEarlierSession && isRefusedAsStale(res, raw)) reloadForMovedSession();
       return { res, raw };
     } catch (cause) {
       if (options?.signal?.aborted) throw cause;
