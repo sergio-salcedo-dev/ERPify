@@ -15,6 +15,7 @@ use Erpify\Iam\Invitation\Infrastructure\Mail\InvitationLinkSuperseded;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Iam\Invitation\Application\SpyInvitationEmailSender;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
@@ -35,6 +36,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(CurrentTokenInvitationEmailSender::class)]
 final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string RECIPIENT = 'invitee@erpify.test';
 
     public function testALinkReplacedByAnotherProcessIsNotMailedEvenThoughThisProcessStillHoldsTheOldDigest(): void
@@ -44,7 +47,7 @@ final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCa
             $clock = $this->service(Clock::class, Clock::class);
             $first = SingleUseToken::mint($clock->now()->modify('+7 days'));
             $id = Uuid::generate();
-            $invitation = Invitation::create($id, Uuid::generate(), Uuid::generate(), $first->token);
+            $invitation = Invitation::create($id, $this->enterOrganization(), Uuid::generate(), $first->token);
             $invitation->markSent();
             $invitation->pullDomainEvents();
 
@@ -59,7 +62,7 @@ final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCa
                 ['hash' => $second->token->toHash(), 'id' => $id],
             );
 
-            $stale = $invitations->findById($id);
+            $stale = $entityManager->find(Invitation::class, $id);
             $this->assertInstanceOf(Invitation::class, $stale);
             $this->assertTrue(
                 $stale->verify($first->plaintext(), $clock->now()),

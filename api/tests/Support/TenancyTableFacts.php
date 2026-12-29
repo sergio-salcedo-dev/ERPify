@@ -24,6 +24,9 @@ final readonly class TenancyTableFacts
      *                                                                                       read and each row written
      *                                                                                       with the organization of
      *                                                                                       the connection
+     * @param list<string>                                       $provenKeyColumns           those a second policy, for
+     *                                                                                       reads alone, compares with
+     *                                                                                       the proven key
      * @param bool                                               $holdsSharedRows            whether the policy is the
      *                                                                                       one of a log some rows of
      *                                                                                       which belong to nobody
@@ -36,6 +39,7 @@ final readonly class TenancyTableFacts
         public ?bool $entityFixesOrganization,
         public bool $holdsRowsToOrganization,
         public bool $holdsSharedRows,
+        public array $provenKeyColumns = [],
     ) {
     }
 }

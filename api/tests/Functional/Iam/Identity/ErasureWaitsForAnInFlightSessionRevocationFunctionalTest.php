@@ -29,6 +29,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -63,6 +64,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b02';
 
@@ -118,7 +120,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
             'DELETE FROM event_store WHERE event_id = CAST(:id AS UUID) OR aggregate_id = CAST(:session AS UUID)',
             ['id' => $this->eventId, 'session' => $this->sessionId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM iam_session WHERE id = CAST(:id AS UUID)',
             ['id' => $this->sessionId],
         );
@@ -215,7 +217,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
         $session = Session::start(
             $this->sessionId,
             $this->subjectId,
-            self::ORGANIZATION_ID,
+            $this->seatOrganization(self::ORGANIZATION_ID),
             'phpunit',
             null,
             SystemClock::now()->add(new DateInterval('P7D')),
@@ -269,7 +271,8 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
     private function connectionParameters(): array
     {
         return \array_intersect_key(
-            $this->entityManager->getConnection()->getParams(),
+            // The owner's, because the process acts for no organization and the application's role shows it no session.
+            OwnerConnection::beside($this->entityManager->getConnection())->getParams(),
             \array_flip(['driver', 'host', 'port', 'user', 'password', 'dbname', 'charset', 'serverVersion']),
         );
     }
@@ -279,7 +282,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
      */
     private function scalar(string $sql, array $parameters): int
     {
-        $value = $this->outsideConnection()->fetchOne($sql, $parameters);
+        $value = OwnerConnection::beside($this->outsideConnection())->fetchOne($sql, $parameters);
         $this->assertIsNumeric($value);
 
         return (int) $value;

@@ -11,6 +11,7 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DbalMembe
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -45,8 +46,9 @@ final class DbalMembershipPersonReferencesTest extends KernelTestCase
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
+        // The source reads every organization's rows, on a connection no policy holds.
+        $this->entityManager = OwnerConnection::entityManagerBeside($entityManager);
+        $this->connection = $this->entityManager->getConnection();
     }
 
     public function testItListsTheUserAMembershipAdmits(): void

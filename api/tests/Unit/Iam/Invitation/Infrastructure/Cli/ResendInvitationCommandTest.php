@@ -13,6 +13,7 @@ use Erpify\Iam\Invitation\Infrastructure\Cli\ResendInvitationCommand;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
@@ -111,6 +112,7 @@ final class ResendInvitationCommandTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new RecordInvitationAudit($users, new RecordingAuditLogger(), new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         ));
 
         $tester = new CommandTester($command);

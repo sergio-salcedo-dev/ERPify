@@ -93,7 +93,7 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
         $this->outside = null;
 
         $connection = $this->service(Connection::class);
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
@@ -220,7 +220,7 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
 
     private function rowCount(string $sql, string $id): int
     {
-        $count = $this->service(Connection::class)->fetchOne($sql, ['id' => $id]);
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne($sql, ['id' => $id]);
         $this->assertIsNumeric($count);
 
         return (int) $count;

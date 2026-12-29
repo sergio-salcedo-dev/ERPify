@@ -1483,7 +1483,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       leaves the rest to the other administrators. Three distinct administrator identities can still spend all
       five, and then nobody resends that person over HTTP until the window refills. The invitee keeps the last
       link that was delivered, inside its three-day TTL; after a mail outage they hold none, because each 503 has
-      already rotated it. **Way round:** the console command `iam:invitation:resend <invitationId>`, which a shell
+      already rotated it. **Way round:** the console command `iam:invitation:resend <invitationId> --organization <id>`, which a shell
       operator runs and neither budget covers. Every resend that spent the budget is attributed
       (`INVITATION_RESENT`, `security`). **Revisit when** an operator reports a resend refused with 429 that they
       did not cause, or the console surfaces invitation resend to a role other than `ADMIN`. **Accepted:** not
@@ -3434,7 +3434,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       will.** The hard lock trips at 10 consecutive refused codes, and a code is evaluated only behind one of those
       credentials; the owner's own correct app code is then refused until a recovery code (mfa-3) or an administrative
       or console reset (mfa-4). The owner is told
-      from the identity maintenance tick, once per lock, and every other active administrator too when the identity
+      from the identity maintenance tick, once per lock, and every other active administrator of their organization too when the identity
       holds `ADMIN`; the lock itself is the wall that bounds guessing, so the denial is the price of the bound, not a
       defect of it. **Accepted risk — owner, 2026-11-29 (Da, hard lock), against no customer; reopen if a
       deployment shows locks tripped by anyone but the owner.**
@@ -3442,7 +3442,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       closed by mfa-5 (director under the owner's delegation, 2026-12-01).** The lift keeps the untold lock's instant
       (`identity_totp_factor.lifted_lock_untold_at`) until a notice reports it: the tick tells the owner in one
       past-tense mail that also stands for the refusals the code cleared, and alerts every other active administrator
-      of an `ADMIN`. Since mfa-7 the administrators' half lives in a row of its own, written by the refusal that
+      of the organization of an `ADMIN`. Since mfa-7 the administrators' half lives in a row of its own, written by the refusal that
       locked, which neither the lift nor a disable or reset deleting the factor reaches; nothing is sent after a
       disable's or a reset's commit any more. ADR `two-step-verification.md` D9, D10.
 - [ ] **The administrators' alert about a locked administrator is bounded, coarse and per-row.** A sign-in lockout of
@@ -3546,7 +3546,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       only when the caller holds a factor. A stolen session plus that administrator's password can therefore strip
       any member's factor and end the member's sessions. It buys the attacker nothing on its own — the target still
       needs the member's password to sign in — and it is loud: the owner is mailed that the factor was reset and the
-      sessions ended, every other active administrator (the caller included) is alerted when the target holds
+      sessions ended, every other active administrator of the organization (the caller included) is alerted when the target holds
       `ADMIN`, and `SECOND_FACTOR_RESET` names the actor. A member who is not an administrator triggers no alert to
       anyone but themselves. **Accepted — owner, 2026-11-30 (optional factor for everyone, no per-role requirement:
       SPEC non-goal); reopen if a role is ever required to hold a factor. ADR `two-step-verification.md` D6.**
@@ -3744,8 +3744,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `audit_log` and the four Documents tables are held by the database to the organization of the connection. What stays
-      outside it, by design or by what the platform allows:
+      `membership`, `iam_session`, `iam_invitation`, `audit_log` and the four Documents tables are held by the database
+      to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3755,9 +3755,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. The same goes for the setting that opens the audit rows of a person while they are erased. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password.** The retention prune and the reconcilers of the audit trail use it, and
-      the prune deletes with it. The Documents sweeps, alarms and person-reference sources read every organization's rows
-      with it and only select, which a test holds by making the connection read-only; the role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it.
+      The reconcilers, the list of the accounts of no organization and the Documents sweeps, alarms and person-reference
+      sources read every organization's rows with it and only select, which a test holds for the Documents ones by making
+      the connection read-only; the role itself may write. A gate refuses a holder that is not listed with its reason in
+      `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
       exports are running" tells the third to ask that others are.
       **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
@@ -3772,11 +3774,33 @@ mitigated state. Accepting one means recording who accepted it and against which
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
       **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
-      **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
-      **What reopens it:** a holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
+      **What reopens it:** a new holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
-      **Accepted by:** the director, under the owner's delegation, 2026-12-28. **Pending the owner**, who has not accepted it.
+      **Accepted by:** the director, under the owner's delegation, 2026-12-28; **pending the owner**, who has not accepted it.
+- [ ] **What the isolation of people, sessions and invitations does not hold (mt-8).**
+      **One proven id shows its rows whoever is in context.** A session, an invitation and a membership are each looked for
+      before the organization is known, so a policy for reads alone shows the rows of the session, the invitation or the
+      person the connection has proven. It neither writes nor locks. Code that proved an id a client chose would show that
+      row; the methods that may, and every caller with where its id comes from, are pinned by
+      `TenantContextOwnershipGateTest`, which cannot check that the reason is true. The one id a client does choose, the
+      invitation's in its link, answers nothing until the link's secret verifies.
+      **`identity_user` has no policy and will have none**: an identity belongs to a person and not to an organization.
+      The console's routes over people are held by the code, which asks for the members of the organization in context
+      before it reads anybody, and by the harness that sends each one another organization's person.
+      **An organization can tell an address another one knows from a fresh one**, once a second organization exists. The
+      answer and the mail are the same, and what it can look at afterwards is not: its list does not show the person,
+      its trail has no `USER_ROLES_GRANTED` for them, and the answer is about 4 ms faster (medians of 92.0 and 96.4 ms;
+      of a pair, the known one is the faster 70 times in 100). It learns that somebody else knows the address and not who. No second
+      organization can be registered before the story that closes the three (mt-12).
+      **The evidence of an erasure counts rows of every organization.** `GDPR_ERASURE_EXECUTED` belongs to the organization
+      that asked and states `sessions_deleted`, `memberships_deleted`, `invitations_deleted` and `anonymized_event_rows`,
+      each summed over all of them. No second organization can be created until they are bounded:
+      `identity:gdpr:erase-subject` is marked in `api/.tenant-entry-points`.
+      **Whether a person belongs to an organization is asked before an act's transaction and not again under its lock.** A
+      membership ends today with a withdrawal or an erasure alone, so nobody can leave between the two and stay elsewhere.
+      **What reopens it:** a second organization before mt-12 and mt-14; a new caller of a read by a proven key.
+      **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 
 ## 8. Deploy & verify
 

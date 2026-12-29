@@ -20,6 +20,8 @@ use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Invitation\Domain\Exception\RevocableInvitationNotFound;
 use Erpify\Kernel;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 require dirname(__DIR__, 5) . '/tools/phpunit/bootstrap.php';
@@ -48,6 +50,9 @@ try {
     } else {
         $revoke = $services->get(RevokeInvitation::class);
         assert($revoke instanceof RevokeInvitation);
+        $tenant = $services->get(ScopedTenantContext::class);
+        assert($tenant instanceof ScopedTenantContext);
+        $tenant->enter(FixedTenantContext::ORGANIZATION_ID);
 
         if ('revoke' === $side) {
             $revoke->revokeForInvitedUser($subject);

@@ -345,7 +345,7 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
         $session = Session::start(
             SessionId::generate()->toString(),
             $this->subjectId,
-            Uuid::generate(),
+            $this->seatOrganization(),
             'Late device',
             '203.0.113.7',
             SystemClock::now()->add(new DateInterval('P1D')),

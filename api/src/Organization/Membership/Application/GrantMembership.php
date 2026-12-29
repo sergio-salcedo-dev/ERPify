@@ -14,10 +14,10 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Binds a user to the installation's organization — the published entry point both user-onboarding paths, the
- * CLI bootstrap and invitation, funnel through, so a user is never onboarded without exactly one membership.
- * It resolves the single organization itself, so callers in other contexts stay unaware of the organization
- * aggregate and only depend on this one service.
+ * Binds a user to an organization — the published entry point both user-onboarding paths, the CLI bootstrap and
+ * invitation, funnel through, so a user is never onboarded without exactly one membership. An invitation names the
+ * organization that invites; the bootstrap has none to name and gets the installation's only one, so callers in other
+ * contexts stay unaware of the organization aggregate and only depend on this one service.
  */
 final readonly class GrantMembership
 {
@@ -28,6 +28,8 @@ final readonly class GrantMembership
     }
 
     /**
+     * For the installation's only organization.
+     *
      * @throws InvalidUuidException          when the user id is not a well-formed UUID
      * @throws OrganizationNotProvisioned    when no organization has been provisioned yet
      * @throws UserAlreadyMember             when the user already belongs to the organization
@@ -36,9 +38,19 @@ final readonly class GrantMembership
     public function grant(string $userId): Membership
     {
         Uuid::ensure($userId);
-
         $organization = $this->organizations->findTheOne() ?? throw new OrganizationNotProvisioned();
-        $organizationId = $organization->getId() ?? throw new OrganizationNotProvisioned();
+
+        return $this->grantIn($organization->getId() ?? throw new OrganizationNotProvisioned(), $userId);
+    }
+
+    /**
+     * @throws InvalidUuidException          when an id is not a well-formed UUID
+     * @throws UserAlreadyMember             when the user already belongs to an organization
+     * @throws MembershipCardinalityViolated when the store already holds several memberships for the user
+     */
+    public function grantIn(string $organizationId, string $userId): Membership
+    {
+        Uuid::ensure($userId);
 
         if ($this->memberships->findByUserId($userId) instanceof Membership) {
             throw new UserAlreadyMember($userId);

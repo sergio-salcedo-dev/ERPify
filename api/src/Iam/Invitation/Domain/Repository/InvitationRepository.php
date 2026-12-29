@@ -14,15 +14,17 @@ use UnexpectedValueException;
  * selector-verifier, so the id selects the row and the aggregate's {@see Invitation::verify()} checks the
  * secret. That keeps the token digest opaque (the value object never exposes a lookup-by-hash) and needs no
  * secondary index on the hash.
+ *
+ * An invitation belongs to the organization that sent it. Whoever acts for one names it and reaches no other's. Two
+ * methods take none: the link of a mail is opened before anybody is in context, so {@see organizationOf()} says whose
+ * it is and nothing else, and {@see deleteAllForInvitedUser()} is about a person, whom several may have invited.
  */
 interface InvitationRepository
 {
     public function save(Invitation $invitation): void;
 
-    public function findById(string $id): ?Invitation;
-
     /**
-     * The invitation as the database holds it NOW, not as this process last saw it. {@see findById()} may hand back
+     * The invitation as the database holds it NOW, not as this process last saw it. Any other read may hand back
      * an entity the unit of work already manages, which reflects what THIS process wrote and nothing a concurrent
      * one committed since; a caller deciding whether a token is still the live one has to read past that. Reloads
      * the managed state, so it must not be used while the caller holds unsaved changes to the same invitation.
@@ -35,12 +37,22 @@ interface InvitationRepository
      * (`ACCEPTED`) status and is rejected. A plain read cannot enforce single-use across two connections — the
      * status IS the gate, and it must be checked and flipped under a held lock. Must run inside a transaction.
      */
-    public function findByIdForUpdate(string $id): ?Invitation;
+    public function findByIdForUpdate(string $organizationId, string $id): ?Invitation;
 
     /**
-     * Every still-revocable invitation addressed to the user, under a pessimistic write lock. `SENT` is the
-     * only revocable state — `CREATED` has not been delivered and the three terminal states are spent — so the
-     * predicate is the filter, not a caller-side check.
+     * Which organization sent the invitation, or `null` when there is none with that id.
+     */
+    public function organizationOf(string $id): ?string;
+
+    /**
+     * Whether the organization ever invited the person, whatever became of the invitation.
+     */
+    public function hasInvited(string $organizationId, string $userId): bool;
+
+    /**
+     * Every still-revocable invitation of the organization addressed to the user, under a pessimistic write lock.
+     * `SENT` is the only revocable state — `CREATED` has not been delivered and the three terminal states are spent —
+     * so the predicate is the filter, not a caller-side check.
      *
      * The lock is what makes revoking several rows survivable under a concurrent accept. Without it the
      * invitee retiring one of them mid-flight would make the aggregate refuse its `SENT → REVOKED` transition
@@ -51,13 +63,13 @@ interface InvitationRepository
      *
      * @return list<Invitation>
      */
-    public function findSentByInvitedUserForUpdate(string $userId): array;
+    public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): array;
 
     /**
-     * Hard-deletes every invitation addressed to the user — whatever its status — and returns how many rows
-     * went. A terminal `ACCEPTED`, `REVOKED` or `EXPIRED` invitation still carries the invited person's id,
-     * so the lifecycle state does not change that the column is personal data and none of them may be spared.
-     * The row is deleted rather than scrubbed: it also holds a single-use credential digest, and there is no
+     * Hard-deletes every invitation addressed to the user — whichever organization sent it, whatever its status — and
+     * returns how many rows went. A terminal `ACCEPTED`, `REVOKED` or `EXPIRED` invitation still carries the invited
+     * person's id, so the lifecycle state does not change that the column is personal data and none of them may be
+     * spared. The row is deleted rather than scrubbed: it also holds a single-use credential digest, and there is no
      * meaning left in a delivery record for somebody who no longer exists.
      *
      * Unlike its sibling on the membership port this can remove several rows: nothing constrains a user to

@@ -18,7 +18,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | mt-8 | Identity plane, invitations and administrator invariants per organization | L | yes | mt-4, PR #1417 | none |
 | mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | none |
 | mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
-| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10 | none |
+| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10, mt-12, mt-14 | none |
 | mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | none |
 | mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
 | mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
@@ -28,15 +28,16 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
-table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after all of mt-5 to mt-10, and its second organization waits for mt-14.
-mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. mt-16 then mt-17 follow mt-11 and can run beside
-mt-12 to mt-14. mt-15 closes last.
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. After all of mt-5 to mt-10, mt-12, mt-14 and
+mt-11 are serial, in that order: neither of the first two needs a second organization outside tests, and mt-11, which
+registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-11. mt-15 closes last.
 
 **Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1, the clauses of its
 routes `until mt-N` in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
 installation, an unscoped context leaks nothing, so `main` is safe at every step. What refuses a second one today
 is `ProvisionOrganization`. mt-11, which makes it possible outside tests, therefore depends on every isolation
-story (mt-5 to mt-10) and refuses to provision one while any of the three lists holds an `unscoped` line.
+story (mt-5 to mt-10), on mt-12 and on mt-14, and refuses to provision one while any of the three lists holds a line that owes
+something: `unscoped`, `no policy until` or a probe's `until`.
 
 ## Acceptance per story
 
@@ -147,10 +148,11 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   an invitation of B, and every row the acceptance writes is B's.
 - The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
   administrator alerts go to the administrators of the locked person's organization.
-- `membership` gains its policy and loses `no policy until mt-8` in G1. A sign-in reads it before it knows the organization,
-  so that read has to be answered first: by the sweep's role it cannot be, since the server process has no credential for it.
+- `membership` gains its policy and loses the clause that owed it in G1. A sign-in reads it before it knows the
+  organization, so a second policy, for reads alone, shows the rows of the one id the caller has proven; the sweep's
+  role cannot serve it, since the server process has no credential for it. The same holds for a session and an invitation.
 - `iam_session` and `iam_invitation` gain the foreign key to `organization` and an index led by it, and lose their
-  `unscoped until mt-8` suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
+  owed suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
   revoke declare `--organization`. The two organization routes read
   `TenantContext` instead of `ResolveCallerOrganizationId`.
 - `make php.lint.credential-proof` stays green; the concurrency test that drains an organization to zero
@@ -186,6 +188,10 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   reader and a fact computed when the image is built, and proves it inside the prod image: a registry that is not
   found refuses, and never reads as empty.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
+- In G3 the debt sits on each probe (`method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12`) and not on
+  the line, so the refusal reads that `until` too. A test plants one and sees it refuse.
+- It does not ship before mt-12 nor mt-14, whose mark in G4 it would refuse on. Until then an organization can tell an address another one knows from a fresh one, by
+  its own list and its own trail, and the person invited there cannot join.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
   per-organization restore or export, installation-wide erasure ledger.
 
@@ -202,6 +208,28 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.
 - G3 gains a third seed: one person in both organizations. What inviting somebody another organization knows may write
   and change is mt-8's decision and holds here.
+- **Two clauses of `backoffice_invitation_create` are owed here** (`until mt-12`), both true from the day a second
+  organization exists: the link sent to a person another organization knows is refused as a dead one, and the inviting
+  organization's list does not show them. mt-11 waits for this story for that reason. The acceptance of such an invitation adds a membership and asks for no new password.
+- `iam_invitation.provisions_identity` says which invitation created the identity. Decide what it means once a person
+  holds a membership per organization, with three cases: A provisioned an identity and withdrew it while B holds a live
+  invitation to it, and A may neither erase nor change it under B's feet; that same identity is `REVOKED`, which today is
+  terminal, so B's invitation has to be able to be accepted all the same; and re-inviting an address this organization
+  already invited answers 422, which must not say more once the person belongs elsewhere.
+- The roles asked for in an invitation to a known person are not kept anywhere (roles live on the identity, which is not
+  the inviter's to change), and no audit row states them. They need a place on the invitation or on the membership.
+- **An organization cannot tell an address another one knows from a fresh one.** The answer and the mail are already the
+  same; three things are not. Acceptance, each with a test that invites one address of each kind and compares:
+  - its list shows both the same way: a pending invitation is listed from the invitation, with the address that was
+    typed, and nothing of the person until they accept. The address then lives in a second table, so its erasure and
+    `api/.person-reference-policy` are part of the story;
+  - its trail holds the same rows: today only a fresh address leaves `USER_ROLES_GRANTED`;
+  - the time to answer does not separate them. Measured over HTTP, 200 of each and three runs: medians of 92.0 ms known
+    and 96.4 ms fresh, and of a pair the known one is the faster 70 times in 100. The difference is the rows only the
+    fresh one writes, so writing the same ones is expected to close it: measure it again.
+- **Whether a person belongs to the organization is asked again under the lock.** Today every act asks before its
+  transaction, which is enough while a person has one membership that ends with a withdrawal or an erasure. Once a person
+  can leave one organization and stay in another, an act that had asked would go on over somebody who is no longer its own.
 
 ### mt-13. PWA switcher
 
@@ -217,8 +245,10 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - Acceptance: a person in A and B is removed from A; no row of A names them; B's rows, their sign-in and their
   second factor are intact; the reconciler reports zero for both.
 - The evidence of an erasure (`GDPR_ERASURE_EXECUTED`) counts the rows of the organization that reads it and no
-  others; the installation's total, where somebody needs it, goes to the operator's log. The mark of
-  `identity:gdpr:erase-subject` in G4 goes with it.
+  others: the sessions, memberships, invitations, events and audit rows. The installation's total, where somebody needs
+  it, goes to the operator's log. The mark of `identity:gdpr:erase-subject` in G4 goes with it.
+- Removing a person locks what every act on a person asks for, so an act that began before the removal either finishes
+  first or finds nobody. Test: two processes, in both orders.
 - `api/.person-reference-policy`, `api/.audit-resource-types` and the audit ADR updated; the route is
   `credential-affecting`.
 

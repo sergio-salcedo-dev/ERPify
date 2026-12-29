@@ -7,15 +7,15 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 use Doctrine\DBAL\Driver\Connection;
 
 /**
- * Keeps the settings the policies read equal to the organization of the work in flight, and to the people an erasure is
- * reaching, by comparing what the server holds with them before
- * every statement instead of setting it when a unit of work starts and clearing it when one ends.
+ * Keeps the settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in flight,
+ * its organization, its proven key and the people it erases, by comparing them before every statement instead of
+ * setting them when a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
- * ran, an exception or a killed handler leaves nothing behind: the value may still be on the idle connection, and
+ * ran, an exception or a killed handler leaves nothing behind: a value may still be on the idle connection, and
  * no statement can run under it.
  *
- * It is a session setting because most reads run outside a transaction, where `SET LOCAL` has no effect. PostgreSQL
+ * They are session settings because most reads run outside a transaction, where `SET LOCAL` has no effect. PostgreSQL
  * undoes a session setting changed inside a transaction when that transaction, or the savepoint it was changed
  * under, is rolled back, so what the server holds is unknown after any end of one and is sent again. The same is
  * true of a new connection, whose state is a new instance of this class.
@@ -28,6 +28,8 @@ use Doctrine\DBAL\Driver\Connection;
 final class RowSecuritySetting
 {
     public const string NAME = 'app.organization_id';
+
+    public const string PROVEN_KEY = 'app.proven_key';
 
     public const string ERASED_PEOPLE = 'app.erased_people';
 
@@ -43,12 +45,8 @@ final class RowSecuritySetting
      */
     private const string UNWINDS = '/^' . self::LEAD . 'ROLLBACK\b[^;]*;?\s*$/is';
 
-    /**
-     * What the server is known to hold, or `null` when that is not known.
-     *
-     * @var array{string, string}|null the organization and the people being erased
-     */
-    private ?array $held = null;
+    /** @var array<string, string> what the server is known to hold, by setting; one that is not known is absent */
+    private array $held = [];
 
     public function __construct(
         private readonly Connection $connection,
@@ -62,27 +60,33 @@ final class RowSecuritySetting
             return;
         }
 
-        $wanted = [$this->organization->current(), $this->organization->erasedPeople()];
+        $wanted = [
+            self::NAME => $this->organization->current(),
+            self::PROVEN_KEY => $this->organization->provenKey(),
+            self::ERASED_PEOPLE => $this->organization->erasedPeople(),
+        ];
+        $moved = \array_diff_assoc($wanted, $this->held);
 
-        if ($wanted === $this->held) {
+        if ([] === $moved) {
             return;
         }
 
-        $this->held = null;
-        // One round trip for both, because both are unknown after every end of a transaction.
-        $this->connection->exec(\sprintf(
-            'SET %s = %s; SET %s = %s',
-            self::NAME,
-            $this->connection->quote($wanted[0]),
-            self::ERASED_PEOPLE,
-            $this->connection->quote($wanted[1]),
-        ));
+        $this->held = [];
+        $this->connection->exec(\implode('; ', \array_map(
+            fn (string $name, string $value): string => \sprintf(
+                'SET %s = %s',
+                $name,
+                $this->connection->quote($value),
+            ),
+            \array_keys($moved),
+            $moved,
+        )));
         $this->held = $wanted;
     }
 
     public function forget(): void
     {
-        $this->held = null;
+        $this->held = [];
     }
 
     public function forgetAfter(string $sql): void

@@ -54,8 +54,14 @@ final readonly class ProbingMembershipRepository implements MembershipRepository
     }
 
     #[Override]
-    public function findByOrganizationId(string $organizationId): array
+    public function includes(string $organizationId, string $userId): bool
     {
-        return $this->inner->findByOrganizationId($organizationId);
+        return $this->inner->includes($organizationId, $userId);
+    }
+
+    #[Override]
+    public function userIdsOf(string $organizationId): array
+    {
+        return $this->inner->userIdsOf($organizationId);
     }
 }

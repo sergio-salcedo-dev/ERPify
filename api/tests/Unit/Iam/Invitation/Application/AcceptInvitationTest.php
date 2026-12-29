@@ -16,6 +16,7 @@ use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +37,7 @@ use Throwable;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(AcceptInvitation::class)]
 final class AcceptInvitationTest extends TestCase
@@ -50,10 +52,13 @@ final class AcceptInvitationTest extends TestCase
 
     private int $kdfRuns = 0;
 
+    private RecordingOrganizationScope $scope;
+
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
+        $this->scope = new RecordingOrganizationScope();
     }
 
     #[Test]
@@ -67,6 +72,7 @@ final class AcceptInvitationTest extends TestCase
 
         $accepted = $this->useCase($invitations, $users, $eventBus)->accept($token, $this->password());
 
+        $this->assertSame([self::ORG_ID], $this->scope->entered, 'it acts for the organization that invites');
         $this->assertSame(1, $this->kdfRuns);
         $this->assertSame(self::USER_ID, $accepted->userId);
         $this->assertSame(UserMother::DEFAULT_EMAIL, $accepted->email);
@@ -295,6 +301,38 @@ final class AcceptInvitationTest extends TestCase
         $this->assertSame([], $eventBus->publishedEvents);
     }
 
+    /**
+     * The person had an identity and a password when somebody else invited them, so the link neither replaces the one
+     * nor makes them a member: it answers as an unknown one, before it spends anything on the password.
+     */
+    #[Test]
+    public function aLinkSentToSomebodyWhoWasAlreadyHereAnswersAsAnUnknownOne(): void
+    {
+        $generated = SingleUseToken::mint($this->future());
+        $invitation = Invitation::toKnownIdentity(
+            self::INVITATION_ID,
+            self::ORG_ID,
+            self::USER_ID,
+            $generated->token,
+        );
+        $invitation->markSent();
+        $user = UserMother::create(self::USER_ID);
+        $users = new InMemoryUserRepository($user);
+        $eventBus = new RecordingEventBus();
+
+        try {
+            $this->useCase(new InMemoryInvitationRepository($invitation), $users, $eventBus)
+                ->accept(self::INVITATION_ID . '.' . $generated->plaintext(), $this->password())
+            ;
+            $this->fail('the link was accepted');
+        } catch (InvalidToken) {
+            $this->assertSame(0, $this->kdfRuns);
+            $this->assertSame([], $users->saved);
+            $this->assertSame(InvitationStatus::SENT, $invitation->status());
+            $this->assertSame([], $eventBus->publishedEvents);
+        }
+    }
+
     private function useCase(
         InMemoryInvitationRepository $invitations,
         InMemoryUserRepository $users,
@@ -306,6 +344,7 @@ final class AcceptInvitationTest extends TestCase
             $eventBus,
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
+            $this->scope,
         );
     }
 

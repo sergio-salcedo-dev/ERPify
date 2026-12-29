@@ -222,9 +222,10 @@ final class UserEraseFunctionalTest extends WebTestCase
     private function resetSubject(): void
     {
         $connection = $this->functionalConnection();
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = :id', ['id' => self::TARGET_ID]);
-        OwnerConnection::beside($connection)->delete('audit_log', ['id' => self::SEEDED_AUDIT_ID]);
-        OwnerConnection::beside($connection)->executeStatement(
+        $owner = OwnerConnection::beside($connection);
+        $owner->executeStatement('DELETE FROM iam_session WHERE user_id = :id', ['id' => self::TARGET_ID]);
+        $owner->delete('audit_log', ['id' => self::SEEDED_AUDIT_ID]);
+        $owner->executeStatement(
             'DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)',
             ['id' => self::TARGET_ID],
         );
@@ -246,6 +247,7 @@ final class UserEraseFunctionalTest extends WebTestCase
         );
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember(self::TARGET_ID);
     }
 
     private function seedSubjectAuditRow(): void

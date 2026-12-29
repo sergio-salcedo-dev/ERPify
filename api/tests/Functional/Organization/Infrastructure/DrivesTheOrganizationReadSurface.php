@@ -14,6 +14,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use JsonException;
 use Override;
@@ -35,8 +36,6 @@ use Symfony\Component\HttpFoundation\Request;
 trait DrivesTheOrganizationReadSurface
 {
     use AuthenticatesFunctionalRequests;
-
-    private const string MEMBERS = '/api/v1/organization/members';
 
     private const string OWN_ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
 
@@ -83,8 +82,12 @@ trait DrivesTheOrganizationReadSurface
 
     private function signInAsAdministratorOf(string $organizationId): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, $organizationId);
+        $this->authenticateAs(
+            $this->client,
+            self::FUNCTIONAL_ADMIN_EMAIL,
+            [Role::ADMIN->value],
+            $organizationId,
+        );
     }
 
     /**
@@ -125,16 +128,14 @@ trait DrivesTheOrganizationReadSurface
         $entityManager = $this->entityManager();
         $entityManager->persist(UserFixtureFactory::create($userId, $email, 'seed-password', $roles, $status));
         $entityManager->flush();
-        $entityManager->persist(Membership::grant(Uuid::generate(), $userId, $organizationId));
-        $entityManager->flush();
-    }
-
-    private function admitTheCallerTo(string $email, string $organizationId): void
-    {
-        $entityManager = $this->entityManager();
-        $entityManager->persist(Membership::grant(Uuid::generate(), $this->userIdOf($email), $organizationId));
-        $entityManager->flush();
-        $entityManager->clear();
+        $this->rowSecurity()->actingFor($organizationId, static function () use (
+            $entityManager,
+            $userId,
+            $organizationId,
+        ): void {
+            $entityManager->persist(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            $entityManager->flush();
+        });
     }
 
     private function userIdOf(string $email): string
@@ -154,7 +155,7 @@ trait DrivesTheOrganizationReadSurface
     {
         $connection = $this->connection();
 
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM membership WHERE organization_id IN (CAST(:own AS UUID), CAST(:other AS UUID)) '
             . 'OR user_id IN (SELECT id FROM identity_user WHERE email IN (:admin, :user))',
             [
@@ -168,6 +169,14 @@ trait DrivesTheOrganizationReadSurface
             'DELETE FROM identity_user WHERE email LIKE :pattern',
             ['pattern' => self::SEEDED_EMAIL_PATTERN],
         );
+
+        foreach (['iam_session', 'audit_log'] as $table) {
+            OwnerConnection::beside($connection)->executeStatement(
+                "DELETE FROM {$table} WHERE organization_id IN (CAST(:own AS UUID), CAST(:other AS UUID))",
+                ['own' => self::OWN_ORGANIZATION_ID, 'other' => self::OTHER_ORGANIZATION_ID],
+            );
+        }
+
         $connection->executeStatement(
             'DELETE FROM organization WHERE id IN (CAST(:own AS UUID), CAST(:other AS UUID))',
             ['own' => self::OWN_ORGANIZATION_ID, 'other' => self::OTHER_ORGANIZATION_ID],

@@ -115,18 +115,6 @@
   invoke_dev_with: >-
     Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-10). Prove isolation at the hub,
     not with a mock. Run make pwa.quality for the subscription change.
-- id: "mt-11"
-  title: Provision further organizations, two-organization fixtures and the operations record
-  description: >-
-    Let organization:provision create a second organization and its first administrator, seed two
-    organizations in the fixtures and record the backup, restore and export residuals (CAP-7).
-  done_checkpoint: true
-  invoke_dev_with: >-
-    OQ-8 is answered: this story owns the use case and the command line, which also bootstraps; the screen is
-    mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). Needs every
-    isolation story (mt-5 to mt-10). The use case, not only the command, refuses while any of the three
-    registries (tables, routes, entry points) lists anything unscoped. Residuals go to
-    PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
 - id: "mt-12"
   title: Several memberships per person and roles per membership
   description: >-
@@ -161,6 +149,18 @@
     remains or when the person asks. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-14). Every
     person-reference source, the audit resource registry and the erasure acceptance scenario are in
     scope; the other organization's rows and the person's sign-in must be proven intact.
+- id: "mt-11"
+  title: Provision further organizations, two-organization fixtures and the operations record
+  description: >-
+    Let organization:provision create a second organization and its first administrator, seed two
+    organizations in the fixtures and record the backup, restore and export residuals (CAP-7).
+  done_checkpoint: true
+  invoke_dev_with: >-
+    OQ-8 is answered: this story owns the use case and the command line, which also bootstraps; the screen is
+    mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). Needs every
+    isolation story (mt-5 to mt-10), mt-12 and mt-14. The use case, not only the command, refuses while any of the three
+    registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Residuals go to
+    PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
 - id: "mt-16"
   title: Platform operator principal
   description: >-

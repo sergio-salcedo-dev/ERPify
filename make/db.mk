@@ -33,8 +33,13 @@ db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay pr
 	@$(SYMFONY_DB_OWNER) hautelook:fixtures:load --no-interaction --purge-with-truncate
 	@$(SYMFONY) event:projection:rebuild --all
 
-db.drop: ## Drop DB (destructive)
+# The schema tool drops tables and sequences and leaves every function a migration created, so a `CREATE FUNCTION` in
+# one would stop the next `db.migrate` at a function that already exists. What an extension owns is the extension's.
+DROP_FUNCTIONS_SQL := DO 'DECLARE found record; BEGIN FOR found IN SELECT p.oid::regprocedure AS name FROM pg_proc p WHERE p.pronamespace = ''public''::regnamespace AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = ''pg_proc''::regclass AND d.objid = p.oid AND d.deptype = ''e'') LOOP EXECUTE format(''DROP ROUTINE IF EXISTS %s CASCADE'', found.name); END LOOP; END'
+
+db.drop: ## Drop every table, sequence and function (destructive)
 	@$(SYMFONY_DB_OWNER) doctrine:schema:drop --force --full-database --no-interaction
+	@$(SYMFONY_DB_OWNER) dbal:run-sql "$(DROP_FUNCTIONS_SQL)"
 
 db.reset: db.drop db.migrate db.load.fixtures ## Drop DB → migrate → fixtures (destructive)
 

@@ -18,6 +18,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Uid\Uuid;
@@ -46,8 +47,8 @@ trait AuthenticatesFunctionalRequests
     private const string FUNCTIONAL_SESSION_BAG_KEY = 'iamSessionId';
 
     /**
-     * The organization the minted session is admitted under. The session references it with no physical FK, but the
-     * tenant-owned rows its requests write have one, so its row is seated with the session.
+     * The organization the minted session is admitted under, and its user a member of: both name its row, which is
+     * seated with them.
      */
     private const string FUNCTIONAL_ORGANIZATION_ID = FixedTenantContext::ORGANIZATION_ID;
 
@@ -57,6 +58,8 @@ trait AuthenticatesFunctionalRequests
      * @var array<string, string>
      */
     private array $parkedAdministratorRoles = [];
+
+    private ?string $seatedSessionId = null;
 
     private function authenticateClient(KernelBrowser $client): void
     {
@@ -135,8 +138,12 @@ trait AuthenticatesFunctionalRequests
      *
      * @param list<string> $roleValues the roles the seated user must carry
      */
-    private function authenticateAs(KernelBrowser $client, string $email, array $roleValues): void
-    {
+    private function authenticateAs(
+        KernelBrowser $client,
+        string $email,
+        array $roleValues,
+        string $organizationId = self::FUNCTIONAL_ORGANIZATION_ID,
+    ): void {
         $container = static::getContainer();
 
         $users = $container->get(UserRepository::class);
@@ -162,7 +169,11 @@ trait AuthenticatesFunctionalRequests
         }
 
         $client->loginUser(new SecurityUser($user), 'main');
-        $this->seatRegistrySession($client, $user->getId() ?? throw new RuntimeException('Functional user has no id.'));
+        $this->seatRegistrySession(
+            $client,
+            $user->getId() ?? throw new RuntimeException('Functional user has no id.'),
+            $organizationId,
+        );
     }
 
     /**
@@ -205,8 +216,11 @@ trait AuthenticatesFunctionalRequests
      * the functional user and stash its correlation in the session the login seated the token in — the same
      * coupling real login's minting writes.
      */
-    private function seatRegistrySession(KernelBrowser $client, string $userId): void
-    {
+    private function seatRegistrySession(
+        KernelBrowser $client,
+        string $userId,
+        string $organizationId = self::FUNCTIONAL_ORGANIZATION_ID,
+    ): void {
         $container = static::getContainer();
         $sessions = $container->get(SessionRepository::class);
         self::assertInstanceOf(SessionRepository::class, $sessions);
@@ -218,13 +232,13 @@ trait AuthenticatesFunctionalRequests
         $clock = $container->get(Clock::class);
         self::assertInstanceOf(Clock::class, $clock);
 
-        $this->seatOrganization(self::FUNCTIONAL_ORGANIZATION_ID);
+        $this->seatMember($userId, $organizationId);
 
         $sessionId = SessionId::generate();
         $session = Session::start(
             $sessionId->toString(),
             $userId,
-            self::FUNCTIONAL_ORGANIZATION_ID,
+            $organizationId,
             'Functional test client',
             '127.0.0.1',
             $clock->now()->add(new DateInterval('P1D')),
@@ -232,6 +246,7 @@ trait AuthenticatesFunctionalRequests
         $session->pullDomainEvents();
 
         $sessions->save($session);
+        $this->seatedSessionId = $sessionId->toString();
 
         $httpSession = $client->getSession();
 
@@ -239,5 +254,16 @@ trait AuthenticatesFunctionalRequests
             $httpSession->set(self::FUNCTIONAL_SESSION_BAG_KEY, $sessionId->toString());
             $httpSession->save();
         }
+    }
+
+    /**
+     * What became of the session the client was last seated with, told apart from one a request minted in its place.
+     */
+    private function statusOfTheSeatedSession(): mixed
+    {
+        return OwnerConnection::beside($this->functionalConnection())->fetchOne(
+            'SELECT status FROM iam_session WHERE id = CAST(:id AS uuid)',
+            ['id' => $this->seatedSessionId],
+        );
     }
 }

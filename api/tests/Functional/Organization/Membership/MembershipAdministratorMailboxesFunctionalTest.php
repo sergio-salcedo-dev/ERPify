@@ -6,11 +6,10 @@ namespace Erpify\Tests\Functional\Organization\Membership;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Membership\Infrastructure\MembershipAdministratorMailboxes;
 use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use Erpify\Shared\Mailer\Application\OrganizationAdministratorMailboxes;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -63,9 +62,7 @@ final class MembershipAdministratorMailboxesFunctionalTest extends KernelTestCas
         $this->service(UserRepository::class)->save(
             UserFixtureFactory::createWithPasswordHash($userId, $email, 'unusable', $roles, $status),
         );
-        $this->service(MembershipRepository::class)->save(
-            Membership::grant(Uuid::generate(), $userId, $organizationId),
-        );
+        $this->seatMember($userId, $organizationId);
 
         return $email;
     }
@@ -75,6 +72,9 @@ final class MembershipAdministratorMailboxesFunctionalTest extends KernelTestCas
      */
     private function mailboxesOf(string $organizationId): array
     {
+        $context = $this->service(ScopedTenantContext::class);
+        $context->enter($organizationId);
+
         return \array_map(
             static fn (NotificationRecipient $recipient): string => $recipient->email,
             $this->service(OrganizationAdministratorMailboxes::class)->of($organizationId),

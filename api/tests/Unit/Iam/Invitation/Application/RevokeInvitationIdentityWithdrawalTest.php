@@ -15,6 +15,7 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Token\Domain\SingleUseToken;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -180,6 +181,7 @@ final class RevokeInvitationIdentityWithdrawalTest extends TestCase
                 new RecordingAuditLogger(),
                 new InlineTransactionManager(),
             ),
+            new FixedTenantContext(self::ORG_ID),
         );
     }
 

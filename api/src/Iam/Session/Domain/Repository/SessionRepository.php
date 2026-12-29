@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Session\Domain\Repository;
 
-use DateTimeImmutable;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
 use UnexpectedValueException;
@@ -17,6 +16,10 @@ use UnexpectedValueException;
  * invisible to the gate and to "my sessions" without any sweeper writing a transition. The bulk revocations run
  * as directed UPDATEs (no aggregate hydration), which is why they live on the port rather than looping the
  * aggregate.
+ *
+ * A session belongs to the organization its person was admitted to, and a person may hold sessions of several. The
+ * methods that take a person reach every one of them; {@see save()} writes for the session's own organization, and
+ * {@see findActiveById()} answers whichever organization the session is of, because that is how a request learns it.
  *
  * EVERY method here converts a store-connection FAILURE into a domain {@see
  * \Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable} (→ 503) so the gate can fail closed rather than
@@ -75,9 +78,9 @@ interface SessionRepository
     public function findByUserId(string $userId): array;
 
     /**
-     * Takes a row lock on every `status = ACTIVE` session of the user, in ascending id order, and returns the
-     * ids it holds. MUST run inside a transaction — the locks are held until it ends, and outside one they
-     * would be released by the same statement that took them.
+     * Takes a row lock on every `status = ACTIVE` session of the user, organization by organization in ascending
+     * id order and in ascending id order within each, and returns the ids it holds. MUST run inside a transaction — the
+     * locks are held until it ends, and outside one they would be released by the same statement that took them.
      *
      * It exists so that "revoke the others" can be decided on a set nobody else can move until the decision
      * commits. The bulk UPDATE alone cannot give that: it never reads the row it spares, so two concurrent
@@ -86,14 +89,14 @@ interface SessionRepository
      * row revoked when it wakes, and can act on that instead of on what it saw when it was admitted.
      *
      * The selection is the lifecycle half of admissibility alone, exactly the set the bulk revocations flip:
-     * an expired-but-`ACTIVE` row is locked as it is revoked. The order is total — `id` is the primary key —
-     * which is what keeps two lockers of one user's set from waiting on each other in a cycle. That holds only
-     * while every multi-row writer of a user's active sessions takes this lock BEFORE its bulk statement, whose
-     * own scan meets equal index keys in heap order, not id order: the two "revoke the others" paths, the
-     * revoke-everything teardown and the erasure purge all do. Two writers stay outside it, each named rather
-     * than silently exempt — revoking one session by id holds a single row and cannot close a cycle, and the
-     * retention sweep deletes across every user in one unordered statement, the exposure its own docblock
-     * accepts; either one losing a deadlock surfaces as a retryable 503 and loses nothing.
+     * an expired-but-`ACTIVE` row is locked as it is revoked. The order is total — `id` is the primary key,
+     * and a session never changes organization — which is what keeps two lockers of one user's set from waiting on each
+     * other in a cycle. That holds only while every multi-row writer of a user's active sessions takes this lock BEFORE
+     * its bulk statement, whose own scan meets equal index keys in heap order, not id order: the two "revoke the
+     * others" paths, the revoke-everything teardown and the erasure purge all do. Two writers stay outside it, each
+     * named rather than silently exempt — revoking one session by id holds a single row and cannot close a cycle, and
+     * the retention sweep deletes across every user in one unordered statement, the exposure its own docblock accepts;
+     * either one losing a deadlock surfaces as a retryable 503 and loses nothing.
      *
      * @throws \Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable when the store is unreachable
      *
@@ -141,28 +144,4 @@ interface SessionRepository
      * @throws UnexpectedValueException                                     when the store yields no affected-row count
      */
     public function deleteAllForUser(string $userId): int;
-
-    /**
-     * Hard-deletes the rows that have outlived the registry's retention floor: sessions revoked before
-     * `$revokedBefore`, and sessions whose `expiresAt` fell before `$expiredBefore`.
-     *
-     * Two thresholds rather than one, because the two kinds of dead row are dated by different columns and
-     * their windows answer different questions: a revoked row is dead from the instant it was revoked, while
-     * an unrevoked one is only dead once its absolute expiry is far enough behind it. **A row goes when the
-     * FIRST of its applicable windows elapses**, which is why only the revocation branch names a status:
-     * revocation is a decision, so it applies to rows carrying that state, while expiry is a property of the
-     * row's own clock and applies to every row. The alternative — judging a revoked row by `revokedAt` alone —
-     * lets a revocation lengthen the life of a row that lapsed months earlier, since the bulk revocations
-     * stamp `revokedAt = now` on rows already past their expiry.
-     *
-     * This is the routine retention floor and NOT the erasure path: a GDPR erasure calls
-     * {@see deleteAllForUser()}, immediately and inside its own transaction. Idempotent — a second pass at the
-     * same instant finds nothing left and returns 0.
-     *
-     * @throws \Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable when the store is unreachable
-     * @throws UnexpectedValueException                                     when the store yields no affected-row count
-     *
-     * @return int the number of rows removed
-     */
-    public function deleteRetired(DateTimeImmutable $revokedBefore, DateTimeImmutable $expiredBefore): int;
 }

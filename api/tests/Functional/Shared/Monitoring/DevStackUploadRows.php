@@ -119,8 +119,14 @@ final class DevStackUploadRows
     public static function forgetSession(string $sessionId): void
     {
         $rows = new self();
-        $rows->connection()->executeStatement('DELETE FROM iam_session WHERE id = :id', ['id' => $sessionId]);
+        $forgotten = $rows->connection()->executeStatement('DELETE FROM iam_session WHERE id = :id', [
+            'id' => $sessionId,
+        ]);
         $rows->connection()->close();
+
+        if (1 !== $forgotten) {
+            throw new RuntimeException("The probe's own session was not found, so it was left behind.");
+        }
     }
 
     /**

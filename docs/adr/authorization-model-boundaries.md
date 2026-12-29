@@ -281,12 +281,11 @@ it reached a role that `users.read` does not, the register's ADMIN-only governan
 Reusing the permission makes that impossible by construction; the trade is that the list cannot be opened wider
 than the register without first deciding to split what a member row shows.
 
-**Neither route takes an organization id, and a caller with none answers one 404.** The organization is resolved
-from the caller's membership, the authoritative user↔organization link, through one resolver both reads share,
-so there is no identifier a caller could substitute and no object-level check to forget. The functional suite
-seeds a second organization to pin it: over a single one, a read that answered with "the installation's
-organization" is indistinguishable from a correct one. *Discarded:* a problem type per route — two names for one
-fact about the caller.
+**Neither route takes an organization id.** Both read the organization the session was opened in, from the context the
+admission gate filled, so there is no identifier a caller could substitute and no object-level check to forget. The
+functional suite seeds a second organization to pin it: over a single one, a read that answered with "the installation's
+organization" is indistinguishable from a correct one. *Discarded:* resolving it again from the caller's membership,
+a second reading of what the session already states, which would have to choose once a person has several.
 
 **The list names no person in a URL.** It publishes no filter, and its only sort is the instant the membership
 was granted. *Discarded:* sorting by email for the reader's convenience: the address belongs to `Iam`, so

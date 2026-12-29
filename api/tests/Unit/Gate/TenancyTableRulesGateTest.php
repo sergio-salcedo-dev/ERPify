@@ -116,6 +116,17 @@ final class TenancyTableRulesGateTest extends TestCase
         $scoped = new TenancyTableFacts(self::SCOPED, true, true, [], true, true, false);
         $open = new TenancyTableFacts(self::SCOPED, true, true, [], true, false, false);
 
+        $armed = new TenancyTableFacts(self::SCOPED, true, true, [], true, true, false, ['id', 'user_id']);
+
+        yield 'a declared read arm' => ['tenant-owned :: read by proven key id, user_id: a reason', $armed, null];
+        yield 'an undeclared read arm' => ['tenant-owned', $armed, 'by [], and its policies say [id, user_id]'];
+        yield 'a read arm wider than its clause' => [
+            'tenant-owned :: read by proven key user_id: a reason', $armed, 'by [user_id], and its policies say',
+        ];
+        yield 'a read arm that is gone' => [
+            'tenant-owned :: read by proven key id: a reason', $scoped, 'by [id], and its policies say []',
+        ];
+        yield 'a read arm without a reason' => ['tenant-owned :: read by proven key id', $scoped, 'unknown clause'];
         yield 'a table whose policy is owed' => [
             'tenant-owned :: no policy until mt-8: a reason',
             $open,

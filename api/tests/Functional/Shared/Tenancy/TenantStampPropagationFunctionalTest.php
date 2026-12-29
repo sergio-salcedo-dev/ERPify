@@ -99,8 +99,7 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
         $this->publishUnder(null, $rig, 'of-none');
         $rig->consume(2);
 
-        $this->assertSame([self::ORGANIZATION], $this->seen['of-an-organization'] ?? null);
-        $this->assertSame([null], $this->seen['of-none'] ?? null);
+        $this->assertSame(['of-an-organization' => [self::ORGANIZATION], 'of-none' => [null]], $this->seen);
     }
 
     #[Test]
@@ -292,8 +291,10 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
         }
     }
 
+    /** Behind everything it published before, whatever the second each was published in. */
     private function publishUnder(?string $organizationId, CorrelationProbeRig $rig, string $step): void
     {
+        CorrelationProbeRig::moveQueuedAhead($this->connection);
         $this->under(
             $organizationId,
             static fn (): Envelope => $rig->bus()->dispatch(new CorrelationProbeMessage($step)),

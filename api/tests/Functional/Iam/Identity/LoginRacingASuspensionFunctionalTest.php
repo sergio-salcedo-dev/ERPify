@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
 use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
@@ -56,6 +57,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class LoginRacingASuspensionFunctionalTest extends WebTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
     use SeedsAnOrganizationMember;
 
     private const string LOGIN_PATH = '/api/v1/backoffice/login';
@@ -105,7 +107,9 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
             );
 
             foreach (['DELETE FROM iam_session WHERE user_id', 'DELETE FROM audit_log WHERE actor_id'] as $delete) {
-                $outside->executeStatement($delete . ' = CAST(:u AS UUID)', ['u' => $this->userId]);
+                OwnerConnection::beside($outside)
+                    ->executeStatement($delete . ' = CAST(:u AS UUID)', ['u' => $this->userId])
+                ;
             }
 
             $this->forgetTheOrganizationMember($this->userId, $this->email);
@@ -170,6 +174,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
         );
         $this->assertSame(1, $this->sessionCount('ACTIVE'), 'the login minted its session');
 
+        $this->enterOrganization();
         $this->service(ChangeUserStatus::class)->suspend($this->userId);
 
         $this->assertSame(IdentityStatus::SUSPENDED->value, $this->identityStatus());
@@ -264,7 +269,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
 
     private function sessionCount(string $status): int
     {
-        $count = $this->outsideConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->outsideConnection())->fetchOne(
             'SELECT COUNT(*) FROM iam_session WHERE user_id = CAST(:u AS UUID) AND status = :status',
             ['u' => $this->userId, 'status' => $status],
         );

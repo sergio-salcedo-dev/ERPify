@@ -242,6 +242,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
         );
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember(self::TARGET_ID);
     }
 
     /**

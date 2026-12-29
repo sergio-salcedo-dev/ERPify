@@ -41,7 +41,7 @@ final class DatabaseRoleHoldersGateTest extends TestCase
     private const string TAKES_EVERY_CONNECTION = '/\bgetConnection(?:s|Names)\b/';
 
     /** `SET`, `set_config()` and `RESET` all have to name it. */
-    private const string NAMES_THE_SETTING = '/\bapp\.(?:organization_id|erased_people)\b/';
+    private const string NAMES_THE_SETTING = '/\bapp\.(?:organization_id|proven_key|erased_people)\b/';
 
     private const string TAKES_THE_NATIVE_HANDLE = '/\bgetNativeConnection\b/';
 
@@ -174,6 +174,7 @@ final class DatabaseRoleHoldersGateTest extends TestCase
         yield 'the setting by function' => [
             self::NAMES_THE_SETTING, "SELECT set_config('app.organization_id', :id, false)",
         ];
+        yield 'the setting of the key' => [self::NAMES_THE_SETTING, "SET app.proven_key = 'x'"];
         yield 'the setting of an erasure' => [self::NAMES_THE_SETTING, "SET app.erased_people = '{…}'"];
         yield 'the owner' => [self::NAMES_THE_OWNER, "#[Autowire(env: 'DATABASE_OWNER_URL')]"];
     }

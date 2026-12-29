@@ -13,7 +13,9 @@ use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolate
 use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Persistence\Infrastructure\AffectedRows;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
+use SortDirection as NativeSortDirection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
@@ -23,8 +25,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(MembershipRepository::class)]
 final readonly class DoctrineMembershipRepository implements MembershipRepository
 {
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private RowSecurityOrganization $rowSecurity,
+    ) {
     }
 
     /**
@@ -39,8 +43,10 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     public function save(Membership $membership): void
     {
         try {
-            $this->entityManager->persist($membership);
-            $this->entityManager->flush();
+            $this->rowSecurity->actingFor($membership->organizationId(), function () use ($membership): void {
+                $this->entityManager->persist($membership);
+                $this->entityManager->flush();
+            });
         } catch (UniqueConstraintViolationException) {
             throw new UserAlreadyMember($membership->userId());
         }
@@ -56,15 +62,22 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     #[Override]
     public function deleteAllForUser(string $userId): int
     {
-        $affected = $this->entityManager->createQueryBuilder()
-            ->delete(Membership::class, 'm')
-            ->where('m.userId = :userId')
-            ->setParameter('userId', $userId)
-            ->getQuery()
-            ->execute()
-        ;
+        $deleted = 0;
 
-        return AffectedRows::from($affected);
+        foreach ($this->organizationsOf($userId) as $organizationId) {
+            $deleted += AffectedRows::from($this->rowSecurity->actingFor(
+                $organizationId,
+                fn (): mixed => $this->entityManager->createQueryBuilder()
+                    ->delete(Membership::class, 'm')
+                    ->where('m.userId = :userId AND m.organizationId = :organizationId')
+                    ->setParameter('userId', $userId)
+                    ->setParameter('organizationId', $organizationId)
+                    ->getQuery()
+                    ->execute(),
+            ));
+        }
+
+        return $deleted;
     }
 
     /**
@@ -78,14 +91,16 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     public function findByUserId(string $userId): ?Membership
     {
         try {
-            $membership = $this->entityManager->createQueryBuilder()
-                ->select('m')
-                ->from(Membership::class, 'm')
-                ->where('m.userId = :userId')
-                ->setParameter('userId', $userId)
-                ->getQuery()
-                ->getOneOrNullResult()
-            ;
+            $membership = $this->rowSecurity->provenBy(
+                $userId,
+                fn (): mixed => $this->entityManager->createQueryBuilder()
+                    ->select('m')
+                    ->from(Membership::class, 'm')
+                    ->where('m.userId = :userId')
+                    ->setParameter('userId', $userId)
+                    ->getQuery()
+                    ->getOneOrNullResult(),
+            );
         } catch (NonUniqueResultException $nonUniqueResultException) {
             throw MembershipCardinalityViolated::severalForOneUser($nonUniqueResultException);
         }
@@ -96,16 +111,51 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     }
 
     #[Override]
-    public function findByOrganizationId(string $organizationId): array
+    public function includes(string $organizationId, string $userId): bool
     {
-        /** @var list<Membership> */
+        return [] !== $this->entityManager->createQueryBuilder()
+            ->select('m.id')
+            ->from(Membership::class, 'm')
+            ->where('m.userId = :userId AND m.organizationId = :organizationId')
+            ->setParameter('organizationId', $organizationId)
+            ->setParameter('userId', $userId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getSingleColumnResult()
+        ;
+    }
+
+    #[Override]
+    public function userIdsOf(string $organizationId): array
+    {
+        /** @var list<string> */
         return $this->entityManager->createQueryBuilder()
-            ->select('m')
+            ->select('m.userId')
             ->from(Membership::class, 'm')
             ->where('m.organizationId = :organizationId')
+            ->orderBy('m.userId', NativeSortDirection::Ascending)
             ->setParameter('organizationId', $organizationId, Types::GUID)
             ->getQuery()
-            ->getResult()
+            ->getSingleColumnResult()
         ;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function organizationsOf(string $userId): array
+    {
+        /** @var list<string> */
+        return $this->rowSecurity->provenBy(
+            $userId,
+            fn (): mixed => $this->entityManager->createQueryBuilder()
+                ->select('DISTINCT m.organizationId')
+                ->from(Membership::class, 'm')
+                ->where('m.userId = :userId')
+                ->orderBy('m.organizationId', NativeSortDirection::Ascending)
+                ->setParameter('userId', $userId)
+                ->getQuery()
+                ->getSingleColumnResult(),
+        );
     }
 }

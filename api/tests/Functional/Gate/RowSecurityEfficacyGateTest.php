@@ -13,6 +13,7 @@ use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableRules;
@@ -35,6 +36,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class RowSecurityEfficacyGateTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use ResolvesRowSecurity;
 
     private Connection $connection;
 
@@ -146,6 +148,81 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
                 yield $table => [$table];
             }
         }
+    }
+
+    /**
+     * The read arm answers for whoever is in context, nobody included, and gives nothing but a look at the rows of
+     * that key: no write, no deletion and no lock.
+     */
+    #[DataProvider('provideAProvenKeyShowsItsRowsAndLetsNobodyTouchThemCases')]
+    #[Test]
+    public function aProvenKeyShowsItsRowsAndLetsNobodyTouchThem(string $table, string $column): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $theirRow = $owner->fetchAssociative(
+            \sprintf(
+                'SELECT id, %s AS key, to_jsonb(held) AS copy FROM %s held WHERE organization_id = ?',
+                $column,
+                $table,
+            ),
+            [$this->theirs->id],
+        );
+        [$id, $key, $copy] = [$theirRow['id'] ?? null, $theirRow['key'] ?? null, $theirRow['copy'] ?? null];
+        $this->assertIsString($id);
+        $this->assertIsString($key);
+        $everything = \sprintf('SELECT id FROM %s', $table);
+        $keyed = $this->ids($owner, \sprintf('%s WHERE %s = ?', $everything, $column), $key);
+        $this->assertContains($id, $keyed);
+        $rowSecurity = $this->rowSecurity();
+
+        foreach ([null, $this->mine->id] as $organizationId) {
+            $this->service(ScopedTenantContext::class)->enter($organizationId);
+            $own = $this->ids($this->connection, $everything);
+            $this->assertNotContains($id, $own);
+
+            $read = function () use ($table, $column, $everything, $key, $keyed, $copy, $own): void {
+                $shown = $this->ids($this->connection, $everything);
+                $this->assertSame($keyed, \array_values(\array_diff($shown, $own)));
+
+                $named = \sprintf(' WHERE %s = ?', $column);
+                $this->assertSame([], $this->ids($this->connection, $everything . $named . ' FOR UPDATE', $key));
+                $this->assertSame([], $this->ids($this->connection, $everything . $named . ' FOR SHARE', $key));
+
+                foreach (['UPDATE %s SET updated_at = updated_at', 'DELETE FROM %s'] as $write) {
+                    $statement = \sprintf($write, $table) . $named;
+                    $this->assertSame(0, $this->connection->executeStatement($statement, [$key]));
+                }
+
+                $this->assertRefused(
+                    \sprintf('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, ?)', $table),
+                    $copy,
+                );
+            };
+            $rowSecurity->provenBy($key, $read);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAProvenKeyShowsItsRowsAndLetsNobodyTouchThemCases(): iterable
+    {
+        foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
+            foreach (TenancyTableRules::provenKeyColumns($declaration) as $column) {
+                yield $table . '.' . $column => [$table, $column];
+            }
+        }
+    }
+
+    /**
+     * @return list<string> in id order
+     */
+    private function ids(Connection $connection, string $select, string ...$parameters): array
+    {
+        $ids = \array_filter($connection->fetchFirstColumn($select, \array_values($parameters)), \is_string(...));
+        \sort($ids);
+
+        return $ids;
     }
 
     private function assertNobodyIsAnswered(string $table, string $everything): void

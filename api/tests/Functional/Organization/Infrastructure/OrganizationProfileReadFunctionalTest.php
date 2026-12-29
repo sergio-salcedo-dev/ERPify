@@ -44,7 +44,7 @@ final class OrganizationProfileReadFunctionalTest extends WebTestCase
     /**
      * @throws JsonException
      */
-    public function testTheProfileFollowsTheMembershipWhenTheCallerBelongsToTheOtherOrganization(): void
+    public function testTheProfileFollowsTheOrganizationTheSessionWasOpenedIn(): void
     {
         $this->signInAsAdministratorOf(self::OTHER_ORGANIZATION_ID);
 
@@ -58,8 +58,12 @@ final class OrganizationProfileReadFunctionalTest extends WebTestCase
      */
     public function testAReadTierMemberReadsTheProfile(): void
     {
-        $this->authenticateClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_USER_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->authenticateAs(
+            $this->client,
+            self::FUNCTIONAL_USER_EMAIL,
+            [Role::AUDIT_READER->value, Role::MANAGER->value],
+            self::OWN_ORGANIZATION_ID,
+        );
 
         $data = $this->object($this->get(self::PROFILE), 'data');
 
@@ -75,29 +79,16 @@ final class OrganizationProfileReadFunctionalTest extends WebTestCase
      */
     public function testAnAuditReaderAloneIsRefusedTheProfile(): void
     {
-        $this->authenticateAs($this->client, self::AUDITOR_EMAIL, [Role::AUDIT_READER->value]);
-        $this->admitTheCallerTo(self::AUDITOR_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->authenticateAs(
+            $this->client,
+            self::AUDITOR_EMAIL,
+            [Role::AUDIT_READER->value],
+            self::OWN_ORGANIZATION_ID,
+        );
 
         $problem = $this->get(self::PROFILE);
 
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
         $this->assertSame('forbidden', $problem['type'] ?? null);
-    }
-
-    /**
-     * One answer for a caller with no membership, whichever route asked.
-     *
-     * @throws JsonException
-     */
-    public function testACallerWithNoMembershipHasNoOrganizationOnEitherRoute(): void
-    {
-        $this->authenticateAdminClient($this->client);
-
-        foreach ([self::PROFILE, self::MEMBERS] as $route) {
-            $problem = $this->get($route);
-
-            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
-            $this->assertSame('organization-not-found', $problem['type'] ?? null);
-        }
     }
 }

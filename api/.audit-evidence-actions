@@ -116,4 +116,5 @@ USER_AVATAR_SET                => ordinary
 USER_AVATAR_WRITE_REFUSED      => ordinary
 USER_LOCKED                    => ordinary
 USER_ROLES_CHANGED             => ordinary
+USER_MEMBERSHIP_GRANTED        => ordinary
 USER_ROLES_GRANTED             => ordinary

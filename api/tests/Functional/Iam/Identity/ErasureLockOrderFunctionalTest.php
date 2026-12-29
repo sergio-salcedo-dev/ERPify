@@ -151,7 +151,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             'DELETE FROM identity_password_reset_token WHERE id = CAST(:id AS UUID)',
             ['id' => $this->resetTokenId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM iam_invitation WHERE id = CAST(:id AS UUID)',
             ['id' => $this->invitationId],
         );
@@ -361,6 +361,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
 
+        $this->enterOrganization(self::ORGANIZATION_ID);
         $generated = SingleUseToken::mint(new DateTimeImmutable('+1 hour'));
         $invitation = Invitation::create(
             $this->invitationId,

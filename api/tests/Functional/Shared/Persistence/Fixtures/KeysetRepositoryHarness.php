@@ -81,8 +81,8 @@ final readonly class KeysetRepositoryHarness
     }
 
     /**
-     * The criteria, and a fresh id for every scope the method is keyed by: two scopes of one route share a
-     * base query, so its text may hold the placeholder and never the value.
+     * The criteria, and a fresh id, or list of them, for every scope the method is keyed by: two scopes of one
+     * route share a base query, so its text may hold the placeholder and never the value.
      *
      * @return list<mixed>
      */
@@ -92,6 +92,7 @@ final readonly class KeysetRepositoryHarness
             fn (ReflectionParameter $parameter): mixed => match ($this->typeOf($parameter)) {
                 SearchCriteria::class => $criteria,
                 'string' => Uuid::generate(),
+                'array' => [Uuid::generate(), Uuid::generate()],
                 default => Assert::fail(\sprintf(
                     '%s::%s() takes $%s, which this gate does not know how to vary.',
                     $search->class,

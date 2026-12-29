@@ -8,7 +8,7 @@ Feature: Read the organization and its members
   # not. The member list states each member's email, roles and lifecycle state, so it is governed by
   # `users.read`, the permission of the users register: ADMIN only, the default session (alice, a manager who
   # also reads the audit trail) included among the refused. Neither route takes an id — the organization is
-  # the caller's, resolved from its membership.
+  # the one the caller's session was opened in.
   Background:
     Given I add "Accept" header equal to "application/json"
 
@@ -60,13 +60,13 @@ Feature: Read the organization and its members
 
   # Two statements for the page, however many members it holds: the organization's own memberships, then ONE
   # batch read of the identities they bind through the identity context's published port — never a lookup per
-  # member, and never a JOIN across the two contexts. The other two of the four counted precede the page: the
-  # read every authenticated request of this suite carries, and the caller's own membership.
+  # member, and never a JOIN across the two contexts. The other one of the three counted precedes the page:
+  # the read every authenticated request of this suite carries.
   Scenario: An administrator reads the members with the cursor-only envelope
     Given I am logged in as an administrator
     When I send a "GET" request to "/organization/members?limit=100"
     Then the response status code should be 200
-    And the JSON node "data" should have 11 elements
+    And the JSON node "data" should have 13 elements
     And the JSON nodes matching "data[*]" should have 5 children
     And the JSON nodes matching "data[*].userId" should exist
     And the JSON nodes matching "data[*].email" should exist
@@ -81,7 +81,7 @@ Feature: Read the organization and its members
     And the JSON node "pagination.links.prev" should be null
     And a request contains "FROM membership" across all doctrine connections
     And a request contains "FROM identity_user WHERE id IN" across all doctrine connections
-    And 4 request got executed only for doctrine connection "default"
+    And 3 request got executed only for doctrine connection "default"
 
   Scenario: A page of one member carries the identity display data and never the credential
     Given I am logged in as an administrator
@@ -94,7 +94,7 @@ Feature: Read the organization and its members
     And the JSON node "data[0].id" should not exist
     And the JSON node "data[0].password_hash" should not exist
     And the JSON node "pagination.hasNext" should be true
-    And 4 request got executed only for doctrine connection "default"
+    And 3 request got executed only for doctrine connection "default"
 
   # The list publishes no filter and its only sort is the instant a membership was granted, so nothing this
   # route puts in a query string or in a pagination cursor names a person. People are searched in the users

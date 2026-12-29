@@ -16,6 +16,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPersonResourceReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -34,7 +35,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class PersonResourceReferencesFunctionalTest extends KernelTestCase
 {
     use AssertsKeysetPagedIds;
-    use ReachesTheRowsOfAPerson;
+    use ResolvesRowSecurity;
 
     private const string PERSON_TYPE = 'User';
 

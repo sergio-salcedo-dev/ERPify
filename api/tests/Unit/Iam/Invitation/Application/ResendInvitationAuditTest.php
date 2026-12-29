@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -114,6 +115,7 @@ final class ResendInvitationAuditTest extends TestCase
             $transactions,
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new RecordInvitationAudit($users, $auditLogger, new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         );
     }
 

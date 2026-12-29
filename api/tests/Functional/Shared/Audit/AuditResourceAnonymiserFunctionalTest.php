@@ -43,7 +43,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditResourceAnonymiser::class)]
 final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
 {
-    use ReachesTheRowsOfAPerson;
     use SeatsAnOrganization;
 
     private const string SUBJECT_ID = '0190f300-0000-7000-8000-0000000000b1';

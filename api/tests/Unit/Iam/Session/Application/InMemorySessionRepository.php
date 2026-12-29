@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Enum\SessionStatus;
+use Erpify\Iam\Session\Domain\Repository\RetiredSessions;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -68,7 +69,7 @@ use RuntimeException;
  *
  * @internal
  */
-final class InMemorySessionRepository implements SessionRepository
+final class InMemorySessionRepository implements SessionRepository, RetiredSessions
 {
     /** @var list<Session> */
     public array $saved = [];

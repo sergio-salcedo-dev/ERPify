@@ -8,6 +8,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Domain\Repository\UserSearchRepository;
+use Erpify\Shared\Persistence\Infrastructure\IsOneOfUuids;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use Erpify\Shared\Search\Domain\FilterOperator;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
@@ -42,11 +44,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
     ) {
     }
 
-    /**
-     * @return Page<UserRow>
-     */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(SearchCriteria $criteria, array $userIds): Page
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select(\sprintf(
@@ -55,6 +54,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
                 UserRow::class,
             ))
             ->from(User::class, 'u')
+            ->where(IsOneOfUuids::NAME . '(u.id, :userIds) = true')
+            ->setParameter('userIds', UuidArray::literal($userIds))
         ;
 
         /** @var Page<UserRow> */

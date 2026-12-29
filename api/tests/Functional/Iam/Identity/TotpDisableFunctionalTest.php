@@ -77,7 +77,7 @@ final class TotpDisableFunctionalTest extends WebTestCase
     protected function tearDown(): void
     {
         $connection = $this->service(Connection::class);
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );

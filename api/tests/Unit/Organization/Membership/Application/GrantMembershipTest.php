@@ -10,6 +10,7 @@ use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -68,6 +69,32 @@ final class GrantMembershipTest extends TestCase
         $this->expectException(UserAlreadyMember::class);
 
         $granter->grant($userId);
+    }
+
+    /**
+     * The bootstrap has no organization to name and an invitation always has one, so the second never falls back on
+     * the first's answer.
+     */
+    public function testGrantsMembershipInTheOrganizationNamed(): void
+    {
+        $memberships = new InMemoryMembershipRepository();
+        $granter = new GrantMembership($memberships, $this->organizationsWith('ACME Corp'));
+
+        $membership = $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, Uuid::generate());
+
+        $this->assertSame([$membership], $memberships->saved);
+        $this->assertSame(FixedTenantContext::OTHER_ORGANIZATION_ID, $membership->organizationId());
+    }
+
+    public function testRejectsAMembershipForSomebodyWhoBelongsToAnotherOrganization(): void
+    {
+        $granter = new GrantMembership(new InMemoryMembershipRepository(), $this->organizationsWith('ACME Corp'));
+        $userId = Uuid::generate();
+        $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, $userId);
+
+        $this->expectException(UserAlreadyMember::class);
+
+        $granter->grantIn(FixedTenantContext::ORGANIZATION_ID, $userId);
     }
 
     private function organizationsWith(string $name): InMemoryOrganizationRepository

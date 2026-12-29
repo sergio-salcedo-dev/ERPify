@@ -10,6 +10,7 @@ use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * {@link PersonReferenceSource} over `iam_session.user_id` via plain DBAL — a `DISTINCT` read in bounded keyset
@@ -45,13 +46,19 @@ use Override;
  * `DISTINCT` is load-bearing — one person owns many sessions over time, so without it a subject is reported
  * once per session ever opened. `ORDER BY` keeps the set stable across runs so a diffing alert cannot fire
  * on Postgres's choice of plan.
+ *
+ * On the connection no row-level security policy holds, because the question is about the ids every organization's rows
+ * still name.
  */
 final readonly class DbalSessionPersonReferences implements PersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $connection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
+    public function __construct(
+        #[Autowire(service: 'doctrine.dbal.sweep_connection')]
+        Connection $connection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
         $this->ids = new KeysetDistinctIds($connection, $pageSize);
     }
 

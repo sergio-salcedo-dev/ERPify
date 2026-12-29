@@ -12,6 +12,8 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -25,10 +27,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Each test runs inside a transaction that truncates `iam_invitation` and always rolls back.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(DoctrineInvitationRepository::class)]
 final class DoctrineInvitationRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -44,7 +50,9 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->repository = new DoctrineInvitationRepository($entityManager);
+        $this->enterOrganization();
+        $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $this->repository = new DoctrineInvitationRepository($entityManager, $this->rowSecurity());
     }
 
     public function testDeleteAllForInvitedUserDropsEveryRowOfTheSubjectWhateverItsState(): void
@@ -83,7 +91,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $now = new DateTimeImmutable('2026-07-22T00:00:00+00:00');
             $first = SingleUseToken::mint(new DateTimeImmutable('2026-08-21T13:00:00+00:00'));
             $id = Uuid::generate();
-            $invitation = Invitation::create($id, Uuid::generate(), Uuid::generate(), $first->token);
+            $invitation = Invitation::create($id, FixedTenantContext::ORGANIZATION_ID, Uuid::generate(), $first->token);
             $invitation->markSent();
             $invitation->pullDomainEvents();
 
@@ -95,7 +103,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
                 ['hash' => $replacement->token->toHash(), 'id' => $id],
             );
 
-            $stale = $this->repository->findById($id);
+            $stale = $this->entityManager->find(Invitation::class, $id);
             $this->assertInstanceOf(Invitation::class, $stale);
             $this->assertTrue(
                 $stale->verify($first->plaintext(), $now),
@@ -117,11 +125,65 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $invitation = $this->invitationFor(Uuid::generate());
             $this->repository->save($invitation);
             $id = $invitation->getId() ?? $this->fail('A persisted invitation carries an id.');
-            $this->assertInstanceOf(Invitation::class, $this->repository->findById($id));
+            $this->assertInstanceOf(Invitation::class, $this->repository->findByIdFresh($id));
 
             $this->connection->executeStatement('DELETE FROM iam_invitation WHERE id = :id', ['id' => $id]);
 
             $this->assertNull($this->repository->findByIdFresh($id), 'a row another process deleted is absent');
+        });
+    }
+
+    /**
+     * As the owner, whom no policy holds: each read's own predicate is the subject, and under the application's role
+     * the policy would answer for one that had been lost.
+     */
+    public function testAReadForAnOrganizationReachesNoOtherOnes(): void
+    {
+        $this->entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->repository = new DoctrineInvitationRepository($this->entityManager, $this->rowSecurity());
+
+        $this->connection->beginTransaction();
+
+        try {
+            $userId = Uuid::generate();
+            $theirs = $this->invitationFor($userId, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $theirs->markSent();
+            $theirs->pullDomainEvents();
+
+            $this->repository->save($theirs);
+            $id = (string) $theirs->getId();
+            [$ours, $other] = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
+
+            $this->assertNotInstanceOf(Invitation::class, $this->repository->findByIdForUpdate($ours, $id));
+            $this->assertSame([], $this->repository->findSentByInvitedUserForUpdate($ours, $userId));
+            $this->assertFalse($this->repository->hasInvited($ours, $userId));
+
+            $this->assertSame($theirs, $this->repository->findByIdForUpdate($other, $id));
+            $this->assertSame([$theirs], $this->repository->findSentByInvitedUserForUpdate($other, $userId));
+            $this->assertTrue($this->repository->hasInvited($other, $userId));
+            $this->assertSame($other, $this->repository->organizationOf($id));
+        } finally {
+            $this->connection->rollBack();
+        }
+    }
+
+    /**
+     * An erasure is about the person, and it deletes what every organization that invited them holds.
+     */
+    public function testDeleteAllForInvitedUserReachesTheInvitationsOfEveryOrganization(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = Uuid::generate();
+            $this->repository->save($this->invitationFor($userId));
+            $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->repository->save(
+                $this->invitationFor($userId, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+
+            $this->assertSame(2, $this->countFor($userId));
+            $this->assertSame(2, $this->repository->deleteAllForInvitedUser($userId));
+            $this->assertSame(0, $this->countFor($userId));
         });
     }
 
@@ -133,7 +195,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testSaveThenFindByIdRoundTripsAndTheLockingReadResolvesTheSameRow(): void
+    public function testSaveThenFindByIdFreshRoundTripsAndTheLockingReadResolvesTheSameRow(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $invitation = $this->invitationFor(Uuid::generate());
@@ -143,12 +205,13 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
 
             $this->entityManager->clear();
 
-            $found = $this->repository->findById($id);
+            $found = $this->repository->findByIdFresh($id);
             $this->assertInstanceOf(Invitation::class, $found);
             $this->assertSame(InvitationStatus::CREATED, $found->status());
             // Must run inside a transaction — this one does — because the lock has to be held until commit.
-            $this->assertInstanceOf(Invitation::class, $this->repository->findByIdForUpdate($id));
-            $this->assertNotInstanceOf(Invitation::class, $this->repository->findById(Uuid::generate()));
+            $locked = $this->repository->findByIdForUpdate(FixedTenantContext::ORGANIZATION_ID, $id);
+            $this->assertInstanceOf(Invitation::class, $locked);
+            $this->assertNotInstanceOf(Invitation::class, $this->repository->findByIdFresh(Uuid::generate()));
         });
     }
 
@@ -178,7 +241,10 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $this->entityManager->clear();
 
             // Runs inside a transaction — this one does — because `FOR UPDATE` needs the lock held to commit.
-            $revocable = $this->repository->findSentByInvitedUserForUpdate($userId);
+            $revocable = $this->repository->findSentByInvitedUserForUpdate(
+                FixedTenantContext::ORGANIZATION_ID,
+                $userId,
+            );
 
             // Sorted on both sides: membership of the set is this test's whole claim, and comparing it
             // order-free keeps it from going red for the reason the sibling below owns.
@@ -189,7 +255,13 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
 
             $this->assertCount(2, $revocable);
             $this->assertSame($expectedIds, $foundIds);
-            $this->assertSame([], $this->repository->findSentByInvitedUserForUpdate(Uuid::generate()));
+            $this->assertSame(
+                [],
+                $this->repository->findSentByInvitedUserForUpdate(
+                    FixedTenantContext::ORGANIZATION_ID,
+                    Uuid::generate(),
+                ),
+            );
         });
     }
 
@@ -217,7 +289,10 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
 
             $this->entityManager->clear();
 
-            $revocable = $this->repository->findSentByInvitedUserForUpdate($userId);
+            $revocable = $this->repository->findSentByInvitedUserForUpdate(
+                FixedTenantContext::ORGANIZATION_ID,
+                $userId,
+            );
 
             $this->assertCount(3, $revocable, 'the seed inserted nothing, so the order below proves nothing');
             $this->assertSame(
@@ -280,7 +355,10 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $this->repository->save($live);
             $this->entityManager->clear();
 
-            $this->repository->findSentByInvitedUserForUpdate($userId);
+            $this->repository->findSentByInvitedUserForUpdate(
+                FixedTenantContext::ORGANIZATION_ID,
+                $userId,
+            );
 
             $this->assertContains(
                 'RowShareLock',
@@ -306,20 +384,23 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
     private function countFor(string $userId): int
     {
         // count(*) surfaces as an int or a numeric string depending on the driver.
-        $count = $this->connection->fetchOne(
+        $count = $this->rowSecurity()->provenBy($userId, fn (): mixed => $this->connection->fetchOne(
             'SELECT count(*) FROM iam_invitation WHERE invited_user_id = :userId',
             ['userId' => $userId],
-        );
+        ));
 
         return \is_numeric($count) ? (int) $count : -1;
     }
 
-    private function invitationFor(string $userId, ?string $invitationId = null): Invitation
-    {
+    private function invitationFor(
+        string $userId,
+        ?string $invitationId = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): Invitation {
         $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-21T13:00:00+00:00'));
         $invitation = Invitation::create(
             $invitationId ?? Uuid::generate(),
-            Uuid::generate(),
+            $organizationId,
             $userId,
             $generated->token,
         );
@@ -336,9 +417,6 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            OwnerConnection::beside($this->connection)
-                ->executeStatement('TRUNCATE iam_invitation RESTART IDENTITY CASCADE')
-            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

@@ -84,14 +84,6 @@ final class InMemoryInvitationRepository implements InvitationRepository
         $this->index($invitation);
     }
 
-    #[Override]
-    public function findById(string $id): ?Invitation
-    {
-        $this->unlockedReads[] = $id;
-
-        return $this->byId[\strtolower($id)] ?? null;
-    }
-
     /** The in-memory store has no second process to be stale against, so a fresh read IS a plain one. */
     #[Override]
     public function findByIdFresh(string $id): ?Invitation
@@ -100,13 +92,30 @@ final class InMemoryInvitationRepository implements InvitationRepository
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?Invitation
+    public function findByIdForUpdate(string $organizationId, string $id): ?Invitation
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
         $this->lockedReads[] = $id;
+        $invitation = $this->byId[\strtolower($id)] ?? null;
 
-        return $this->byId[\strtolower($id)] ?? null;
+        return $invitation instanceof Invitation && $this->isOf($organizationId, $invitation) ? $invitation : null;
+    }
+
+    #[Override]
+    public function organizationOf(string $id): ?string
+    {
+        return ($this->byId[\strtolower($id)] ?? null)?->organizationId();
+    }
+
+    #[Override]
+    public function hasInvited(string $organizationId, string $userId): bool
+    {
+        return \array_any(
+            $this->byId,
+            fn (Invitation $invitation): bool => $this->isOf($organizationId, $invitation)
+                && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
+        );
     }
 
     /**
@@ -118,13 +127,14 @@ final class InMemoryInvitationRepository implements InvitationRepository
      * @return list<Invitation>
      */
     #[Override]
-    public function findSentByInvitedUserForUpdate(string $userId): array
+    public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): array
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
         return \array_values(\array_filter(
             $this->byId,
-            static fn (Invitation $invitation): bool => InvitationStatus::SENT === $invitation->status()
+            fn (Invitation $invitation): bool => InvitationStatus::SENT === $invitation->status()
+                && $this->isOf($organizationId, $invitation)
                 && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
         ));
     }
@@ -158,6 +168,11 @@ final class InMemoryInvitationRepository implements InvitationRepository
         ));
 
         return $deleted;
+    }
+
+    private function isOf(string $organizationId, Invitation $invitation): bool
+    {
+        return 0 === \strcasecmp($invitation->organizationId(), $organizationId);
     }
 
     private function index(Invitation $invitation): void

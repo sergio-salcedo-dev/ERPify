@@ -22,6 +22,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSecondStepNotice
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -47,6 +48,7 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
     use SeatsAnEnabledSecondFactor;
+    use SeatsAnOrganization;
 
     private const string LIFTED_SUBJECT = 'Two-step verification locked on your ERPify account';
 
@@ -127,6 +129,7 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
+        $this->seatMember($id);
 
         return [$id, $email];
     }

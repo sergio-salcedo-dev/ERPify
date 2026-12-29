@@ -14,6 +14,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -89,10 +90,9 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
         $this->assertActivationShowedTenRecoveryCodesOnce($client);
         $this->assertSame(['enabled'], $this->storedFactorStates());
         $this->assertSame(1, $this->auditRowCount('SECOND_FACTOR_ENABLED'));
-        // The activation revokes every session it finds, as a password change does. This harness seats a session
-        // with no membership, so the re-login of the asking device cannot mint a new one here; the rotation of
-        // a real login is pinned by the test below.
-        $this->assertSame(0, $this->activeSessionCount(), 'the activation revokes every session it found');
+        // As a password change does: every session it finds is revoked and the asking device signed back in.
+        $this->assertSame('REVOKED', $this->statusOfTheSeatedSession());
+        $this->assertSame(1, $this->activeSessionCount());
         self::assertEmailCount(1);
         $mail = self::getMailerMessage();
         $this->assertInstanceOf(RawMessage::class, $mail);
@@ -183,7 +183,7 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
                 'DELETE FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $userId],
             );
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $userId],
             );

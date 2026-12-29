@@ -10,7 +10,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalSessionPersonReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -35,6 +38,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class DbalSessionPersonReferencesTest extends KernelTestCase
 {
     use AssertsKeysetPagedIds;
+    use SeatsAnOrganization;
 
     private EntityManagerInterface $entityManager;
 
@@ -47,8 +51,10 @@ final class DbalSessionPersonReferencesTest extends KernelTestCase
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
+        // The source reads every organization's rows, on a connection no policy holds.
+        $this->entityManager = OwnerConnection::entityManagerBeside($entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->seatOrganization();
     }
 
     public function testItSeesAnExpiredSessionAndReportsARepeatedUserOnce(): void
@@ -96,7 +102,7 @@ final class DbalSessionPersonReferencesTest extends KernelTestCase
         $this->entityManager->persist(Session::start(
             Uuid::generate(),
             $userId,
-            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             'functional-test',
             '127.0.0.1',
             new DateTimeImmutable('2020-01-01T00:00:00+00:00'),

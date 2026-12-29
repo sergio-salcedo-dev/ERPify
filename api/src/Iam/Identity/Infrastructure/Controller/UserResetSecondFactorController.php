@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -48,6 +49,7 @@ final readonly class UserResetSecondFactorController
 
     public function __construct(
         private ResetSecondFactor $resetSecondFactor,
+        private OrganizationPeople $people,
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
@@ -73,6 +75,8 @@ final readonly class UserResetSecondFactorController
             ),
             $request->code,
         );
+
+        $this->people->ensureIncludes($id);
 
         $this->resetSecondFactor->run(
             $id,
