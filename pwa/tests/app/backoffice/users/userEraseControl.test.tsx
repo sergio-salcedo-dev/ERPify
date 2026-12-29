@@ -57,11 +57,11 @@ const ADMIN: Identity = {
 
 const VIEWER: Identity = { ...ADMIN, roles: [Role.VIEWER], permissions: [Permission.USERS_READ] };
 
-function user(): User {
+function user(status: UserStatus = UserStatus.ACTIVE): User {
   return User.fromPrimitives({
     id: TARGET_ID,
     email: TARGET_EMAIL,
-    status: UserStatus.ACTIVE,
+    status,
     roles: [Role.VIEWER],
     createdAt: "2026-01-01T00:00:00+00:00",
     updatedAt: "2026-01-02T00:00:00+00:00",
@@ -101,10 +101,10 @@ async function eraseWith(password: string = PASSWORD): Promise<void> {
   fireEvent.click(screen.getByTestId("user-erase-proof__confirm"));
 }
 
-function renderControl() {
+function renderControl(subject: User = user()) {
   return renderWithIntl(
     <AuthProvider>
-      <UserEraseControl user={user()} />
+      <UserEraseControl user={subject} />
     </AuthProvider>,
   );
 }
@@ -173,6 +173,24 @@ describe("UserEraseControl", () => {
       expect(eraseRun).toHaveBeenCalledWith(TARGET_ID, { currentPassword: PASSWORD }),
     );
     await waitFor(() => expect(push).toHaveBeenCalled());
+  });
+
+  it("says of a pending row that only the invitation goes, in every step", async () => {
+    eraseRun.mockResolvedValueOnce(undefined);
+    renderControl(user(UserStatus.INVITED));
+
+    expect(await screen.findByTestId("user-erase")).toHaveTextContent("It erases no account");
+    await eraseWith();
+    await waitFor(() => expect(push).toHaveBeenCalled());
+  });
+
+  it("asks about the invitation and not about an identity", async () => {
+    renderControl(user(UserStatus.INVITED));
+    fireEvent.click(await screen.findByTestId("user-erase__trigger"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Erase this invitation" });
+    expect(dialog).toHaveTextContent("It erases no account");
+    expect(dialog).not.toHaveTextContent("audit record");
   });
 
   it("answers a wrong password on its field, erases nothing and lets the next try through", async () => {

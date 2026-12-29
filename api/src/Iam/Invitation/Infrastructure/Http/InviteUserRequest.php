@@ -14,8 +14,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * Request payload for {@see CreateInvitationController}, mapped from the JSON body via `#[StrictRequestPayload]`
  * (any constraint failure is answered 422 `validation-failed` before the use case runs, so a malformed alta
  * never reaches the domain). It carries only what an invitation needs — the invitee email and the org-scoped
- * roles: an `INVITED` identity has no password and no status yet (both are set later, when the invitation is
- * accepted), so neither belongs on this payload. The one exception is `currentPassword`: the CALLER's own
+ * roles: nobody is created until the invitation is accepted, so there is no password and no status to send.
+ * The one exception is `currentPassword`: the CALLER's own
  * password, required exactly when `roles` carries `ADMIN` (see {@see CreateInvitationController}) and ignored
  * otherwise, which is why it is conditional here and not on the routes that always need it. `code` rides with it:
  * the caller's second-factor code, owed beside that password when the caller holds an enabled factor.

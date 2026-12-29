@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential;
 use Erpify\Shared\Validation\Infrastructure\PasswordPolicy;
 use SensitiveParameter;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -17,8 +18,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  *
  * It carries one of two things: the `password` somebody without an account sets, held to {@see PasswordPolicy} as on
  * the change and reset surfaces, or the `currentPassword` of the account the address already has, with the `code` of
- * its second factor when it holds one. Both at once is refused, because a request that would work either way would say
- * by its result which of the two the address needed.
+ * its second factor when it holds one, bounded by {@see ExistingCredential}. Both at once is refused, because a request
+ * that would work either way would say by its result which of the two the address needed.
  */
 final readonly class AcceptInvitationRequest
 {
@@ -32,9 +33,10 @@ final readonly class AcceptInvitationRequest
         public ?string $password = null,
         #[SensitiveParameter]
         #[Assert\NotBlank(message: 'The current password is required.', allowNull: true)]
+        #[Assert\Length(max: ExistingCredential::LENGTH_CEILING)]
         public ?string $currentPassword = null,
         #[SensitiveParameter]
-        #[Assert\Length(max: 64)]
+        #[Assert\Length(max: ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING)]
         public ?string $code = null,
     ) {
     }

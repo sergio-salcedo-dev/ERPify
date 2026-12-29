@@ -510,7 +510,9 @@ you change anything here.
       `<invitationId>.<secret>` token is **never rendered, logged, or persisted raw** — only its SHA-256 digest is
       stored (`iam_invitation.token_hash`). Every dead-token case (used, revoked, expired, already-accepted,
       non-existent) collapses to one **byte-identical `400 invalid-token`** (token opacity, `docs/adr/identity-invitation-lifecycle.md` D11); the invited email is
-      never surfaced. **CSRF is defence-in-depth, not the primary control:** the primary same-origin gate is
+      never surfaced. A live link that ran out of attempts is the exception, told only to whoever holds the whole of it: 429 `rate-limited`
+      with `Retry-After`, because calling it dead would make them throw it away. A selector with a wrong secret goes on hearing `invalid-token`.
+      **CSRF is defence-in-depth, not the primary control:** the primary same-origin gate is
       `AcceptInvitationOriginListener` (403, mirror of the login guard) plus the opaque single-use token; the
       **stateless CSRF token** (`framework.csrf_protection.stateless_token_ids: [invitation_accept]` +
       `#[IsCsrfTokenValid]`, session-free) is the second layer, with `check_header` off/deferred. Be precise
@@ -633,6 +635,10 @@ you change anything here.
       attacker it records. Still **no CDC row**: `User` stays out of `AuditedEntity`, because a field-level diff
       is the one thing that could carry `password_hash` into the trail. The durable record of a _successful_
       change remains the `event_store` row.
+      **The refusal of whoever accepts an invitation is another row**, written by the acceptance and not by that listener, because nobody is
+      signed in there and the browser may hold somebody else's session. It names the account whose password it was not and goes to the trail of
+      that person's organizations, with no actor. The organization that invited is never shown it: it would learn that the address has an account.
+      With no account it is nobody's, and carries the invitation (`RecordRefusedAccountProof`).
 - [ ] **Recovery-throttle exhaustion is observed internally, and the observation is budgeted.**
       A throttled `POST /forgot-password` answers the uniform 202 with the work silenced, which is
       deliberate and unchanged — a per-account 429 would be an existence oracle and would let an
@@ -828,8 +834,8 @@ you change anything here.
       already holds and mails a new one, so an unbounded resend let one administrator session — stolen or
       scripted — keep a person's link permanently dead and flood their mailbox. `InvitationResendThrottle`
       spends `invitation_resend_per_invitee` (5 / day between deploys — the limiter state lives in the `app`
-      cache pool, which a deploy resets — keyed by an HMAC of the case-folded invitee id under `kernel.secret`,
-      so the stored bucket names nobody, and shared by every administrator)
+      cache pool, which a deploy resets — keyed by an HMAC of the organization and the address under `kernel.secret`,
+      so the stored bucket names nobody, taking an invitation back and sending another does not refill it, and every administrator shares it)
       after the id is validated and before any row is touched, and answers a visible 429. Each caller may spend
       at most its own share of it (`invitation_resend_per_actor_invitee`, 2 / day per invitee, spent first), so
       one session cannot drain it for the others. The cost is that a drained bucket blocks every administrator's
@@ -840,13 +846,14 @@ you change anything here.
       There is no person to name yet: the row carries the id of the invitation, and the ones written at the acceptance
       (`USER_JOINED`, `USER_ROLES_GRANTED`) name the person and tie the two together.
 - [ ] **Inviting is bounded, and tells nothing of the address.** `POST /backoffice/invitations` reads no account: the
-      same statements run for an address some other organization knows and for a fresh one, and what the organization can
+      same statements run for an address that some other organization knows and for a fresh one, and what the organization can
       look at afterwards is the same (`InvitingOneAddressFromTwoOrganizationsFunctionalTest`, and the exact statement budget of
       `invitation_create.feature`, asserted for both). `InvitationCreateThrottle` bounds how often one address can be
       mailed, and answers a visible 429.
 - [ ] **Accepting asks an account for its own credentials.** An address that has one is never given a new password: the
-      page asks for the password it has, and for the second factor when it holds one, spending that account's own proof
-      budget (`CurrentPasswordProofThrottle`). Holding the link alone opens no existing account. The 409
+      page asks for the password it has, and for the second factor when it holds one. The guesses are bounded for each account by a budget of this route's own
+      (`InvitationAccountProofThrottle`, 5 / 15 minutes) and not by the one its owner proves their password with, which a link could otherwise
+      drain in every organization. Holding the link alone opens no existing account. The 409
       `invitation-for-existing-account` tells whoever holds the link that the address has one, and only its mailbox
       received the link.
 - [ ] **The recovery secret (`identity_recovery_secret`): the lockout edge that depends on no peer.** A
@@ -1177,7 +1184,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       _aggregate_, not the payload — a non-person aggregate carrying a person's id (`Iam.Session`'s
       `userId`) is out of its reach — and it says nothing about `event_store`, which keeps the real
       `aggregate_id` forever regardless of routing (below). `Iam.Invitation` left that first limit by
-      becoming a `person` aggregate: its six events now name the invited user and carry an empty payload,
+      becoming a `person` aggregate: its six events carry an empty payload and name an id, the person's once they accept and
+      nobody's until then,
       because their previous `aggregate_id` was the **selector** of the acceptance link and this log has no
       TTL. The classification is `person` on what the id denotes, not on what the type is called — reading
       the name `Iam.Invitation` and correcting it back to `non-person` would file a person's id as safe to
@@ -1232,8 +1240,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `PasswordResetCompleted`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
       `PasswordResetRequested`, plus `AllSessionsRevoked` and `OtherSessionsRevoked` — those last two are
       coarse facts about the USER, so their `aggregate_id` is the `userId` and their payload is empty, the
-      same shape as the leak this entry closes, and so are the six `Invitation*`, whose envelope names the
-      invited user. In the payload: `SessionStarted` and `SessionRevoked` (`userId`) — and, in rows written
+      same shape as the leak this entry closes, and so is `InvitationAccepted`, whose envelope names who joined. The other
+      `Invitation*` name the id a pending invitation was shown by, which is nobody's. In the payload: `SessionStarted` and `SessionRevoked` (`userId`) — and, in rows written
       before the invitation envelope moved, `Invitation*`'s `invitedUserId`. Those rows are deliberately not
       migrated, which is why the erasure matches **by value across both axes** rather than by a remembered
       list of columns or keys.
@@ -1486,7 +1494,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       per-invitee budget on `POST /backoffice/users/{userId}/invitation/resend` (`invitation_resend_per_invitee`,
       5 / day, shared by every administrator — §6) is what stops the lever from killing a person's link for ever,
       and sharing it means it can be drained. One identity cannot drain it alone: each caller may spend at most
-      its own share (`invitation_resend_per_actor_invitee`, 2 / day per invitee), spent first, so a single stolen
+      its own share (`invitation_resend_per_actor_invitee`, 2 / day per invitee), spent first. Both count the address in the organization, so
+      withdrawing and inviting again refills neither, so a single stolen
       session — or one operator retrying through a mail outage — kills at most two of a person's links a day and
       leaves the rest to the other administrators. Three distinct administrator identities can still spend all
       five, and then nobody resends that person over HTTP until the window refills. The invitee keeps the last
@@ -3845,11 +3854,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       purpose: the switch takes it away, and the hub asks nobody whether it was.
       **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds the
       person's address and the roles offered, until 33 days after it was last sent: the 3 of the link and the 30 it is kept after. No organization can
-      read another's, so the administrator is not told of it. The operator's erasure ends them all.
+      read another's, so the administrator is not told of it. The operator's erasure ends them all: by the person's id, by the id one of
+      the invitations is shown by, or by the address (`identity:gdpr:erase-subject --by-address`), which is the only one left once an
+      administrator has erased the account.
+      **An id says when it was made.** Nobody is told whether an invited address had an account: whoever joins has another id than the
+      pending invitation had, in either case. But ids are UUIDv7, so the id of somebody who joined is newer than the invitation
+      when they were nobody and older when they had an account, and the organization sees both.
+      **A link admits guesses of its own.** Whoever reads the mail of an account that is invited has 5 more attempts at its password every 15
+      minutes, on top of the 10 of a stolen session, and each refusal is in the trail of the person's organizations. They do not count towards the lockout, because
+      whoever holds a link could then lock the owner out. A second factor bounds them as everywhere.
+      **A refusal there has no actor.** An administrator who finds it in the trail of a member's account can guess that somebody tried to join
+      another organization with it. The row does not say which, and no wording avoids it while the attempt is recorded at all.
       **An account is not told apart by its lock when it accepts.** Accepting with the right password neither clears a lockout
       nor is refused by one: whoever holds the link and the password is the person, and the lock guards the public sign-in.
       **Identities that earlier versions left at `INVITED` or `REVOKED` stay, address included, until the operator
-      erases them.** No organization sees them and `identity:membership:missing` lists them.
+      erases them.** No organization sees them and `identity:membership:missing` lists them, except while their address has a
+      pending invitation, which puts them in service if it is accepted.
       **A browser without Web Locks can keep a session after a sign-out in another tab.** A sign-out waits for a change of
       session of its own page, and with Web Locks for one of any tab. Without them, a password change another tab has in
       flight can leave its new cookie after the sign-out was confirmed.

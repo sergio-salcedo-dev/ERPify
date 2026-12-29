@@ -16,6 +16,7 @@ import {
 } from "@/context/backoffice/user/domain/AcceptInvitationOutcome";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { FormField } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -41,10 +42,12 @@ type Notice = (typeof Notice)[keyof typeof Notice];
 interface AcceptWithAccountFormProps {
   /** The opaque token of the link, held by the screen. */
   token: string;
-  /** The server opened the session: resolves to whether the screen could confirm it. */
-  onAccepted: () => Promise<boolean>;
+  /** The server opened the session, and the link is spent. */
+  onAccepted: () => Promise<void>;
   /** The link ends here, on a wall that says why. */
   onRefused: (wall: AccessWallVariant) => void;
+  /** The way back of somebody who said that they had an account; none when it was the API that said it. */
+  onNoAccount?: () => void;
 }
 
 /**
@@ -58,6 +61,7 @@ export function AcceptWithAccountForm({
   token,
   onAccepted,
   onRefused,
+  onNoAccount,
 }: Readonly<AcceptWithAccountFormProps>) {
   const t = useTranslations("auth");
   const fieldError = useFieldError();
@@ -96,12 +100,13 @@ export function AcceptWithAccountForm({
   ): Promise<void> => {
     switch (outcome.kind) {
       case AcceptInvitationOutcomeKind.ACCEPTED:
-        if (!(await onAccepted())) setNotice(Notice.REQUEST_FAILED);
-        return;
+        return onAccepted();
       case AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS:
         return onRefused(AccessWallVariant.SUSPENDED);
       case AcceptInvitationOutcomeKind.INVALID_LINK:
         return onRefused(AccessWallVariant.INVALID_LINK);
+      case AcceptInvitationOutcomeKind.ALREADY_MEMBER:
+        return onRefused(AccessWallVariant.ALREADY_MEMBER);
       case AcceptInvitationOutcomeKind.CODE_NEEDED:
         setPendingPassword(currentPassword);
         if (code !== undefined) setNotice(Notice.CODE_REFUSED);
@@ -158,9 +163,11 @@ export function AcceptWithAccountForm({
       aria-describedby={purposeId}
       data-testid={TEST_ID}
     >
-      <h1 className="text-foreground text-xl font-semibold">{t("acceptWithAccount.title")}</h1>
+      <h1 className="text-foreground text-xl font-semibold">
+        {onNoAccount ? t("acceptWithAccount.titleChosen") : t("acceptWithAccount.title")}
+      </h1>
       <p id={purposeId} className="text-muted-foreground text-sm">
-        {t("acceptWithAccount.purpose")}
+        {t("acceptWithAccount.purpose")} {t("accept.whichOrganization")}
       </p>
       {notice === Notice.REQUEST_FAILED ? (
         <p role="alert" className="text-danger-strong text-sm" data-testid={`${TEST_ID}__error`}>
@@ -173,7 +180,7 @@ export function AcceptWithAccountForm({
           className="text-warning-strong text-sm"
           data-testid={`${TEST_ID}__rate-limited`}
         >
-          {t("common.rateLimited")}
+          {t("accept.rateLimited")}
         </p>
       ) : null}
       {notice === Notice.CREDENTIAL_REFUSED ? (
@@ -205,6 +212,19 @@ export function AcceptWithAccountForm({
       <ConnectivityButton loading={isSubmitting} disabled={!online} testId={`${TEST_ID}__submit`}>
         {t("acceptWithAccount.submit")}
       </ConnectivityButton>
+      {onNoAccount ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={onNoAccount}
+          aria-label={t("acceptWithAccount.noAccount")}
+          title={t("acceptWithAccount.noAccount")}
+          data-testid={`${TEST_ID}__no-account`}
+        >
+          {t("acceptWithAccount.noAccount")}
+        </Button>
+      ) : null}
       <p className="text-muted-foreground text-sm">
         <Link
           href={safeHref(Routes.FORGOT_PASSWORD)}

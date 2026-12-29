@@ -27,15 +27,16 @@ Feature: Accept an invitation
     And the header "Set-Cookie" should contain "httponly"
     And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test' AND status = 'ACTIVE'"
     And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT m.id FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND m.roles::text LIKE '%VIEWER%'"
+    And I execute the SQL query "SELECT m.id FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = 'iris@erpify.test' AND u.id <> '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND m.roles::text LIKE '%VIEWER%'"
     And there should have 1 records in SQL result
+    # Nobody is left with the id the pending row had: it would tell who invited that the address had no account.
     # What was accepted names the person and no longer the address.
-    And I execute the SQL query "SELECT id FROM iam_invitation WHERE status = 'ACCEPTED' AND invited_user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND address IS NULL AND roles IS NULL"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE status = 'ACCEPTED' AND invited_user_id = (SELECT id FROM identity_user WHERE email = 'iris@erpify.test') AND address IS NULL AND roles IS NULL"
     And there should have 1 records in SQL result
     # The trail ties the person to the invitation they came by, and says what they were given.
-    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_JOINED' AND level = 'security' AND resource_type = 'User' AND resource_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND metadata = jsonb_build_object('invitation_id', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90')"
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_JOINED' AND level = 'security' AND resource_type = 'User' AND resource_id = (SELECT id FROM identity_user WHERE email = 'iris@erpify.test') AND metadata = jsonb_build_object('invitation_id', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90')"
     And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_GRANTED' AND resource_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND metadata = jsonb_build_object('previous_roles', jsonb_build_array(), 'new_roles', jsonb_build_array('VIEWER'))"
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_ROLES_GRANTED' AND resource_id = (SELECT id FROM identity_user WHERE email = 'iris@erpify.test') AND metadata = jsonb_build_object('previous_roles', jsonb_build_array(), 'new_roles', jsonb_build_array('VIEWER'))"
     And there should have 1 records in SQL result
 
   # Whoever reads the mail of somebody with an account must not be able to choose its password.
@@ -170,7 +171,7 @@ Feature: Accept an invitation
     Then the response status code should be 204
     And there should be 1 event stored named "erpify.iam.invitation.accepted"
 
-  Scenario: A saturated selector folds a LIVE invitation link into the same opaque invalid-token wall
+  Scenario: A live link that ran out of attempts is told to wait, and is not called dead
     Given the token-action budget is exhausted for selector "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90"
     When I send a POST request to "/backoffice/invitations/accept" with body:
     """
@@ -179,13 +180,28 @@ Feature: Accept an invitation
       "password": "a-brand-new-password"
     }
     """
-    Then the response status code should be 400
-    And the JSON node "type" should be equal to "invalid-token"
+    Then the response status code should be 429
+    And the JSON node "type" should be equal to "rate-limited"
+    And the header "Retry-After" should match "/^[1-9]\d*$/"
     And the header "Set-Cookie" should not exist
     And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test'"
     And there should have 0 records in SQL result
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'iris@erpify.test' AND status = 'SENT'"
     And there should have 1 records in SQL result
+
+  # To whoever does not hold the whole link the budget would confirm that the selector exists.
+  Scenario: A saturated selector with a wrong secret is the SAME opaque invalid-token
+    Given the token-action budget is exhausted for selector "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90"
+    When I send a POST request to "/backoffice/invitations/accept" with body:
+    """
+    {
+      "token": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90.the-wrong-secret",
+      "password": "a-brand-new-password"
+    }
+    """
+    Then the response status code should be 400
+    And the JSON node "type" should be equal to "invalid-token"
+    And the header "Retry-After" should not exist
 
   # The third credential-creating surface, refusing on the same policy object as the change and reset ones —
   # the point of having one: the invited person meets the same rule everywhere, and the PWA mirrors it by

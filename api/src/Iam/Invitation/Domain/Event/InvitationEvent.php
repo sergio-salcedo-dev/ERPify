@@ -9,9 +9,10 @@ use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
 /**
- * Shared envelope for the six {@see \Erpify\Iam\Invitation\Domain\Entity\Invitation} events: the subject of
- * every one of them is the invited user, so the `invitedUserId` IS the envelope's `aggregateId` and the payload
- * is empty — no email, no token, and above all not the invitation id.
+ * Shared envelope for the six {@see \Erpify\Iam\Invitation\Domain\Entity\Invitation} events: the `invitedUserId` IS
+ * the envelope's `aggregateId`, and the payload is empty — no email, no token, and above all not the invitation id.
+ * The acceptance names the person who joined; the others name the id the pending invitation was shown by, which is
+ * nobody's.
  *
  * **The invitation id is deliberately absent from the envelope, and that is a security invariant rather than a
  * modelling preference.** It is the selector half of the `<invitationId>.<secret>` acceptance link and it keys
@@ -24,8 +25,8 @@ use Override;
  * aggregate id, which is a larger change and a separate decision. The sibling reset flow reaches the same shape
  * from the same reasoning ({@see \Erpify\Iam\Identity\Domain\Event\PasswordResetRequested}).
  *
- * The organization that invited travels in the envelope too, stated by the aggregate: the invited person may belong to
- * none yet, or to another one.
+ * The organization that invited travels in the envelope too, stated by the aggregate: whoever accepts acts with no
+ * organization in context, or with another one.
  *
  * `aggregateType()` stays `Iam.Invitation` while the id denotes a person: `aggregate_type` names the lifecycle
  * family and `aggregate_id` names the subject, so the pair `event_store_aggregate_idx` indexes stays precise

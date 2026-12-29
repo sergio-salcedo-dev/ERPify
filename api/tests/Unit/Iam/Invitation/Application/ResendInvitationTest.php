@@ -9,7 +9,6 @@ use Erpify\Iam\Invitation\Application\InvitationEmailSender;
 use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\RecordInvitationAudit;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationResent;
@@ -26,7 +25,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * A fresh link for a pending invitation, which kills the one before it. Nothing here can read an account, so the answer
@@ -187,7 +185,7 @@ final class ResendInvitationTest extends TestCase
     ): ResendInvitation {
         return new ResendInvitation(
             $invitations,
-            new SendInvitationEmailBestEffort($emailSender ?? $this->emailSender, new NullLogger()),
+            InvitationActs::mailing($emailSender ?? $this->emailSender),
             $this->eventBus,
             $this->transactions,
             new FixedClock(new DateTimeImmutable(self::NOW)),

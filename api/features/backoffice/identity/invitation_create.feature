@@ -46,7 +46,7 @@ Feature: Invite a member from the console
     # looked up among the organization's people, the invitation, its two events appended and projected inside the
     # request, and its two audit rows. An equality, because the address of somebody who has an account elsewhere is
     # asserted below at the same number: one statement more there would be a way to tell the two apart.
-    And 26 requests got executed only for doctrine connection "default"
+    And 27 requests got executed only for doctrine connection "default"
     # The envelope, asserted against the stored row rather than against the emitting code: the subject of an
     # invitation event is whoever is invited, by the id they would be created with, the payload is empty, and the
     # schema version says so. Placed after the query budget above so these reads cannot move it. The empty
@@ -171,7 +171,7 @@ Feature: Invite a member from the console
     """
     Then the response status code should be 201
     And the response should be empty
-    And 26 requests got executed only for doctrine connection "default"
+    And 27 requests got executed only for doctrine connection "default"
     And 1 notification email was sent
     And The notification email subject should be equal to "Your ERPify invitation"
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'elsewhere@erpify.test' AND invited_user_id <> '0190f200-0000-7000-8000-00000000fb02'"
@@ -218,3 +218,30 @@ Feature: Invite a member from the console
     And 0 notification emails were sent
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'planted-admin@erpify.test'"
     And there should have 0 records in SQL result
+
+  # Taking an invitation back and sending another mails the same person each time. The budget is primed in the
+  # scenario that meets it, because the test pool is emptied at the end of every request.
+  Scenario Outline: An address that has been invited too often is refused out loud, whatever its case
+    Given I am logged in as an administrator
+    And the stored events are cleared
+    And the invitation budget is exhausted for the address "invited-too-often@erpify.test"
+    When I send a POST request to "/backoffice/invitations" with body:
+    """
+    {
+      "email": "<email>",
+      "roles": ["EDITOR"]
+    }
+    """
+    Then the response status code should be 429
+    And the header "Content-Type" should contain "application/problem+json"
+    And the JSON node "type" should be equal to "rate-limited"
+    And the header "Retry-After" should match "/^[1-9]\d*$/"
+    And there should be 0 events stored named "erpify.iam.invitation.sent"
+    And 0 notification emails were sent
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'invited-too-often@erpify.test'"
+    And there should have 0 records in SQL result
+
+    Examples:
+      | email                         |
+      | invited-too-often@erpify.test |
+      | Invited-Too-Often@Erpify.test |

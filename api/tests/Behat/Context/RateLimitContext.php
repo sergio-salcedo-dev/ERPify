@@ -7,6 +7,8 @@ namespace Erpify\Tests\Behat\Context;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
 use Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey;
+use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -49,7 +51,11 @@ final class RateLimitContext extends AbstractContext implements Context
         private readonly RateLimiterFactoryInterface $perInviteeLimiter,
         #[Autowire(service: 'limiter.invitation_resend_per_actor_invitee')]
         private readonly RateLimiterFactoryInterface $perActorInviteeLimiter,
+        #[Autowire(service: 'limiter.invitation_create_per_address')]
+        private readonly RateLimiterFactoryInterface $perInvitedAddressLimiter,
         private readonly InvitationResendThrottle $invitationResendThrottle,
+        private readonly InvitationCreateThrottle $invitationCreateThrottle,
+        private readonly InvitationRepository $invitations,
         private readonly OrganizationRepository $organizations,
     ) {
     }
@@ -97,15 +103,17 @@ final class RateLimitContext extends AbstractContext implements Context
 
     /**
      * Key derivation goes through the container's own {@see InvitationResendThrottle::keyOf()}, under the same
-     * secret, so a scenario priming one spelling of the id and requesting another proves the controller folds
-     * them into one bucket.
+     * secret, and counts the address the pending invitation is to, as the throttle does.
      */
     #[Given('the invitation-resend budget is exhausted for invitee :userId')]
     public function theInvitationResendBudgetIsExhaustedForInvitee(string $userId): void
     {
         $this->exhaust(
             $this->perInviteeLimiter->create(
-                $this->invitationResendThrottle->keyOf($this->theOnlyOrganization(), $userId),
+                $this->invitationResendThrottle->keyOf(
+                    $this->theOnlyOrganization(),
+                    $this->addressInvitedBy($userId),
+                ),
             ),
             'invitation_resend_per_invitee',
         );
@@ -123,11 +131,28 @@ final class RateLimitContext extends AbstractContext implements Context
                 $this->invitationResendThrottle->actorKeyOf(
                     $this->theOnlyOrganization(),
                     ActorContext::forUser($actorId),
-                    $userId,
+                    $this->addressInvitedBy($userId),
                 ),
             ),
             'invitation_resend_per_actor_invitee',
         );
+    }
+
+    #[Given('the invitation budget is exhausted for the address :email')]
+    public function theInvitationBudgetIsExhaustedForTheAddress(string $email): void
+    {
+        $this->exhaust(
+            $this->perInvitedAddressLimiter->create(
+                $this->invitationCreateThrottle->keyOf($this->theOnlyOrganization(), $email),
+            ),
+            'invitation_create_per_address',
+        );
+    }
+
+    private function addressInvitedBy(string $userId): string
+    {
+        return $this->invitations->pendingAddressShownAnywhereBy($userId)
+            ?? throw new LogicException('No pending invitation is shown by that id.');
     }
 
     /** A step runs with no organization in context; the request it primes for acts for the one the fixtures hold. */

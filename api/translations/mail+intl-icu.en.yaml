@@ -9,9 +9,9 @@ link:
 
 invitation:
     subject: 'Your ERPify invitation'
-    lead: 'You have been invited to ERPify.'
-    instruction: 'Open this link to set your password and sign in:'
-    detail: 'Set your password and access your account in a single step.'
+    lead: 'You have been invited to join {organization} on ERPify.'
+    instruction: 'Open this link to accept the invitation:'
+    detail: 'Open this link to accept the invitation.'
     action: 'Accept invitation'
     ignore: 'If you were not expecting this invitation, you can ignore this message.'
 

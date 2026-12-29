@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Security;
 
+use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
 use Erpify\Shared\Token\Domain\SelectorBudgetKey;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * Per-selector budget over the invitation-accept surface — the cap on brute-forcing one invitation link's
- * secret. Exhaustion folds into the SAME opaque invalid-token wall as a dead link (never a per-selector 429,
- * which would confirm the selector exists). Shares the `token_action_per_selector` limiter with the reset
- * completion and the recovery-secret redemption — three surfaces on one namespace, which selectors being
- * UUIDs is what keeps collision-free.
+ * secret. It decides nothing by itself: a refusal said out loud would confirm the selector exists, so the caller
+ * says it only to whoever holds the whole link, and answers anybody else as a dead one. Shares the
+ * `token_action_per_selector` limiter with the reset completion and the recovery-secret redemption — three surfaces on
+ * one namespace, which selectors being UUIDs is what keeps collision-free.
  *
  * The key is folded through {@see SelectorBudgetKey} rather than used raw, and that is not tidiness: a
  * selector is a UUID, the column it selects is a Postgres-native `uuid` comparing case-insensitively, and
@@ -28,8 +29,10 @@ final readonly class InvitationAcceptThrottle
     ) {
     }
 
-    public function allowAccept(string $tokenSelector): bool
+    public function spend(string $tokenSelector): RateLimitSnapshot
     {
-        return $this->perSelectorLimiter->create(SelectorBudgetKey::of($tokenSelector))->consume()->isAccepted();
+        $key = SelectorBudgetKey::of($tokenSelector);
+
+        return RateLimitSnapshot::of($this->perSelectorLimiter->create($key)->consume(), $key);
     }
 }

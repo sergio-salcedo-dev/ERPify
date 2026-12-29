@@ -4,24 +4,32 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Invitation;
 
+use DateInterval;
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
+use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAcceptThrottle;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAccountProofThrottle;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\Iam\Identity\SeatsAnEnabledSecondFactor;
 use Erpify\Tests\Functional\ResolvesContainerServices;
-use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -35,14 +43,15 @@ use Symfony\Component\HttpFoundation\Response;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") a whole flow over HTTP, across the three contexts it writes in
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per answer the page can get
  */
 #[CoversClass(AcceptInvitation::class)]
 #[CoversClass(AcceptInvitationController::class)]
 final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
 {
+    use AuthenticatesFunctionalRequests;
     use ResolvesContainerServices;
     use SeatsAnEnabledSecondFactor;
-    use SeatsAnOrganization;
 
     private const string PASSWORD = 'the-password-of-the-account';
 
@@ -170,26 +179,166 @@ final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
         $this->assertCount(2, $this->everythingOfTheAccount()['memberships']);
     }
 
-    /** The budget every proof of that password shares, so a link in hand is no other place to go on guessing it. */
+    /** Whoever does not remember their password sets another from the link's page, and the link takes that one. */
     #[Test]
-    public function thePasswordIsNotWeighedOnceItsBudgetIsSpent(): void
+    public function aPasswordSetByAResetOpensTheSameLink(): void
+    {
+        $reset = SingleUseToken::mint($this->service(Clock::class)->now()->add(new DateInterval('PT1H')));
+        $resetId = Uuid::generate();
+        $this->service(PasswordResetTokenRepository::class)->save(
+            PasswordResetToken::issue($resetId, $this->person, $reset->token),
+        );
+        $this->client->request(
+            Request::METHOD_POST,
+            '/api/v1/backoffice/reset-password',
+            server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ORIGIN' => 'http://localhost',
+                'HTTP_X_CSRF_TOKEN' => 'a-32-char-stateless-csrf-nonce!!',
+            ],
+            content: \json_encode(
+                ['token' => $resetId . '.' . $reset->plaintext(), 'password' => 'set-by-the-reset'],
+                JSON_THROW_ON_ERROR,
+            ),
+        );
+        $response = $this->client->getResponse();
+        $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
+
+        // In the browser that the reset has just signed in.
+        $this->send(['currentPassword' => 'set-by-the-reset']);
+
+        $this->assertSame(
+            Response::HTTP_NO_CONTENT,
+            $this->client->getResponse()->getStatusCode(),
+            (string) $this->client->getResponse()->getContent(),
+        );
+        $this->assertSame('ACCEPTED', $this->owner->fetchOne('SELECT status FROM iam_invitation'));
+    }
+
+    /**
+     * A budget of this route's own, for the account and whichever link is used. The one its owner proves the password
+     * with in every organization has more in it when this ends, and nothing of it is spent.
+     */
+    #[Test]
+    public function theLinkRunsOutOfGuessesAndTheOwnerOfNone(): void
     {
         $before = $this->everythingOfTheAccount();
-        $budget = $this->service(CurrentPasswordProofThrottle::class);
+        $guesses = $this->exhaust($this->service(InvitationAccountProofThrottle::class), $this->person);
 
-        try {
-            for ($spent = 0; $spent < 1000; ++$spent) {
-                $budget->ensureWithinBudget($this->person);
+        // The pool is reset before every request after the first, so this one is the only one that meets it.
+        $this->accept(['currentPassword' => self::PASSWORD]);
+
+        $this->assertRefused(Response::HTTP_TOO_MANY_REQUESTS, 'rate-limited');
+        $this->assertSame($before, $this->everythingOfTheAccount());
+        $this->assertLessThan(
+            $this->exhaust($this->service(CurrentPasswordProofThrottle::class), $this->person),
+            $guesses,
+            'a link in hand has to be the poorer place to guess',
+        );
+    }
+
+    #[Test]
+    public function guessingThroughALinkSpendsNothingOfTheOwnersBudget(): void
+    {
+        $whole = $this->exhaust($this->service(CurrentPasswordProofThrottle::class), Uuid::generate());
+
+        $this->accept(['currentPassword' => 'not-the-password']);
+
+        $this->assertRefused(Response::HTTP_FORBIDDEN, 'invalid-current-password');
+        $this->assertSame(
+            $whole,
+            $this->exhaust($this->service(CurrentPasswordProofThrottle::class), $this->person),
+        );
+    }
+
+    /**
+     * A live link is told to wait and a dead one is dead: a page that hears that its link is dead throws it away. To
+     * whoever holds only the selector the budget says nothing.
+     */
+    #[Test]
+    #[DataProvider('provideALinkThatRanOutOfAttemptsIsNotCalledDeadCases')]
+    public function aLinkThatRanOutOfAttemptsIsNotCalledDead(string $secret, int $status, string $type): void
+    {
+        $this->exhaustTheLink(\explode('.', $this->token)[0]);
+        $this->token .= $secret;
+
+        $this->accept(['password' => 'a-valid-password']);
+
+        $this->assertRefused($status, $type);
+        $this->assertSame(
+            Response::HTTP_TOO_MANY_REQUESTS === $status,
+            $this->client->getResponse()->headers->has('Retry-After'),
+        );
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function provideALinkThatRanOutOfAttemptsIsNotCalledDeadCases(): iterable
+    {
+        yield 'the whole link' => ['', Response::HTTP_TOO_MANY_REQUESTS, 'rate-limited'];
+        yield 'the selector and a guess' => ['x', Response::HTTP_BAD_REQUEST, 'invalid-token'];
+    }
+
+    /**
+     * The browser is signed in as somebody else, of the organization that invites. They are not who guessed, and their
+     * organization must not learn from its trail that the address has an account.
+     */
+    #[Test]
+    public function aGuessIsInTheTrailOfTheAccountAndOfNobodySignedInThere(): void
+    {
+        $this->authenticateAs($this->client, 'bystander@erpify.test', [Role::ADMIN->value], self::INVITED_BY);
+
+        $this->send(['currentPassword' => 'not-the-password']);
+
+        $this->assertRefused(Response::HTTP_FORBIDDEN, 'invalid-current-password');
+        $this->assertSame(
+            [['anonymous', null, $this->person, self::ELSEWHERE]],
+            $this->refusedPasswordsInTheTrail(),
+        );
+    }
+
+    /** With no account there is nobody to name, and no organization to tell. */
+    #[Test]
+    public function aGuessAtNoAccountIsInNobodysTrail(): void
+    {
+        $this->enterOrganization(self::INVITED_BY);
+        $this->token = $this->invite('nobody-has-it@erpify.test');
+
+        $this->accept(['currentPassword' => self::PASSWORD]);
+
+        $this->assertSame([['anonymous', null, null, null]], $this->refusedPasswordsInTheTrail());
+    }
+
+    /** @return list<list<mixed>> */
+    private function refusedPasswordsInTheTrail(): array
+    {
+        return $this->owner->fetchAllNumeric(
+            'SELECT actor_type, actor_id, resource_id, organization_id FROM audit_log '
+            . "WHERE action = 'INVALID_CURRENT_PASSWORD'",
+        );
+    }
+
+    /** @return int how many attempts it admitted */
+    private function exhaust(CurrentPasswordProofThrottle|InvitationAccountProofThrottle $budget, string $of): int
+    {
+        for ($admitted = 0; $admitted < 1000; ++$admitted) {
+            try {
+                $budget->ensureWithinBudget($of);
+            } catch (RateLimitExceeded) {
+                return $admitted;
             }
-
-            $this->fail('the budget has no end');
-        } catch (RateLimitExceeded) {
-            // The pool is reset before every request after the first, so this one is the only one that meets it.
-            $this->accept(['currentPassword' => self::PASSWORD]);
         }
 
-        $this->assertAnswered(Response::HTTP_TOO_MANY_REQUESTS);
-        $this->assertSame($before, $this->everythingOfTheAccount());
+        $this->fail('the budget has no end');
+    }
+
+    private function exhaustTheLink(string $selector): void
+    {
+        $budget = $this->service(InvitationAcceptThrottle::class);
+        $attempts = 0;
+
+        while ($budget->spend($selector)->accepted) {
+            $this->assertLessThan(1000, ++$attempts, 'the budget has no end');
+        }
     }
 
     private function invite(string $address): string
@@ -206,6 +355,14 @@ final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
     private function accept(array $credentials): void
     {
         $this->client->getCookieJar()->clear();
+        $this->send($credentials);
+    }
+
+    /**
+     * @param array<string, string> $credentials
+     */
+    private function send(array $credentials): void
+    {
         $this->client->request(
             Request::METHOD_POST,
             '/api/v1/backoffice/invitations/accept',

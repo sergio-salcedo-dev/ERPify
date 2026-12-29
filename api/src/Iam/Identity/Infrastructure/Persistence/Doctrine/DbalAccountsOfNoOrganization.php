@@ -30,6 +30,10 @@ final readonly class DbalAccountsOfNoOrganization implements AccountsOfNoOrganiz
             SELECT id, status
             FROM identity_user
             WHERE NOT EXISTS (SELECT 1 FROM membership WHERE membership.user_id = identity_user.id)
+                AND NOT EXISTS (
+                    SELECT 1 FROM iam_invitation
+                    WHERE iam_invitation.address = identity_user.email AND iam_invitation.status = 'SENT'
+                )
             ORDER BY id
             SQL);
 

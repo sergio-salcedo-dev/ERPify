@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
+use Closure;
+use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
+use Erpify\Iam\Identity\Domain\Exception\InvalidEmail;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
@@ -14,6 +18,7 @@ use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
+use SensitiveParameter;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -65,6 +70,7 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
 
     public function __construct(
         private readonly FulfilIdentityErasure $eraser,
+        private readonly EraseSubjectByAddress $eraseByAddress,
         private readonly FindMembershipStanding $memberships,
     ) {
         parent::__construct();
@@ -74,7 +80,13 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     protected function configure(): void
     {
         $this
-            ->addArgument('user-id', InputArgument::REQUIRED, 'The user id (UUID) to erase')
+            ->addArgument('user-id', InputArgument::OPTIONAL, 'The user id (UUID) to erase')
+            ->addOption(
+                'by-address',
+                null,
+                InputOption::VALUE_NONE,
+                'Ask for the email address instead, which is never written on the command line',
+            )
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Report the target without mutating anything')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Skip the confirmation prompt')
             ->setHelp(\sprintf(
@@ -96,9 +108,16 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
                 <comment>--quiet</comment>, <comment>--silent</comment>, or a negative
                 <comment>SHELL_VERBOSITY</comment>) needs <comment>--force</comment> to erase.
 
+                With <comment>--by-address</comment> it asks for the email address, or reads it from a pipe, and
+                erases the account that has it, if any, and every pending invitation to it in every
+                organization. That is the way for somebody who never had an account, or whose account an
+                administrator erased already. Given the id a register shows for a pending invitation, it ends
+                every pending invitation to that address, and no account.
+
                   <info>php %command.full_name% <user-id> --dry-run</info>
                   <info>php %command.full_name% <user-id></info>
                   <info>php %command.full_name% <user-id> --force</info>
+                  <info>php %command.full_name% --by-address</info>
                 HELP,
             ))
         ;
@@ -109,22 +128,15 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     {
         $io = new SymfonyStyle($input, $output);
         $userId = $input->getArgument('user-id');
+        $byAddress = true === $input->getOption('by-address');
 
-        if (!\is_string($userId) || !Uuid::isValid($userId)) {
-            $io->error('The user-id must be a valid UUID.');
+        if ($byAddress === (null !== $userId)) {
+            $io->error('Name the subject by its user-id or with --by-address, one of the two.');
 
             return Command::INVALID;
         }
 
-        $io->writeln(\sprintf('Identity subject: %s', $userId));
-
-        $preflight = $this->preflight($io, $input);
-
-        if (null !== $preflight) {
-            return $preflight;
-        }
-
-        return $this->eraseAndReport($io, $userId);
+        return $byAddress ? $this->eraseTheOneAsked($io, $input) : $this->eraseTheOneNamed($io, $input, $userId);
     }
 
     /**
@@ -143,6 +155,65 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             'Irreversibly erase this subject? This removes or anonymises %s.',
             $this->categories(),
         );
+    }
+
+    private function eraseTheOneNamed(SymfonyStyle $io, InputInterface $input, mixed $userId): int
+    {
+        if (!\is_string($userId) || !Uuid::isValid($userId)) {
+            $io->error('The user-id must be a valid UUID.');
+
+            return Command::INVALID;
+        }
+
+        $io->writeln(\sprintf('Identity subject: %s', $userId));
+
+        return $this->preflight($io, $input) ?? $this->attempt(
+            $io,
+            function () use ($io, $userId): void {
+                $this->reportErasure($io, $userId, $this->eraser->execute($userId));
+            },
+            fn (): array => $this->administeredBy($userId),
+        );
+    }
+
+    /**
+     * The address goes nowhere but to the use case: what is printed never repeats it, because the output of a console
+     * ends up in logs no erasure reaches.
+     */
+    private function eraseTheOneAsked(SymfonyStyle $io, InputInterface $input): int
+    {
+        try {
+            $answer = $io->ask('Email address of the subject');
+            $address = Email::from(\is_string($answer) ? $answer : '');
+        } catch (InvalidEmail) {
+            $io->error('That is not an email address, or none could be read.');
+
+            return Command::INVALID;
+        }
+
+        $io->writeln('Identity subject: whoever has the address given');
+
+        return $this->preflight($io, $input) ?? $this->attempt(
+            $io,
+            fn () => $this->eraseWhoeverHas($io, $address),
+            static fn (): array => [],
+        );
+    }
+
+    private function eraseWhoeverHas(SymfonyStyle $io, #[SensitiveParameter] Email $address): void
+    {
+        $result = $this->eraseByAddress->execute($address);
+
+        if (null !== $result->subjectId && $result->erasure instanceof FulfilIdentityErasureResult) {
+            $this->reportErasure($io, $result->subjectId, $result->erasure);
+
+            return;
+        }
+
+        $io->success(\sprintf(
+            'No account has the address. Pending invitations to it that ended: %d.',
+            $result->invitationsDeleted,
+        ));
     }
 
     /**
@@ -213,14 +284,21 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
         ));
     }
 
-    private function eraseAndReport(SymfonyStyle $io, string $userId): int
+    /**
+     * @param Closure(): void         $erase
+     * @param Closure(): list<string> $administers the organizations a refused administrator holds the role in
+     */
+    private function attempt(SymfonyStyle $io, Closure $erase, Closure $administers): int
     {
         try {
-            $result = $this->eraser->execute($userId);
+            $erase();
         } catch (AdministratorErasureRequiresDemotion $refusal) {
+            $organizations = $administers();
             $io->error([
                 \sprintf('Erasure refused: %s', $refusal->title()),
-                \sprintf('It holds the role in: %s.', \implode(', ', $this->administeredBy($userId))),
+                [] === $organizations
+                    ? 'It is an administrator of some organization.'
+                    : \sprintf('It holds the role in: %s.', \implode(', ', $organizations)),
             ]);
 
             return Command::FAILURE;
@@ -230,8 +308,6 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             return Command::FAILURE;
         }
 
-        $this->reportErasure($io, $userId, $result);
-
         return Command::SUCCESS;
     }
 
@@ -239,6 +315,7 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     {
         if ($result->erasedAnything()) {
             $io->success(\sprintf('Erased subject %s (%s).', $userId, $this->report($result)));
+            $this->sayWhenNoAccountWasNamed($io, $result);
 
             return;
         }
@@ -247,5 +324,17 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             'Nothing to erase — none of these was left for the subject: %s.',
             $this->categories(),
         ));
+    }
+
+    private function sayWhenNoAccountWasNamed(SymfonyStyle $io, FulfilIdentityErasureResult $result): void
+    {
+        if ($result->identityErased || 0 === $result->invitationsDeleted) {
+            return;
+        }
+
+        $io->note(
+            'The id named no account, only a pending invitation. To erase the account its address may have, run this '
+            . 'again with --by-address.',
+        );
     }
 }

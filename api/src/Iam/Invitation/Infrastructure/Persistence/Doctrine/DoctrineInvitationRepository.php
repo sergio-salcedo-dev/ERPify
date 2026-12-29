@@ -103,6 +103,42 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
         return $invitation instanceof Invitation ? $invitation : null;
     }
 
+    #[Override]
+    public function pendingAddressShownBy(string $organizationId, string $userId): ?string
+    {
+        $address = $this->entityManager->createQueryBuilder()
+            ->select('i.address')
+            ->from(Invitation::class, 'i')
+            ->where(self::INVITED_USER_PREDICATE)
+            ->andWhere(self::ORGANIZATION_PREDICATE)
+            ->andWhere(self::PENDING_PREDICATE)
+            ->setParameter('organizationId', $organizationId)
+            ->setParameter('userId', $userId)
+            ->setParameter('pending', InvitationStatus::SENT->value)
+            ->getQuery()
+            ->getSingleColumnResult()[0] ?? null
+        ;
+
+        return \is_string($address) ? $address : null;
+    }
+
+    #[Override]
+    public function pendingAddressShownAnywhereBy(string $userId): ?string
+    {
+        foreach ($this->organizationsThatInvited($userId) as $organizationId) {
+            $address = $this->rowSecurity->actingFor(
+                $organizationId,
+                fn (): ?string => $this->pendingAddressShownBy($organizationId, $userId),
+            );
+
+            if (null !== $address) {
+                return $address;
+            }
+        }
+
+        return null;
+    }
+
     /**
      * A directed bulk DELETE rather than load-then-remove: it spares a round trip per row, and the caller
      * needs the count, not the aggregates. `invited_user_id` is indexed, so the predicate is an index scan.

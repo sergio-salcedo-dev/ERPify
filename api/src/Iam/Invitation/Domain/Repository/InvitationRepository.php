@@ -50,6 +50,16 @@ interface InvitationRepository
     public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): ?Invitation;
 
     /**
+     * The address of the pending invitation the organization's register shows by this id, or `null` when it shows none.
+     */
+    public function pendingAddressShownBy(string $organizationId, string $userId): ?string;
+
+    /**
+     * The same whichever organization sent it, for whoever acts in all of them.
+     */
+    public function pendingAddressShownAnywhereBy(string $userId): ?string;
+
+    /**
      * Hard-deletes every invitation with that id of a person — whichever organization sent it, whatever its status —
      * and returns how many rows went: the ones they accepted, or the pending one a register shows by the id. The row is
      * deleted rather than scrubbed: it also holds a single-use credential digest, and there is no meaning left in a

@@ -7,6 +7,8 @@ namespace Erpify\Tests\Unit\Iam\Invitation\Application;
 use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\JoinOrganization;
+use Erpify\Iam\Identity\Application\RecordIdentityAudit;
+use Erpify\Iam\Identity\Application\RecordRefusedAccountProof;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
@@ -19,6 +21,7 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationAccepted;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationForExistingAccount;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Shared\Access\Domain\Role;
@@ -26,6 +29,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -74,6 +78,8 @@ final class AcceptInvitationTest extends TestCase
 
     private RecordingIdentityAddressLock $addressLock;
 
+    private RecordingAuditLogger $audit;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -82,6 +88,7 @@ final class AcceptInvitationTest extends TestCase
         $this->memberships = new InMemoryMembershipRepository();
         $this->eventBus = new RecordingEventBus();
         $this->addressLock = new RecordingIdentityAddressLock();
+        $this->audit = new RecordingAuditLogger();
     }
 
     #[Test]
@@ -94,7 +101,7 @@ final class AcceptInvitationTest extends TestCase
             null,
             Role::EDITOR,
         );
-        $rowId = $invitation->invitedUserId();
+        $pendingId = $invitation->invitedUserId();
         $users = new InMemoryUserRepository();
 
         $accepted = $this->accept($invitation, $users, $token, $this->newPassword());
@@ -103,14 +110,15 @@ final class AcceptInvitationTest extends TestCase
         $this->assertSame([InvitationMother::DEFAULT_ADDRESS], $this->addressLock->held);
         $this->assertSame(1, $this->kdfRuns);
         $this->assertCount(1, $users->saved);
-        $this->assertSame($rowId, $users->saved[0]->getId(), 'the person takes the id the register showed');
+        $personId = (string) $users->saved[0]->getId();
+        $this->assertNotSame($pendingId, $personId, 'the id the register showed told a newcomer from an account');
         $this->assertSame(IdentityStatus::ACTIVE, $users->saved[0]->status());
-        $this->assertSame([self::ORG_ID => [Role::EDITOR]], $this->rolesOf($rowId));
+        $this->assertSame([self::ORG_ID => [Role::EDITOR]], $this->rolesOf($personId));
         $this->assertSame(InvitationStatus::ACCEPTED, $invitation->status());
-        $this->assertSame($rowId, $invitation->invitedUserId());
+        $this->assertSame($personId, $invitation->invitedUserId());
         $this->assertSame(InvitationMother::DEFAULT_ADDRESS, $accepted->email);
         $this->assertSame(self::ORG_ID, $accepted->organizationId);
-        $this->assertTrue($accepted->secondStep->concerns($rowId));
+        $this->assertTrue($accepted->secondStep->concerns($personId));
         $this->assertFalse($accepted->secondStep->codeAccepted);
         $this->assertCount(1, $this->eventBus->publishedEvents);
         $this->assertInstanceOf(InvitationAccepted::class, $this->eventBus->publishedEvents[0]);
@@ -197,6 +205,34 @@ final class AcceptInvitationTest extends TestCase
             $token,
             AcceptanceProof::ofAccount(static fn (): SecondStep => throw new InvalidCurrentPassword()),
         );
+    }
+
+    /** Whoever invited would learn from it that the address has an account. */
+    #[Test]
+    public function aRefusedPasswordIsWrittenAboutTheAccountAndNeverWhereTheInvitationIsFrom(): void
+    {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID);
+        [$invitation, $token] = InvitationMother::pendingWithToken();
+        $wrong = AcceptanceProof::ofAccount(static fn (): SecondStep => throw new InvalidCurrentPassword());
+
+        foreach ([new InMemoryUserRepository($this->account()), new InMemoryUserRepository()] as $users) {
+            try {
+                $this->accept($invitation, $users, $token, $wrong);
+                $this->fail('a wrong password was accepted');
+            } catch (InvalidCurrentPassword) {
+                // Asserted below, over the two rows.
+            }
+        }
+
+        $this->assertSame([FixedTenantContext::OTHER_ORGANIZATION_ID], $this->scope->entered);
+        $this->assertCount(2, $this->audit->records);
+        [$ofTheAccount, $ofNobody] = $this->audit->records;
+        $this->assertSame('INVALID_CURRENT_PASSWORD', $ofTheAccount['action']);
+        $this->assertSame(UserMother::DEFAULT_ID, $ofTheAccount['resource']?->id);
+        $this->assertSame([], $ofTheAccount['metadata'], 'its organization would learn that another one invited it');
+        $this->assertSame('INVALID_CURRENT_PASSWORD', $ofNobody['action']);
+        $this->assertNull($ofNobody['resource']);
+        $this->assertSame(['invitation_id' => InvitationMother::DEFAULT_ID], $ofNobody['metadata']);
     }
 
     #[Test]
@@ -312,7 +348,7 @@ final class AcceptInvitationTest extends TestCase
 
     /** The order an erasure and a revocation take them in too. */
     #[Test]
-    public function theInvitationIsLockedBeforeThePerson(): void
+    public function theAddressIsHeldThenTheInvitationThenThePerson(): void
     {
         $journal = new LockOrderJournal();
         [$invitation, $token] = InvitationMother::pendingWithToken();
@@ -320,11 +356,16 @@ final class AcceptInvitationTest extends TestCase
         $users = new InMemoryUserRepository($this->account());
         $invitations->lockOrderJournal = $journal;
         $users->lockOrderJournal = $journal;
+        $this->addressLock->lockOrderJournal = $journal;
 
         $this->useCase($invitations, $users)->accept($token, $this->credentials());
 
         $this->assertSame(
-            [LockOrderJournal::IAM_INVITATION, LockOrderJournal::IDENTITY_USER],
+            [
+                LockOrderJournal::IDENTITY_ADDRESS,
+                LockOrderJournal::IAM_INVITATION,
+                LockOrderJournal::IDENTITY_USER,
+            ],
             $journal->crossTableOrder(),
         );
     }
@@ -410,6 +451,10 @@ final class AcceptInvitationTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             $this->scope,
+            new RecordRefusedAccountProof(
+                new InMemoryIdentityRowLock($users),
+                new RecordIdentityAudit($this->audit, new FindMembershipStanding($this->memberships), $this->scope),
+            ),
         );
     }
 

@@ -27,6 +27,7 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Application\EndExpiredInvitations;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Iam\Session\Domain\Entity\Session as LiveSession;
@@ -124,6 +125,7 @@ try {
         'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
         'switch' => $switchTheSession($subject),
+        'end-expired-invitations' => $container->service(EndExpiredInvitations::class)->end(),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };
 

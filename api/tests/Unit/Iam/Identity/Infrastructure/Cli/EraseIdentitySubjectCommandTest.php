@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Cli;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
+use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
@@ -26,6 +27,8 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\SubjectInvitations;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
@@ -49,6 +52,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per answer of the command
  */
 #[CoversClass(EraseIdentitySubjectCommand::class)]
 final class EraseIdentitySubjectCommandTest extends TestCase
@@ -63,6 +67,65 @@ final class EraseIdentitySubjectCommandTest extends TestCase
 
         $this->assertSame(Command::INVALID, $exitCode);
         $this->assertStringContainsString('must be a valid UUID', $tester->getDisplay());
+    }
+
+    public function testItWantsAnIdOrAnAddressAndNotBoth(): void
+    {
+        $tester = $this->tester(new InMemoryUserRepository());
+
+        $this->assertSame(Command::INVALID, $tester->execute([]));
+        $this->assertSame(
+            Command::INVALID,
+            $tester->execute(['user-id' => UserMother::DEFAULT_ID, '--by-address' => true, '--force' => true]),
+        );
+    }
+
+    public function testByAddressItErasesTheAccountAndNeverRepeatsTheAddress(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $tester = $this->tester($users);
+        $tester->setInputs([\strtoupper(UserMother::DEFAULT_EMAIL)]);
+
+        $exitCode = $tester->execute(['--by-address' => true, '--force' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
+        $this->assertStringContainsString('Erased subject ' . UserMother::DEFAULT_ID, $tester->getDisplay());
+        $this->assertStringNotContainsStringIgnoringCase(UserMother::DEFAULT_EMAIL, $tester->getDisplay());
+        $this->assertTrue($users->removeCalled);
+    }
+
+    /** Never an account, or one that an administrator has erased already. */
+    public function testByAddressWithNoAccountItEndsWhatEveryOrganizationHasPending(): void
+    {
+        $invitations = new InMemoryInvitationRepository(
+            InvitationMother::pending('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b01'),
+            InvitationMother::pending(
+                '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b02',
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            ),
+        );
+        $tester = $this->tester(new InMemoryUserRepository(), invitations: $invitations);
+
+        $tester->setInputs([InvitationMother::DEFAULT_ADDRESS]);
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--by-address' => true, '--dry-run' => true]));
+        $this->assertInstanceOf(Invitation::class, $invitations->findByIdFresh('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b01'));
+
+        $tester->setInputs([InvitationMother::DEFAULT_ADDRESS]);
+        $this->assertSame(Command::SUCCESS, $tester->execute(['--by-address' => true, '--force' => true]));
+        $this->assertStringContainsString('that ended: 2.', $tester->getDisplay());
+        $this->assertNull($invitations->findByIdFresh('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b01'));
+        $this->assertNull($invitations->findByIdFresh('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b02'));
+    }
+
+    public function testAnAddressThatCannotBeReadErasesNothing(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $tester = $this->tester($users);
+
+        $exit = $tester->execute(['--by-address' => true, '--force' => true], ['interactive' => false]);
+
+        $this->assertSame(Command::INVALID, $exit);
+        $this->assertFalse($users->removeCalled);
     }
 
     public function testDryRunReportsTheTargetWithoutErasing(): void
@@ -185,18 +248,20 @@ final class EraseIdentitySubjectCommandTest extends TestCase
         InMemoryUserRepository $users,
         ?InMemoryActiveAdministratorDirectory $directory = null,
         ?InMemoryMembershipRepository $memberships = null,
+        InMemoryInvitationRepository $invitations = new InMemoryInvitationRepository(),
     ): CommandTester {
-        return new CommandTester($this->commandFor($users, $directory, $memberships));
+        return new CommandTester($this->commandFor($users, $directory, $memberships, $invitations));
     }
 
     private function commandFor(
         InMemoryUserRepository $users,
         ?InMemoryActiveAdministratorDirectory $directory = null,
         ?InMemoryMembershipRepository $memberships = null,
+        InMemoryInvitationRepository $invitations = new InMemoryInvitationRepository(),
     ): EraseIdentitySubjectCommand {
         $audit = new RecordingAuditLogger();
 
-        return new EraseIdentitySubjectCommand(new FulfilIdentityErasure(
+        $erasure = new FulfilIdentityErasure(
             new EraseIdentitySubject(
                 $users,
                 new InMemoryPasswordResetTokenRepository(),
@@ -216,13 +281,19 @@ final class EraseIdentitySubjectCommandTest extends TestCase
             $directory ?? new InMemoryActiveAdministratorDirectory([self::OTHER_ADMIN_ID => true]),
             new PurgeUserSessions(new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            SubjectInvitations::erasureOver($users),
+            SubjectInvitations::erasureOver($users, $invitations, AccountActs::ofTheOperator()),
             $audit,
             new FixedActorContextFactory(ActorContext::system()),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ), new FindMembershipStanding($memberships ?? new InMemoryMembershipRepository()));
+        );
+
+        return new EraseIdentitySubjectCommand(
+            $erasure,
+            SubjectInvitations::byAddress($users, $erasure, $invitations),
+            new FindMembershipStanding($memberships ?? new InMemoryMembershipRepository()),
+        );
     }
 }

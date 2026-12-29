@@ -20,6 +20,7 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 use SensitiveParameter;
 
@@ -36,7 +37,7 @@ use SensitiveParameter;
  * person's row is locked before anything is granted, for the reason {@see GrantMembership::grantIn()} gives, and before
  * the rows of the trail that name them, so an erasure in flight either finds those rows or leaves nobody to name.
  *
- * The rows of the trail carry the invitation, which until now was all the trail had.
+ * The rows of the trail carry the invitation, which is what ties them to whoever sent it.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one unit over the account, its membership and its trail
  */
@@ -69,7 +70,6 @@ final readonly class JoinOrganization
     }
 
     /**
-     * @param string                    $personId     the id a person nobody knew is created with
      * @param Closure(): HashedPassword $hashPassword defers the derivation of the key, which then runs holding the
      *                                                address: a few milliseconds for whoever else waits for it
      *
@@ -81,13 +81,12 @@ final readonly class JoinOrganization
     public function asNewcomer(
         #[SensitiveParameter]
         Email $address,
-        string $personId,
         Closure $hashPassword,
         string $invitationId,
         Role ...$roles,
     ): ?string {
         return $this->transactions->transactional(
-            function () use ($address, $personId, $hashPassword, $invitationId, $roles): ?string {
+            function () use ($address, $hashPassword, $invitationId, $roles): ?string {
                 $user = $this->users->findByEmailForUpdate($address);
 
                 if ($user instanceof User && $this->isAnAccount($user)) {
@@ -95,7 +94,7 @@ final readonly class JoinOrganization
                 }
 
                 $user?->activate($hashPassword());
-                $user ??= User::register($personId, $address->toString(), $hashPassword());
+                $user ??= User::register(Uuid::generate(), $address->toString(), $hashPassword());
                 $this->users->save($user);
 
                 return $this->admit($this->idOf($user), $invitationId, ...$roles);

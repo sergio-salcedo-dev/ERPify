@@ -39,6 +39,17 @@ final readonly class PurgeUserInvitations
         return $this->invitations->deleteAllForInvitedUser($userId);
     }
 
+    /**
+     * The address of the pending invitation that a register shows by this id, whichever organization sent it, for
+     * whoever was given the id and has to hold the address before ending anything.
+     */
+    public function pendingAddressShownBy(string $userId): ?string
+    {
+        Uuid::ensure($userId);
+
+        return $this->invitations->pendingAddressShownAnywhereBy($userId);
+    }
+
     /** The one the organization in context has pending for the address. */
     public function purgePendingTo(#[SensitiveParameter] string $address): int
     {

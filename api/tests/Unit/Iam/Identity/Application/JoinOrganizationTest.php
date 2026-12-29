@@ -50,14 +50,15 @@ final class JoinOrganizationTest extends TestCase
 
     public function testTheTrailOfWhoeverJoinsNamesThemAndCarriesTheInvitation(): void
     {
-        $this->assertSame(self::NEW_ID, $this->asNewcomer(new InMemoryUserRepository(), Role::EDITOR));
+        $personId = $this->asNewcomer(new InMemoryUserRepository(), Role::EDITOR);
+        $this->assertNotNull($personId);
 
         $this->assertSame(['USER_JOINED', 'USER_ROLES_GRANTED'], \array_column($this->audit->records, 'action'));
 
         foreach ($this->audit->records as $record) {
             $this->assertSame(AuditLevel::SECURITY, $record['level']);
             $this->assertSame('User', $record['resource']?->type);
-            $this->assertSame(self::NEW_ID, $record['resource']->id);
+            $this->assertSame($personId, $record['resource']->id);
         }
 
         $this->assertSame(['invitation_id' => self::INVITATION_ID], $this->audit->records[0]['metadata'] ?? null);
@@ -173,7 +174,6 @@ final class JoinOrganizationTest extends TestCase
     {
         return $this->join($users)->asNewcomer(
             $this->address(),
-            self::NEW_ID,
             $this->password(),
             self::INVITATION_ID,
             ...$roles,

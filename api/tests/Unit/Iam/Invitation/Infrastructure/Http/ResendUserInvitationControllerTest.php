@@ -145,6 +145,7 @@ final class ResendUserInvitationControllerTest extends TestCase
             new RequestStack(),
             new FixedActorContextFactory(ActorContext::forUser(self::ADMIN_ID)),
             new FixedTenantContext(),
+            new InMemoryInvitationRepository($this->invitation),
             'test-kernel-secret',
         ));
     }

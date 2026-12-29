@@ -12,6 +12,9 @@ use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
  *
  * An `INVITED` or `REVOKED` one is among them. It never had a credential, so it is given to nobody: it is erased, or
  * put in service by whoever accepts an invitation to its address.
+ *
+ * One whose address has a pending invitation is not among them: the person has still to answer, and there is nothing to
+ * decide. It is among them again once the invitation ends without that.
  */
 interface AccountsOfNoOrganization
 {

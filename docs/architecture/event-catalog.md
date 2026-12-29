@@ -119,7 +119,7 @@ attributing that eviction to the recovery channel.
 | `erpify.iam.identity.suspended` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.suspended` replaces it | *empty* `{}` |
 | `erpify.iam.identity.deactivated` | 1 | `ChangeUserStatus` (recorded by `User::deactivate()`) | *empty* `{}` |
 | `erpify.iam.identity.roles-changed` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.roles-changed` replaces it | `roles` (the resulting set) |
-| `erpify.iam.identity.invitation-revoked` | 1 | `RevokeInvitation` (`Iam/Invitation`, recorded by `User::revokeInvitation()`) | *empty* `{}` |
+| `erpify.iam.identity.invitation-revoked` | 1 | *none*: decoded from stored rows only; withdrawing an invitation touches no identity | *empty* `{}` |
 
 A change of a user's avatar records **no event**: `User::changeAvatar()` is a decision, no identity event carries an
 avatar, and the change is traced by the explicit `UserAvatar` audit row of the write and, for the replaced image, by
@@ -382,7 +382,8 @@ not routed (see *Domain events* above), and for those the `event_store` row is t
   (chain empty / `NullUpcaster` today).
 - **An upcaster is not always the answer, and the first bump proved it.** The six `Iam.Invitation` events are
   at `eventVersion` 2: v1 was keyed by the invitation id and carried the `invitedUserId` in its payload, v2
-  names the invited user in the `aggregate_id` and carries nothing. An upcaster transforms the **payload** and
+  names the invited user in the `aggregate_id` and carries nothing. (Of an invitation nobody has accepted that id is
+  nobody's: only the acceptance names a person.) An upcaster transforms the **payload** and
   never sees the aggregate column, so it could not have repaired a v1 row — it would have been a half-migration
   wearing the shape of a guarantee. The rows are deliberately not migrated: with no upcaster registered, a
   stored v1 row resolves no class in `ReflectionDomainEventMapper` and **fails loudly on read** instead of

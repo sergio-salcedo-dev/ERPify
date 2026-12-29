@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalIdentityAddressL
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
+use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -30,6 +31,8 @@ use Symfony\Component\Process\Process;
  * is told of the other's; by one, the second is refused.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the acts of both organizations and of the invited
  */
 #[CoversClass(SendInvitation::class)]
 #[CoversClass(DbalIdentityAddressLock::class)]
@@ -99,6 +102,28 @@ final class InvitingOneAddressFromTwoOrganizationsFunctionalTest extends KernelT
         $this->assertSame(
             [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
             $owner->fetchFirstColumn('SELECT organization_id FROM membership ORDER BY organization_id'),
+        );
+    }
+
+    #[Test]
+    public function oneOrganizationTakingItsOwnBackLeavesTheOthersToBeAccepted(): void
+    {
+        $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR);
+        $this->service(RevokeInvitation::class)->revokeForInvitedUser($this->pendingId());
+        $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $theirs = $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::VIEWER)->acceptToken;
+        $this->enterOrganization();
+        $ours = $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR)->acceptToken;
+        $this->service(RevokeInvitation::class)->revoke(\explode('.', $ours)[0]);
+
+        $accepted = $this->service(AcceptInvitation::class)->accept($theirs, AcceptanceProof::withNewPassword(
+            static fn (): HashedPassword => HashedPassword::fromHash('chosen-once'),
+        ));
+
+        $this->assertSame(FixedTenantContext::OTHER_ORGANIZATION_ID, $accepted->organizationId);
+        $this->assertSame(
+            [FixedTenantContext::OTHER_ORGANIZATION_ID],
+            OwnerConnection::beside($this->connection)->fetchFirstColumn('SELECT organization_id FROM membership'),
         );
     }
 

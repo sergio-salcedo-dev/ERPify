@@ -3153,14 +3153,15 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "maxLength": 255
                     },
                     "code": {
                         "type": [
                             "string",
                             "null"
                         ],
-                        "maxLength": 64
+                        "maxLength": 32
                     }
                 },
                 "required": [

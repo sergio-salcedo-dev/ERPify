@@ -5,9 +5,9 @@ link:
 
 invitation:
     subject: 'Tu invitación a ERPify'
-    lead: 'Te han invitado a ERPify.'
-    instruction: 'Abre este enlace para crear tu contraseña e iniciar sesión:'
-    detail: 'Crea tu contraseña y accede a tu cuenta en un solo paso.'
+    lead: 'Te han invitado a unirte a {organization} en ERPify.'
+    instruction: 'Abre este enlace para aceptar la invitación:'
+    detail: 'Abre este enlace para aceptar la invitación.'
     action: 'Aceptar la invitación'
     ignore: 'Si no esperabas esta invitación, puedes ignorar este mensaje.'
 

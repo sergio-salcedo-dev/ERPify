@@ -660,6 +660,7 @@ deptrac:
         Erpify\Organization\Membership\Infrastructure\MembershipAdministratorMailboxes:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
         Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
+            - Erpify\Iam\Invitation\Application\PurgeUserInvitations
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Iam\Identity\Application\GiveAccountToOrganization:
             - Erpify\Organization\Membership\Application\OrganizationMembers
@@ -692,11 +693,14 @@ deptrac:
         Erpify\Iam\Invitation\Application\AcceptInvitation:
             - Erpify\Iam\Identity\Application\IdentityAddressLock
             - Erpify\Iam\Identity\Application\JoinOrganization
+            - Erpify\Iam\Identity\Application\RecordRefusedAccountProof
             - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\Email
             - Erpify\Iam\Identity\Domain\Exception\AccountDeactivated
             - Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
+            - Erpify\Iam\Identity\Domain\HashedPassword
         Erpify\Iam\Invitation\Application\AcceptanceProof:
+            - Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
             - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\HashedPassword
         Erpify\Iam\Invitation\Application\AcceptedInvitation:
@@ -714,7 +718,6 @@ deptrac:
             - Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
         Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
-            - Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle
             - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
@@ -727,6 +730,16 @@ deptrac:
             - Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
             - Erpify\Iam\Identity\Infrastructure\Security\SecurityUser
+        Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationRequest:
+            - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+        Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort:
+            - Erpify\Organization\Organization\Application\OrganizationProfileFinder
+        Erpify\Iam\Identity\Infrastructure\Http\InvalidCurrentPasswordAuditListener:
+            - Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+        Erpify\Iam\Identity\Infrastructure\Security\SecurityActorContextFactory:
+            - Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+        Erpify\Iam\Identity\Application\EraseSubjectByAddress:
+            - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest:
             - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
         Erpify\Iam\Identity\Application\RecordIdentityAudit:

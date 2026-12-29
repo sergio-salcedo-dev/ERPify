@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\RecordInvitationAudit;
 use Erpify\Iam\Invitation\Application\SendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationCreated;
 use Erpify\Iam\Invitation\Domain\Event\InvitationSent;
@@ -29,7 +28,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validation;
 
@@ -211,7 +209,7 @@ final class SendInvitationTest extends TestCase
             $people,
             $this->addressLock,
             $this->invitations,
-            new SendInvitationEmailBestEffort($this->emailSender, new NullLogger()),
+            InvitationActs::mailing($this->emailSender),
             $this->eventBus,
             $this->transactions,
             new FixedClock(new DateTimeImmutable(self::NOW)),

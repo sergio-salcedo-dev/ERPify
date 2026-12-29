@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import {
   AcceptInvitationOutcomeKind,
@@ -140,6 +140,26 @@ describe("TokenActionScreen — accept outcomes", () => {
     expect(login).not.toHaveBeenCalled();
   });
 
+  it("tells whoever ran out of attempts to wait, and keeps the link", async () => {
+    outcome = { kind: AcceptInvitationOutcomeKind.RATE_LIMITED };
+    renderWithIntl(<TokenActionScreen />);
+    submitWithPassword("a-strong-password");
+
+    expect(await screen.findByTestId("accept-invitation-form__rate-limited")).toHaveTextContent(
+      "Your invitation is still valid",
+    );
+    expect(screen.queryByTestId("access-wall--invalid-link")).not.toBeInTheDocument();
+    expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
+  });
+
+  it("tells somebody who belongs already to sign in", async () => {
+    outcome = { kind: AcceptInvitationOutcomeKind.ALREADY_MEMBER };
+    renderWithIntl(<TokenActionScreen />);
+    submitWithPassword("a-strong-password");
+
+    expect(await screen.findByTestId("access-wall--already-member")).toBeInTheDocument();
+  });
+
   it("surfaces a neutral retryable error when the request throws (transport failure)", async () => {
     repoAccept.mockRejectedValueOnce(new Error("network down"));
     renderWithIntl(<TokenActionScreen />);
@@ -151,16 +171,21 @@ describe("TokenActionScreen — accept outcomes", () => {
   });
 });
 describe("TokenActionScreen — the session probe decides whether the sign-in happened", () => {
-  it("keeps the form and its retryable error when the probe cannot confirm the session", async () => {
-    // The success surface offers a CTA into the ERP. Showing it on an unconfirmed probe hands
-    // the user a door that bounces them, and hides the retry that would have worked.
-    login.mockResolvedValue(null);
+  it("says that it was accepted when the session cannot be confirmed, and asks for it again", async () => {
+    // The link is spent: the form again would only be refused, and a CTA into the ERP would bounce.
+    login.mockResolvedValueOnce(null);
     renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
-    expect(await screen.findByTestId("accept-invitation-form__error")).toBeInTheDocument();
+    expect(await screen.findByTestId("accept-invitation__unconfirmed")).toHaveTextContent(
+      "Do not use the link again",
+    );
     expect(screen.queryByTestId("accept-invitation__success")).not.toBeInTheDocument();
-    expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
+    expect(screen.queryByTestId("accept-invitation-form")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("accept-invitation__continue"));
+    expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
+    expect(repoAccept).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -197,6 +222,61 @@ describe("TokenActionScreen — the address has an account already", () => {
     expect(repoAccept.mock.calls).toEqual([
       [{ token: TOKEN, currentPassword: "the-one-they-have", code: undefined }],
     ]);
+  });
+
+  it("lets the reader say so first, asking the API nothing, and go back", async () => {
+    renderWithIntl(<TokenActionScreen />);
+    fireEvent.click(screen.getByTestId("accept-invitation-form__have-account"));
+
+    expect(repoAccept).not.toHaveBeenCalled();
+    // Nobody confirmed that there is one, so the screen does not say that there is.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Use your ERPify account");
+    fireEvent.click(screen.getByTestId("accept-with-account-form__no-account"));
+    expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
+  });
+
+  it("offers no way back to a new account once the API said that there is one", async () => {
+    await reachTheAccountForm();
+
+    expect(screen.queryByTestId("accept-with-account-form__no-account")).not.toBeInTheDocument();
+  });
+
+  // The reset signed them in and left them elsewhere: the link opened again starts over, in a browser with a session.
+  it("accepts with the password a reset has just set, opening the link again", async () => {
+    await reachTheAccountForm();
+    expect(screen.getByTestId("accept-with-account-form__forgot-password")).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
+    cleanup();
+
+    window.history.replaceState(null, "", `/accept-invitation?token=${TOKEN}`);
+    renderWithIntl(<TokenActionScreen />);
+    fireEvent.click(screen.getByTestId("accept-invitation-form__have-account"));
+    sendTheirPassword("set-by-the-reset");
+
+    expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
+    expect(repoAccept.mock.calls).toEqual([
+      [{ token: TOKEN, currentPassword: "set-by-the-reset", code: undefined }],
+    ]);
+  });
+
+  it("points to the mail for which organization it is, in both forms", async () => {
+    renderWithIntl(<TokenActionScreen />);
+    const inTheMail = "The invitation email says which organization it is";
+
+    expect(screen.getByTestId("accept-invitation-form")).toHaveTextContent(inTheMail);
+    fireEvent.click(screen.getByTestId("accept-invitation-form__have-account"));
+    expect(screen.getByTestId("accept-with-account-form")).toHaveTextContent(inTheMail);
+  });
+
+  it("says that it was accepted when the session cannot be confirmed", async () => {
+    await reachTheAccountForm();
+    login.mockResolvedValueOnce(null);
+    sendTheirPassword();
+
+    expect(await screen.findByTestId("accept-invitation__unconfirmed")).toBeInTheDocument();
+    expect(screen.queryByTestId("accept-with-account-form")).not.toBeInTheDocument();
   });
 
   it("says that a wrong password was wrong and that the link is still good", async () => {
@@ -246,6 +326,7 @@ describe("TokenActionScreen — the address has an account already", () => {
     [AcceptInvitationOutcomeKind.INVALID_LINK, "access-wall--invalid-link"],
     // Their password did not change, so the wall is not the one that says it was saved.
     [AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS, "access-wall--suspended"],
+    [AcceptInvitationOutcomeKind.ALREADY_MEMBER, "access-wall--already-member"],
     [AcceptInvitationOutcomeKind.RATE_LIMITED, "accept-with-account-form__rate-limited"],
   ] as const)("answers %s with %s", async (kind, testId) => {
     await reachTheAccountForm();

@@ -15,6 +15,9 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\GrantMissingMembershipCommand;
 use Erpify\Iam\Identity\Infrastructure\Cli\ListAccountsOfNoOrganizationCommand;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAccountsOfNoOrganization;
+use Erpify\Iam\Invitation\Application\RevokeInvitation;
+use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
@@ -100,6 +103,22 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         yield 'invited, by a version that created it then' => ['INVITED'];
         yield 'deactivated' => ['DEACTIVATED'];
         yield 'withdrawn' => ['REVOKED'];
+    }
+
+    /** Nothing is to be decided about whoever has still to answer, and it is again once the invitation ends. */
+    #[Test]
+    public function oneWhoseAddressHasAPendingInvitationIsNotListedUntilItEnds(): void
+    {
+        $waiting = $this->account('INVITED');
+        $this->enterOrganization(self::ANOTHER);
+        $invitation = $this->service(SendInvitation::class)->invite($waiting . '@erpify.test', Role::VIEWER);
+
+        $this->assertSame([], $this->service(AccountsOfNoOrganization::class)->all());
+        $this->assertSame(Command::SUCCESS, $this->console()->run(['command' => 'identity:membership:missing']));
+
+        $this->enterOrganization(self::ANOTHER);
+        $this->service(RevokeInvitation::class)->revoke(\explode('.', $invitation->acceptToken)[0]);
+        $this->assertSame([$waiting], \array_keys($this->service(AccountsOfNoOrganization::class)->all()));
     }
 
     #[Test]

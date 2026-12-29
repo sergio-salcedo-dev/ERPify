@@ -8,16 +8,16 @@ use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
-use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAcceptThrottle;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAccountProofThrottle;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
@@ -38,9 +38,9 @@ use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
  * would be a CPU-amplification vector).
  *
  * **An address with an account proves that account.** The mailbox alone would let whoever reads it join an organization
- * in somebody's name, so the password and the code are checked as on every route that re-proves them, against the same
- * per-identity budget ({@see CurrentPasswordProofThrottle}). Whoever spends that budget here holds the link, which only
- * the mailbox received.
+ * in somebody's name, so the password and the code are checked as on every route that re-proves them. The guesses are
+ * bounded by a budget of this route alone ({@see InvitationAccountProofThrottle}): the one the signed-in routes share
+ * is the owner's, and whoever holds a link would spend it for them.
  *
  * CSRF is defence in depth, not the primary control: same-origin is enforced by
  * {@see AcceptInvitationOriginListener} (403), and the token itself is single-use and opaque. The native
@@ -71,19 +71,24 @@ final readonly class AcceptInvitationController
         private AcceptInvitation $acceptInvitation,
         private PasswordHasher $passwordHasher,
         private ProveActorPassword $proveActorPassword,
-        private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
+        private InvitationAccountProofThrottle $accountProofThrottle,
         private ReauthenticateDeviceBestEffort $reauthenticateDevice,
         private InvitationAcceptThrottle $throttle,
         private ResourceResponder $resourceResponder,
     ) {
     }
 
-    public function __invoke(#[StrictRequestPayload] AcceptInvitationRequest $request): Response
+    public function __invoke(#[StrictRequestPayload] AcceptInvitationRequest $request, Request $httpRequest): Response
     {
-        // Per-selector brute-force budget, consumed before any work: exhaustion folds into the SAME opaque
-        // invalid-token wall as a dead link — a per-selector 429 would confirm the selector exists.
-        if (!$this->throttle->allowAccept(\explode('.', $request->token, 2)[0])) {
-            throw new InvalidToken();
+        $budget = $this->throttle->spend(\explode('.', $request->token, 2)[0]);
+
+        // Only to whoever holds the whole link: to anybody else a 429 would confirm that the selector exists, and to
+        // them a refusal as a dead link would be false.
+        if (!$budget->accepted) {
+            $this->acceptInvitation->ensureOpens($request->token);
+            $budget->stampOn($httpRequest);
+
+            throw $budget->refusal();
         }
 
         $accepted = $this->acceptInvitation->accept($request->token, $this->proofFrom($request));
@@ -119,7 +124,7 @@ final readonly class AcceptInvitationController
         }
 
         return AcceptanceProof::ofAccount(function (string $accountId) use ($currentPassword, $request): SecondStep {
-            $this->currentPasswordProofThrottle->ensureWithinBudget($accountId);
+            $this->accountProofThrottle->ensureWithinBudget($accountId);
 
             return $this->proveActorPassword->ensure(
                 $accountId,

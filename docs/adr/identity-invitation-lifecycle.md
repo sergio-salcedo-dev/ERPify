@@ -64,13 +64,15 @@ One refusal still lands after verification, by construction: a suspension or dea
 
 > **Superseded in part** — 2026-12-29: they are on `Membership` (D2 above), so the reason first given here holds: the invitation is delivery only because the membership it provisions carries the roles.
 
-> **Superseded in part** — 2026-12-29: **the invitation is not delivery only: it states whom it is for and what it offers.** It holds the `address` and the `roles` while it is pending and drops both when it ends, whichever way. `invitedUserId` is the id the register shows for it, minted for it alone, and becomes the id of whoever accepts. One is pending for each address in each organization, by a unique index: inviting again is refused until it is accepted or withdrawn.
+> **Superseded in part** — 2026-12-29: **the invitation is not delivery only: it states whom it is for and what it offers.** It holds the `address` and the `roles` while it is pending and drops both when it ends, whichever way. `invitedUserId` is the id the register shows for it, minted for it alone; whoever accepts replaces it with theirs, which is another one also for somebody new.
+>
+> The address is stored in clear. It is compared on each invitation, on each acceptance and on each erasure, which encryption would prevent, and `identity_user.email` is in clear beside it. What bounds it is how long it stays. One is pending for each address in each organization, by a unique index: inviting again is refused until it is accepted or withdrawn.
 >
 > Accepting asks for one of two things, and which one depends on the address and never on what was sent. A person with no account sets a password. A person with one proves it, with the password it has and the second factor when it has one, and nothing of the account is written. A new password sent for an address that has an account answers 409 `invitation-for-existing-account`, to somebody who holds the link that only that mailbox received.
 >
 > `EXPIRED` has a writer: 30 days after its link lapsed a pending invitation ends by itself (`EndExpiredInvitations`, daily), so the address of somebody who never answered does not stay. The window is the administrators', who can send it again meanwhile. It is a sweep over every organization in one statement, so it publishes no event.
 >
-> *Discarded:* signing in first and accepting afterwards — the link would have to survive a sign-in and the choice of an organization, and the page would hold a credential in the browser meanwhile. *Discarded:* accepting without the account's credentials — whoever reads one mail of the person would enter as them.
+> *Discarded:* signing in first and accepting afterwards — the link would have to survive a sign-in and the choice of an organization, and the page would hold a credential in the browser meanwhile. *Discarded:* a route that answers the name of the organization to whoever holds a link, so that the page could show it: it would be one more public reader of a token, and the mail that carries the link says it. *Discarded:* accepting without the account's credentials — whoever reads one mail of the person would enter as them.
 
 ### D6 — A shared `SingleUseToken` building block in `Shared/Token`
 

@@ -280,6 +280,7 @@ the header :name should not be equal to :value => used
 the header :name should not contain :value => used
 the header :name should not exist => used
 the header :name should not match :regex => used
+the invitation budget is exhausted for the address :email => used
 the invitation-resend budget is exhausted for invitee :userId => used
 the invitation-resend share of administrator :actorId is exhausted for invitee :userId => used
 the last command should fail => refused

@@ -10,8 +10,10 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 /**
  * Raised when somebody is granted a second membership of an organization they already belong to.
  *
- * A `Conflict` (409): the request targets a valid resource but collides with the current state. Accepting an invitation
- * reaches it when the operator gave the person to the organization while they were invited.
+ * A `Conflict` (409): the request targets a valid resource but collides with the current state. Nobody gets
+ * here by accepting an invitation in the ordinary way: whoever makes a member holds the address, and either refuses
+ * one the organization has invited or ends the invitation. It is what an acceptance answers over rows that were
+ * written otherwise.
  */
 final class UserAlreadyMember extends DomainException implements Conflict
 {

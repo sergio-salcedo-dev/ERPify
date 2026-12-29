@@ -29,6 +29,7 @@ const KIND_BY_PROBLEM_TYPE: Readonly<Record<string, ProblemOutcomeKind | undefin
     AcceptInvitationOutcomeKind.CREDENTIAL_REFUSED,
   [AcceptInvitationProblemType.INVALID_CODE]: AcceptInvitationOutcomeKind.CODE_NEEDED,
   [AcceptInvitationProblemType.RATE_LIMITED]: AcceptInvitationOutcomeKind.RATE_LIMITED,
+  [AcceptInvitationProblemType.ALREADY_MEMBER]: AcceptInvitationOutcomeKind.ALREADY_MEMBER,
 };
 
 /**
@@ -41,7 +42,8 @@ const KIND_BY_PROBLEM_TYPE: Readonly<Record<string, ProblemOutcomeKind | undefin
  *    status alone).
  *  - type `validation-failed` → validation-error (the password failed policy).
  *  - types `invitation-for-existing-account`, `invalid-current-password`,
- *    `invalid-second-factor-code` and `rate-limited` → the outcome each names.
+ *    `invalid-second-factor-code`, `rate-limited` and `user-already-member` → the
+ *    outcome each names.
  *  - anything else (403/401 origin/CSRF rejection, transport fault) → rethrow;
  *    it is not an accept outcome.
  *

@@ -97,13 +97,15 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
 
     public function testAcceptingCreatesTheAccountRetiresTheInvitationAndMintsExactlyOneSession(): void
     {
-        [$userId, $token] = $this->seedSentInvitation();
+        [$pendingId, $token] = $this->seedSentInvitation();
 
         $this->post($token, self::ORIGIN);
 
         $this->assertStatus(Response::HTTP_NO_CONTENT);
 
         $this->service(EntityManagerInterface::class)->clear();
+        $userId = $this->idOfTheOnlyAccount();
+        $this->assertNotSame($pendingId, $userId);
         $user = $this->service(UserRepository::class)->findById($userId);
         $this->assertInstanceOf(User::class, $user);
         $this->assertSame(IdentityStatus::ACTIVE, $user->status());
@@ -122,7 +124,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
      */
     public function testAPersonSuspendedMeanwhileIsToldThatNoSessionWasOpened(): void
     {
-        [$userId, $token] = $this->seedSentInvitation();
+        [, $token] = $this->seedSentInvitation();
         $owner = OwnerConnection::beside($this->connection);
         $owner->executeStatement(<<<'SQL'
             CREATE FUNCTION suspended_meanwhile() RETURNS trigger LANGUAGE plpgsql AS
@@ -144,7 +146,10 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
             '{"data":{"reason":"access-suspended"}}',
             (string) $this->client->getResponse()->getContent(),
         );
-        $this->assertCount(0, $this->service(SessionRepository::class)->findByUserId($userId));
+        $this->assertCount(
+            0,
+            $this->service(SessionRepository::class)->findByUserId($this->idOfTheOnlyAccount()),
+        );
     }
 
     /**
@@ -333,6 +338,15 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $this->seedInvitation($invitation);
 
         return $token;
+    }
+
+    private function idOfTheOnlyAccount(): string
+    {
+        $ids = $this->connection->fetchFirstColumn('SELECT id FROM identity_user');
+        $this->assertCount(1, $ids);
+        $this->assertIsString($ids[0]);
+
+        return $ids[0];
     }
 
     /**

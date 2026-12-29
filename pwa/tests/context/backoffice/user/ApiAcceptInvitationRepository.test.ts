@@ -117,6 +117,7 @@ describe("ApiAcceptInvitationRepository.accept", () => {
     ],
     [HttpStatus.FORBIDDEN, "invalid-second-factor-code", AcceptInvitationOutcomeKind.CODE_NEEDED],
     [HttpStatus.TOO_MANY_REQUESTS, "rate-limited", AcceptInvitationOutcomeKind.RATE_LIMITED],
+    [HttpStatus.CONFLICT, "user-already-member", AcceptInvitationOutcomeKind.ALREADY_MEMBER],
   ])("maps a %i %s to %s", async (status, type, kind) => {
     const post = vi.fn().mockRejectedValue(new HttpError(problem(status, type)));
 

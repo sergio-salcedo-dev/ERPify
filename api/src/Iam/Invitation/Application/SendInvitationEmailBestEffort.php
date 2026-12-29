@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Application;
 
+use Erpify\Organization\Organization\Application\OrganizationProfileFinder;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -23,6 +24,7 @@ final readonly class SendInvitationEmailBestEffort
 {
     public function __construct(
         private InvitationEmailSender $sender,
+        private OrganizationProfileFinder $organization,
         private LoggerInterface $logger,
     ) {
     }
@@ -34,7 +36,7 @@ final readonly class SendInvitationEmailBestEffort
     public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $acceptToken): bool
     {
         try {
-            $this->sender->send($recipientEmail, $acceptToken);
+            $this->sender->send($recipientEmail, $this->organization->current()->name(), $acceptToken);
         } catch (Throwable $throwable) {
             $this->logger->warning(
                 'Invitation issued; invitation email delivery skipped (send failed).',

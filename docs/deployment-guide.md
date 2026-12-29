@@ -569,14 +569,35 @@ membership of everybody who has not accepted. **Links already sent go on working
 ends: a pending invitation whose person was withdrawn or is in service already, and, of two pending for one person in one
 organization, the older one. Identities left at `INVITED` or `REVOKED` stay in their table and no
 organization sees them: `identity:membership:missing` lists them, and so exits 1 until none is left. The
-operator erases one with `identity:gdpr:erase-subject <userId>`.
+operator erases one with `identity:gdpr:erase-subject <userId>`. It leaves out those whose address has a pending invitation: they may still
+accept it, so wait for those, and run it again a month later.
 
-Stop the previous image first. It cannot read an invitation on the migrated schema, so inviting, accepting, sending again
-and erasing answer 500; everything else goes on.
+**A link sent to somebody who already had an account carries no roles**, because the previous version never wrote which ones it offered.
+Withdraw each and invite again, or whoever accepts it can do nothing. As the owner (`ENV=prod make db.shell`), before anybody accepts:
+
+```sql
+SELECT id, organization_id FROM iam_invitation WHERE status = 'SENT' AND roles::text = '[]';
+```
+
+Stop the previous image first. On the migrated schema:
+
+- inviting, accepting, sending again and withdrawing answer 500, and so does `iam:invitation:revoke`; everything else goes on;
+- **erase nobody with it.** It deletes the account and reports success with no invitation, and a pending one to that address stays,
+  address included. It was run and seen. The repair, on this release, is `identity:gdpr:erase-subject --by-address`, which asks for the address of
+  the person and ends what is left in every organization. There is no account left to find the address by, so take
+  it from the request to erase.
 
 `down()` refuses with more than one organization, and while an invitation is pending for an address with no identity
-waiting for it, which is every one sent by this release. Withdraw those first (`iam:invitation:revoke <invitationId>
---organization=<id>`) and invite again afterwards. It goes before that of `Version20261229130000`:
+waiting for it, which is every one sent by this release. Withdraw those first, **with this release and not with the previous one**, and invite
+again afterwards. As the owner, which ones and of which organization:
+
+```sql
+SELECT i.id, i.organization_id FROM iam_invitation i
+WHERE i.status IN ('CREATED', 'SENT')
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.email = i.address AND u.status = 'INVITED');
+```
+
+Then, for each, `ENV=prod make sf c='iam:invitation:revoke <id> --organization=<organization_id>'`. The `down()` goes before that of `Version20261229130000`:
 
 ```bash
 ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170000" --down --no-interaction'

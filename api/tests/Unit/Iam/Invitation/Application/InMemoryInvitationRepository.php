@@ -165,6 +165,35 @@ final class InMemoryInvitationRepository implements InvitationRepository
         return $this->drop(fn (Invitation $invitation): bool => $this->isPendingTo($address, $invitation));
     }
 
+    #[Override]
+    public function pendingAddressShownBy(string $organizationId, string $userId): ?string
+    {
+        return $this->pendingAddress(
+            fn (Invitation $invitation): bool => $this->isOf($organizationId, $invitation)
+                && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
+        );
+    }
+
+    #[Override]
+    public function pendingAddressShownAnywhereBy(string $userId): ?string
+    {
+        return $this->pendingAddress(
+            static fn (Invitation $invitation): bool => 0 === \strcasecmp($invitation->invitedUserId(), $userId),
+        );
+    }
+
+    /**
+     * @param callable(Invitation): bool $isOne
+     */
+    private function pendingAddress(callable $isOne): ?string
+    {
+        return \array_find(
+            $this->byId,
+            static fn (Invitation $invitation): bool => InvitationStatus::SENT === $invitation->status()
+                && $isOne($invitation),
+        )?->address();
+    }
+
     /**
      * @param callable(Invitation): bool $isOne
      */

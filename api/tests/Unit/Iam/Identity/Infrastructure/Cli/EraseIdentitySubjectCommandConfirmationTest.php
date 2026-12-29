@@ -183,7 +183,7 @@ final class EraseIdentitySubjectCommandConfirmationTest extends TestCase
     ): EraseIdentitySubjectCommand {
         $audit = new RecordingAuditLogger();
 
-        return new EraseIdentitySubjectCommand(new FulfilIdentityErasure(
+        $erasure = new FulfilIdentityErasure(
             new EraseIdentitySubject(
                 $users,
                 new InMemoryPasswordResetTokenRepository(),
@@ -210,6 +210,12 @@ final class EraseIdentitySubjectCommandConfirmationTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ), new FindMembershipStanding(new InMemoryMembershipRepository()));
+        );
+
+        return new EraseIdentitySubjectCommand(
+            $erasure,
+            SubjectInvitations::byAddress($users, $erasure),
+            new FindMembershipStanding(new InMemoryMembershipRepository()),
+        );
     }
 }

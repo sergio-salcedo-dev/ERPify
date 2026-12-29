@@ -4,18 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
-use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -65,7 +60,7 @@ final class EraseSubjectInvitationsTest extends TestCase
         $erased = SubjectInvitations::erasureOver(
             new InMemoryUserRepository(UserMother::create()),
             $this->invitations,
-            $this->theOperator(),
+            AccountActs::ofTheOperator(),
         )->erase(UserMother::DEFAULT_ID);
 
         $this->assertSame(3, $erased);
@@ -78,6 +73,7 @@ final class EraseSubjectInvitationsTest extends TestCase
         $journal = new LockOrderJournal();
         $users = new InMemoryUserRepository(UserMother::create());
         $users->lockOrderJournal = $journal;
+        $addressLock->lockOrderJournal = $journal;
         $this->invitations->lockOrderJournal = $journal;
 
         SubjectInvitations::erasureOver($users, $this->invitations, addressLock: $addressLock)
@@ -85,7 +81,10 @@ final class EraseSubjectInvitationsTest extends TestCase
         ;
 
         $this->assertSame([UserMother::DEFAULT_EMAIL], $addressLock->held);
-        $this->assertSame([LockOrderJournal::IAM_INVITATION], $journal->crossTableOrder());
+        $this->assertSame(
+            [LockOrderJournal::IDENTITY_ADDRESS, LockOrderJournal::IAM_INVITATION],
+            $journal->crossTableOrder(),
+        );
     }
 
     /** What the register shows as pending has an id nobody has, and erasing it ends the invitation. */
@@ -101,15 +100,25 @@ final class EraseSubjectInvitationsTest extends TestCase
 
         $this->assertSame(1, $erasure->erase($pending->invitedUserId()));
         $this->assertSame(0, $erasure->erase(Uuid::generate()));
-        $this->assertSame([], $addressLock->held);
+        $this->assertSame([InvitationMother::DEFAULT_ADDRESS], $addressLock->held, 'only the first id shows one');
     }
 
-    private function theOperator(): AccountActPolicy
+    /** Given the id one of them shows, the operator ends them all and an administrator their own. */
+    public function testThePendingIdOfAnAddressWithNoAccountReachesAsFarAsWhoErases(): void
     {
-        return new AccountActPolicy(
-            new EverybodyIsOfTheOrganization(),
-            new OrganizationMembers(new InMemoryMembershipRepository(), new FixedTenantContext()),
-            new FixedActorContextFactory(ActorContext::system()),
-        );
+        $ours = $this->invitations->findByIdFresh(self::OURS);
+        $this->assertInstanceOf(Invitation::class, $ours);
+        $nobody = new InMemoryUserRepository();
+
+        SubjectInvitations::erasureOver($nobody, $this->invitations)->erase($ours->invitedUserId());
+        $this->assertInstanceOf(Invitation::class, $theirs = $this->invitations->findByIdFresh(self::THEIRS));
+        $this->assertNull($this->invitations->findByIdFresh(self::OURS));
+
+        $this->invitations->save(InvitationMother::pending(self::OURS, UserMother::DEFAULT_EMAIL));
+        SubjectInvitations::erasureOver($nobody, $this->invitations, AccountActs::ofTheOperator())
+            ->erase($theirs->invitedUserId())
+        ;
+        $this->assertNull($this->invitations->findByIdFresh(self::OURS));
+        $this->assertNull($this->invitations->findByIdFresh(self::THEIRS));
     }
 }

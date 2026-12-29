@@ -137,12 +137,15 @@ src/Iam/Identity/Infrastructure/Security/ActiveMembership.php => Erpify\Organiza
 # contains the refusal so a walled identity cannot turn an accept that already committed into a 403.
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\IdentityAddressLock
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\JoinOrganization
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\RecordRefusedAccountProof
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\SecondStep
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Email
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Exception\AccountDeactivated
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
 src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Application\SecondStep
 src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Domain\HashedPassword
+src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
 src/Iam/Invitation/Application/AcceptedInvitation.php => Erpify\Iam\Identity\Application\SecondStep
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\AdministrationLock
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\IdentityAddressLock
@@ -152,7 +155,6 @@ src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\
 # The budget on inviting one address is keyed by its canonical spelling, which is Identity's to say.
 src/Iam/Invitation/Infrastructure/Security/InvitationCreateThrottle.php => Erpify\Iam\Identity\Domain\Email
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\ProveActorPassword
-src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort
@@ -174,6 +176,12 @@ src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\
 src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
 src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\SecurityUser
 src/Iam/Invitation/Infrastructure/Http/InviteUserRequest.php => Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+src/Iam/Invitation/Infrastructure/Http/AcceptInvitationRequest.php => Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+src/Iam/Invitation/Application/SendInvitationEmailBestEffort.php => Erpify\Organization\Organization\Application\OrganizationProfileFinder
+src/Iam/Identity/Infrastructure/Http/InvalidCurrentPasswordAuditListener.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+src/Iam/Identity/Infrastructure/Security/SecurityActorContextFactory.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+src/Iam/Identity/Application/EraseSubjectByAddress.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
+src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
 
 # Password reset → revoke every session. RevokeSessionsBestEffort (Iam/Identity Application) consumes the
 # published RevokeAllSessions use case (Iam/Session) to invalidate all of the user's sessions after a credential

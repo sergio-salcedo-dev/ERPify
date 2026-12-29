@@ -110,10 +110,13 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
     /**
      * The one cadence two members share on purpose: the reconciliation and the stored-identity inspection
      * both observe state that stays wrong until an operator repairs it, so they are re-asked at the same
-     * pace and move together. The session prune happens to tick daily as well, for an unrelated reason, and
-     * spells its own period so that retuning these two never retunes it.
+     * pace and move together. The sweeps of ended access tick daily as well, for an unrelated reason, and
+     * have a period of their own so that retuning these two never retunes them.
      */
     private const string DURABLE_STATE_PERIOD = '1 day';
+
+    /** The pace of the sweeps that clear access that has ended: retired sessions and expired invitations. */
+    private const string ENDED_ACCESS_PERIOD = '1 day';
 
     /**
      * The pace the notice sweeps share on purpose: each reports a state change that is news only while it
@@ -139,8 +142,8 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new DeliverOwedAdministratorAlertsMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
-            ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
-            ->add(RecurringMessage::every('1 day', new EndExpiredInvitationsMessage()))
+            ->add(RecurringMessage::every(self::ENDED_ACCESS_PERIOD, new PruneRetiredSessionsMessage()))
+            ->add(RecurringMessage::every(self::ENDED_ACCESS_PERIOD, new EndExpiredInvitationsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))
         ;
     }

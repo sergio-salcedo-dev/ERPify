@@ -247,7 +247,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
         InMemoryTotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         InMemoryOwedAdministratorAlertRepository $alerts = new InMemoryOwedAdministratorAlertRepository(),
     ): EraseIdentitySubjectCommand {
-        return new EraseIdentitySubjectCommand(new FulfilIdentityErasure(
+        $erasure = new FulfilIdentityErasure(
             new EraseIdentitySubject(
                 $users,
                 $tokens,
@@ -274,6 +274,12 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure($documentReferences),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ), new FindMembershipStanding(new InMemoryMembershipRepository()));
+        );
+
+        return new EraseIdentitySubjectCommand(
+            $erasure,
+            SubjectInvitations::byAddress($users, $erasure, $invitations),
+            new FindMembershipStanding(new InMemoryMembershipRepository()),
+        );
     }
 }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\AccountActPolicy;
+use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
+use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -34,6 +36,21 @@ final readonly class SubjectInvitations
             $addressLock ?? new RecordingIdentityAddressLock(),
             self::purgeOver($invitations),
             $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
+        );
+    }
+
+    public static function byAddress(
+        UserRepository $users,
+        FulfilIdentityErasure $erasure,
+        ?InMemoryInvitationRepository $invitations = null,
+        ?RecordingIdentityAddressLock $addressLock = null,
+    ): EraseSubjectByAddress {
+        return new EraseSubjectByAddress(
+            $users,
+            $addressLock ?? new RecordingIdentityAddressLock(),
+            $erasure,
+            self::purgeOver($invitations),
+            new InlineTransactionManager(),
         );
     }
 }

@@ -63,6 +63,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
+        'Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php' => 'the membership it has just granted',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
@@ -97,6 +98,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         ],
         'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
             '__construct',
+            'pendingAddressShownAnywhereBy',
             'deleteAllForInvitedUser',
             'deleteEveryPendingTo',
         ],

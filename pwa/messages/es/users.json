@@ -158,7 +158,14 @@
     "proofBody": "Introduce tu contraseña para suprimir a {email} de forma permanente. Esta acción no se puede deshacer.",
     "confirm": "Suprimir de forma permanente",
     "done": "Usuario suprimido",
-    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error"
+    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
+    "invitation": {
+      "purpose": "Suprime de forma permanente esta invitación pendiente y la dirección a la que se envió. No suprime ninguna cuenta: esta persona no se ha unido a tu organización. Esta acción no se puede deshacer.",
+      "question": "Suprimir esta invitación",
+      "consequence": "Esto suprime de forma permanente la invitación que tu organización envió a {email}, y su enlace deja de funcionar. No suprime ninguna cuenta. Esta acción no se puede deshacer.",
+      "proofBody": "Introduce tu contraseña para suprimir de forma permanente la invitación enviada a {email}. Esta acción no se puede deshacer.",
+      "done": "Invitación suprimida"
+    }
   },
   "roles": {
     "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",

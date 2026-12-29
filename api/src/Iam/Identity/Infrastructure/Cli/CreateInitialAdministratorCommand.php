@@ -6,13 +6,17 @@ namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\CreateUser;
+use Erpify\Iam\Identity\Application\IdentityAddressLock;
 use Erpify\Iam\Identity\Application\IdentityProvisionedWithoutId;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordPolicyCheck;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
@@ -30,6 +34,9 @@ use Throwable;
  * without a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start. There
  * is no public sign-up; subsequent members arrive by invitation. The plaintext password is hashed here in
  * Infrastructure and never printed or logged; prefer the hidden prompt over the visible argument.
+ *
+ * It holds the address, as everybody who puts somebody in an organization does, and ends the invitation the
+ * organization may have pending for it: whoever is a member already has nothing left to accept.
  *
  * The coupling is the shape of a composition root, not a smell to refactor away. This command is the one
  * place that joins two bounded contexts — `CreateUser` in Identity and `GrantMembership` in Organization —
@@ -51,6 +58,9 @@ final class CreateInitialAdministratorCommand extends Command
         private readonly PasswordHasher $passwordHasher,
         private readonly EntityManagerInterface $entityManager,
         private readonly PasswordPolicyCheck $passwordPolicyCheck,
+        private readonly IdentityAddressLock $addressLock,
+        private readonly OrganizationScope $scope,
+        private readonly PurgeUserInvitations $invitations,
     ) {
         parent::__construct();
     }
@@ -127,11 +137,24 @@ final class CreateInitialAdministratorCommand extends Command
         try {
             $hashedPassword = HashedPassword::fromHash($this->passwordHasher->hash($plainPassword));
 
-            $this->entityManager->wrapInTransaction(function () use ($email, $hashedPassword): void {
+            $address = Email::from($email);
+
+            $superseded = $this->entityManager->wrapInTransaction(function () use (
+                $email,
+                $address,
+                $hashedPassword,
+            ): int {
+                $this->addressLock->hold($address);
+
                 $user = $this->createUser->create($email, $hashedPassword);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $this->grantMembership->grant($userId, Role::ADMIN);
+                $organizationId = $this->grantMembership->grant($userId, Role::ADMIN)->organizationId();
+
+                return $this->scope->within(
+                    $organizationId,
+                    fn (): int => $this->invitations->purgePendingTo($address->toString()),
+                );
             });
         } catch (Throwable $throwable) {
             $io->error(\sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
@@ -140,6 +163,10 @@ final class CreateInitialAdministratorCommand extends Command
         }
 
         $io->success(\sprintf('Created administrator %s and their organization membership.', $email));
+
+        if ($superseded > 0) {
+            $io->note('A pending invitation to that address ended with it, and its link no longer works.');
+        }
 
         return Command::SUCCESS;
     }

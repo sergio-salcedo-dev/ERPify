@@ -32,7 +32,7 @@ use SensitiveParameter;
  * **It names no person until one accepts it.** An organization cannot be told whether the address already belongs to
  * somebody, so nothing is looked up when it is sent and nothing here depends on it. While it is pending `invitedUserId`
  * is an id of its own, which the register shows the row by; accepting replaces it with that of the person who joined,
- * and a person nobody knew takes that same id.
+ * which is another one even when nobody knew them: the same id would say that the address had no account.
  *
  * The address and the roles are there for as long as the invitation is pending and go with it, however it ends: they
  * are the personal data of somebody who may never have heard of the organization. `organizationId` is the organization
@@ -41,7 +41,7 @@ use SensitiveParameter;
  * State-oriented persistence (ADR D5): the business needs the current snapshot of the invitation's lifecycle,
  * not its history as a ledger — auditability is event emission, not event sourcing. Single-use is
  * enforced by the consumer as the `ACCEPTED` status (the token value object itself never blocks a replay);
- * the accept use case retires the invitation in the same transaction as the identity activation.
+ * the accept use case retires the invitation in the same transaction as the person joins.
  *
  * Deliberately NOT an `AuditedEntity`: the `token_hash` is a security-sensitive credential digest that must
  * never enter the five-year audit trail — the invitation's observability is its domain events.

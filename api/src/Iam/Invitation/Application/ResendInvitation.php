@@ -16,6 +16,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
+use SensitiveParameter;
 
 /**
  * Re-sends a still-live invitation with a fresh token: the previous token is invalidated (its digest is
@@ -100,7 +101,7 @@ final readonly class ResendInvitation
      *
      * @param array{string, string} $issued
      */
-    private function mail(array $issued): IssuedInvitation
+    private function mail(#[SensitiveParameter] array $issued): IssuedInvitation
     {
         [$address, $acceptToken] = $issued;
 

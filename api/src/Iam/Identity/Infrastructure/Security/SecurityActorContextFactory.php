@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Override;
@@ -18,6 +19,10 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  * an off-request write to a user. Within an in-flight request an authenticated {@see SecurityUser} is
  * attributed by UUID; anything else in a request — no token, or a token whose user is not a
  * {@see SecurityUser} — maps to anonymous.
+ *
+ * **On a route of {@see PreIdentityRoutes} nobody is the actor**, whatever session comes with the request: whoever
+ * calls it is known by what they send, and the cookie may be of somebody else, who would be written down as having done
+ * it.
  *
  * It lives in `Iam/Identity/Infrastructure`, not next to the {@see ActorContextFactory} port in
  * `Shared/Audit`, because reading the actor's UUID means depending on {@see SecurityUser} — a business
@@ -41,8 +46,14 @@ final readonly class SecurityActorContextFactory implements ActorContextFactory
     #[Override]
     public function current(): ActorContext
     {
-        if (!$this->requestStack->getCurrentRequest() instanceof Request) {
+        $request = $this->requestStack->getCurrentRequest();
+
+        if (!$request instanceof Request) {
             return ActorContext::system();
+        }
+
+        if (\in_array($request->attributes->get('_route'), PreIdentityRoutes::NAMES, true)) {
+            return ActorContext::anonymous();
         }
 
         $user = $this->tokenStorage->getToken()?->getUser();

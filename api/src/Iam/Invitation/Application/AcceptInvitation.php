@@ -7,10 +7,12 @@ namespace Erpify\Iam\Invitation\Application;
 use Closure;
 use Erpify\Iam\Identity\Application\IdentityAddressLock;
 use Erpify\Iam\Identity\Application\JoinOrganization;
+use Erpify\Iam\Identity\Application\RecordRefusedAccountProof;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
@@ -21,7 +23,6 @@ use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use LogicException;
 use SensitiveParameter;
 
 /**
@@ -48,6 +49,10 @@ use SensitiveParameter;
  * session of another organization, and nothing this writes may be that one's: the invitation says which organization
  * it is of, and the whole transaction runs inside it.
  *
+ * **The organization that invites is not told whether the address had an account.** Somebody new gets an id made now
+ * and not the one the pending invitation was shown by, so that id is nobody's afterwards in either case. A refused
+ * password is recorded about the account and not in this organization's trail ({@see RecordRefusedAccountProof}).
+ *
  * The locks are the address, the invitation, then the person: the order an erasure takes them in too.
  *
  * Session establishment (programmatic login + anti-fixation regeneration) is the caller's job, run AFTER this
@@ -66,6 +71,7 @@ final readonly class AcceptInvitation
         private TransactionManager $transactionManager,
         private Clock $clock,
         private OrganizationScope $scope,
+        private RecordRefusedAccountProof $refusedProofs,
     ) {
     }
 
@@ -85,8 +91,7 @@ final readonly class AcceptInvitation
         $address = Email::from($offered->address());
 
         try {
-            $accountId = $this->joinOrganization->accountOf($address);
-            $secondStep = $this->prove($accountId, $proof);
+            $proven = $this->prove($this->joinOrganization->accountOf($address), $invitationId, $proof);
 
             return $this->scope->within(
                 $offered->organizationId(),
@@ -96,9 +101,7 @@ final readonly class AcceptInvitation
                         $invitationId,
                         $secret,
                         $address,
-                        $accountId,
-                        $secondStep,
-                        $proof,
+                        $proven,
                     ): AcceptedInvitation {
                         $this->addressLock->hold($address);
 
@@ -107,7 +110,7 @@ final readonly class AcceptInvitation
                             $secret,
                         );
 
-                        $personId = $this->admit($invitation, $invitationId, $address, $accountId, $proof);
+                        $personId = $this->admit($invitation, $invitationId, $address, $proven);
 
                         $invitation->accept($personId);
                         $this->invitations->save($invitation);
@@ -116,7 +119,7 @@ final readonly class AcceptInvitation
                         return new AcceptedInvitation(
                             $address->toString(),
                             $invitation->organizationId(),
-                            $secondStep ?? SecondStep::notRequired($personId),
+                            $proven instanceof SecondStep ? $proven : SecondStep::notRequired($personId),
                         );
                     },
                 ),
@@ -127,41 +130,52 @@ final readonly class AcceptInvitation
     }
 
     /**
-     * Which credentials are owed depends on the address and not on what was sent, so what was sent is checked against
-     * it and never the other way round.
+     * Whether the link opens a pending invitation, for a caller that will not go on to accept it.
      *
-     * @return SecondStep|null `null` when there is no account to prove
+     * @throws InvalidToken when it does not
      */
-    private function prove(?string $accountId, AcceptanceProof $proof): ?SecondStep
+    public function ensureOpens(#[SensitiveParameter] string $presentedToken): void
     {
-        if ($proof->account instanceof Closure) {
-            return ($proof->account)($accountId ?? throw new InvalidCurrentPassword());
-        }
+        [$invitationId, $secret] = $this->splitToken($presentedToken);
 
-        return null === $accountId ? null : throw new InvitationForExistingAccount();
+        $this->ensureLive($this->invitations->findByIdFresh($invitationId), $secret);
     }
 
+    /**
+     * Which credentials are owed depends on the address and not on what was sent, so what was sent is checked against
+     * it and never the other way round. A password that is not the account's is recorded before it is refused.
+     *
+     * @return (Closure(): HashedPassword)|SecondStep
+     */
+    private function prove(?string $accountId, string $invitationId, AcceptanceProof $proof): Closure|SecondStep
+    {
+        try {
+            return $proof->proveFor($accountId);
+        } catch (InvalidCurrentPassword $invalidCurrentPassword) {
+            $this->refusedProofs->record($accountId, $invitationId);
+
+            throw $invalidCurrentPassword;
+        }
+    }
+
+    /**
+     * @param (Closure(): HashedPassword)|SecondStep $proven
+     */
     private function admit(
         Invitation $invitation,
         string $invitationId,
         #[SensitiveParameter]
         Email $address,
-        ?string $accountId,
-        AcceptanceProof $proof,
+        Closure|SecondStep $proven,
     ): string {
         $roles = $invitation->roles();
 
-        if (null !== $accountId) {
-            return $this->joinOrganization->asAccount($address, $accountId, $invitationId, ...$roles);
+        if ($proven instanceof SecondStep) {
+            return $this->joinOrganization->asAccount($address, $proven->userId, $invitationId, ...$roles);
         }
 
-        return $this->joinOrganization->asNewcomer(
-            $address,
-            $invitation->invitedUserId(),
-            $proof->newPassword ?? throw new LogicException('A newcomer sets a password.'),
-            $invitationId,
-            ...$roles,
-        ) ?? throw new InvitationForExistingAccount();
+        return $this->joinOrganization->asNewcomer($address, $proven, $invitationId, ...$roles)
+            ?? throw new InvitationForExistingAccount();
     }
 
     /**

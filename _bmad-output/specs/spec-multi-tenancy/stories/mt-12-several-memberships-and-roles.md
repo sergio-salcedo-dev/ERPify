@@ -2,7 +2,7 @@
 title: 'mt-12: Several memberships per person, roles per membership, organization switch'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '80a07cc7'
 route: 'dispatch'
 context:
@@ -427,7 +427,7 @@ A mailbox that fails in B no longer keeps A from hearing, nor the reverse. The m
 - **The link alone never takes over an account.** It proves the mailbox, which is enough where there is no credential and not where there is one.
 - One proof, whether or not the browser is signed in. Discarded: accepting with the live session, which is a second path to defend and may be somebody
   else's; and signing in first, which a person whose only membership is suspended cannot do.
-- The proof is `ProveActorPassword`, after spending `CurrentPasswordProofThrottle` for that person: the budget of every other proof. The 409 tells that the account exists to
+- The proof is `ProveActorPassword`, after spending `InvitationAccountProofThrottle` for that person: a budget of this route's own, so a link cannot spend the owner's. The 409 tells that the account exists to
   whoever holds the link, who reads that mailbox, and never to whoever invited.
 - Stays `anonymous` in the credential registry, with its reason rewritten; the gate does not look inside, so the three refusals have functional tests.
 - Then this device is signed in to the organization of the invitation, `SecondStep` stated as what was proven.
@@ -437,8 +437,8 @@ A mailbox that fails in B no longer keeps A from hearing, nor the reverse. The m
 encryption would prevent, and `identity_user.email` is in clear beside it. It and the roles go when the invitation ends:
 
 - accepted or revoked: nulled in the same write;
-- expired: still listed and resendable, as today; 30 days after, a daily sweep revokes it and nulls the address (sweep connection, one ordered statement);
-- the person asks to be erased (`identity:gdpr:erase-subject`): deleted in every organization, by address, one organization at a time;
+- expired: still listed and resendable, as today; 30 days after, a daily sweep marks it `EXPIRED` and nulls the address (sweep connection, one ordered statement that skips a row somebody holds);
+- the operator erases the person (`identity:gdpr:erase-subject`, by their id, by the id of a pending row, or with `--by-address`): deleted in every organization, one at a time;
 - an administrator erases the account: this organization's go; **another organization's pending invitation stays**, because it is that organization's data and the
   administrator must not affect it. It ends by itself. Director's, pending the owner.
 
@@ -556,7 +556,7 @@ In the first column, the pull request that owes it.
 | 2A | one person with two memberships does not end the alerts of the others; each organization hears | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
 | 2A | plans: person's memberships, latest session | `PeoplePlanFunctionalTest` |
 | 2B | an act on the account against an acceptance elsewhere, both orders | `AccountActAgainstAnAcceptanceElsewhereFunctionalTest`, two processes |
-| 2B | list, trail and statements the same for a known address and a fresh one | `TenantIsolationHarnessTest` (`anInvitationOfAPersonKnownElsewhereIsListed`), `invitation_create.feature` (26 statements in both) |
+| 2B | list, trail and statements the same for a known address and a fresh one | `TenantIsolationHarnessTest` (`anInvitationOfAPersonKnownElsewhereIsListed`), `invitation_create.feature` (27 statements in both) |
 | 2B | the link alone changes nothing on a known account; wrong password; wrong code; spent budget | `AcceptWithAnExistingAccountFunctionalTest`, `tokenActionScreen.test.tsx` |
 | 2B | A erases or withdraws while B's invitation is live, and B's is accepted | `InvitingAPersonBeingErasedFunctionalTest`, `InvitingOneAddressFromTwoOrganizationsFunctionalTest` |
 | 2B | the address is gone after each of the four ends | `InvitationTest`, `DbalExpiredInvitationsTest`, `InvitingAPersonBeingErasedFunctionalTest`, and the `CHECK` of the table |
@@ -620,3 +620,30 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 | `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4168 tests, 1 skipped |
 
 Not run here: the browser suite, which CI runs, and a deployment on a real server. The seed of that suite was run on its own.
+
+## Review of 2B
+
+Four reviewers read `a42906c8`: Blind Hunter, Edge Case Hunter, Acceptance Auditor and one on security. No GRAVE. Applied on the same pull request:
+
+- **An invitation told whether an address had an account**, by the id that stayed or changed on acceptance. Whoever joins now always has another id.
+- **A link could spend the owner's budget** to prove the password. The accept page has its own.
+- **The refused proof was nobody's in the trail**, or was attributed to a session that happened to be in the browser. It is about the account and has no actor.
+- **A link out of attempts was called dead.** It answers 429 to whoever holds all of it, and the page says to wait.
+- **The invitations of others outlived every way to find them** once an administrator had erased the account. The operator erases by address.
+- Withdrawing and inviting again refilled the budget to send; the bootstrap command left a pending invitation behind; the daily end waited for a row
+  somebody held; the page left somebody with an account no way to say so.
+- The deployment guide said that erasing with the previous image answers 500. It was run over the migrated schema: it reports success and leaves the invitation, address included.
+
+## Falsified, in 2B's review round
+
+| Removed or changed | Red |
+| --- | --- |
+| the fresh id: register with the pending one | 8 cases of `WhetherAnAddressHadAnAccountFunctionalTest` |
+| the route's own budget: the owner's instead | 2 of `AcceptWithAnExistingAccountFunctionalTest` |
+| the row about the account; the anonymous actor on the routes that answer before anybody is known | `AcceptWithAnExistingAccountFunctionalTest` |
+| the invitation in a row that is nobody's | `AcceptInvitationTest` |
+| the check that the whole link opens before the 429; the 429 itself | `AcceptWithAnExistingAccountFunctionalTest`, `invitation_accept.feature` |
+| the end of the pending invitation in `organization:administrator:create` | `BootstrapCommandsTest` |
+| the exclusion of the invited in `identity:membership:missing` | `AccountsOfNoOrganizationFunctionalTest` |
+| `SKIP LOCKED` in the daily end | `DbalExpiredInvitationsTest` |
+| each of the three parts of the erasure by address | `EraseSubjectByAddressFunctionalTest` |

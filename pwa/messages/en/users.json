@@ -158,7 +158,14 @@
     "proofBody": "Enter your password to permanently erase {email}. This cannot be undone.",
     "confirm": "Erase permanently",
     "done": "User erased",
-    "failed": "Couldn't erase user — see error details"
+    "failed": "Couldn't erase user — see error details",
+    "invitation": {
+      "purpose": "Permanently erase this pending invitation and the address it was sent to. It erases no account: this person has not joined your organization. It cannot be undone.",
+      "question": "Erase this invitation",
+      "consequence": "This permanently erases the invitation your organization sent to {email}, and its link stops working. It erases no account. It cannot be undone.",
+      "proofBody": "Enter your password to permanently erase the invitation sent to {email}. This cannot be undone.",
+      "done": "Invitation erased"
+    }
   },
   "roles": {
     "self": "You cannot change your own roles. Another administrator has to make this change.",
