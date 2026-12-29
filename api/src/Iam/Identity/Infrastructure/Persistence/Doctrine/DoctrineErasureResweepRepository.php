@@ -24,10 +24,10 @@ final readonly class DoctrineErasureResweepRepository implements ErasureResweepR
     }
 
     /**
-     * An upsert on the subject and its organization rather than a persist, and the conflict is reachable: an identity recreated under
-     * the same id — a fixture or seed with fixed ids — and erased again inside the window would otherwise fail
-     * the erasure on the unique index, with the subject's id in the driver's `DETAIL` line and so in the error
-     * response and the log. A second erasure restarts the window, because it is owed one of its own. Written
+     * An upsert on the subject and its organization rather than a persist, and the conflict is reachable: an identity
+     * recreated under the same id — a fixture or seed with fixed ids — and erased again inside the window would
+     * otherwise fail the erasure on the unique index, with the subject's id in the driver's `DETAIL` line and so in the
+     * error response and the log. A second erasure restarts the window, because it is owed one of its own. Written
      * through the connection rather than a flush, which also spares the erasure the savepoint pair a nested
      * flush emits.
      */

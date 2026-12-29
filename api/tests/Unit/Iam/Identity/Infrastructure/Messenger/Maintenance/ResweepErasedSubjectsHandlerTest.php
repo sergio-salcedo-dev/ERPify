@@ -69,7 +69,7 @@ final class ResweepErasedSubjectsHandlerTest extends TestCase
             #[Override]
             public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
-                unset($pseudonymisation);
+                unset($pseudonymisation, $organizationId);
 
                 throw new RuntimeException('event store unavailable');
             }

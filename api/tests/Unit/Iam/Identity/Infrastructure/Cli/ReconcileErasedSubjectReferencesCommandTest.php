@@ -32,6 +32,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * an unanonymised audit trail or at a membership that outlived the person it admitted.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two controls the command runs, each with its doubles
  */
 #[CoversClass(ReconcileErasedSubjectReferencesCommand::class)]
 final class ReconcileErasedSubjectReferencesCommandTest extends TestCase

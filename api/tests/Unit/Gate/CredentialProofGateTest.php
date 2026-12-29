@@ -91,14 +91,17 @@ final class CredentialProofGateTest extends TestCase
 
     /**
      * The erasures are pinned too: one document, every version of a series, a person's identity, and a person's
-     * place in the organization, which ends in one: none can be undone even from a backup, so a stolen session must not be enough.
+     * place in the organization, which ends in one: none can be undone even from a backup, so a stolen session
+     * must not be enough.
      * Reclassifying one `ordinary` passes every other assertion here, so the classification itself is pinned.
      */
     public function testTheErasuresStayClassifiedAsCredentialAffecting(): void
     {
         $registry = $this->policy()->registry();
 
-        foreach (['documents_erase', 'documents_series_erase', 'backoffice_user_erase', 'backoffice_user_remove'] as $route) {
+        $erasures = ['documents_erase', 'documents_series_erase', 'backoffice_user_erase', 'backoffice_user_remove'];
+
+        foreach ($erasures as $route) {
             $this->assertSame(CredentialProofRules::CREDENTIAL_AFFECTING, $registry[$route]['class'] ?? null, $route);
         }
     }

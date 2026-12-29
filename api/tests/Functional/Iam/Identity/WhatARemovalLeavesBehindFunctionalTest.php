@@ -152,7 +152,7 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
 
         $this->plantRowsNaming($this->person, self::FIRST);
         // An invitation gives the organization a reason to name them, so it is no stray while it stands.
-        $this->owner()->executeStatement("DELETE FROM iam_invitation WHERE organization_id = ?", [self::FIRST]);
+        $this->owner()->executeStatement('DELETE FROM iam_invitation WHERE organization_id = ?', [self::FIRST]);
 
         $strays = $this->service(ReconcilePeopleOfOrganizations::class)->strays();
         $this->assertSame([self::FIRST], \array_keys($strays->byOrganization));

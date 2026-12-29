@@ -86,7 +86,7 @@ final class DbalTimeBoundTransactionTest extends KernelTestCase
 
         $this->expectExceptionObject($fault);
 
-        $this->bound()->run(static fn () => throw $fault);
+        $this->bound()->run(static fn (): never => throw $fault);
     }
 
     private function bound(int $lock = 5_000, int $statement = 5_000): DbalTimeBoundTransaction

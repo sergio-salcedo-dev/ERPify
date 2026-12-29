@@ -12,8 +12,8 @@ use Erpify\Iam\Identity\Application\LeaveOrganization;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
-use Erpify\Iam\Identity\Infrastructure\Controller\UserRemoveController;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Infrastructure\Controller\UserRemoveController;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -40,6 +40,7 @@ use Symfony\Component\HttpFoundation\Request;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one case for each thing the act keeps, ends or refuses
  */
 #[CoversClass(RemoveFromOrganization::class)]
 #[CoversClass(UserRemoveController::class)]
@@ -228,7 +229,10 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
         $this->remove($administrator);
 
         self::assertResponseStatusCodeSame(409);
-        $this->assertStringContainsString('"self-removal-forbidden"', (string) $this->client->getResponse()->getContent());
+        $this->assertStringContainsString(
+            '"self-removal-forbidden"',
+            (string) $this->client->getResponse()->getContent(),
+        );
     }
 
     #[Test]
@@ -288,7 +292,8 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
                 static fn (): HashedPassword => HashedPassword::fromHash('a-hash'),
             );
             $this->fail('The link still let somebody in.');
-        } catch (InvalidToken) {
+        } catch (InvalidToken $invalidToken) {
+            $this->assertSame('invalid-token', $invalidToken->type());
         }
 
         $this->assertSame([], $this->tablesNaming($this->person, null));

@@ -98,7 +98,8 @@ final readonly class ReconcilePeopleOfOrganizations
         foreach ($this->personReferenceSources as $personReferenceSource) {
             if ($personReferenceSource instanceof OrganizationPersonReferenceSource) {
                 $named[$personReferenceSource->axis()->key()] = $personReferenceSource
-                    ->retainedPersonIdsIn($organizationId);
+                    ->retainedPersonIdsIn($organizationId)
+                ;
             }
         }
 

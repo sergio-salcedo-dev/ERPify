@@ -111,8 +111,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * because it acts for the person.
  *
  * **Each pass that reaches several organizations runs twice when an administrator of one asks**: over that one's rows,
- * then over the rest. The result carries every row; the entry the organization reads carries its own and no other, since
- * a count of the rest would say that the person was known elsewhere ({@see ErasedRows}).
+ * then over the rest. The result carries every row; the entry the organization reads carries its own and no other,
+ * since a count of the rest would say that the person was known elsewhere ({@see ErasedRows}).
  *
  * Absent-id handling is deliberately delegated: this service does not throw `UserNotFound`. It returns a
  * {@see FulfilIdentityErasureResult} whose `identityErased` is `false` when nothing was live, so the HTTP
@@ -128,6 +128,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * new context comes to hold a person's id.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the reasons of the order are most of it, and they belong beside it
  * @SuppressWarnings("PHPMD.ExcessiveParameterList") one collaborator per link of the chain, as the paragraph above
  *                                                   argues: grouping them would hide the list
  */
@@ -199,81 +200,105 @@ final readonly class FulfilIdentityErasure
                     throw AdministratorErasureRequiresDemotion::forUser($subjectId);
                 }
 
-                // First of the three tables and last of the preconditions — see the class docblock for why
-                // this chain is the member that conforms, and why the refusal still comes first.
-                $this->purgeUserInvitations->hold($subjectId);
-                $invitations = ErasedRows::countedBy(
-                    fn (?string $of): int => $this->purgeUserInvitations->purge($subjectId, $of),
-                    $organizationId,
-                );
-
-                // The refusal above decides nothing — it takes no lock. This is the one that holds at
-                // commit, and it belongs HERE and nowhere earlier: see the port for both halves.
-                //
-                // It is also the row the late audit writers wait on through IdentityRowLock before writing a row
-                // that names the subject — the lockout, lockout-notice, recovery-throttle and recovery-secret
-                // writers. That holds only while it is taken BEFORE the trail pass and held to commit: taken
-                // after, a writer could commit its row between the pass and the lock, never to be redacted.
-                $this->refuseHoldingTheRow($subjectId);
-
-                // One value, three uses: the axis lock, the compliance entry's resource, and the pass that
-                // clears it. Whoever writes the subject's real id into the trail is the one that clears it,
-                // and they cannot disagree about which resource that is because there is only one to
-                // disagree about.
-                $subject = AuditResource::of(self::SUBJECT_RESOURCE_TYPE, $subjectId);
-
-                $identity = $this->eraseIdentitySubject->execute($subjectId, $organizationId);
-                // Locks both axes as one set before rewriting either — see the port for why ordering the two
-                // statements individually cannot prevent the deadlock they can reach.
-                $anonymisation = $this->auditTrail->beginForSubject($subject, $organizationId);
-                $auditRows = new ErasedRows(
-                    $anonymisation->affectedRows,
-                    $anonymisation->affectedRows + (null === $organizationId
-                        ? 0
-                        : $this->auditTrail->goOnForSubject($subject, $anonymisation)),
-                );
-                $pseudonymisation = $this->pseudonymisationOf($subjectId, $anonymisation);
-
-                $this->recordSubjectErasure($identity, $subject);
-
-                // Same pseudonym for both axes: one person must not split into two anonymous identities.
-                // It re-links nothing, because the original id is gone from both columns.
-                $rows = [
-                    'audit' => $auditRows,
-                    'resource' => ErasedRows::countedBy(
-                        fn (?string $of): int => $this->anonymiseResourceRows($subject, $anonymisation, $of),
-                        $organizationId,
-                    ),
-                    ...$this->purgeSessionsThenBusinessLog($identity, $pseudonymisation, $organizationId),
-                    'memberships' => ErasedRows::countedBy(
-                        fn (?string $of): int => $this->purgeUserMembership->purge($subjectId, $of),
-                        $organizationId,
-                    ),
-                    'invitations' => $invitations,
-                ];
-                [$referencesHere, $references] = $this->eraseReferences($subjectId, $organizationId);
-
-                $result = $this->resultOf(
-                    $identity,
-                    $rows,
-                    $references,
-                    static fn (ErasedRows $erased): int => $erased->total,
-                );
-
-                if ($result->erasedAnything()) {
-                    $this->recordCombinedErasure($this->resultOf(
-                        $identity,
-                        $rows,
-                        $referencesHere,
-                        static fn (ErasedRows $erased): int => $erased->ownedHere,
-                    ), $anonymisation->pseudonym);
-                }
-
-                $this->scheduleResweep($identity, $subjectId);
-
-                return $result;
+                return $this->erase($subjectId, $organizationId);
             },
         );
+    }
+
+    private function erase(string $subjectId, ?string $organizationId): FulfilIdentityErasureResult
+    {
+        // First of the three tables and last of the preconditions — see the class docblock for why
+        // this chain is the member that conforms, and why the refusal still comes first.
+        $this->purgeUserInvitations->hold($subjectId);
+        $invitations = ErasedRows::countedBy(
+            fn (?string $of): int => $this->purgeUserInvitations->purge($subjectId, $of),
+            $organizationId,
+        );
+
+        // The refusal above decides nothing — it takes no lock. This is the one that holds at
+        // commit, and it belongs HERE and nowhere earlier: see the port for both halves.
+        //
+        // It is also the row the late audit writers wait on through IdentityRowLock before writing a row
+        // that names the subject — the lockout, lockout-notice, recovery-throttle and recovery-secret
+        // writers. That holds only while it is taken BEFORE the trail pass and held to commit: taken
+        // after, a writer could commit its row between the pass and the lock, never to be redacted.
+        $this->refuseHoldingTheRow($subjectId);
+
+        // One value, three uses: the axis lock, the compliance entry's resource, and the pass that
+        // clears it. Whoever writes the subject's real id into the trail is the one that clears it,
+        // and they cannot disagree about which resource that is because there is only one to
+        // disagree about.
+        $subject = AuditResource::of(self::SUBJECT_RESOURCE_TYPE, $subjectId);
+
+        $identity = $this->eraseIdentitySubject->execute($subjectId, $organizationId);
+        // Locks both axes as one set before rewriting either — see the port for why ordering the two
+        // statements individually cannot prevent the deadlock they can reach.
+        $anonymisation = $this->auditTrail->beginForSubject($subject, $organizationId);
+        $auditRows = new ErasedRows(
+            $anonymisation->affectedRows,
+            $anonymisation->affectedRows + (null === $organizationId
+                ? 0
+                : $this->auditTrail->goOnForSubject($subject, $anonymisation)),
+        );
+        $pseudonymisation = $this->pseudonymisationOf($subjectId, $anonymisation);
+
+        $this->recordSubjectErasure($identity, $subject);
+
+        // Same pseudonym for both axes: one person must not split into two anonymous identities.
+        // It re-links nothing, because the original id is gone from both columns.
+        $rows = [
+            'audit' => $auditRows,
+            'resource' => ErasedRows::countedBy(
+                fn (?string $of): int => $this->anonymiseResourceRows($subject, $anonymisation, $of),
+                $organizationId,
+            ),
+            ...$this->purgeSessionsThenBusinessLog($identity, $pseudonymisation, $organizationId),
+            'memberships' => ErasedRows::countedBy(
+                fn (?string $of): int => $this->purgeUserMembership->purge($subjectId, $of),
+                $organizationId,
+            ),
+            'invitations' => $invitations,
+        ];
+        $references = $this->eraseReferences($subjectId, $organizationId);
+
+        $result = $this->accountFor($identity, $rows, $references, $anonymisation->pseudonym);
+        $this->scheduleResweep($identity, $subjectId);
+
+        return $result;
+    }
+
+    /**
+     * Files the entry with what the acting organization may read, and answers with all of it.
+     *
+     * @param array{
+     *     audit: ErasedRows,
+     *     resource: ErasedRows,
+     *     events: ErasedRows,
+     *     sessions: ErasedRows,
+     *     memberships: ErasedRows,
+     *     invitations: ErasedRows
+     * } $rows
+     * @param array{ErasedPersonReferences, ErasedPersonReferences} $references the acting organization's, and all
+     */
+    private function accountFor(
+        IdentityErasureResult $identity,
+        array $rows,
+        array $references,
+        string $pseudonym,
+    ): FulfilIdentityErasureResult {
+        [$ownedHere, $all] = $references;
+        $result = $this->resultOf($identity, $rows, $all, static fn (ErasedRows $erased): int => $erased->total);
+
+        if ($result->erasedAnything()) {
+            $this->recordCombinedErasure($this->resultOf(
+                $identity,
+                $rows,
+                $ownedHere,
+                static fn (ErasedRows $erased): int => $erased->ownedHere,
+            ), $pseudonym);
+        }
+
+        return $result;
     }
 
     /** Whoever grants a membership takes the row this locks, so both answers hold until the commit. */
@@ -521,12 +546,12 @@ final readonly class FulfilIdentityErasure
     /**
      * Counts of the acting organization's rows alone, which is who reads this entry, or of all of them when the
      * operator acts and the entry belongs to no organization. Plus the one identifier it is contractually required to
-     * carry: the pseudonym the actor pass minted. `docs/adr/audit-activity-log.md` D4.1 makes it part of this event's contract and builds a
-     * detectable integrity check on it — a row marked `actor_erased` whose pseudonym appears in no compliance
-     * entry is a violation — so omitting it here left that check unsatisfiable for every erasure this path
-     * fulfils, while the CLI sibling honoured it. It is not a second copy to erase: it is a fresh UUID with no
-     * original behind it, which is exactly what D4 requires a pseudonym to be. The subject's real id is what
-     * stays out, on both axes.
+     * carry: the pseudonym the actor pass minted. `docs/adr/audit-activity-log.md` D4.1 makes it part of this event's
+     * contract and builds a detectable integrity check on it — a row marked `actor_erased` whose pseudonym appears in
+     * no compliance entry is a violation — so omitting it here left that check unsatisfiable for every erasure this
+     * path fulfils, while the CLI sibling honoured it. It is not a second copy to erase: it is a fresh UUID with no
+     * original behind it, which is exactly what D4 requires a pseudonym to be. The subject's real id is what stays out,
+     * on both axes.
      */
     private function recordCombinedErasure(FulfilIdentityErasureResult $result, string $pseudonym): void
     {

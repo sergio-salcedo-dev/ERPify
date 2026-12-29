@@ -90,7 +90,7 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
     {
         try {
             $this->removeFromOrganization->run($userId);
-        } catch (InvalidUuidException|UserNotFound|AdministratorRemovalRequiresDemotion $refused) {
+        } catch (AdministratorRemovalRequiresDemotion|InvalidUuidException|UserNotFound $refused) {
             $io->error(\sprintf('Nobody was removed: %s', ThrowableSummary::of($refused)));
 
             return Command::INVALID;

@@ -223,13 +223,18 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
         );
     }
 
+    /**
+     * Documents sits last in the global lock order: a flow holding a document row never reaches for an
+     * identity, invitation, session, audit or business-log row afterwards, so an erasure that takes them
+     * first and the documents last cannot close a cycle with it. The unit sibling proves the use cases call
+     * the seam last; this asks the database what is held at the instant each Documents statement runs.
+     *
+     * Each statement runs over the caller's organization and then over the rest, and is asked at the first: no flow of
+     * Documents holds rows of two organizations, so the order that can close a cycle is that of one pass.
+     */
     #[Test]
     public function theDocumentRowsAreTakenAfterTheIdentityAndTheirCustodyRowsAfterThem(): void
     {
-        // Documents sits last in the global lock order: a flow holding a document row never reaches for an
-        // identity, invitation, session, audit or business-log row afterwards, so an erasure that takes them
-        // first and the documents last cannot close a cycle with it. The unit sibling proves the use cases call
-        // the seam last; this asks the database what is held at the instant each Documents statement runs.
         $this->seedCommittedSubject();
         $other = Uuid::generate();
         $subjectDocument = $this->plantDocument($this->subjectId);
@@ -240,15 +245,15 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
         ];
         $intent = $this->plantIntent($this->subjectId, UploadIntentState::Streaming);
 
-        $atTheDocuments = [];
-        $atTheCustody = [];
+        $atTheDocuments = null;
+        $atTheCustody = null;
 
         $seam = new PurgeUserDocumentReferences(
             $this->service(UploadIntentRepository::class),
             new ProbingDocumentRepository(
                 $this->service(DocumentRepository::class),
                 function () use (&$atTheDocuments, $subjectDocument, $custodyRows, $intent): void {
-                    $atTheDocuments = [
+                    $atTheDocuments ??= [
                         'identity' => $this->identityRowIsGoneOnOurOwnConnection(),
                         'invitation' => $this->isLocked('iam_invitation', $this->invitationId),
                         'upload intent' => $this->isLocked('upload_intent', $intent->id),
@@ -260,7 +265,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             new ProbingDocumentCustodyRepository(
                 $this->service(DocumentCustodyRepository::class),
                 beforeAnonymise: function () use (&$atTheCustody, $subjectDocument, $custodyRows): void {
-                    $atTheCustody = [
+                    $atTheCustody ??= [
                         'document' => $this->isLocked('document', $subjectDocument),
                         'custody of the subject' => $this->isLocked('document_custody', $custodyRows['subject']),
                         'custody on another document' => $this->isLocked('document_custody', $custodyRows['other']),

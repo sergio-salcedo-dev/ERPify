@@ -190,8 +190,9 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
 
         $io->note(
             'Repair with `identity:membership:remove <id> --organization=<organization> --force`, which erases what '
-            . 'that organization still holds of them and leaves their account and every other organization alone. It refuses a person whom no organization has: '
-            . 'erase their account with `identity:gdpr:erase-subject` if nothing else keeps it.',
+            . 'that organization still holds of them and leaves their account and every other organization alone. '
+            . 'It refuses a person whom no organization has: erase their account with '
+            . '`identity:gdpr:erase-subject` if nothing else keeps it.',
         );
     }
 

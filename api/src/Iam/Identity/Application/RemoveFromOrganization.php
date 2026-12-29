@@ -44,6 +44,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * It has no time limit, so it is also the way out for a person with more rows than the limit allows.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals one act declares and the locks it takes
+ * @SuppressWarnings("PHPMD.ExcessiveParameterList") a collaborator for each lock and question the order above names
  */
 final readonly class RemoveFromOrganization
 {
@@ -97,7 +98,7 @@ final readonly class RemoveFromOrganization
         $this->administrationLock->take();
         $this->purgeUserInvitations->hold($userId);
 
-        if (null === $this->users->findByIdForUpdate($userId)) {
+        if (!$this->users->findByIdForUpdate($userId) instanceof \Erpify\Iam\Identity\Domain\Entity\User) {
             throw UserNotFound::withId($userId);
         }
 

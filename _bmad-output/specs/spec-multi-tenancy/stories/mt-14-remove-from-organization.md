@@ -98,7 +98,8 @@ changed, to try again, and to ask the operator if it repeats. The command has no
 **The migration** went down and up on the development database of the branch's own stack, and `make db.diff` finds nothing after it. Its `down()`
 refuses while a re-sweep of one organization waits.
 
-Not shown: the rows were removed with the policies on. The page was not driven in a browser; its keyboard specification waits for CI.
+**The page was driven in a browser**, over the real API of the own stack: `users-remove-real-api.spec.ts` with the keyboard alone, and the
+erasure's own specification, whose control now shares its body with this one.
 
 ## Where the review layers ran
 

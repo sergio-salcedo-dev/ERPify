@@ -142,7 +142,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             #[Override]
             public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
-                unset($pseudonymisation);
+                unset($pseudonymisation, $organizationId);
 
                 if ($this->onAnonymise instanceof Closure) {
                     ($this->onAnonymise)();
@@ -272,6 +272,8 @@ final class ResweepErasedSubjectsTest extends TestCase
             #[Override]
             public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
+                unset($organizationId);
+
                 if ($this->onAnonymise instanceof Closure) {
                     ($this->onAnonymise)($pseudonymisation->subjectId);
                 }
@@ -334,6 +336,8 @@ final class ResweepErasedSubjectsTest extends TestCase
             #[Override]
             public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
+                unset($organizationId);
+
                 if ($pseudonymisation->subjectId === $this->failsFor) {
                     throw new RuntimeException(\sprintf('Key (id)=(%s) is poisoned', $this->failsFor));
                 }
@@ -454,6 +458,9 @@ final class ResweepErasedSubjectsTest extends TestCase
         $this->assertSame(0, $audit->records[0]['metadata']['sessions_deleted'] ?? null);
     }
 
+    /**
+     * @SuppressWarnings("PHPMD.ExcessiveParameterList") a double for each table the sweep reaches
+     */
     private function useCase(
         InMemoryErasureResweepRepository $resweeps,
         RecordingAuditActorAnonymiser $actor,

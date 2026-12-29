@@ -84,8 +84,8 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @param Closure(self): void $first
-     * @param array{bool, list<string>, list<string>} $left whether the account is, and where they belong and may work
+     * @param Closure(self): void                     $first
+     * @param array{bool, list<string>, list<string>} $left  whether the account is, and where they belong and may work
      */
     #[Test]
     #[DataProvider('provideTheSecondIsJudgedByWhatTheFirstLeftCases')]
@@ -113,7 +113,7 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         $this->enterOrganization();
 
         $rival = $this->service(TransactionManager::class)->transactional(
-            function () use ($first, $second, $organizationId, $session) {
+            function () use ($first, $second, $organizationId, $session): \Symfony\Component\Process\Process {
                 $first($this);
                 $rival = $this->rival(
                     $second,
@@ -131,33 +131,15 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         $this->assertSame($left, $this->whatIsLeft());
     }
 
-    /** Accepting an invitation holds it before the person, so the other way round the two would wait for each other. */
-    #[Test]
-    public function theInvitationIsHeldBeforeThePerson(): void
-    {
-        $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
-        $this->plantInvitation($this->person, self::FIRST);
-        $this->enterOrganization();
-        $this->connection->beginTransaction();
-        $this->connection->executeStatement(
-            'SELECT id FROM iam_invitation WHERE invited_user_id = ? FOR UPDATE',
-            [$this->person],
-        );
-
-        $rival = $this->rival('remove', self::FIRST, $this->person, $this->administrator);
-        $this->untilItWaitsFor($this->connection, $rival);
-        $held = $this->connection->fetchFirstColumn(
-            'SELECT id FROM identity_user WHERE id = ? FOR UPDATE SKIP LOCKED',
-            [$this->person],
-        );
-        $this->connection->commit();
-
-        $this->assertSame([$this->person], $held);
-        $this->assertSame('done', $this->outcomeOf($rival));
-    }
-
     /**
-     * @return iterable<string, array{bool, Closure(self): void, string, string, string, array{bool, list<string>, list<string>}}>
+     * @return iterable<string, array{
+     *     bool,
+     *     Closure(self): void,
+     *     string,
+     *     string,
+     *     string,
+     *     array{bool, list<string>, list<string>},
+     * }>
      */
     public static function provideTheSecondIsJudgedByWhatTheFirstLeftCases(): iterable
     {
@@ -209,6 +191,31 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         yield 'a promotion behind the removal' => [
             true, $removal, 'promote', self::FIRST, 'not-a-member', [true, [$theirs], [$theirs]],
         ];
+    }
+
+    /** Accepting an invitation holds it before the person, so the other way round the two would wait for each other. */
+    #[Test]
+    public function theInvitationIsHeldBeforeThePerson(): void
+    {
+        $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
+        $this->plantInvitation($this->person, self::FIRST);
+        $this->enterOrganization();
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement(
+            'SELECT id FROM iam_invitation WHERE invited_user_id = ? FOR UPDATE',
+            [$this->person],
+        );
+
+        $rival = $this->rival('remove', self::FIRST, $this->person, $this->administrator);
+        $this->untilItWaitsFor($this->connection, $rival);
+        $held = $this->connection->fetchFirstColumn(
+            'SELECT id FROM identity_user WHERE id = ? FOR UPDATE SKIP LOCKED',
+            [$this->person],
+        );
+        $this->connection->commit();
+
+        $this->assertSame([$this->person], $held);
+        $this->assertSame('done', $this->outcomeOf($rival));
     }
 
     private function joinTheSecond(): void

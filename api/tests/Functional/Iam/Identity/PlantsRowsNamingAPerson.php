@@ -21,11 +21,14 @@ trait PlantsRowsNamingAPerson
 
     abstract private function owner(): Connection;
 
+    /** Every table that names somebody, or a row another test left would reach the reconcilers. */
     private function emptyPeople(): void
     {
         $this->owner()->executeStatement(
             'TRUNCATE iam_invitation, iam_session, membership, organization, identity_user, event_store, audit_log, '
-            . 'identity_owed_administrator_alert, identity_erasure_resweep, document_series, upload_intent CASCADE',
+            . 'identity_owed_administrator_alert, identity_erasure_resweep, identity_password_reset_token, '
+            . 'identity_recovery_secret, identity_totp_factor, iam_user_preferences, document_series, '
+            . 'upload_intent CASCADE',
         );
     }
 

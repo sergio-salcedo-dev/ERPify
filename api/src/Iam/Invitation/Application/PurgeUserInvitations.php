@@ -38,8 +38,9 @@ final readonly class PurgeUserInvitations
     }
 
     /**
-     * Holds them all, whichever organization sent each, until the caller's transaction ends. For a caller that must hold
-     * the person's identity before it knows whose invitations go: whoever accepts one takes it before the identity.
+     * Holds them all, whichever organization sent each, until the caller's transaction ends. For a caller that must
+     * hold the person's identity before it knows whose invitations go: whoever accepts one takes it before
+     * the identity.
      */
     public function hold(string $userId): void
     {
