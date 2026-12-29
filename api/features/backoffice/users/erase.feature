@@ -147,8 +147,9 @@ Feature: Erase an identity (GDPR right to erasure)
     # once per organization found; and -1 because nobody invited the subject, so one read of which organizations did
     # stands where the invitations' lock and delete were.
     # The Documents references are +3: uploads, documents and custody rows are rewritten organization by
-    # organization, in that order, and each of the three asks which organizations there are.
-    And 41 requests got executed for doctrine connection "default"
+    # organization, in that order, and each of the three asks which organizations there are. The seed holds two
+    # organizations, so each of the three rewrites is one statement more (+3).
+    And 44 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

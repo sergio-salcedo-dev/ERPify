@@ -1,7 +1,7 @@
 Erpify\Organization\Organization\Domain\Entity\Organization:
     the_organization:
-        # dev/test seed only. There is one organization per installation; the memberships in
-        # Membership.yaml bind the seeded users to it so no seeded user is left without a membership.
+        # dev/test seed only. The organization of everybody in User.yaml; the memberships in Membership.yaml bind
+        # them to it so no seeded user is left without a membership. SecondOrganization.yaml holds the other one.
         __factory:
             'Erpify\Organization\Organization\Domain\Entity\Organization::provision':
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50'

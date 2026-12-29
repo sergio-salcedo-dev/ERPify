@@ -266,7 +266,7 @@ Feature: Change an identity's status (suspend / deactivate)
     And I execute the SQL query "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
-    And I execute the SQL query "SELECT id FROM identity_user WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN')"
+    And I execute the SQL query "SELECT u.id FROM identity_user u JOIN membership m ON m.user_id = u.id WHERE m.organization_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50' AND u.status = 'ACTIVE' AND u.roles::jsonb @> jsonb_build_array('ADMIN')"
     And there should have 1 records in SQL result
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
     """
