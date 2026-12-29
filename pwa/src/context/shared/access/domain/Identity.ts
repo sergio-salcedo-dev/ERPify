@@ -13,6 +13,14 @@ import type { HeldPermission } from "./Permission";
  * query a specific role still pass a typed {@link Role}; `string[].includes()`
  * accepts it.
  */
+/** An organization the person may work in. The id is the membership's, which is what a switch is asked with. */
+export interface Membership {
+  id: string;
+  organizationName: string;
+  /** Whether it is the one this session acts for: the one `roles` and `permissions` are about. */
+  active: boolean;
+}
+
 export interface Identity {
   id: string;
   email: string;
@@ -36,4 +44,8 @@ export interface Identity {
    * answers `invalid-second-factor-code`.
    */
   secondFactorEnabled?: boolean;
+  /** Where the person may work, the oldest first. Absent means the server did not say. */
+  memberships?: Membership[];
+  /** Whether the sign-in had nothing to choose among them by, so the page should ask. */
+  chooseOrganization?: boolean;
 }

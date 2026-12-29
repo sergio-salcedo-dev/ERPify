@@ -107,6 +107,19 @@ final class Session extends AggregateRoot
     }
 
     /**
+     * Retires this session and answers the one that takes its place in another organization, on the same device and
+     * ending at the same instant.
+     *
+     * @throws InvalidSessionTransition when this session is not `ACTIVE`
+     */
+    public function continueIn(string $id, string $organizationId): self
+    {
+        $this->revoke();
+
+        return self::start($id, $this->userId, $organizationId, $this->device, $this->ip, $this->expiresAt);
+    }
+
+    /**
      * Temporal validity predicate: a session is expired the instant `now` reaches its absolute
      * {@see $expiresAt}. The caducity axis is orthogonal to the `ACTIVE/REVOKED` lifecycle; the gate query and
      * the "my sessions" projection both apply it, so caducity is never written as a state.

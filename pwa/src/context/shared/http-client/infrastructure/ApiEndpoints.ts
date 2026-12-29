@@ -218,6 +218,10 @@ export const API_ENDPOINTS = {
     SESSIONS: `${API_PREFIX_V1}/sessions`,
     SESSIONS_REVOKE_OTHERS: `${API_PREFIX_V1}/sessions/revoke-others`,
     SESSIONS_REVOKE_CURRENT: `${API_PREFIX_V1}/sessions/revoke-current`,
+    // Go on in another of the caller's organizations, named by one of the memberships `/me` lists: 204 with a new
+    // cookie, 404 `membership-not-found` for any other id. The page has to be loaded again after it: every request
+    // it makes with the tag of the session left behind is refused.
+    SWITCH_ORGANIZATION: `${API_PREFIX_V1}/sessions/switch-organization`,
   },
 } as const;
 

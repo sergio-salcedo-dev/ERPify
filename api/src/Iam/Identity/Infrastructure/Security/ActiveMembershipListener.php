@@ -62,15 +62,19 @@ final readonly class ActiveMembershipListener
         }
 
         try {
-            $standing = $this->memberships->in($session->organizationId(), $session->userId());
+            $standings = $this->memberships->allOf($session->userId());
         } catch (DbalException $exception) {
             throw SessionStoreUnavailable::storeUnreachable($exception);
         }
+
+        $standing = $standings[\strtolower($session->organizationId())] ?? null;
 
         if (!$standing instanceof MembershipStanding || !$standing->isActive()) {
             SessionAdmissionGate::refuse($request);
         }
 
-        ActiveMembership::bind($request, $session->userId(), $standing);
+        $workable = \array_filter($standings, static fn (MembershipStanding $held): bool => $held->isActive());
+
+        ActiveMembership::bind($request, $session->userId(), $standing, \count($workable) > 1);
     }
 }

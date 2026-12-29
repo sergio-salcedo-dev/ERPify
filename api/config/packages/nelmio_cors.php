@@ -30,8 +30,8 @@ return [
             // echoes anything. Neither entry moves that outcome by one step. What blocks the cross-origin
             // 304 is the credentials policy, not the header allowlist, and relaxing THAT is a decision about
             // the session's exposure rather than about HTTP caching.
-            'allow_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-CSRF-Token', 'If-None-Match'],
-            'expose_headers' => ['Link', 'ETag'],
+            'allow_headers' => ['Content-Type', 'Accept', 'Authorization', 'X-CSRF-Token', 'If-None-Match', 'X-Session-Tag'],
+            'expose_headers' => ['Link', 'ETag', 'X-Session-Tag'],
             'max_age' => 3600,
         ],
         'paths' => [

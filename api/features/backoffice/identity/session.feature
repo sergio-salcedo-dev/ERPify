@@ -16,6 +16,10 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.roles[0]" should be equal to "AUDIT_READER"
     And the JSON node "data.roles[1]" should be equal to "MANAGER"
     And the JSON node "data.secondFactorEnabled" should be false
+    And the JSON node "data.memberships" should have 1 elements
+    And the JSON node "data.memberships[0].active" should be true
+    And the JSON node "data.chooseOrganization" should be false
+    And the JSON node "data.sessionTag" should exist
 
   # Permissions are derived from the roles on every read, never stored: MANAGER earns the bank, bankAccount and
   # document tier verbs, AUDIT_READER adds the audit grant, and bankAccount.changeStatus and document.version arrive
@@ -43,14 +47,15 @@ Feature: Server-side session registry and admission gate
     # Every index is named above and there is no twelfth: `users.read` is not in the set under any position.
     And the JSON node "data.permissions[11]" should not exist
 
-  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the two
-  # statements, one is the admission gate's own read of the session; the other is the unlocked read of whether the
-  # caller holds an enabled second factor, which the client needs to know whether a re-proof asks for a code. A
-  # third would be a lookup the permission derivation added.
+  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the three
+  # statements, one is the admission gate's own read of the session; another is the unlocked read of whether the
+  # caller holds an enabled second factor, which the client needs to know whether a re-proof asks for a code; and the
+  # last lists the organizations the caller may work in, with their names. A fourth would be a lookup the permission
+  # derivation added.
   Scenario: Deriving the permission set adds no query
     When I send a "GET" request to "/me"
     Then the response status code should be 200
-    And 2 requests got executed only for doctrine connection "default"
+    And 3 requests got executed only for doctrine connection "default"
 
   # The query count is the pin for the OTHER half of the admitted-session publication: the gate already loaded
   # this row at `kernel.request`, so the controller reads it off the Request attribute instead of running the

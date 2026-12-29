@@ -676,6 +676,7 @@ deptrac:
             - Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
         Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener:
+            - Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
             - Erpify\Iam\Session\Application\StartSession
             - Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
             - Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable
@@ -745,6 +746,28 @@ deptrac:
             - Erpify\Iam\Session\Application\PruneRetiredSessions
         Erpify\Organization\Membership\Application\OrganizationAdministrators:
             - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
+        Erpify\Iam\Identity\Application\SwitchOrganization:
+            - Erpify\Iam\Session\Application\MoveSessionToOrganization
+            - Erpify\Iam\Session\Domain\SessionId
+            - Erpify\Organization\Membership\Application\HeldMembership
+            - Erpify\Organization\Membership\Application\PersonMemberships
+            - Erpify\Organization\Membership\Domain\Exception\MembershipNotFound
+        Erpify\Iam\Identity\Infrastructure\Http\ActiveSessionViewFactory:
+            - Erpify\Iam\Session\Domain\SessionTag
+            - Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+            - Erpify\Organization\Membership\Application\HeldMembership
+            - Erpify\Organization\Membership\Application\PersonMemberships
+        Erpify\Iam\Identity\Infrastructure\Controller\SwitchOrganizationController:
+            - Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+        Erpify\Iam\Identity\Infrastructure\Security\SessionTagHeader:
+            - Erpify\Iam\Session\Domain\SessionId
+            - Erpify\Iam\Session\Domain\SessionTag
+        Erpify\Iam\Identity\Infrastructure\Security\StalePageGuard:
+            - Erpify\Iam\Session\Domain\Entity\Session
+            - Erpify\Iam\Session\Domain\Exception\ActiveMembershipChanged
+            - Erpify\Iam\Session\Domain\SessionId
+            - Erpify\Iam\Session\Domain\SessionTag
+            - Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
         Erpify\Iam\Identity\Infrastructure\Security\ActiveMembershipListener:
             - Erpify\Iam\Session\Domain\Entity\Session
             - Erpify\Iam\Session\Domain\Exception\SessionNoLongerActive

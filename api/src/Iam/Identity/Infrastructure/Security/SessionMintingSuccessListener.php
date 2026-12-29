@@ -15,6 +15,7 @@ use Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
+use Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate;
 use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
@@ -96,11 +97,17 @@ final readonly class SessionMintingSuccessListener
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
 
-            $this->startSession->start($userId, $organizationId, $device, $request->getClientIp());
+            $opened = $this->startSession->start($userId, $organizationId, $device, $request->getClientIp());
         } catch (Throwable $throwable) {
             $request->getSession()->invalidate();
 
             throw $this->answerFor($throwable);
+        }
+
+        $drawnFor = SessionAdmissionGate::admittedSession($request)?->organizationId() ?? $organizationId;
+
+        if (0 === \strcasecmp($drawnFor, $organizationId)) {
+            SessionTagHeader::announce($request, $opened);
         }
     }
 

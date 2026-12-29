@@ -38,6 +38,12 @@ import {
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
 import { API_ENDPOINTS } from "./ApiEndpoints";
+import {
+  ACTIVE_MEMBERSHIP_CHANGED,
+  currentSessionTag,
+  rememberSessionTag,
+  SESSION_TAG_HEADER,
+} from "./sessionTag";
 
 function trimBase(url: string): string {
   return url.replace(/\/$/, "");
@@ -194,6 +200,26 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });
+}
+
+// The server refused this page because the browser's session is not the one it was drawn for any more. Whatever the
+// page shows, and holds unsaved, belongs to the session left behind, so the document is loaded again. The new one
+// starts with no tag and learns the current one, so it cannot be refused for the same reason and reload for ever.
+function reloadForTheCurrentSession(): void {
+  if (globalThis.window === undefined) return;
+  if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
+  const here = `${globalThis.location.pathname}${globalThis.location.search}`;
+  hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
+}
+
+function isRefusedAsStale(res: Response, raw: string): boolean {
+  if (res.status !== HttpStatus.CONFLICT) return false;
+  try {
+    const problem: unknown = JSON.parse(raw);
+    return isProblemDetails(problem) && problem.type === ACTIVE_MEMBERSHIP_CHANGED;
+  } catch {
+    return false;
+  }
 }
 
 function browserApiBase(): string {
@@ -362,6 +388,8 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     const locale = documentLocale();
     const headers = new Headers(init.headers);
     if (locale !== null) headers.set("Accept-Language", locale);
+    const tag = currentSessionTag();
+    if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // An AbortController rather than `AbortSignal.timeout()`: the abort has to be
     // distinguishable from an offline/DNS failure once fetch rejects, and reading the
@@ -382,6 +410,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
         options?.onUploadProgress,
         options?.onUploadSent,
       );
+      rememberSessionTag(res.headers.get(SESSION_TAG_HEADER));
       const token = res.headers.get("X-Debug-Token");
       if (token) {
         this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
@@ -402,6 +431,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
       const raw = await readBody(res);
+      if (isRefusedAsStale(res, raw)) reloadForTheCurrentSession();
       return { res, raw };
     } catch (cause) {
       if (options?.signal?.aborted) throw cause;

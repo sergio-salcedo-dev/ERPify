@@ -301,6 +301,14 @@ export interface ApiSchemas {
     permissions: string[];
     hasAvatar: boolean;
     secondFactorEnabled: boolean;
+    memberships: ApiSchemas["MembershipResource"][];
+    chooseOrganization: boolean;
+    sessionTag: string;
+  };
+  MembershipResource: {
+    id: string;
+    organizationName: string;
+    active: boolean;
   };
   MintRecoverySecretRequest: {
     currentPassword: string;
@@ -397,6 +405,9 @@ export interface ApiSchemas {
     current: boolean;
   };
   SortDirection: "ASC" | "DESC";
+  SwitchOrganizationRequest: {
+    membershipId: string;
+  };
   TotpEnrolmentResource: {
     secret: string;
     provisioningUri: string;
@@ -1198,6 +1209,14 @@ export interface ApiOperations {
     pathParams: never;
     query: never;
     requestBody: unknown;
+    responses: {
+      204: undefined;
+    };
+  };
+  iam_switch_organization: {
+    pathParams: never;
+    query: never;
+    requestBody: ApiSchemas["SwitchOrganizationRequest"];
     responses: {
       204: undefined;
     };

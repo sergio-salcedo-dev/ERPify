@@ -24,12 +24,20 @@ use SensitiveParameter;
  * re-proof and offers the enrolment or the disable, never both. It is a rendering hint about the caller's own
  * account, which its session already learns from the re-proofs' answers; nothing about the factor itself (no lock,
  * no count, no date) reaches this view.
+ *
+ * `memberships` lists where the person may work, the oldest first, and marks the one this session acts for: `roles` and
+ * `permissions` are what they hold there. A membership that is suspended is not listed. `chooseOrganization` says that
+ * they have several and the sign-in had nothing to go by, so the page should ask.
+ *
+ * `sessionTag` is what the client repeats in the `X-Session-Tag` header of its requests, so that a page drawn for one
+ * session is refused once the browser is in another. It is no secret and says nothing about the person.
  */
 final readonly class MeResource
 {
     /**
-     * @param list<string> $roles
-     * @param list<string> $permissions the set the roles grant, derived per request and never stored
+     * @param list<string>             $roles
+     * @param list<string>             $permissions the set the roles grant, derived per request and never stored
+     * @param list<MembershipResource> $memberships
      */
     public function __construct(
         public string $id,
@@ -39,6 +47,9 @@ final readonly class MeResource
         public array $permissions,
         public bool $hasAvatar,
         public bool $secondFactorEnabled,
+        public array $memberships,
+        public bool $chooseOrganization,
+        public string $sessionTag,
     ) {
     }
 }

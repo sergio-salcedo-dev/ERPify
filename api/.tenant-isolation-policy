@@ -103,6 +103,7 @@ iam_me_update_preferences                  => identity-scoped
 iam_my_sessions                            => identity-scoped
 iam_revoke_current_session                 => identity-scoped
 iam_revoke_other_sessions                  => identity-scoped
+iam_switch_organization                    => identity-scoped
 backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403 files image of nobody
 backoffice_user_avatar_remove              => identity-scoped :: path id=self answers 403
 

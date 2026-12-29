@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\Resource\ActiveSessionView;
 use Erpify\Iam\Identity\Application\Resource\MeResource;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Infrastructure\Http\MeResourceMapper;
@@ -59,11 +60,21 @@ final class MeResourceMapperSecondFactorTest extends TestCase
             $locked->recordRefusedCode(new DateTimeImmutable('2026-11-28T12:00:00+00:00'));
         }
 
-        $resource = $this->mapper($locked)->toResource(new SecurityUser(UserMother::create()));
+        $resource = $this->mapper($locked)->toResource(new SecurityUser(UserMother::create()), $this->session());
 
         $this->assertTrue($resource->secondFactorEnabled);
         $this->assertSame(
-            ['id', 'email', 'roles', 'permissions', 'hasAvatar', 'secondFactorEnabled'],
+            [
+                'id',
+                'email',
+                'roles',
+                'permissions',
+                'hasAvatar',
+                'secondFactorEnabled',
+                'memberships',
+                'chooseOrganization',
+                'sessionTag',
+            ],
             \array_keys(\get_object_vars($resource)),
         );
         $this->assertStringNotContainsString(
@@ -74,7 +85,12 @@ final class MeResourceMapperSecondFactorTest extends TestCase
 
     private function secondFactorEnabled(TotpFactor ...$factors): bool
     {
-        return $this->mapper(...$factors)->toResource(new SecurityUser(UserMother::create()))->secondFactorEnabled;
+        return $this->mapper(...$factors)->toResource(new SecurityUser(UserMother::create()), $this->session())->secondFactorEnabled;
+    }
+
+    private function session(): ActiveSessionView
+    {
+        return new ActiveSessionView([], false, '0123456789abcdef');
     }
 
     private function mapper(TotpFactor ...$factors): MeResourceMapper

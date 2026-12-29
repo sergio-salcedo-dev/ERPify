@@ -306,3 +306,24 @@ src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Me
 # An address some other organization knows is invited like a fresh one, and one this organization already has is refused:
 # the membership is half of the difference.
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\OrganizationMembers
+
+# The switch of organization, the tag that keeps a page of one session out of another, and what `/me` says of both:
+# the session is this person's sign-in, and which organizations they may work in is the membership's.
+src/Iam/Identity/Application/SwitchOrganization.php => Erpify\Iam\Session\Application\MoveSessionToOrganization
+src/Iam/Identity/Application/SwitchOrganization.php => Erpify\Iam\Session\Domain\SessionId
+src/Iam/Identity/Application/SwitchOrganization.php => Erpify\Organization\Membership\Application\HeldMembership
+src/Iam/Identity/Application/SwitchOrganization.php => Erpify\Organization\Membership\Application\PersonMemberships
+src/Iam/Identity/Application/SwitchOrganization.php => Erpify\Organization\Membership\Domain\Exception\MembershipNotFound
+src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Iam\Session\Domain\SessionTag
+src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Organization\Membership\Application\HeldMembership
+src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Organization\Membership\Application\PersonMemberships
+src/Iam/Identity/Infrastructure/Controller/SwitchOrganizationController.php => Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+src/Iam/Identity/Infrastructure/Security/SessionTagHeader.php => Erpify\Iam\Session\Domain\SessionId
+src/Iam/Identity/Infrastructure/Security/SessionTagHeader.php => Erpify\Iam\Session\Domain\SessionTag
+src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
+src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\Entity\Session
+src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\Exception\ActiveMembershipChanged
+src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\SessionId
+src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\SessionTag
+src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate

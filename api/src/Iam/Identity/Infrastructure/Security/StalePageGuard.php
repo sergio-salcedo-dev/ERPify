@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Iam\Identity\Infrastructure\Security;
+
+use Erpify\Iam\Session\Domain\Entity\Session;
+use Erpify\Iam\Session\Domain\Exception\ActiveMembershipChanged;
+use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Iam\Session\Domain\SessionTag;
+use Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+/**
+ * Keeps a page that was drawn for one session from acting in another. Two tabs share one cookie: one of them changes the
+ * organization, and what the other still shows, and would save, is of the organization left behind.
+ *
+ * A page sends the tag of the session it was drawn for ({@see SessionTag}), and one that is not the current session's is
+ * refused before the controller, a read as well as a write. The tag is compared and never used to choose anything: the
+ * session alone decides whose data is read and written, so this protects a person from a mistake and stops no attacker.
+ *
+ * **Without a tag**, a request that writes is refused to somebody who may work in several organizations and admitted to
+ * everybody else, for whom there is no other organization to write into: a page opened before the client knew of this,
+ * or a script. Reads without one are admitted, because the browser makes some by itself and can add no header to them:
+ * the pictures of a page and a file opened by its link. None of those writes.
+ *
+ * Two routes are left out. A sign-in is asked for with the tag of the session before it. And signing out ends the
+ * session of the browser whichever it is: refused, somebody who meant to leave would still be signed in.
+ */
+#[AsEventListener(event: KernelEvents::REQUEST, priority: self::PRIORITY)]
+final readonly class StalePageGuard
+{
+    public const int PRIORITY = ActiveMembershipListener::PRIORITY - 1;
+
+    public const array ROUTES_LEFT_OUT = ['iam_revoke_current_session', 'identity_login'];
+
+    public function __invoke(RequestEvent $event): void
+    {
+        $request = $event->getRequest();
+        $session = SessionAdmissionGate::admittedSession($request);
+
+        if (
+            !$event->isMainRequest()
+            || !$session instanceof Session
+            || !ActiveMembership::isBoundTo($request)
+            || \in_array($request->attributes->get('_route'), self::ROUTES_LEFT_OUT, true)
+        ) {
+            return;
+        }
+
+        if (!$this->isOfThePage($request, $session)) {
+            throw new ActiveMembershipChanged();
+        }
+    }
+
+    private function isOfThePage(Request $request, Session $session): bool
+    {
+        $sent = $request->headers->get(SessionTagHeader::NAME);
+
+        if (null === $sent) {
+            return $request->isMethodSafe() || !ActiveMembership::worksElsewhere($request);
+        }
+
+        return \hash_equals(SessionTag::of(SessionId::fromString((string) $session->getId())), $sent);
+    }
+}
