@@ -30,7 +30,7 @@ final readonly class ReportTombstonedDocumentsHandler
     private const int SCAN_LIMIT = 1_000;
 
     public function __construct(
-        private Connection $connection,
+        private Connection $sweepConnection,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -41,7 +41,7 @@ final readonly class ReportTombstonedDocumentsHandler
         unset($message);
 
         /** @var list<string> $ids */
-        $ids = $this->connection->fetchFirstColumn(
+        $ids = $this->sweepConnection->fetchFirstColumn(
             'SELECT d.id FROM document d JOIN dek_keystore k '
             . "ON k.encryption_scope_id = :type || ':' || d.scope_id "
             . 'WHERE k.destroyed_at IS NOT NULL AND d.state <> :erased ORDER BY d.id LIMIT :limit',

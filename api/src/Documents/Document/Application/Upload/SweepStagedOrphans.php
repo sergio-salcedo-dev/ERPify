@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Application\Upload;
 
-use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
-use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -29,8 +28,7 @@ final readonly class SweepStagedOrphans
 {
     public function __construct(
         private DocumentStorage $storage,
-        private DocumentRepository $documents,
-        private UploadIntentRepository $intents,
+        private UploadBacklog $backlog,
         private LoggerInterface $logger,
     ) {
     }
@@ -90,7 +88,7 @@ final readonly class SweepStagedOrphans
      */
     private function sweepOne(string $scopeId): bool
     {
-        if ($this->documents->existsForScope($scopeId) || $this->intents->hasLiveIntentForScope($scopeId)) {
+        if ($this->backlog->accountsForScope($scopeId)) {
             return false;
         }
 

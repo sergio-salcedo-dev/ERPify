@@ -22,9 +22,9 @@ final readonly class DbalDocumentCustodyActorPersonReferences implements PersonR
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $connection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
+    public function __construct(Connection $sweepConnection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
     {
-        $this->ids = new KeysetDistinctIds($connection, $pageSize);
+        $this->ids = new KeysetDistinctIds($sweepConnection, $pageSize);
     }
 
     #[Override]

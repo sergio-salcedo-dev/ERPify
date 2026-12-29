@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Application\Erasure\LedgerUnreadable;
 use Erpify\Documents\Document\Application\Erasure\ReplayErasure;
 use Erpify\Documents\Document\Application\Erasure\StandingOverride;
 use Erpify\Documents\Document\Application\Upload\SweepBudget;
+use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Domain\Erasure\ErasureSystemReason;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -46,9 +47,13 @@ final readonly class CompleteInterruptedErasuresHandler
 {
     private const int PER_TICK = 100;
 
+    /** Counts apart the failures of scopes no row of any organization holds. */
+    private const string NO_ORGANIZATION = 'none';
+
     public function __construct(
         private ErasureLedger $ledger,
         private ErasureProgress $progress,
+        private DocumentErasureBacklog $backlog,
         private ReplayErasure $replayErasure,
         private ErasureOverrideSwitch $overrideSwitch,
         #[Autowire(service: 'monolog.logger.observability')]
@@ -108,20 +113,27 @@ final readonly class CompleteInterruptedErasuresHandler
                 break;
             }
 
+            $organizationId = $this->backlog->ownerOfScope($scopeId)->organizationId ?? self::NO_ORGANIZATION;
+
+            if ($budget->hasSetAside($organizationId)) {
+                continue;
+            }
+
             try {
                 $this->replayErasure->replay($scopeId, ErasureSystemReason::LedgerCompletion);
-                $budget->finished();
+                $budget->finished($organizationId);
             } catch (Throwable $throwable) {
                 $this->logger->error('An interrupted erasure could not be completed; the batch goes on.', [
                     'scopeId' => $scopeId,
                     'exceptionClass' => $throwable::class,
                 ]);
-                $budget->failed();
+                $budget->failed($organizationId);
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The erasure completion sweep stopped after consecutive failures.', [
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The erasure completion sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
             ]);
         }

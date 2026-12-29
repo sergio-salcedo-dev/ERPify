@@ -6,8 +6,11 @@ namespace Erpify\Documents\Document\Application\Scanning;
 
 use Erpify\Documents\Document\Application\AppendCustody;
 use Erpify\Documents\Document\Domain\CustodyEvent;
+use Erpify\Documents\Document\Domain\OwnedRow;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -22,8 +25,10 @@ final readonly class SweepCappedDocuments
 
     public function __construct(
         private DocumentScanLeases $leases,
+        private DocumentScanBacklog $backlog,
         private AppendCustody $custody,
         private TransactionManager $transactionManager,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -35,12 +40,16 @@ final readonly class SweepCappedDocuments
     {
         $failed = 0;
 
-        foreach ($this->leases->cappedCandidates($limit) as $documentId) {
+        foreach ($this->backlog->cappedCandidates($limit) as $capped) {
             try {
-                $failed += $this->failOne($documentId) ? 1 : 0;
+                $ended = $this->organizations->within(
+                    $capped->organizationId,
+                    fn (): bool => $this->failOne($capped),
+                );
+                $failed += $ended ? 1 : 0;
             } catch (Throwable $throwable) {
                 $this->logger->error('A capped document could not be ended; the batch goes on.', [
-                    'documentId' => $documentId,
+                    'documentId' => $capped->id,
                     'exceptionClass' => $throwable::class,
                 ]);
             }
@@ -49,14 +58,14 @@ final readonly class SweepCappedDocuments
         return $failed;
     }
 
-    private function failOne(string $documentId): bool
+    private function failOne(OwnedRow $capped): bool
     {
-        return $this->transactionManager->transactional(function () use ($documentId): bool {
-            if (!$this->leases->failCapped($documentId)) {
+        return $this->transactionManager->transactional(function () use ($capped): bool {
+            if (!$this->leases->failCapped($capped->organizationId, $capped->id)) {
                 return false;
             }
 
-            $this->custody->append($documentId, CustodyEvent::ScanFailed, null);
+            $this->custody->append($capped->id, CustodyEvent::ScanFailed, null);
 
             return true;
         });

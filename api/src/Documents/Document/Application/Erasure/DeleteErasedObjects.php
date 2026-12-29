@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Application\Erasure;
 
 use Erpify\Documents\Document\Application\Upload\SweepBudget;
+use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
 use Erpify\Documents\Document\Domain\Erasure\ErasedObject;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -36,7 +38,9 @@ final readonly class DeleteErasedObjects
 
     public function __construct(
         private DocumentErasures $erasures,
+        private DocumentErasureBacklog $backlog,
         private DocumentStorage $storage,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -50,10 +54,15 @@ final readonly class DeleteErasedObjects
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->erasures->awaitingObjectDeletion($limit, $after);
+            $page = $this->backlog->awaitingObjectDeletion($limit, $after, $budget->setAside());
 
             foreach ($page as $erased) {
                 $after = $erased->documentId;
+
+                if ($budget->hasSetAside($erased->organizationId)) {
+                    continue;
+                }
+
                 $this->deleteWithin($budget, $erased);
 
                 if ($budget->exhausted()) {
@@ -66,8 +75,9 @@ final readonly class DeleteErasedObjects
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The erased-object sweep stopped after consecutive failures.', [
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The erased-object sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
                 'deleted' => $budget->finishedCount(),
             ]);
@@ -81,13 +91,15 @@ final readonly class DeleteErasedObjects
     private function deleteWithin(SweepBudget $budget, ErasedObject $erased): void
     {
         try {
-            $this->deleteOne($erased) ? $budget->finished() : $budget->passed();
+            $this->deleteOne($erased)
+                ? $budget->finished($erased->organizationId)
+                : $budget->passed($erased->organizationId);
         } catch (Throwable $throwable) {
             $this->logger->error('The sealed object of an erased document could not be deleted; the batch goes on.', [
                 'documentId' => $erased->documentId,
                 'exceptionClass' => $throwable::class,
             ]);
-            $budget->failed();
+            $budget->failed($erased->organizationId);
         }
     }
 
@@ -104,12 +116,15 @@ final readonly class DeleteErasedObjects
             return false;
         }
 
-        return $this->erasures->markObjectDeleted($erased->documentId);
+        return $this->organizations->within(
+            $erased->organizationId,
+            fn (): bool => $this->erasures->markObjectDeleted($erased->organizationId, $erased->documentId),
+        );
     }
 
     private function alarmOnOverdueObjects(): void
     {
-        $overdue = $this->erasures->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, self::ALARM_SCAN_LIMIT);
+        $overdue = $this->backlog->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, self::ALARM_SCAN_LIMIT);
 
         if ([] === $overdue) {
             return;

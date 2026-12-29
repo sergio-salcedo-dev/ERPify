@@ -8,6 +8,7 @@ use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentListingRepository;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * One page of one document's custody trail, paged by a plain cursor on `seq`.
@@ -28,6 +29,7 @@ final readonly class ReadCustodyTrail
         private DocumentListingRepository $documents,
         private DocumentCustodyRepository $custody,
         private DocumentNameOpener $nameOpener,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -39,11 +41,12 @@ final readonly class ReadCustodyTrail
      */
     public function read(string $documentId, ?int $afterSeq, int $limit): CustodyTrail
     {
-        $row = $this->documents->find($documentId) ?? throw DocumentNotFound::create();
+        $organizationId = $this->tenant->organizationId();
+        $row = $this->documents->find($organizationId, $documentId) ?? throw DocumentNotFound::create();
 
         $limit = \max(1, \min($limit, SearchCriteria::MAX_LIMIT));
         // One more than the page: its presence is what says another page exists, and it is never returned.
-        $fetched = $this->custody->trailAfter($row->id, \max(0, $afterSeq ?? 0), $limit + 1);
+        $fetched = $this->custody->trailAfter($organizationId, $row->id, \max(0, $afterSeq ?? 0), $limit + 1);
         $entries = \array_slice($fetched, 0, $limit);
         $last = [] === $entries ? null : \array_last($entries);
         $nextAfterSeq = \count($fetched) > $limit && null !== $last ? $last->seq : null;

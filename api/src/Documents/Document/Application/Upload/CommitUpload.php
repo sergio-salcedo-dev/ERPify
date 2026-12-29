@@ -21,6 +21,7 @@ use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Domain\KeyState;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * The PUT's last transaction, after every byte is sealed and staged: it files the `Received` document and its
@@ -58,6 +59,7 @@ final readonly class CommitUpload
         private ReceiveDocument $receiveDocument,
         private TransactionManager $transactionManager,
         private TakeVersionSlot $versionSlot,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -81,7 +83,7 @@ final readonly class CommitUpload
 
     private function commitWithin(ClaimedUpload $claimed, string $digest): Document
     {
-        $intent = $this->intents->lockForUpdate($claimed->intentId);
+        $intent = $this->intents->lockForUpdate($this->tenant->organizationId(), $claimed->intentId);
 
         if (!$intent instanceof UploadIntent) {
             throw UploadAborted::create();

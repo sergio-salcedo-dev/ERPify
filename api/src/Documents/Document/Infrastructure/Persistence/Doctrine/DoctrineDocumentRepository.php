@@ -6,10 +6,8 @@ namespace Erpify\Documents\Document\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
-use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Entity\DocumentCustody;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
@@ -17,6 +15,7 @@ use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -47,6 +46,7 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
         private Connection $connection,
         private DbalDocumentPromotions $promotions,
         private DbalDocumentVersionSlots $series,
+        private EachOrganization $eachOrganization,
     ) {
     }
 
@@ -54,7 +54,7 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
     public function add(Document $document, DocumentCustody $firstCustody): void
     {
         if (null === $document->predecessorId()) {
-            $this->series->open($document->seriesId());
+            $this->series->open($document->organizationId(), $document->seriesId());
         }
 
         try {
@@ -71,7 +71,7 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function lockForUpdate(string $id): Document
+    public function lockForUpdate(string $organizationId, string $id): Document
     {
         Uuid::ensure($id);
 
@@ -82,7 +82,9 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
             ->select('d')
             ->from(Document::class, 'd')
             ->where('d.id = :id')
+            ->andWhere('d.organizationId = :organizationId')
             ->setParameter('id', $id)
+            ->setParameter('organizationId', $organizationId)
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->setHint(Query::HINT_REFRESH, true)
@@ -102,91 +104,66 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
         Uuid::ensure($subjectId);
         RequiresActiveTransaction::ensure($this->connection, 'Anonymising the uploader of a document');
 
-        return (int) $this->connection->executeStatement(
-            'UPDATE document '
-            . 'SET uploader_id = CAST(:marker AS UUID), idempotency_key_hash = NULL '
-            . 'WHERE id IN ('
-            . 'SELECT id FROM document WHERE uploader_id = CAST(:subject_id AS UUID) ORDER BY id FOR UPDATE'
-            . ')',
-            [
-                'marker' => ErasedPersonMarker::UUID,
-                'subject_id' => $subjectId,
-            ],
+        return $this->eachOrganization->sum(
+            fn (string $organizationId): int => (int) $this->connection->executeStatement(
+                'UPDATE document '
+                . 'SET uploader_id = CAST(:marker AS UUID), idempotency_key_hash = NULL '
+                . 'WHERE id IN ('
+                . 'SELECT id FROM document WHERE uploader_id = CAST(:subject_id AS UUID) '
+                . 'AND organization_id = :organization_id ORDER BY id FOR UPDATE'
+                . ') AND organization_id = :organization_id',
+                [
+                    'marker' => ErasedPersonMarker::UUID,
+                    'subject_id' => $subjectId,
+                    'organization_id' => $organizationId,
+                ],
+            ),
         );
     }
 
     #[Override]
-    public function findById(string $id): ?Document
+    public function findById(string $organizationId, string $id): ?Document
     {
         if (!Uuid::isValid($id)) {
             return null;
         }
 
-        return $this->readOne('d.id = :value', \strtolower($id));
+        return $this->readOne($organizationId, 'd.id = :value', \strtolower($id));
     }
 
     #[Override]
-    public function findByIdempotencyKeyHash(string $keyHash): ?Document
+    public function findByIdempotencyKeyHash(string $organizationId, string $keyHash): ?Document
     {
-        return $this->readOne('d.idempotencyKeyHash = :value', $keyHash);
+        return $this->readOne($organizationId, 'd.idempotencyKeyHash = :value', $keyHash);
     }
 
     #[Override]
-    public function existsForScope(string $scopeId): bool
+    public function existsForScope(string $organizationId, string $scopeId): bool
     {
         return false !== $this->connection->fetchOne(
-            'SELECT 1 FROM document WHERE scope_id = CAST(:scope_id AS UUID)',
-            ['scope_id' => \strtolower($scopeId)],
+            'SELECT 1 FROM document WHERE scope_id = CAST(:scope_id AS UUID) AND organization_id = :organization_id',
+            ['scope_id' => \strtolower($scopeId), 'organization_id' => $organizationId],
         );
     }
 
     #[Override]
-    public function findIdByScope(string $scopeId): ?string
+    public function markPromoted(string $organizationId, string $id): bool
     {
-        $id = $this->connection->fetchOne(
-            'SELECT id FROM document WHERE scope_id = CAST(:scope_id AS UUID)',
-            ['scope_id' => \strtolower($scopeId)],
-        );
-
-        return \is_string($id) ? $id : null;
-    }
-
-    #[Override]
-    public function markPromoted(string $id): bool
-    {
-        return $this->promotions->markPromoted($id);
-    }
-
-    #[Override]
-    public function awaitingPromotion(int $olderThanSeconds, int $limit, ?string $afterId = null): array
-    {
-        /** @phpstan-var list<string> */
-        return $this->connection->fetchFirstColumn(
-            'SELECT id FROM document WHERE state = :received AND promoted_at IS NULL '
-            // `next_scan_at` is the insert's transaction time on the database clock, and nothing moves it before
-            // promotion.
-            . 'AND next_scan_at <= NOW() - make_interval(secs => :age) '
-            . 'AND (CAST(:after AS UUID) IS NULL OR id > CAST(:after AS UUID)) ORDER BY id LIMIT :limit',
-            [
-                'received' => DocumentState::Received->value,
-                'age' => $olderThanSeconds,
-                'after' => $afterId,
-                'limit' => $limit,
-            ],
-            ['age' => Types::INTEGER, 'limit' => Types::INTEGER],
-        );
+        return $this->promotions->markPromoted($organizationId, $id);
     }
 
     /**
      * A read that re-hydrates from the row (HINT_REFRESH), so a document an earlier statement rewrote in bulk is
      * never answered from a stale instance in the identity map.
      */
-    private function readOne(string $condition, string $value): ?Document
+    private function readOne(string $organizationId, string $condition, string $value): ?Document
     {
         $document = $this->entityManager->createQueryBuilder()
             ->select('d')
             ->from(Document::class, 'd')
-            ->where($condition)
+            ->where('d.organizationId = :organizationId')
+            ->andWhere($condition)
+            ->setParameter('organizationId', $organizationId)
             ->setParameter('value', $value)
             ->getQuery()
             ->setHint(Query::HINT_REFRESH, true)

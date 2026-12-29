@@ -31,10 +31,12 @@ final class DocumentSeriesSchemaListener extends InjectedTableSchemaListener
         return $table
             ->setColumns(
                 $this->column('id', Types::GUID)->create(),
+                $this->column('organization_id', Types::GUID)->create(),
                 $this->column('created_at', Types::DATETIMETZ_IMMUTABLE)->create(),
                 $this->column('closed_at', Types::DATETIMETZ_IMMUTABLE)->setNotNull(false)->create(),
             )
             ->setPrimaryKeyConstraint(PrimaryKeyConstraint::editor()->setUnquotedColumnNames('id')->create())
+            ->setIndexes($this->index('idx_document_series_organization_id', 'organization_id')->create())
         ;
     }
 }

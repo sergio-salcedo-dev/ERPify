@@ -10,7 +10,6 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\ReturnOutcome;
 use Erpify\Documents\Document\Domain\Scanning\ScanClaim;
-use Erpify\Documents\Document\Domain\Scanning\ScanLease;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
@@ -41,35 +40,23 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function dueCandidates(int $limit): array
-    {
-        /** @phpstan-var list<string> */
-        return $this->connection->fetchFirstColumn(
-            'SELECT id FROM document WHERE state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
-            . 'AND scan_attempts < :max_attempts AND scan_outage_returns < :max_outage '
-            . 'ORDER BY next_scan_at, id LIMIT :limit',
-            ['received' => DocumentState::Received->value, 'limit' => $limit] + $this->caps(),
-            ['limit' => Types::INTEGER, 'max_attempts' => Types::INTEGER, 'max_outage' => Types::INTEGER],
-        );
-    }
-
-    #[Override]
-    public function claim(string $documentId): ?ScanClaim
+    public function claim(string $organizationId, string $documentId): ?ScanClaim
     {
         Uuid::ensure($documentId);
 
         $row = $this->connection->fetchAssociative(
             'WITH prior AS ('
-            . 'SELECT id, first_claim_recorded FROM document WHERE id = CAST(:id AS UUID) AND state = :received '
-            . 'AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
+            . 'SELECT id, first_claim_recorded FROM document WHERE id = CAST(:id AS UUID) '
+            . 'AND organization_id = :organization_id AND state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
             . 'AND scan_attempts < :max_attempts AND scan_outage_returns < :max_outage FOR UPDATE'
             . ') '
             . 'UPDATE document d SET state = :scanning, lease_epoch = d.lease_epoch + 1, claimed_at = NOW(), '
             . 'lease_expires_at = NOW() + make_interval(secs => :lease), scan_streaming_started_at = NULL, '
-            . 'first_claim_recorded = TRUE FROM prior WHERE d.id = prior.id '
+            . 'first_claim_recorded = TRUE FROM prior WHERE d.id = prior.id AND d.organization_id = :organization_id '
             . 'RETURNING d.lease_epoch AS epoch, prior.first_claim_recorded AS was_recorded',
             [
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'received' => DocumentState::Received->value,
                 'scanning' => DocumentState::Scanning->value,
                 'lease' => ScanPolicy::LEASE_SECONDS,
@@ -85,23 +72,25 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function markStreaming(string $documentId, int $epoch): bool
+    public function markStreaming(string $organizationId, string $documentId, int $epoch): bool
     {
         return $this->changed(
             'UPDATE document SET scan_streaming_started_at = NOW() WHERE id = CAST(:id AS UUID) '
-            . self::ON_LIVE_CLAIM,
+            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            $organizationId,
             $documentId,
             $epoch,
         );
     }
 
     #[Override]
-    public function heartbeat(string $documentId, int $epoch): bool
+    public function heartbeat(string $organizationId, string $documentId, int $epoch): bool
     {
         return $this->changed(
             'UPDATE document SET lease_expires_at = LEAST(NOW() + make_interval(secs => :lease), '
             . 'claimed_at + make_interval(secs => :deadline)) WHERE id = CAST(:id AS UUID) '
-            . self::ON_LIVE_CLAIM,
+            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            $organizationId,
             $documentId,
             $epoch,
             ['lease' => ScanPolicy::LEASE_SECONDS],
@@ -109,7 +98,7 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function settle(string $documentId, int $epoch, DocumentState $verdict): bool
+    public function settle(string $organizationId, string $documentId, int $epoch, DocumentState $verdict): bool
     {
         if (!\in_array($verdict, [DocumentState::Ready, DocumentState::Quarantined, DocumentState::ScanFailed], true)) {
             throw new InvalidArgumentException('A scan verdict is Ready, Quarantined or ScanFailed.');
@@ -118,7 +107,8 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
         return $this->changed(
             'UPDATE document SET state = :verdict, scan_streaming_started_at = NULL, claimed_at = NULL, '
             . 'lease_expires_at = NULL WHERE id = CAST(:id AS UUID) '
-            . self::ON_LIVE_CLAIM,
+            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            $organizationId,
             $documentId,
             $epoch,
             ['verdict' => $verdict->value],
@@ -127,6 +117,7 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
 
     #[Override]
     public function returnToReceived(
+        string $organizationId,
         string $documentId,
         int $epoch,
         bool $scannerDown,
@@ -154,10 +145,12 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
             . 'next_scan_at = CASE WHEN ' . $capped . ' THEN next_scan_at ELSE NOW() + make_interval(secs => ('
             . $base . ') * (1 + (random() * 2 - 1) * :jitter)) END, '
             . 'scan_streaming_started_at = NULL, claimed_at = NULL, lease_expires_at = NULL '
-            . 'WHERE id = CAST(:id AS UUID) AND state = :scanning AND lease_epoch = :epoch '
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id '
+            . 'AND state = :scanning AND lease_epoch = :epoch '
             . 'AND (NOT CAST(:lapsed_only AS BOOLEAN) OR lease_expires_at < NOW()) RETURNING state',
             [
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'epoch' => $epoch,
                 'down' => $scannerDown,
                 'lapsed_only' => $onlyIfLeaseLapsed,
@@ -186,46 +179,17 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function expiredLeases(int $limit): array
-    {
-        $rows = $this->connection->fetchAllAssociative(
-            'SELECT id, lease_epoch FROM document WHERE state = :scanning AND lease_expires_at < NOW() '
-            . 'ORDER BY lease_expires_at, id LIMIT :limit',
-            ['scanning' => DocumentState::Scanning->value, 'limit' => $limit],
-            ['limit' => Types::INTEGER],
-        );
-
-        return \array_map(
-            fn (array $row): ScanLease => new ScanLease(
-                $this->stringOf($row['id'] ?? null),
-                $this->intOf($row['lease_epoch'] ?? null),
-            ),
-            $rows,
-        );
-    }
-
-    #[Override]
-    public function cappedCandidates(int $limit): array
-    {
-        /** @phpstan-var list<string> */
-        return $this->connection->fetchFirstColumn(
-            'SELECT id FROM document WHERE state = :received '
-            . 'AND (scan_attempts >= :max_attempts OR scan_outage_returns >= :max_outage) ORDER BY id LIMIT :limit',
-            ['received' => DocumentState::Received->value, 'limit' => $limit] + $this->caps(),
-            ['limit' => Types::INTEGER, 'max_attempts' => Types::INTEGER, 'max_outage' => Types::INTEGER],
-        );
-    }
-
-    #[Override]
-    public function failCapped(string $documentId): bool
+    public function failCapped(string $organizationId, string $documentId): bool
     {
         Uuid::ensure($documentId);
 
         return 1 === (int) $this->connection->executeStatement(
-            'UPDATE document SET state = :failed WHERE id = CAST(:id AS UUID) AND state = :received '
+            'UPDATE document SET state = :failed WHERE id = CAST(:id AS UUID) '
+            . 'AND organization_id = :organization_id AND state = :received '
             . 'AND (scan_attempts >= :max_attempts OR scan_outage_returns >= :max_outage)',
             [
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'failed' => DocumentState::ScanFailed->value,
                 'received' => DocumentState::Received->value,
             ] + $this->caps(),
@@ -234,7 +198,7 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function reopen(string $documentId): bool
+    public function reopen(string $organizationId, string $documentId): bool
     {
         Uuid::ensure($documentId);
 
@@ -242,9 +206,10 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
             'UPDATE document SET state = :received, scan_attempts = 0, scan_outage_returns = 0, '
             . 'lease_epoch = lease_epoch + 1, next_scan_at = NOW(), first_claim_recorded = FALSE, '
             . 'scan_streaming_started_at = NULL, claimed_at = NULL, lease_expires_at = NULL '
-            . 'WHERE id = CAST(:id AS UUID) AND state = :failed',
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state = :failed',
             [
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'received' => DocumentState::Received->value,
                 'failed' => DocumentState::ScanFailed->value,
             ],
@@ -254,14 +219,20 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     /**
      * @param array<string, int|string> $extra
      */
-    private function changed(string $sql, string $documentId, int $epoch, array $extra = []): bool
-    {
+    private function changed(
+        string $sql,
+        string $organizationId,
+        string $documentId,
+        int $epoch,
+        array $extra = [],
+    ): bool {
         Uuid::ensure($documentId);
 
         return 1 === (int) $this->connection->executeStatement(
             $sql,
             [
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'epoch' => $epoch,
                 'scanning' => DocumentState::Scanning->value,
                 'deadline' => ScanPolicy::DEADLINE_SECONDS,
@@ -289,10 +260,5 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     private function intOf(mixed $value): int
     {
         return \is_numeric($value) ? (int) $value : throw new UnexpectedValueException('Expected a number.');
-    }
-
-    private function stringOf(mixed $value): string
-    {
-        return \is_string($value) ? $value : throw new UnexpectedValueException('Expected a string.');
     }
 }

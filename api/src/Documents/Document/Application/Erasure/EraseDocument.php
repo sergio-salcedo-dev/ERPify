@@ -16,6 +16,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
@@ -59,6 +60,7 @@ final readonly class EraseDocument
         private DocumentSeriesRepository $series,
         private DocumentVersionSlots $slots,
         private Clock $clock,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -76,7 +78,7 @@ final readonly class EraseDocument
         Uuid::ensure($operatorId);
 
         $documentId = \strtolower($documentId);
-        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             return false;
@@ -153,8 +155,9 @@ final readonly class EraseDocument
         Uuid::ensure($operatorId);
 
         $seriesId = \strtolower($seriesId);
+        $organizationId = $this->tenant->organizationId();
 
-        if (!$this->series->exists($seriesId)) {
+        if (!$this->series->exists($organizationId, $seriesId)) {
             throw DocumentNotFound::create();
         }
 
@@ -165,12 +168,12 @@ final readonly class EraseDocument
 
         // Closed first and committed on its own, so what is listed next already includes any version a take filed
         // before it, and a take that starts afterwards is refused: the run ends instead of chasing new versions.
-        $closedByThisCall = $this->slots->closeSeries($seriesId);
+        $closedByThisCall = $this->slots->closeSeries($organizationId, $seriesId);
 
         $erased = [];
 
         try {
-            foreach ($this->series->unerasedNewestFirst($seriesId) as $position => $documentId) {
+            foreach ($this->series->unerasedNewestFirst($organizationId, $seriesId) as $position => $documentId) {
                 if ($position > 0 && $this->clock->now() >= $startNoMoreAt) {
                     break;
                 }
@@ -189,9 +192,9 @@ final readonly class EraseDocument
 
         // Idempotent: it stamps nothing when the series is closed, and closes it again when a concurrent run that had
         // closed it and failed opened it in the meantime.
-        $this->slots->closeSeries($seriesId);
+        $this->slots->closeSeries($organizationId, $seriesId);
 
-        $erasure = new SeriesErasure($seriesId, $erased, $this->series->unerasedNewestFirst($seriesId));
+        $erasure = new SeriesErasure($seriesId, $erased, $this->series->unerasedNewestFirst($organizationId, $seriesId));
         $this->logRun($erasure, $reason);
 
         return $erasure;
@@ -206,7 +209,7 @@ final readonly class EraseDocument
         ErasureLedgerUnavailable|ErasureOutcomeUnknown $failure,
     ): void {
         if ($failure instanceof ErasureLedgerUnavailable) {
-            $this->slots->reopenSeries($seriesId);
+            $this->slots->reopenSeries($this->tenant->organizationId(), $seriesId);
         }
     }
 

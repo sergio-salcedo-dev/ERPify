@@ -54,11 +54,12 @@ use InvalidArgumentException;
 #[ORM\Entity]
 #[ORM\Table(name: 'document')]
 #[ORM\UniqueConstraint(name: self::SCOPE_ID_CONSTRAINT, columns: ['scope_id'])]
-#[ORM\UniqueConstraint(name: self::IDEMPOTENCY_KEY_CONSTRAINT, columns: ['idempotency_key_hash'])]
+#[ORM\UniqueConstraint(name: self::IDEMPOTENCY_KEY_CONSTRAINT, columns: ['organization_id', 'idempotency_key_hash'])]
 #[ORM\Index(name: 'idx_document_uploader_id', columns: ['uploader_id'])]
-// The listing's default order and its keyset cursor: `(created_at, id)`, the same pair the sort and the tie-break use.
+// The listing's default order and its keyset cursor, inside one organization: `(created_at, id)` is the pair the sort and
+// the tie-break use.
 // Without it the page is a parallel scan of the table plus a top-N sort (30 ms over 200k rows, linear in the table).
-#[ORM\Index(name: 'idx_document_created_at_id', columns: ['created_at', 'id'])]
+#[ORM\Index(name: 'idx_document_organization_created_at_id', columns: ['organization_id', 'created_at', 'id'])]
 // The scan sweep's candidate list: only promoted `Received` rows are ever due, and they are few next to the table.
 // The predicate is spelled as PostgreSQL prints it back (`pg_get_expr`), because the schema comparison matches it as
 // text: the migration writes the plain form and the database stores this one.
@@ -87,9 +88,13 @@ final class Document extends AggregateRoot
      */
     public const string SCOPE_ID_CONSTRAINT = 'uniq_document_scope_id';
 
-    public const string IDEMPOTENCY_KEY_CONSTRAINT = 'uniq_document_idempotency_key_hash';
+    public const string IDEMPOTENCY_KEY_CONSTRAINT = 'uniq_document_organization_idempotency_key_hash';
 
     private const string NEXT_SCAN_AT_FALLBACK = '1970-01-01 00:00:00+00';
+
+    /** Whose document it is, set when it is filed. No route and no command changes it. */
+    #[ORM\Column(name: 'organization_id', type: Types::GUID, updatable: false)]
+    private readonly string $organizationId;
 
     #[ORM\Column(name: 'scope_id', type: Types::GUID, updatable: false)]
     private string $scopeId;
@@ -307,6 +312,7 @@ final class Document extends AggregateRoot
         $this->ensureIdempotencyKeyHash($idempotencyKeyHash);
 
         $this->id = $identifiers->id;
+        $this->organizationId = $identifiers->organizationId;
         $this->scopeId = $identifiers->scopeId;
         $this->seriesId = $predecessor instanceof self ? $predecessor->seriesId : $identifiers->id;
         $this->predecessorId = $predecessor?->documentId();
@@ -364,6 +370,10 @@ final class Document extends AggregateRoot
             throw new InvalidArgumentException('A version cannot succeed itself.');
         }
 
+        if ($predecessor->organizationId !== $identifiers->organizationId) {
+            throw new InvalidArgumentException('A version belongs to the organization of the version it succeeds.');
+        }
+
         return new self(
             $identifiers,
             $content,
@@ -378,6 +388,11 @@ final class Document extends AggregateRoot
     public function documentId(): string
     {
         return $this->id();
+    }
+
+    public function organizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function scopeId(): string

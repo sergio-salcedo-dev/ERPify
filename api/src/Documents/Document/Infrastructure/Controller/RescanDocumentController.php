@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,6 +39,7 @@ final readonly class RescanDocumentController
     public function __construct(
         private RescanDocument $rescanDocument,
         private DocumentRepository $documents,
+        private TenantContext $tenant,
         private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
@@ -59,7 +61,7 @@ final readonly class RescanDocumentController
 
         $this->rescanDocument->rescan($id, $request->reason, $actorId);
 
-        $document = $this->documents->findById($id) ?? throw new LogicException('A reopened document must exist.');
+        $document = $this->documents->findById($this->tenant->organizationId(), $id) ?? throw new LogicException('A reopened document must exist.');
 
         return $this->resourceResponder->respond($this->mapper->toReceipt($document));
     }

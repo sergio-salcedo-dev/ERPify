@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Application\Scanning;
 
-use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
+use Erpify\Documents\Document\Domain\OwnedRow;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -32,9 +34,10 @@ final readonly class ScanDueDocuments
     public const int START_BUDGET_SECONDS = 60;
 
     public function __construct(
-        private DocumentScanLeases $leases,
+        private DocumentScanBacklog $backlog,
         private MalwareScanner $scanner,
         private ScanDocument $scanDocument,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -52,24 +55,27 @@ final readonly class ScanDueDocuments
         $started = \hrtime(true);
         $decided = 0;
 
-        foreach ($this->leases->dueCandidates($limit) as $documentId) {
+        foreach ($this->backlog->dueCandidates($limit) as $due) {
             if ($health->knownDown() || (\hrtime(true) - $started) / 1_000_000_000 >= self::START_BUDGET_SECONDS) {
                 break;
             }
 
-            $decided += $this->scanOne($documentId, $health) ? 1 : 0;
+            $decided += $this->scanOne($due, $health) ? 1 : 0;
         }
 
         return $decided;
     }
 
-    private function scanOne(string $documentId, ScannerHealth $health): bool
+    private function scanOne(OwnedRow $due, ScannerHealth $health): bool
     {
         try {
-            $result = $this->scanDocument->scan($documentId, $health);
+            $result = $this->organizations->within(
+                $due->organizationId,
+                fn (): ScanResult => $this->scanDocument->scan($due->id, $health),
+            );
         } catch (Throwable $throwable) {
             $this->logger->error('A document could not be scanned; the batch goes on.', [
-                'documentId' => $documentId,
+                'documentId' => $due->id,
                 'exceptionClass' => $throwable::class,
             ]);
 

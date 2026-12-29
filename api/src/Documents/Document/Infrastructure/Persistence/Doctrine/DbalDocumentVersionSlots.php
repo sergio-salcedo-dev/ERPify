@@ -39,14 +39,15 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
     }
 
     #[Override]
-    public function lockSeries(string $seriesId): bool
+    public function lockSeries(string $organizationId, string $seriesId): bool
     {
         Uuid::ensure($seriesId);
         RequiresActiveTransaction::ensure($this->connection, 'Locking a document series');
 
         $row = $this->connection->fetchAssociative(
-            'SELECT closed_at IS NULL AS open FROM document_series WHERE id = CAST(:id AS UUID) FOR UPDATE',
-            ['id' => \strtolower($seriesId)],
+            'SELECT closed_at IS NULL AS open FROM document_series '
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id FOR UPDATE',
+            ['id' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
 
         if (false === $row) {
@@ -57,15 +58,15 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
     }
 
     #[Override]
-    public function closeSeries(string $seriesId): bool
+    public function closeSeries(string $organizationId, string $seriesId): bool
     {
-        return 0 < $this->stampSeries($seriesId, 'NOW()', 'closed_at IS NULL');
+        return 0 < $this->stampSeries($organizationId, $seriesId, 'NOW()', 'closed_at IS NULL');
     }
 
     #[Override]
-    public function reopenSeries(string $seriesId): void
+    public function reopenSeries(string $organizationId, string $seriesId): void
     {
-        $this->stampSeries($seriesId, 'NULL', 'closed_at IS NOT NULL');
+        $this->stampSeries($organizationId, $seriesId, 'NULL', 'closed_at IS NOT NULL');
     }
 
     /**
@@ -76,7 +77,7 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
      *
      * @param 'NOW()'|'NULL' $closedAt
      */
-    private function stampSeries(string $seriesId, string $closedAt, string $unless): int
+    private function stampSeries(string $organizationId, string $seriesId, string $closedAt, string $unless): int
     {
         Uuid::ensure($seriesId);
 
@@ -86,7 +87,12 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
 
         try {
             return $this->connection->transactional(
-                static function (Connection $connection) use ($seriesId, $closedAt, $unless): int {
+                static function (Connection $connection) use (
+                    $organizationId,
+                    $seriesId,
+                    $closedAt,
+                    $unless,
+                ): int {
                     // `set_config(..., true)` is `SET LOCAL`: it ends with the transaction and leaks into no other one.
                     $connection->fetchOne(
                         "SELECT set_config('lock_timeout', :lock, true)",
@@ -95,11 +101,12 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
 
                     return (int) $connection->executeStatement(
                         \sprintf(
-                            'UPDATE document_series SET closed_at = %s WHERE id = CAST(:id AS UUID) AND %s',
+                            'UPDATE document_series SET closed_at = %s '
+                            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND %s',
                             $closedAt,
                             $unless,
                         ),
-                        ['id' => \strtolower($seriesId)],
+                        ['id' => \strtolower($seriesId), 'organization_id' => $organizationId],
                     );
                 },
             );
@@ -111,7 +118,7 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
     }
 
     #[Override]
-    public function isSlotHeld(string $predecessorId, ?string $exceptId = null): bool
+    public function isSlotHeld(string $organizationId, string $predecessorId, ?string $exceptId = null): bool
     {
         Uuid::ensure($predecessorId);
 
@@ -122,13 +129,16 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
         return false !== $this->connection->fetchOne(
             'WITH RECURSIVE below (id, state) AS ('
             . 'SELECT d.id, d.state FROM document d WHERE d.predecessor_id = CAST(:id AS UUID) '
+            . 'AND d.organization_id = :organization_id '
             . 'UNION '
-            . 'SELECT d.id, d.state FROM document d JOIN below b ON d.predecessor_id = b.id'
+            . 'SELECT d.id, d.state FROM document d JOIN below b ON d.predecessor_id = b.id '
+            . 'WHERE d.organization_id = :organization_id'
             . ') SELECT 1 FROM below WHERE state IN (:live) '
             . 'AND (CAST(:except AS UUID) IS NULL OR id <> CAST(:except AS UUID)) '
             . 'LIMIT 1',
             [
                 'id' => \strtolower($predecessorId),
+                'organization_id' => $organizationId,
                 'except' => null === $exceptId ? null : \strtolower($exceptId),
                 'live' => \array_map(
                     static fn (DocumentState $state): string => $state->value,
@@ -140,13 +150,14 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
     }
 
     #[Override]
-    public function isSeriesClosed(string $seriesId): bool
+    public function isSeriesClosed(string $organizationId, string $seriesId): bool
     {
         Uuid::ensure($seriesId);
 
         return false !== $this->connection->fetchOne(
-            'SELECT 1 FROM document_series WHERE id = CAST(:id AS UUID) AND closed_at IS NOT NULL',
-            ['id' => \strtolower($seriesId)],
+            'SELECT 1 FROM document_series WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id '
+            . 'AND closed_at IS NOT NULL',
+            ['id' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
     }
 
@@ -154,14 +165,15 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
      * Inserts the row of a new series, in the transaction that files its first version and before the document row
      * that references it. A first version locks nothing here: its series is invisible until that transaction commits.
      */
-    public function open(string $seriesId): void
+    public function open(string $organizationId, string $seriesId): void
     {
         Uuid::ensure($seriesId);
         RequiresActiveTransaction::ensure($this->connection, 'Opening a document series');
 
         $this->connection->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (CAST(:id AS UUID), NOW())',
-            ['id' => \strtolower($seriesId)],
+            'INSERT INTO document_series (id, organization_id, created_at) '
+            . 'VALUES (CAST(:id AS UUID), CAST(:organization_id AS UUID), NOW())',
+            ['id' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
     }
 }

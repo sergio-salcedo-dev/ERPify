@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\Storage\ObjectAlreadyExists;
 use Erpify\Documents\Document\Domain\Storage\ObjectNotFound;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Moves a committed document's sealed object from staging into the final namespace, marks the row promoted and
@@ -34,6 +35,7 @@ final readonly class PromoteDocument
         private DocumentRepository $documents,
         private DocumentScanWakeUp $scanWakeUp,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class PromoteDocument
         $this->moveToFinal($scopeId);
 
         $this->transactionManager->transactional(function () use ($documentId): void {
-            if ($this->documents->markPromoted($documentId)) {
+            if ($this->documents->markPromoted($this->tenant->organizationId(), $documentId)) {
                 $this->scanWakeUp->wake($documentId);
             }
         });

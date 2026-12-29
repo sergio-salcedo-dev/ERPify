@@ -7,10 +7,13 @@ namespace Erpify\Documents\Document\Application\Erasure;
 use Closure;
 use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Application\Upload\SweepBudget;
+use Erpify\Documents\Document\Domain\Erasure\DerivativeReleaseBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentDerivativeReleases;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
+use Erpify\Documents\Document\Domain\OwnedRow;
 use Erpify\Shared\Images\Application\DerivativeOrigins;
 use Erpify\Shared\Images\Application\ReleaseDerivatives;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -32,8 +35,10 @@ final readonly class ReleaseErasedDerivatives
 
     public function __construct(
         private DocumentDerivativeReleases $releases,
+        private DerivativeReleaseBacklog $backlog,
         private ReleaseDerivatives $releaseDerivatives,
         private DerivativeOrigins $derivativeOrigins,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -49,19 +54,21 @@ final readonly class ReleaseErasedDerivatives
     {
         $released = $this->sweep(
             $limit,
-            fn (?string $after): array => $this->releases->awaitingDerivativeRelease(
+            fn (?string $after, array $setAside): array => $this->backlog->awaitingDerivativeRelease(
                 ErasureLimits::DERIVATIVE_REREQUEST_SECONDS,
                 $limit,
                 $after,
+                $setAside,
             ),
             $this->releaseOne(...),
         );
         $confirmed = $this->sweep(
             $limit,
-            fn (?string $after): array => $this->releases->awaitingConfirmation(
+            fn (?string $after, array $setAside): array => $this->backlog->awaitingConfirmation(
                 ErasureLimits::DERIVATIVE_REREQUEST_SECONDS,
                 $limit,
                 $after,
+                $setAside,
             ),
             $this->confirmOne(...),
         );
@@ -72,8 +79,8 @@ final readonly class ReleaseErasedDerivatives
     }
 
     /**
-     * @param Closure(?string): list<string> $nextPage
-     * @param Closure(string): bool          $handle   true when the row is confirmed released
+     * @param Closure(?string, list<string>): list<OwnedRow> $nextPage
+     * @param Closure(OwnedRow): bool                        $handle   true when the row is confirmed released
      */
     private function sweep(int $limit, Closure $nextPage, Closure $handle): int
     {
@@ -81,11 +88,16 @@ final readonly class ReleaseErasedDerivatives
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $nextPage($after);
+            $page = $nextPage($after, $budget->setAside());
 
-            foreach ($page as $documentId) {
-                $after = $documentId;
-                $this->handleWithin($budget, $handle, $documentId);
+            foreach ($page as $erased) {
+                $after = $erased->id;
+
+                if ($budget->hasSetAside($erased->organizationId)) {
+                    continue;
+                }
+
+                $this->handleWithin($budget, $handle, $erased);
 
                 if ($budget->exhausted()) {
                     break;
@@ -97,8 +109,9 @@ final readonly class ReleaseErasedDerivatives
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The derivative release sweep stopped after consecutive failures.', [
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The derivative release sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
                 'released' => $budget->finishedCount(),
             ]);
@@ -108,44 +121,45 @@ final readonly class ReleaseErasedDerivatives
     }
 
     /**
-     * @param Closure(string): bool $handle
+     * @param Closure(OwnedRow): bool $handle
      */
-    private function handleWithin(SweepBudget $budget, Closure $handle, string $documentId): void
+    private function handleWithin(SweepBudget $budget, Closure $handle, OwnedRow $erased): void
     {
         try {
-            $handle($documentId) ? $budget->finished() : $budget->passed();
+            $released = $this->organizations->within($erased->organizationId, static fn (): bool => $handle($erased));
+            $released ? $budget->finished($erased->organizationId) : $budget->passed($erased->organizationId);
         } catch (Throwable $throwable) {
             $this->logger->error('The derivatives of an erased document could not be released; the batch goes on.', [
-                'documentId' => $documentId,
+                'documentId' => $erased->id,
                 'exceptionClass' => $throwable::class,
             ]);
-            $budget->failed();
+            $budget->failed($erased->organizationId);
         }
     }
 
-    private function releaseOne(string $documentId): bool
+    private function releaseOne(OwnedRow $erased): bool
     {
-        if (0 !== $this->releaseDerivatives->of(DocumentDerivativeOrigin::of($documentId))) {
-            $this->releases->markDerivativesRequested($documentId);
+        if (0 !== $this->releaseDerivatives->of(DocumentDerivativeOrigin::of($erased->id))) {
+            $this->releases->markDerivativesRequested($erased->organizationId, $erased->id);
 
             return false;
         }
 
-        return $this->releases->markDerivativesReleased($documentId);
+        return $this->releases->markDerivativesReleased($erased->organizationId, $erased->id);
     }
 
-    private function confirmOne(string $documentId): bool
+    private function confirmOne(OwnedRow $erased): bool
     {
-        if ($this->derivativeOrigins->holdsAny(DocumentDerivativeOrigin::of($documentId))) {
+        if ($this->derivativeOrigins->holdsAny(DocumentDerivativeOrigin::of($erased->id))) {
             return false;
         }
 
-        return $this->releases->markDerivativesReleased($documentId);
+        return $this->releases->markDerivativesReleased($erased->organizationId, $erased->id);
     }
 
     private function alarmOnOverdueDerivatives(): void
     {
-        $overdue = $this->releases->derivativesOverdue(
+        $overdue = $this->backlog->derivativesOverdue(
             ErasureLimits::DERIVATIVE_ALARM_SECONDS,
             self::ALARM_SCAN_LIMIT,
         );

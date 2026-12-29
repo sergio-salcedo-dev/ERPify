@@ -6,9 +6,13 @@ namespace Erpify\Documents\Document\Application\Upload;
 
 use DateTimeImmutable;
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Documents\Document\Domain\OwnedRow;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Storage\ObjectNotFound;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -30,9 +34,12 @@ final readonly class RollForwardPromotions
 {
     public function __construct(
         private DocumentRepository $documents,
+        private UploadBacklog $backlog,
         private PromoteDocument $promoteDocument,
         private DocumentScanWakeUp $scanWakeUp,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -46,11 +53,16 @@ final readonly class RollForwardPromotions
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->documents->awaitingPromotion($olderThanSeconds, $limit, $after);
+            $page = $this->backlog->awaitingPromotion($olderThanSeconds, $limit, $after, $budget->setAside());
 
-            foreach ($page as $documentId) {
-                $after = $documentId;
-                $this->rollForwardWithin($budget, $documentId);
+            foreach ($page as $candidate) {
+                $after = $candidate->id;
+
+                if ($budget->hasSetAside($candidate->organizationId)) {
+                    continue;
+                }
+
+                $this->rollForwardWithin($budget, $candidate);
 
                 if ($budget->exhausted()) {
                     break;
@@ -62,8 +74,9 @@ final readonly class RollForwardPromotions
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The promotion roll-forward stopped after consecutive failures.', [
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The promotion roll-forward set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
                 'promoted' => $budget->finishedCount(),
             ]);
@@ -76,25 +89,29 @@ final readonly class RollForwardPromotions
      * A row whose object is in neither namespace is left as it is, not counted as a failure; any other fault is
      * logged by the row's id and counts toward the run of failures that stops the sweep.
      */
-    private function rollForwardWithin(SweepBudget $budget, string $documentId): void
+    private function rollForwardWithin(SweepBudget $budget, OwnedRow $candidate): void
     {
         try {
-            $this->rollForward($documentId) ? $budget->finished() : $budget->passed();
+            $promoted = $this->organizations->within(
+                $candidate->organizationId,
+                fn (): bool => $this->rollForward($candidate->id),
+            );
+            $promoted ? $budget->finished($candidate->organizationId) : $budget->passed($candidate->organizationId);
         } catch (ObjectNotFound) {
-            $budget->passed();
+            $budget->passed($candidate->organizationId);
         } catch (Throwable $throwable) {
             $this->logger->error('A document could not be rolled forward; the batch goes on.', [
-                'documentId' => $documentId,
+                'documentId' => $candidate->id,
                 'exceptionClass' => $throwable::class,
             ]);
-            $budget->failed();
+            $budget->failed($candidate->organizationId);
         }
     }
 
     private function rollForward(string $documentId): bool
     {
         return $this->transactionManager->transactional(function () use ($documentId): bool {
-            $document = $this->documents->lockForUpdate($documentId);
+            $document = $this->documents->lockForUpdate($this->tenant->organizationId(), $documentId);
 
             $promoted = $document->promotedAt() instanceof DateTimeImmutable;
 
@@ -104,7 +121,7 @@ final readonly class RollForwardPromotions
 
             $this->promoteDocument->moveToFinal($document->scopeId());
 
-            if (!$this->documents->markPromoted($documentId)) {
+            if (!$this->documents->markPromoted($document->organizationId(), $documentId)) {
                 return false;
             }
 

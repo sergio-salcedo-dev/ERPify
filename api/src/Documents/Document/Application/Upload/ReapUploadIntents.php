@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Application\Upload;
 
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
+use Erpify\Documents\Document\Domain\OwnedRow;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -44,10 +48,13 @@ final readonly class ReapUploadIntents
 {
     public function __construct(
         private UploadIntentRepository $intents,
+        private UploadBacklog $backlog,
         private DocumentRepository $documents,
         private Keystore $keystore,
         private DocumentStorage $storage,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -61,11 +68,16 @@ final readonly class ReapUploadIntents
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->intents->reapCandidates($limit, $after);
+            $page = $this->backlog->reapCandidates($limit, $after, $budget->setAside());
 
-            foreach ($page as $intentId) {
-                $after = $intentId;
-                $this->reapWithin($budget, $intentId);
+            foreach ($page as $candidate) {
+                $after = $candidate->id;
+
+                if ($budget->hasSetAside($candidate->organizationId)) {
+                    continue;
+                }
+
+                $this->reapWithin($budget, $candidate);
 
                 if ($budget->exhausted()) {
                     break;
@@ -77,8 +89,9 @@ final readonly class ReapUploadIntents
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The upload reaper stopped after consecutive failures.', [
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The upload reaper set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
                 'reaped' => $budget->finishedCount(),
             ]);
@@ -87,23 +100,27 @@ final readonly class ReapUploadIntents
         return $budget->finishedCount();
     }
 
-    private function reapWithin(SweepBudget $budget, string $intentId): void
+    private function reapWithin(SweepBudget $budget, OwnedRow $candidate): void
     {
         try {
-            $this->reapOne($intentId) ? $budget->finished() : $budget->passed();
+            $reaped = $this->organizations->within(
+                $candidate->organizationId,
+                fn (): bool => $this->reapOne($candidate->id),
+            );
+            $reaped ? $budget->finished($candidate->organizationId) : $budget->passed($candidate->organizationId);
         } catch (Throwable $throwable) {
             $this->logger->error('An upload intent could not be reaped; the batch goes on.', [
-                'intentId' => $intentId,
+                'intentId' => $candidate->id,
                 'exceptionClass' => $throwable::class,
             ]);
-            $budget->failed();
+            $budget->failed($candidate->organizationId);
         }
     }
 
     public function reapOne(string $intentId): bool
     {
         return $this->transactionManager->transactional(function () use ($intentId): bool {
-            $intent = $this->intents->lockForUpdate($intentId);
+            $intent = $this->intents->lockForUpdate($this->tenant->organizationId(), $intentId);
 
             if (!$intent instanceof UploadIntent || !$intent->isReapable($this->intents->now())) {
                 return false;
@@ -118,7 +135,7 @@ final readonly class ReapUploadIntents
             $scope = EncryptionScopeId::forDocument($intent->scopeId());
             $this->keystore->lockState($scope);
 
-            if (!$this->documents->existsForScope($intent->scopeId())) {
+            if (!$this->documents->existsForScope($intent->organizationId(), $intent->scopeId())) {
                 $this->storage->delete(StorageArea::Staging, $intent->scopeId());
                 $this->keystore->destroy($scope, DestroyReason::AbortedUpload);
             }

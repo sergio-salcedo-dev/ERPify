@@ -19,6 +19,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\RescanReason;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Psr\Log\LoggerInterface;
 
@@ -54,6 +55,7 @@ final readonly class RescanDocument
         private TransactionManager $transactionManager,
         private LoggerInterface $logger,
         private TakeVersionSlot $versionSlot,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -70,7 +72,7 @@ final readonly class RescanDocument
         Uuid::ensure($operatorId);
 
         $documentId = \strtolower($documentId);
-        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
 
         if (DocumentState::ScanFailed !== $document->state()) {
             throw DocumentNotRescannable::create();
@@ -84,7 +86,7 @@ final readonly class RescanDocument
             $documentId = $document->documentId();
             $this->takeBackItsPlace($document);
 
-            if (!$this->leases->reopen($documentId)) {
+            if (!$this->leases->reopen($document->organizationId(), $documentId)) {
                 return false;
             }
 

@@ -8,6 +8,7 @@ namespace Erpify\Documents\Document\Domain\Erasure;
 final readonly class ErasedObject
 {
     public function __construct(
+        public string $organizationId,
         public string $documentId,
         public string $scopeId,
     ) {

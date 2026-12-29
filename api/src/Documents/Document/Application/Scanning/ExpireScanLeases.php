@@ -6,11 +6,13 @@ namespace Erpify\Documents\Document\Application\Scanning;
 
 use Erpify\Documents\Document\Application\AppendCustody;
 use Erpify\Documents\Document\Domain\CustodyEvent;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
 use Erpify\Documents\Document\Domain\Scanning\ReturnOutcome;
 use Erpify\Documents\Document\Domain\Scanning\ScanLease;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -28,9 +30,11 @@ final readonly class ExpireScanLeases
 
     public function __construct(
         private DocumentScanLeases $leases,
+        private DocumentScanBacklog $backlog,
         private MalwareScanner $scanner,
         private AppendCustody $custody,
         private TransactionManager $transactionManager,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -40,7 +44,7 @@ final readonly class ExpireScanLeases
      */
     public function run(int $limit = self::BATCH): int
     {
-        $lapsed = $this->leases->expiredLeases($limit);
+        $lapsed = $this->backlog->expiredLeases($limit);
 
         if ([] === $lapsed) {
             return 0;
@@ -61,16 +65,9 @@ final readonly class ExpireScanLeases
         try {
             // Asked before the transaction opens: a probe is a network wait, and no lock is held across it.
             $down = $health->isDown();
-            $outcome = $this->transactionManager->transactional(
-                function () use ($lease, $down): ReturnOutcome {
-                    $outcome = $this->leases->returnToReceived($lease->documentId, $lease->epoch, $down, true);
-
-                    if (ReturnOutcome::Failed === $outcome) {
-                        $this->custody->append($lease->documentId, CustodyEvent::ScanFailed, null);
-                    }
-
-                    return $outcome;
-                },
+            $outcome = $this->organizations->within(
+                $lease->organizationId,
+                fn (): ReturnOutcome => $this->takeBack($lease, $down),
             );
         } catch (Throwable $throwable) {
             $this->logger->error('A lapsed scan lease could not be taken back; the batch goes on.', [
@@ -89,5 +86,26 @@ final readonly class ExpireScanLeases
         }
 
         return ReturnOutcome::Lost !== $outcome;
+    }
+
+    private function takeBack(ScanLease $lease, bool $scannerDown): ReturnOutcome
+    {
+        return $this->transactionManager->transactional(
+            function () use ($lease, $scannerDown): ReturnOutcome {
+                $outcome = $this->leases->returnToReceived(
+                    $lease->organizationId,
+                    $lease->documentId,
+                    $lease->epoch,
+                    $scannerDown,
+                    true,
+                );
+
+                if (ReturnOutcome::Failed === $outcome) {
+                    $this->custody->append($lease->documentId, CustodyEvent::ScanFailed, null);
+                }
+
+                return $outcome;
+            },
+        );
     }
 }

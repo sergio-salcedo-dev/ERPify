@@ -23,6 +23,7 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Domain\Exception\DecryptionFailed;
 use Erpify\Shared\Crypto\Domain\Exception\DekDestroyed;
 use Erpify\Shared\Crypto\Domain\Exception\StreamTransferFailed;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -63,6 +64,7 @@ final readonly class ReadDocument
         private DocumentStorage $storage,
         private StreamEnvelopeEncryptor $encryptor,
         private AuditLogger $auditLogger,
+        private TenantContext $tenant,
         private LoggerInterface $logger,
     ) {
     }
@@ -75,7 +77,7 @@ final readonly class ReadDocument
      */
     public function open(string $documentId): DocumentTransfer
     {
-        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();
@@ -255,7 +257,7 @@ final readonly class ReadDocument
     private function isErased(string $documentId): bool
     {
         try {
-            $document = $this->documents->findById($documentId);
+            $document = $this->documents->findById($this->tenant->organizationId(), $documentId);
         } catch (Throwable) {
             // A failed re-read must not replace the outcome being translated or silence its alarm: the row is taken
             // as not erased, which errs toward the alarm. Nothing of the failure is logged — it may quote the id.
