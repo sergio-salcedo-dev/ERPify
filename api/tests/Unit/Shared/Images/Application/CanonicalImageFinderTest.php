@@ -60,7 +60,7 @@ final class CanonicalImageFinderTest extends TestCase
 
     public function testADependentImageIsNotServedByThisRouteAndStorageIsNeverAsked(): void
     {
-        // A derivative of evidence is its origin's data: the route any session may call answers as for an absent
+        // A derivative of evidence is its origin's data: the route every member may call answers as for an absent
         // image, before a byte is read, whether or not its bytes are there.
         $repository = new InMemoryImageRepository();
         $dependent = new Image(

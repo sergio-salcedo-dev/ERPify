@@ -13,8 +13,9 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 
 /**
- * `GET /api/v1/images/{imageId}` serves any image to any session, and what makes that defensible is that every
- * aggregate holding an image brings its own read policy. This is what keeps that from being prose.
+ * `GET /api/v1/images/{imageId}` serves any image of an organization to all its members, and what makes that
+ * defensible is that every aggregate holding an image brings its own read policy. This is what keeps that from being
+ * prose.
  *
  * **The decision lives in the ADR and is not reopened here** (`docs/adr/image-read-route-contract.md`, D1). What this
  * holds is the bookkeeping: every property of an aggregate that holds an `ImageId` is in {@see self::REGISTRY}, and

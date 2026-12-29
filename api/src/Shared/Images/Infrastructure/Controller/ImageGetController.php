@@ -17,11 +17,10 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * `GET /api/v1/images/{imageId}` — the canonical bytes of an image, addressed by identity alone.
  *
- * **The route grants no ownership and decides no semantic authorization.** Any authenticated caller may read
- * any fungible image, because the module holds no owner and cannot tell a company logo from a person's
- * avatar. Authentication is the whole frontier only for a consumer whose own policy says so: each consumer
- * records it as a `D1:<name>` paragraph of `docs/adr/image-read-route-contract.md`, and one whose images
- * need more reads them through a route of its own.
+ * **The route decides no semantic authorization.** Any member of an organization may read any fungible image of
+ * that organization, and of no other. Whether that is enough is each consumer's own policy: it is recorded as a
+ * `D1:<name>` paragraph of `docs/adr/image-read-route-contract.md`, and a consumer whose images need more, or
+ * belong to no organization, as a person's avatar does, reads them through a route of its own.
  *
  * **The route name is load-bearing.** Generic activity auditing is opt-OUT: `AuditPolicy` records every
  * successful `GET` under `/api/` unless the route name matches one of its five non-business shapes, and

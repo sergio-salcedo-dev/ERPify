@@ -211,6 +211,15 @@ final class ImagePersistenceTest extends KernelTestCase
                 ),
                 'a part belongs to an origin and counts from one',
             );
+
+            $this->assertSame(
+                ['CHECK (origin_id IS NULL OR organization_id IS NOT NULL)'],
+                $connection->fetchFirstColumn(
+                    'SELECT pg_get_constraintdef(oid, true) FROM pg_constraint WHERE conname = :name',
+                    ['name' => 'image_derivative_has_organization'],
+                ),
+                "a derivative is its origin's data, and so of an organization",
+            );
         });
     }
 

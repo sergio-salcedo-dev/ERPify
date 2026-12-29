@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\Gate\TenantIsolation\RowDifference;
+use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteProbe;
@@ -22,6 +25,39 @@ use RuntimeException;
 #[CoversNothing]
 final class TenantIsolationPolicyRulesGateTest extends TestCase
 {
+    /**
+     * @param list<string> $filed the tables where the request filed a row of nobody
+     */
+    #[DataProvider('provideARequestThatOwesARowOfNobodyFilesExactlyOneCases')]
+    #[Test]
+    public function aRequestThatOwesARowOfNobodyFilesExactlyOne(array $filed, int $complaints): void
+    {
+        $caller = new SeededOrganization(FixedTenantContext::ORGANIZATION_ID, 'administrator', [], 1);
+        $after = \array_map(
+            static fn (string $table, int $row): string => $table . \sprintf(
+                ' {"id": %d, "organization_id": null}',
+                $row,
+            ),
+            $filed,
+            \array_keys($filed),
+        );
+
+        $said = \iterator_to_array((new RowDifference([], $after))->misfiledBy($caller, 'image'), false);
+
+        $this->assertCount($complaints, $said, \implode("\n", $said));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, int}>
+     */
+    public static function provideARequestThatOwesARowOfNobodyFilesExactlyOneCases(): iterable
+    {
+        yield 'one' => [['image'], 0];
+        yield 'none' => [[], 1];
+        yield 'two' => [['image', 'image'], 1];
+        yield 'one there and one elsewhere' => [['image', 'bank'], 1];
+    }
+
     #[DataProvider('provideALineAgreesWithItsRouteOrIsReportedCases')]
     #[DataProvider('provideALineOfAnotherVerdictAgreesOrIsReportedCases')]
     #[Test]

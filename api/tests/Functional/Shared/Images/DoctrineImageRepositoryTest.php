@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Shared\Images;
 
+use Closure;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
@@ -16,8 +18,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -104,6 +108,15 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
             $this->assertInstanceOf(Image::class, $found);
             $this->assertNull($found->organizationId());
             $entityManager->clear();
+            $this->assertInstanceOf(
+                Image::class,
+                $this->rowSecurity()->actingFor(
+                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                    static fn (): ?Image => $repository->findOfNobody($imageId),
+                ),
+                'whichever organization its person is in',
+            );
+            $entityManager->clear();
             $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId));
             $this->assertSame([], $entityManager->getConnection()->fetchFirstColumn(
                 'SELECT id FROM image WHERE id = ?',
@@ -122,6 +135,45 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
 
             $repository->save(self::image(ImageId::generate(), null));
         });
+    }
+
+    /**
+     * @param Closure(EntityManagerInterface, Bank): void $change
+     */
+    #[DataProvider('provideAnImageOfNobodyIsRefusedWhileARowOfAnOrganizationWaitsCases')]
+    public function testAnImageOfNobodyIsRefusedWhileARowOfAnOrganizationWaits(Closure $change): void
+    {
+        $this->withRepository(function (
+            ImageRepository $repository,
+            EntityManagerInterface $entityManager,
+        ) use ($change): void {
+            $bank = BankMother::drained(Uuid::generate(), 'Waiting ' . Uuid::generate(), 'WAITING');
+            $entityManager->persist($bank);
+            $entityManager->flush();
+            $change($entityManager, $bank);
+
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessageIsOrContains('An image of nobody is written alone');
+
+            $repository->save(self::image(ImageId::generate(), null));
+        });
+    }
+
+    /**
+     * @return iterable<string, array{Closure(EntityManagerInterface, Bank): void}>
+     */
+    public static function provideAnImageOfNobodyIsRefusedWhileARowOfAnOrganizationWaitsCases(): iterable
+    {
+        yield 'changed' => [
+            static function (EntityManagerInterface $entityManager, Bank $bank): void {
+                $bank->changeLogo(Uuid::generate());
+            },
+        ];
+        yield 'removed' => [
+            static function (EntityManagerInterface $entityManager, Bank $bank): void {
+                $entityManager->remove($bank);
+            },
+        ];
     }
 
     public function testAnOrganizationsImageIsRefusedOnAConnectionThatActsForNobody(): void

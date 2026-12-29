@@ -120,7 +120,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
             'the derivative is kept while its document lives',
         );
         $this->readImage($derivative);
-        $this->assertStatus(Response::HTTP_NOT_FOUND, 'the route any session may call never serves evidence');
+        $this->assertStatus(Response::HTTP_NOT_FOUND, 'the route every member may call never serves evidence');
 
         $this->enterOrganization();
         $this->service(EraseDocument::class)->erase($documentId, ErasureReason::DataSubjectRequest, Uuid::generate());

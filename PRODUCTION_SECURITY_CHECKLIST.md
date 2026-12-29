@@ -2302,7 +2302,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       knows whether a given image denotes a person.
       **Five — enumeration is bounded by an IP-keyed limiter and by nothing sharper.** An `ImageId` is
       UUIDv7, so it is time-ordered and cheaper to enumerate within a window than a v4 would be, and any
-      authenticated session may read any image. A global limiter does apply — `RateLimitListener` gates every
+      member of an organization may read any image of it that is not a derivative; another organization's, and any
+      avatar, answer as an id that does not exist. A global limiter does apply — `RateLimitListener` gates every
       `/api/*` request that is not an `OPTIONS`, without consulting authentication — but its bound is softer
       than its number suggests: the pool is local to a deployment (the configuration itself says a
       multi-worker deployment behind a balancer needs a shared Redis), and with `lock_factory: null`
@@ -3162,8 +3163,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       keeps failing costs.** One request per image every four hours for as long as the row lives, each appended to
       `event_store` for ever and dead-lettered into `failed` for 30 days; the alarm names the document after eight hours,
       and nothing else stops it. **Five — who reads a derivative (decided by doc-11).** The fungible image route still
-      refuses an image with an origin (fail closed, since any authenticated session may call it while a document is
-      ADMIN-only and audited); the owner's route is the page preview of the next item, under the original's own
+      refuses an image with an origin (fail closed, since every member of the organization may call it while a document
+      is ADMIN-only and audited); the owner's route is the page preview of the next item, under the original's own
       permission and its own audit action. The
       `ImageId` of a derivative also stays in `event_store` for ever, as item four of the `Shared/Images` residuals says
       for every image. **Open — owner: the Documents epic (the first derivative producer).**
