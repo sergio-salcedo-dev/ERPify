@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 // A scripted stand-in for clamd's TCP protocol, run as a child process by FakeClamd. It prints the port it listens
 // on (and exits after a minute with no connection, so a test that dies leaves nothing behind), then answers each
-// connection: PING with PONG, INSTREAM with the reply its mode names after reading the whole
+// connection: PING with PONG, VERSION with the mode itself when that is
+// an answer to it, INSTREAM with the reply its mode names after reading the whole
 // stream (or none, for 'drop'). Not production code: it exists so ClamdScanner is tested against a real socket.
 
 $mode = $argv[1] ?? 'ok';
@@ -48,6 +49,13 @@ while (true) {
 
     if ("zPING\0" === $command) {
         fwrite($connection, "PONG\0");
+        fclose($connection);
+
+        continue;
+    }
+
+    if ("zVERSION\0" === $command) {
+        fwrite($connection, str_starts_with($mode, 'ClamAV') || 'COMMAND UNAVAILABLE' === $mode ? $mode . "\0" : '');
         fclose($connection);
 
         continue;

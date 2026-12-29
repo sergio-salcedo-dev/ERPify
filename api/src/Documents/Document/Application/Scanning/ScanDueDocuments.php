@@ -18,7 +18,8 @@ use Throwable;
  * a pass early, so a lost or duplicate message changes nothing.
  *
  * A scanner that fails its probe leaves every `Received` row untouched: no claim, no epoch, no attempt, no custody
- * row, so an outage never moves a document toward `ScanFailed`. Once a return finds the scanner down the run claims
+ * row, so an outage never moves a document toward `ScanFailed`. {@see WatchScanner} is told either way, and is what
+ * says so. Once a return finds the scanner down the run claims
  * nothing more.
  *
  * A pass is bounded in documents and in the time it may START another, because the scheduler worker that runs it
@@ -42,6 +43,7 @@ final readonly class ScanDueDocuments
         private MalwareScanner $scanner,
         private ScanDocument $scanDocument,
         private OrganizationScope $organizations,
+        private WatchScanner $watch,
         private LoggerInterface $logger,
     ) {
     }
@@ -52,8 +54,12 @@ final readonly class ScanDueDocuments
     public function run(int $limit = self::BATCH): int
     {
         if (!$this->scanner->probe()) {
+            $this->watch->silent();
+
             return 0;
         }
+
+        $this->watch->answered();
 
         $health = new ScannerHealth($this->scanner);
         $budget = new SweepBudget($limit);

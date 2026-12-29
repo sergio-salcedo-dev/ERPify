@@ -7,7 +7,9 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
 use DateTimeImmutable;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
+use Erpify\Shared\Mailer\Application\AdministratorNotice;
 use Erpify\Shared\Mailer\Application\NotificationField;
+use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankUpdatedDomainEventMother;
 use Erpify\Tests\Unit\Shared\Event\Application\RecordingDomainEventHandlerDeduplicator;
@@ -18,8 +20,12 @@ use RuntimeException;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the handler with the sender it hands its notice to
  */
 #[CoversClass(SendEmailOnBankChanged::class)]
+#[CoversClass(SendAdministratorNotice::class)]
+#[CoversClass(AdministratorNotice::class)]
 final class SendEmailOnBankChangedTest extends TestCase
 {
     public function testSendsNotificationWhenClaimSucceeds(): void
@@ -105,11 +111,11 @@ final class SendEmailOnBankChangedTest extends TestCase
         RecordingDomainEventHandlerDeduplicator $deduplicator,
         RecordingNotificationMailer $mailer,
     ): SendEmailOnBankChanged {
-        return new SendEmailOnBankChanged(
+        return new SendEmailOnBankChanged(new SendAdministratorNotice(
             $deduplicator,
             $mailer,
             InMemoryAdministratorMailboxes::holding('administrator@erpify.test'),
             new NullLogger(),
-        );
+        ));
     }
 }

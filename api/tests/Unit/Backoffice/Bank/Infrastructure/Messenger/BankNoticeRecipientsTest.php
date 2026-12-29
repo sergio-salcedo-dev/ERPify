@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
 
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
+use Erpify\Shared\Mailer\Application\AdministratorNotice;
 use Erpify\Shared\Mailer\Application\MailboxRefused;
+use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingLogger;
 use Erpify\Tests\Unit\Shared\Event\Application\RecordingDomainEventHandlerDeduplicator;
@@ -21,6 +23,8 @@ use Throwable;
  * @internal
  */
 #[CoversClass(SendEmailOnBankChanged::class)]
+#[CoversClass(SendAdministratorNotice::class)]
+#[CoversClass(AdministratorNotice::class)]
 final class BankNoticeRecipientsTest extends TestCase
 {
     private const string FIRST = 'first@erpify.test';
@@ -104,12 +108,12 @@ final class BankNoticeRecipientsTest extends TestCase
 
     private function notify(RecordingNotificationMailer $mailer, string ...$administrators): void
     {
-        (new SendEmailOnBankChanged(
+        (new SendEmailOnBankChanged(new SendAdministratorNotice(
             $this->deduplicator,
             $mailer,
             InMemoryAdministratorMailboxes::holding(...$administrators),
             $this->logger,
-        ))->onBankCreated(BankCreatedDomainEventMother::create());
+        )))->onBankCreated(BankCreatedDomainEventMother::create());
     }
 
     private function failureOfNotifying(RecordingNotificationMailer $mailer, string ...$administrators): Throwable
@@ -134,6 +138,7 @@ final class BankNoticeRecipientsTest extends TestCase
         unset($context['eventId']);
 
         $this->assertSame([
+            'event' => 'erpify.backoffice.bank.created',
             'organizationId' => InMemoryAdministratorMailboxes::ORGANIZATION_ID,
             'reached' => $reached,
             'missed' => $missed,

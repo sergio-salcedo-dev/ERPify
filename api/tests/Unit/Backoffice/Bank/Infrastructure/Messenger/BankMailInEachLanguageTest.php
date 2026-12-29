@@ -7,6 +7,8 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
 use Closure;
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
 use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Shared\Mailer\Application\AdministratorNotice;
+use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankUpdatedDomainEventMother;
@@ -22,6 +24,8 @@ use Psr\Log\NullLogger;
  * @internal
  */
 #[CoversClass(SendEmailOnBankChanged::class)]
+#[CoversClass(SendAdministratorNotice::class)]
+#[CoversClass(AdministratorNotice::class)]
 final class BankMailInEachLanguageTest extends TestCase
 {
     /**
@@ -36,12 +40,12 @@ final class BankMailInEachLanguageTest extends TestCase
     ): void {
         $mailer = new CapturingMailer();
 
-        $handle(new SendEmailOnBankChanged(
+        $handle(new SendEmailOnBankChanged(new SendAdministratorNotice(
             RecordingDomainEventHandlerDeduplicator::granting(),
             MailBench::notifications($mailer, $locale),
             InMemoryAdministratorMailboxes::holding('administrator@erpify.test'),
             new NullLogger(),
-        ));
+        )));
 
         $this->assertSame($subject, $mailer->lastEmail?->getSubject());
         $this->assertSame(

@@ -92,6 +92,12 @@ second_step:
 notification:
     event: 'Evento'
 
+document_version:
+    subject: '[ERPify] Nueva versión de un documento'
+    document: 'Documento'
+    follows: 'Nueva versión de'
+    preview: 'Vista previa, cuando se haya analizado'
+
 bank:
     created: { subject: '[ERPify] Banco creado' }
     updated: { subject: '[ERPify] Banco actualizado' }

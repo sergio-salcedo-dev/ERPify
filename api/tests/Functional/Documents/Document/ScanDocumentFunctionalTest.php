@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Application\Scanning\ScannerHealth;
 use Erpify\Documents\Document\Application\Scanning\ScanResult;
 use Erpify\Documents\Document\Application\Scanning\ScanSession;
 use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
+use Erpify\Documents\Document\Application\Scanning\WatchScanner;
 use Erpify\Documents\Document\Application\Scanning\WriteCallbackStream;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Entity\Document;
@@ -681,6 +682,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             $scanner,
             $this->scanner($scanner),
             $this->service(OrganizationScope::class),
+            $this->service(WatchScanner::class),
             new Logger('observability', [$this->log]),
         );
     }

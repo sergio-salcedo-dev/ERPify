@@ -139,7 +139,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'ScanDueDocuments.php',
         'SearchObservabilityListener.php',
         'SendAccountLockedEmailBestEffort.php',
-        'SendEmailOnBankChanged.php',
+        'SendAdministratorNotice.php',
         'SendInvitationEmailBestEffort.php',
         'SendPasswordChangedEmailBestEffort.php',
         'SendPasswordResetEmailBestEffort.php',
@@ -150,6 +150,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'SweepStagedOrphans.php',
         'SymfonyAuditLogger.php',
         'UploadEvidence.php',
+        'WatchScanner.php',
     ];
 
     /**
