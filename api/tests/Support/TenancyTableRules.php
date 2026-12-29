@@ -74,12 +74,36 @@ final class TenancyTableRules
         [$declaration, $readBy] = self::withoutProvenKeyClause($declaration);
         [$declaration, $nobodysKey] = self::withoutRowsOfNobodyClause($declaration);
         [$allowed, $violations] = self::globalUniques($declaration, $facts);
+        $violations = [...$violations, ...self::disagreeOnProvenKeys($readBy, $nobodysKey, $facts)];
         $missing = self::missingFrom($facts, $allowed, null !== $nobodysKey);
         $holdsRows = $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
 
         if ($policyIsOwed && $holdsRows) {
             $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
         }
+
+        if (!$policyIsOwed && !$holdsRows) {
+            $missing[] = 'no forced row-level security policy on the organization.';
+        }
+
+        if ($declaration->isOwed()) {
+            return [] === $missing
+                ? [...$violations, 'it is scoped, so the `unscoped until` suffix is stale.']
+                : $violations;
+        }
+
+        return [...$violations, ...$missing];
+    }
+
+    /**
+     * @param list<string> $readBy     the columns the line says a proven key reads the table by
+     * @param string|null  $nobodysKey the one it says shows a row of nobody
+     *
+     * @return list<string>
+     */
+    private static function disagreeOnProvenKeys(array $readBy, ?string $nobodysKey, TenancyTableFacts $facts): array
+    {
+        $violations = [];
 
         if ($readBy !== $facts->provenKeyColumns) {
             $violations[] = \sprintf(
@@ -97,17 +121,7 @@ final class TenancyTableRules
             );
         }
 
-        if (!$policyIsOwed && !$holdsRows) {
-            $missing[] = 'no forced row-level security policy on the organization.';
-        }
-
-        if ($declaration->isOwed()) {
-            return [] === $missing
-                ? [...$violations, 'it is scoped, so the `unscoped until` suffix is stale.']
-                : $violations;
-        }
-
-        return [...$violations, ...$missing];
+        return $violations;
     }
 
     /** Whether the line promises that the database itself holds the table's rows to an organization. */

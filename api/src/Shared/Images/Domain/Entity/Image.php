@@ -41,11 +41,13 @@ use InvalidArgumentException;
  *
  * `refresh()` on a managed instance is outside this contract: rehydrating re-writes initialised
  * readonly properties and is refused. That is the immutability working, not a defect.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") the accessors of one snapshot
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'image')]
-// The walk over the origins of every organization. Partial, because fungible images, the large majority, carry no origin; the
-// predicate is spelled as PostgreSQL prints it back, since the schema comparison matches it as text.
+// The walk over the origins of every organization. Partial, because fungible images, the large majority, carry no
+// origin; the predicate is spelled as PostgreSQL prints it back, since the schema comparison matches it as text.
 #[ORM\Index(
     name: 'idx_image_origin',
     columns: ['origin_type', 'origin_id'],

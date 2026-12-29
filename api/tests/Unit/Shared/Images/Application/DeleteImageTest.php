@@ -10,7 +10,6 @@ use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
 use Erpify\Shared\Images\Domain\Storage\StorageOperation;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

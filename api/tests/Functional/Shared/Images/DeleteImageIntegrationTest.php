@@ -14,8 +14,6 @@ use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageException;
 use Erpify\Shared\Images\Infrastructure\FlysystemImageStorage;
-use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
-use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -36,10 +34,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * lookup, or that a real filesystem's idempotent absence is the one the use case leans on. Delivery is
  * at-least-once, so "the same message twice" is not an edge case here — it is the ordinary Monday.
  *
- * Each case runs inside a transaction that is always rolled back: the suite has no auto-rollback and
- * shares the dev database connection.
+ * The rows are committed, because the deletion asks and removes on another connection, and every case takes back what
+ * it planted.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") both substrates and whoever asks for the deletion
  */
 #[CoversClass(DeleteImage::class)]
 final class DeleteImageIntegrationTest extends KernelTestCase
@@ -101,7 +101,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
                 $storage->read($identifier),
                 'seed the object before asserting it is gone',
             );
-            $this->assertFalse($this->rowFor($entityManager, $identifier),
+            $this->assertFalse(
+                $this->rowFor($entityManager, $identifier),
                 'and there is genuinely no row',
             );
 
@@ -133,7 +134,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             // The crash, reproduced: the bytes are released and the process dies before the row is.
             $storage->delete($identifier);
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertTrue($this->rowFor($entityManager, $identifier),
+            $this->assertTrue(
+                $this->rowFor($entityManager, $identifier),
                 'the intermediate state is a live row over absent bytes, or this case proves nothing',
             );
 
@@ -141,7 +143,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertFalse($this->rowFor($entityManager, $identifier),
+            $this->assertFalse(
+                $this->rowFor($entityManager, $identifier),
                 'the redelivery must close the pair rather than stalling on the absent object',
             );
         });
@@ -167,7 +170,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertFalse($this->rowFor($entityManager, $identifier),
+            $this->assertFalse(
+                $this->rowFor($entityManager, $identifier),
                 'the row must not come back',
             );
         });
@@ -203,7 +207,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
 
             $entityManager->clear();
 
-            $this->assertTrue($this->rowFor($entityManager, $identifier),
+            $this->assertTrue(
+                $this->rowFor($entityManager, $identifier),
                 'the row is the retry handle',
             );
             $this->assertSame('canonical bytes under test', $storage->read($identifier), 'and the bytes are untouched');
@@ -239,18 +244,6 @@ final class DeleteImageIntegrationTest extends KernelTestCase
         });
     }
 
-    /**
-     * @return iterable<string, array{string|null, string|null}>
-     */
-    public static function provideAReleaseEndsAnImageItsRequesterMayEndCases(): iterable
-    {
-        yield 'a person\'s, asked for in the session of a company' => [null, FixedTenantContext::ORGANIZATION_ID];
-
-        yield 'a person\'s, asked for by an erasure that acts for nobody' => [null, null];
-
-        yield 'a company\'s, asked for by a message that names none' => [FixedTenantContext::ORGANIZATION_ID, null];
-    }
-
     #[DataProvider('provideAReleaseEndsAnImageItsRequesterMayEndCases')]
     public function testAReleaseEndsAnImageItsRequesterMayEnd(?string $owner, ?string $requester): void
     {
@@ -258,7 +251,10 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             DeleteImage $deleteImage,
             ImageStorage $storage,
             EntityManagerInterface $entityManager,
-        ) use ($owner, $requester): void {
+        ) use (
+            $owner,
+            $requester
+): void {
             $identifier = $this->seed($storage, $entityManager, $owner);
             $this->service(ScopedTenantContext::class)->enter($requester);
 
@@ -267,6 +263,18 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $this->assertObjectIsGone($storage, $identifier);
             $this->assertFalse($this->rowFor($entityManager, $identifier));
         });
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string|null}>
+     */
+    public static function provideAReleaseEndsAnImageItsRequesterMayEndCases(): iterable
+    {
+        yield "a person's, asked for in the session of a company" => [null, FixedTenantContext::ORGANIZATION_ID];
+
+        yield "a person's, asked for by an erasure that acts for nobody" => [null, null];
+
+        yield "a company's, asked for by a message that names none" => [FixedTenantContext::ORGANIZATION_ID, null];
     }
 
     private function seed(
@@ -287,7 +295,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $storage->read($identifier),
             'seed the object before asserting its absence',
         );
-        $this->assertTrue($this->rowFor($entityManager, $identifier),
+        $this->assertTrue(
+            $this->rowFor($entityManager, $identifier),
             'seed the row before asserting its absence',
         );
 

@@ -189,7 +189,7 @@ final class ImageConsumerAuthorizationGateTest extends TestCase
     #[Test]
     public function theAdrDecisionTheAnchorsPointIntoIsReachable(): void
     {
-        $this->assertStringContainsString('The route serves the images of the caller\'s organization', $this->decisionD1());
+        $this->assertStringContainsString("The route serves the images of the caller's organization", $this->decisionD1());
     }
 
     /**

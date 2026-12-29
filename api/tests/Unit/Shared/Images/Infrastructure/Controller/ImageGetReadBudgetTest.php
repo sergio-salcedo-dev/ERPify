@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
  * verified read as a plain one, so it is the one a revalidation loop would send.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") every collaborator of the finder is built by hand
  */
 #[CoversClass(ImageGetController::class)]
 final class ImageGetReadBudgetTest extends TestCase

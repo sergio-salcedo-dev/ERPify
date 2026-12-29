@@ -44,6 +44,8 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
  * does not travel and is not reused. The conclusion survives on its own terms: both operands are the
  * server's — one read from our row, one derived from our own bytes — and the caller supplies neither and
  * cannot influence either, so there is no secret for a timing difference to leak.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two ways to an image, the store and the port that says for whom
  */
 final readonly class CanonicalImageFinder
 {

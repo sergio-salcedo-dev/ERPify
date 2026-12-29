@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
-use Closure;
 use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\UserAvatarHolder;
@@ -15,7 +14,6 @@ use Erpify\Shared\Images\Application\DeleteImage;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
 use Erpify\Shared\Images\Domain\Storage\ImageBytesNotFound;
-use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -24,6 +22,7 @@ use Erpify\Tests\Functional\Iam\Identity\Fixtures\UserAvatarRig;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\FailingAfterWorkTransactionManager;
+use Erpify\Tests\Functional\Shared\Images\Fixtures\ObservedTransactionManager;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -123,24 +122,12 @@ final class UserAvatarFunctionalTest extends KernelTestCase
             'released' => $this->queuedFor($old),
         ];
         $seen = [];
-        $manager = new readonly class ($this->transactions(), static function () use (&$seen, $committed): void {
-            $seen[] = $committed();
-        }) implements TransactionManager {
-            public function __construct(private TransactionManager $inner, private Closure $atTheEndOfEachUnit)
-            {
-            }
-
-            #[Override]
-            public function transactional(callable $operation): mixed
-            {
-                return $this->inner->transactional(function () use ($operation): mixed {
-                    $result = $operation();
-                    ($this->atTheEndOfEachUnit)();
-
-                    return $result;
-                });
-            }
-        };
+        $manager = new ObservedTransactionManager(
+            $this->transactions(),
+            static function () use (&$seen, $committed): void {
+                $seen[] = $committed();
+            },
+        );
 
         $new = $this->attachment($manager)->replace($this->holder(), $userId, $this->png())->toString();
 

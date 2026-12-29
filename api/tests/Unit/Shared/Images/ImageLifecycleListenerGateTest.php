@@ -62,7 +62,7 @@ final class ImageLifecycleListenerGateTest extends TestCase
 
         foreach ($sources as $name => $source) {
             $source = \str_replace(
-                [self::SCHEMA_LISTENER, 'use Doctrine\\Bundle\\DoctrineBundle\\Attribute\\AsDoctrineListener;'],
+                [self::SCHEMA_LISTENER, 'use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;'],
                 '',
                 $source,
             );

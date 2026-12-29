@@ -21,6 +21,8 @@ use ReflectionProperty;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") each public method is one rule of the entity
  */
 #[CoversClass(Image::class)]
 final class ImageTest extends TestCase
@@ -165,6 +167,9 @@ final class ImageTest extends TestCase
         return new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
     }
 
+    /**
+     * @SuppressWarnings("PHPMD.ExcessiveMethodLength") the whole surface of the class, listed
+     */
     public function testHasNoConservationContractSurfaceByConstruction(): void
     {
         $reflection = new ReflectionClass(Image::class);

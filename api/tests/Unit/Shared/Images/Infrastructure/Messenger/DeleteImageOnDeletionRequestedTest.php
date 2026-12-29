@@ -13,7 +13,6 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\InMemoryImageRepository;
 use Erpify\Tests\Unit\Shared\Images\Application\InMemoryImageStorage;
-use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

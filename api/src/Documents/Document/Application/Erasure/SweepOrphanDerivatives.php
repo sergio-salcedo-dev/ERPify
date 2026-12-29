@@ -75,7 +75,8 @@ final readonly class SweepOrphanDerivatives
             $states = $this->backlog->statesOf(\array_map(static fn (OwnedOrigin $origin): string => $origin->id, $page));
 
             foreach ($page as $origin) {
-                $documentId = $after = $origin->id;
+                $documentId = $origin->id;
+                $after = $origin->id;
 
                 if (!$this->isOrphan($states[$documentId] ?? null)) {
                     continue;

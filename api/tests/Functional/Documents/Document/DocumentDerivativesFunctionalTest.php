@@ -542,7 +542,6 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         foreach ($planted as $imageId) {
             $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $imageId));
         }
-
     }
 
     #[Test]

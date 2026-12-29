@@ -130,6 +130,8 @@ final class ImagePersistenceTest extends KernelTestCase
      * index arriving with a future consumer has to be a deliberate edit here rather than a silent
      * addition. The primary key is asserted in the same breath: it is what makes a reused identifier fail
      * instead of overwriting.
+     *
+     * @SuppressWarnings("PHPMD.ExcessiveMethodLength") the complete set, listed
      */
     public function testTheIndexesAreThePrimaryKeyTheOriginLookupAndOneDerivativePerPart(): void
     {

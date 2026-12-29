@@ -47,12 +47,14 @@ final readonly class DoctrineImageRepository implements ImageRepository
         $this->entityManager->persist($image);
 
         try {
-            if (null === $image->organizationId()) {
-                $this->ensureNothingElseIsWaitingToBeWritten($image);
-                $this->rowSecurity->actingForNobody($this->entityManager->flush(...));
-            } else {
+            if (null !== $image->organizationId()) {
                 $this->entityManager->flush();
+
+                return;
             }
+
+            $this->ensureNothingElseIsWaitingToBeWritten($image);
+            $this->rowSecurity->actingForNobody($this->entityManager->flush(...));
         } catch (UniqueConstraintViolationException) {
             throw ConcurrentUniqueWrite::onWrite('image');
         }

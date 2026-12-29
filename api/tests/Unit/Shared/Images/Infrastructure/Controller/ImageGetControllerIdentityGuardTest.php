@@ -32,6 +32,8 @@ use Symfony\Component\HttpFoundation\Request;
  * ceiling with no reader served by the merge.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") every collaborator of the finder is built by hand
  */
 #[CoversClass(ImageGetController::class)]
 final class ImageGetControllerIdentityGuardTest extends TestCase

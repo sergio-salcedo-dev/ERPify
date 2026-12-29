@@ -74,7 +74,7 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
                 Image::class,
                 $repository->find(FixedTenantContext::OTHER_ORGANIZATION_ID, $theirs),
             );
-            $this->assertNotInstanceOf(Image::class, $repository->findOfNobody($theirs), 'nor is it a person\'s');
+            $this->assertNotInstanceOf(Image::class, $repository->findOfNobody($theirs), "nor is it a person's");
         });
     }
 
@@ -104,7 +104,7 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
             $entityManager->persist(self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID));
 
             $this->expectException(LogicException::class);
-            $this->expectExceptionMessage('An image of nobody is written alone');
+            $this->expectExceptionMessageIsOrContains('An image of nobody is written alone');
 
             $repository->save(self::image(ImageId::generate(), null));
         });
@@ -114,7 +114,7 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository): void {
             $this->expectException(DriverException::class);
-            $this->expectExceptionMessage('row-level security');
+            $this->expectExceptionMessageIsOrContains('row-level security');
 
             $this->rowSecurity()->actingForNobody(
                 static fn () => $repository->save(self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID)),

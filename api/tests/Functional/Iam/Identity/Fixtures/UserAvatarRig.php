@@ -20,7 +20,6 @@ use Erpify\Shared\Images\Application\ImageAttachment;
 use Erpify\Shared\Images\Application\UploadImage;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
-use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
