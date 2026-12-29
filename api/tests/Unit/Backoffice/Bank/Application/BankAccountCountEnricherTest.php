@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Application;
 
 use Erpify\Backoffice\Bank\Application\BankAccountCountEnricher;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +31,7 @@ final class BankAccountCountEnricherTest extends TestCase
             BankMother::create(self::BANK_C, 'Bank C', 'BC'),
         ];
 
-        $enriched = (new BankAccountCountEnricher($counter))->enrichAll($banks);
+        $enriched = (new BankAccountCountEnricher($counter))->enrichAll(FixedTenantContext::ORGANIZATION_ID, $banks);
 
         $this->assertCount(3, $enriched);
         $this->assertSame(12, $enriched[0]->accountCount);
@@ -52,7 +53,7 @@ final class BankAccountCountEnricherTest extends TestCase
     {
         $counter = new InMemoryBankAccountCounter();
 
-        $enriched = (new BankAccountCountEnricher($counter))->enrichAll([]);
+        $enriched = (new BankAccountCountEnricher($counter))->enrichAll(FixedTenantContext::ORGANIZATION_ID, []);
 
         $this->assertSame([], $enriched);
         $this->assertSame([[]], $counter->receivedBankIds);
@@ -73,7 +74,7 @@ final class BankAccountCountEnricherTest extends TestCase
     {
         $enricher = new BankAccountCountEnricher(new InMemoryBankAccountCounter([self::BANK_A => 5]));
 
-        $this->assertSame(5, $enricher->countFor(self::BANK_A));
-        $this->assertSame(0, $enricher->countFor(self::BANK_B));
+        $this->assertSame(5, $enricher->countFor(FixedTenantContext::ORGANIZATION_ID, self::BANK_A));
+        $this->assertSame(0, $enricher->countFor(FixedTenantContext::ORGANIZATION_ID, self::BANK_B));
     }
 }

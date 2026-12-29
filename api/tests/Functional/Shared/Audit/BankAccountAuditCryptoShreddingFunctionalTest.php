@@ -47,7 +47,7 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
             $accountId = Uuid::generate();
             $holderName = 'Juan Pérez';
             $iban = 'ES9121000418450200051332';
-            $em->persist(BankAccount::create($accountId, $bankId, $holderName, $iban, 'CAIXESBBXXX'));
+            $em->persist($this->account($accountId, $bankId, $holderName, $iban, 'CAIXESBBXXX'));
             $em->flush();
 
             $row = $this->changeRow($connection, $accountId, 'BANK_ACCOUNT_CREATED');
@@ -130,8 +130,8 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
             // sealer stores a null unsealed, so leaving it unset is what let it go unasserted everywhere.
             $firstAlias = 'Nomina Ana';
             $secondAlias = 'Nomina Bruno';
-            $ana = BankAccount::create($firstId, $bankId, $firstHolder, $firstIban, 'CAIXESBBXXX', $firstAlias);
-            $bruno = BankAccount::create($secondId, $bankId, $secondHolder, $secondIban, 'DEUTDEFFXXX', $secondAlias);
+            $ana = $this->account($firstId, $bankId, $firstHolder, $firstIban, 'CAIXESBBXXX', $firstAlias);
+            $bruno = $this->account($secondId, $bankId, $secondHolder, $secondIban, 'DEUTDEFFXXX', $secondAlias);
             $em->persist($ana);
             $em->persist($bruno);
             $em->flush(); // one flush, two mints
@@ -172,6 +172,17 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
                 // expected: scope and row id are both bound, per entity, not per flush
             }
         });
+    }
+
+    private function account(
+        string $id,
+        string $bankId,
+        string $holderName,
+        string $iban,
+        string $bic,
+        ?string $alias = null,
+    ): BankAccount {
+        return BankAccount::create($id, $this->seatOrganization(), $bankId, $holderName, $iban, $bic, $alias);
     }
 
     /**

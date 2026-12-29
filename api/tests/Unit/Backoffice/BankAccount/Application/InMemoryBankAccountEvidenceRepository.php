@@ -31,7 +31,9 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     #[Override]
     public function save(BankAccountEvidence $evidence): void
     {
-        if ($this->findByDocumentId($evidence->documentId()) instanceof BankAccountEvidence) {
+        $attached = $this->findByDocumentId($evidence->organizationId(), $evidence->documentId());
+
+        if ($attached instanceof BankAccountEvidence) {
             throw EvidenceAlreadyAttached::create();
         }
 
@@ -39,19 +41,20 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     }
 
     #[Override]
-    public function findByBankAccountId(string $bankAccountId): array
+    public function findByBankAccountId(string $organizationId, string $bankAccountId): array
     {
         return \array_values(\array_filter(
             $this->links,
-            static fn (BankAccountEvidence $link): bool => $link->bankAccountId() === \strtolower($bankAccountId),
+            static fn (BankAccountEvidence $link): bool => $link->organizationId() === $organizationId
+                && $link->bankAccountId() === \strtolower($bankAccountId),
         ));
     }
 
     #[Override]
-    public function findByDocumentId(string $documentId): ?BankAccountEvidence
+    public function findByDocumentId(string $organizationId, string $documentId): ?BankAccountEvidence
     {
         foreach ($this->links as $link) {
-            if ($link->documentId() === \strtolower($documentId)) {
+            if ($link->organizationId() === $organizationId && $link->documentId() === \strtolower($documentId)) {
                 return $link;
             }
         }

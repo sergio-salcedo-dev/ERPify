@@ -177,7 +177,8 @@ pushes the whole new state to the client. `erpify.backoffice.bank.deleted` carri
 
 Recorded inside the `BankAccount` aggregate; every payload is **PII-free** — never the IBAN, holder
 name, BIC or alias, which are read through the authenticable HTTP endpoint, never the event log. The
-only consumer is the realtime reactor: no email, no projector.
+only consumer is the realtime reactor: no email, no projector. Each is an `OrganizationDomainEvent`: the organization
+travels in the envelope (`tenant_id`), never in the payload.
 
 | `eventName` | ver | Producer (use case) | Payload | Consumers |
 |-------------|:---:|---------------------|---------|-----------|
@@ -347,7 +348,7 @@ What a `DomainEvent` becomes in the `event_store` (raw DBAL; full rationale in
 | `event_name`, `event_version` | the canonical key. |
 | `payload` | JSONB object — `toPrimitives()` (domain state only), `{}` when empty (top-level coercion only). Rows written before the coercion hold `[]` and are accepted without backfill, as for `metadata`. |
 | `metadata` | JSONB object, `{}` when empty (top-level coercion only) — `correlation_id` (the id of the unit of work that published the event; absent on rows written before it was recorded on rows a person's erasure rewrote, and on events declared `StoredUncorrelated`); `causation_id` and actor stay reserved. Rows written before the coercion hold `[]` and are accepted without backfill (a backfill would be another sanctioned mutation, ADR D12); a reader treating it as an object bounds by `jsonb_typeof(metadata) = 'object'`. |
-| `tenant_id` | UUID — the organization of an `OrganizationDomainEvent`, `NULL` for the rest. A `CHECK` per aggregate type (`event_store_bank_has_organization`) refuses one that should name it and does not. |
+| `tenant_id` | UUID — the organization of an `OrganizationDomainEvent`, `NULL` for the rest. A `CHECK` per aggregate type (`event_store_bank_has_organization`, `event_store_bank_account_has_organization`) refuses one that should name it and does not. |
 | `occurred_on` | TIMESTAMPTZ — **domain** time (envelope). |
 | `recorded_on` | TIMESTAMPTZ — **system** time (when persisted). |
 

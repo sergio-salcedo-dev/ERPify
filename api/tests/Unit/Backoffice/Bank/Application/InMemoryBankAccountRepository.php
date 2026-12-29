@@ -55,19 +55,19 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     }
 
     #[Override]
-    public function findById(string $id): ?BankAccount
+    public function findById(string $organizationId, string $id): ?BankAccount
     {
         throw new LogicException('BankDeleter never reads single accounts.');
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?BankAccount
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount
     {
         throw new LogicException('BankDeleter never reads single accounts.');
     }
 
     #[Override]
-    public function countByBankId(string $bankId): int
+    public function countByBankId(string $organizationId, string $bankId): int
     {
         if (!$this->firstCallDone) {
             $this->firstCallDone = true;

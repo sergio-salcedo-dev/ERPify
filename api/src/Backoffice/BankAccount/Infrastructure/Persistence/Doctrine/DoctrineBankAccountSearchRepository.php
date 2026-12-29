@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountSearchRepository;
@@ -20,7 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 /**
  * Read-path for a single bank's accounts, delegating ordering / keyset predicate / cursor encoding to
  * the shared {@see DoctrineSearchEngine} (the one runtime query-shaper). The repository only hands the
- * engine a base query scoped to the bank (`WHERE ba.bankId = :bankId`) plus the sort allow-list; the
+ * engine a base query scoped to the bank and its organization plus the sort allow-list; the
  * returned {@see Page} carries OPAQUE cursors materialized into links by the responder, never here.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
@@ -38,12 +39,14 @@ final readonly class DoctrineBankAccountSearchRepository implements BankAccountS
      * @return Page<BankAccount>
      */
     #[Override]
-    public function search(string $bankId, SearchCriteria $criteria): Page
+    public function search(string $organizationId, string $bankId, SearchCriteria $criteria): Page
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('ba')
             ->from(BankAccount::class, 'ba')
-            ->where('ba.bankId = :bankId')
+            ->where('ba.organizationId = :organizationId')
+            ->andWhere('ba.bankId = :bankId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('bankId', $bankId)
         ;
 

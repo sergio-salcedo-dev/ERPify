@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\BankAccount\Domain\Event;
 
 use DateTimeImmutable;
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
 /**
@@ -15,7 +15,7 @@ use Override;
  * BIC / alias. It does not compose {@see BankAccountSnapshot} because a transition is described by its
  * endpoints, not by the current snapshot.
  */
-final class BankAccountStatusChangedDomainEvent extends DomainEvent
+final class BankAccountStatusChangedDomainEvent extends OrganizationDomainEvent
 {
     public function __construct(
         string $aggregateId,

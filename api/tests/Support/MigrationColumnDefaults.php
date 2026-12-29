@@ -124,7 +124,11 @@ final class MigrationColumnDefaults
      * One column per line, and never every `organization_id`: on a table whose rows may belong to nobody, or that other
      * writes depend on, the same shape is the defect this rule is for.
      */
-    private const array OWNER_COLUMNS = ['bank.organization_id'];
+    private const array OWNER_COLUMNS = [
+        'bank.organization_id',
+        'bank_account.organization_id',
+        'bank_account_evidence.organization_id',
+    ];
 
     /** Statements that name no table are filed together under a name no table can have. */
     private const string UNKNOWN_TABLE = '?';

@@ -37,7 +37,7 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
     {
         $declared = $this->declaredTrigramIndexes();
 
-        foreach (['idx_bank_account_holder_name_trgm', 'idx_audit_log_action_trgm'] as $known) {
+        foreach (['idx_audit_log_action_trgm'] as $known) {
             $this->assertArrayHasKey(
                 $known,
                 $declared,

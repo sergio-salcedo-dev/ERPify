@@ -15,6 +15,7 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Domain\KeyState;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -31,12 +32,16 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * no CLOSED-only lifecycle guard); the compliance record is that security entry plus the surviving,
  * now-unreadable change rows. A subject with no live record and no keystore row is not an erasure at all: the
  * id names nothing this installation ever held, so a mistyped but well-formed id writes no tombstone and no
- * evidence. Idempotent: a re-run finds nothing live and an already-destroyed key, erases nothing and skips
- * the self-audit.
+ * evidence. Nor is one with no live record that the organization never held: keystore scopes name no organization, so
+ * the account's history is what keeps one organization from destroying the key of another's, and the answer is the
+ * same as for an id that names nothing. Idempotent: a re-run finds nothing live and an already-destroyed key, erases
+ * nothing and skips the self-audit.
  *
  * A subject whose account still holds evidence that is not erased is refused with the deletion's own 409
  * (`bank-account-has-live-evidence`) before anything changes: the documents are erased one by one through their own
  * route first, never by this command.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final readonly class EraseBankAccountSubject
 {
@@ -45,9 +50,11 @@ final readonly class EraseBankAccountSubject
     public function __construct(
         private BankAccountRepository $bankAccountRepository,
         private LiveEvidenceGuard $liveEvidence,
+        private BankAccountHistory $history,
         private Keystore $keystore,
         private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -59,18 +66,29 @@ final readonly class EraseBankAccountSubject
         // spelling, or an upper-case id would tombstone a scope the data was never sealed under.
         $canonicalId = \strtolower($bankAccountId);
         $scope = EncryptionScopeId::forBankAccount($canonicalId);
+        $organizationId = $this->tenant->organizationId();
 
-        return $this->transactionManager->transactional(function () use ($canonicalId, $scope): SubjectErasureResult {
+        return $this->transactionManager->transactional(function () use (
+            $organizationId,
+            $canonicalId,
+            $scope,
+        ): SubjectErasureResult {
             // Locking read: it is what makes a second erasure of the same subject a no-op instead of a
             // failure. Unlocked, a competitor can destroy the scope's key between this read and the flush
             // below, and the change capture then seals the deletion snapshot under a tombstoned key.
-            $account = $this->bankAccountRepository->findByIdForUpdate($canonicalId);
+            $account = $this->bankAccountRepository->findByIdForUpdate($organizationId, $canonicalId);
             $liveRecordErased = $account instanceof BankAccount;
 
-            // Without a live record, only a keystore row makes this an erasure. The row is locked in this same
-            // transaction as the destroy, so a concurrent erasure cannot change it in between; an absent row
-            // has nothing to lock, and a mint that lands after this read belongs to a record created later.
-            if (!$liveRecordErased && KeyState::Absent === $this->keystore->lockState($scope)) {
+            // Without a live record, only a keystore row of an account the organization held makes this an erasure.
+            // The row is locked in this same transaction as the destroy, so a concurrent erasure cannot change it
+            // in between; an absent row has nothing to lock, and a mint that lands after this read belongs to a
+            // record created later.
+            $holdsItsKey = $liveRecordErased || (
+                $this->history->belongedTo($organizationId, $canonicalId)
+                && KeyState::Absent !== $this->keystore->lockState($scope)
+            );
+
+            if (!$holdsItsKey) {
                 return new SubjectErasureResult($scope->toString(), false, false);
             }
 
@@ -78,7 +96,7 @@ final readonly class EraseBankAccountSubject
                 // Evidence first, under the account's lock: a linked document that is not erased refuses the whole
                 // erasure (409) before anything is removed or destroyed. The documents are never erased from here
                 // (see LiveEvidenceGuard); an operator erases each through its own route, then runs this again.
-                $this->liveEvidence->releaseAll($canonicalId);
+                $this->liveEvidence->releaseAll($organizationId, $canonicalId);
 
                 // Load-bearing: remove() flushes eagerly, so the final BANK_ACCOUNT_DELETED change row is
                 // captured and sealed under the still-live key here, before destroy() below tombstones

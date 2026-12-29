@@ -24,14 +24,15 @@ final readonly class BankAccountCountEnricher
 
     /**
      * Pair every bank with its account count, resolving the whole batch in one port call (no N+1
-     * across the page). Banks absent from the count map have no accounts and resolve to 0. Order is
-     * preserved, so the carriers line up with the page items the caller passed in.
+     * across the page). The banks are those of one organization, which the caller names. Banks absent from
+     * the count map have no accounts and resolve to 0. Order is preserved, so the carriers line up with the
+     * page items the caller passed in.
      *
      * @param list<Bank> $banks
      *
      * @return list<BankWithAccountCount>
      */
-    public function enrichAll(array $banks): array
+    public function enrichAll(string $organizationId, array $banks): array
     {
         $bankIds = [];
 
@@ -43,7 +44,7 @@ final readonly class BankAccountCountEnricher
             }
         }
 
-        $counts = $this->accountCounts->countsByBankIds($bankIds);
+        $counts = $this->accountCounts->countsByBankIds($organizationId, $bankIds);
 
         $enriched = [];
 
@@ -65,15 +66,15 @@ final readonly class BankAccountCountEnricher
     {
         $id = $bank->getId();
 
-        return new BankWithAccountCount($bank, null !== $id ? $this->countFor($id) : 0);
+        return new BankWithAccountCount($bank, null !== $id ? $this->countFor($bank->getOrganizationId(), $id) : 0);
     }
 
     /**
      * Raw count for one bank id, for callers that compose a payload from event primitives rather than
      * from a hydrated {@see Bank} (the realtime publisher). An id with no accounts resolves to 0.
      */
-    public function countFor(string $bankId): int
+    public function countFor(string $organizationId, string $bankId): int
     {
-        return $this->accountCounts->countsByBankIds([$bankId])[$bankId] ?? 0;
+        return $this->accountCounts->countsByBankIds($organizationId, [$bankId])[$bankId] ?? 0;
     }
 }

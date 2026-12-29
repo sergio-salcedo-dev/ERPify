@@ -37,14 +37,20 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'bank_account')]
-#[ORM\Index(name: 'idx_bank_account_holder_name_trgm', columns: ['holder_name_normalized'])]
-#[UniqueEntity(fields: ['iban'], message: 'This IBAN is already in use.')]
+#[ORM\Index(name: 'idx_bank_account_organization_bank', columns: ['organization_id', 'bank_id'])]
+#[ORM\Index(name: 'idx_bank_account_organization_holder_name_id', columns: ['organization_id', 'holder_name', 'id'])]
+#[ORM\Index(name: 'idx_bank_account_organization_created_at_id', columns: ['organization_id', 'created_at', 'id'])]
+#[ORM\Index(name: 'idx_bank_account_organization_updated_at_id', columns: ['organization_id', 'updated_at', 'id'])]
+#[ORM\UniqueConstraint(name: self::IBAN_CONSTRAINT, columns: ['organization_id', 'iban'])]
+#[ORM\UniqueConstraint(name: 'uniq_bank_account_organization_id', columns: ['organization_id', 'id'])]
+#[UniqueEntity(fields: ['organizationId', 'iban'], message: 'This IBAN is already in use.', errorPath: 'iban')]
 final class BankAccount extends AggregateRoot implements AuditedEntity
 {
+    public const string IBAN_CONSTRAINT = 'uniq_bank_account_organization_iban';
+
     /**
      * Accent- and case-folded twin of `holderName` ({@see NormalizedText::normalize()}): the column the
-     * `contains` filter matches, served by a GIN trigram index the migration builds (DBAL does not model an
-     * index's access method, so the mapping can only name it). Not unique — two holders may share a name.
+     * `contains` filter matches. Not unique — two holders may share a name.
      *
      * Personal data like the name it folds: the change capture diffs every mapped field, so an unclassified
      * twin would land in `audit_log` in clear. `TEXT` because folding can lengthen a name ("ß" -> "ss"). The
@@ -56,6 +62,12 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
 
     private function __construct(
         string $id,
+        /**
+         * The organization the account belongs to, its bank's, for as long as it exists: an account is never moved to
+         * another one.
+         */
+        #[ORM\Column(name: 'organization_id', type: Types::GUID)]
+        private readonly string $organizationId,
         #[ORM\Column(name: 'bank_id', type: Types::GUID)]
         #[Assert\NotBlank]
         #[Assert\Uuid]
@@ -66,15 +78,15 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         #[PersonalData]
         private string $holderName,
         /**
-         * Stored canonicalized: upper-case, no whitespace (see {@see canonicalizeIban()}). The unique
-         * column is compared directly — no separate normalized half needed.
+         * Stored canonicalized: upper-case, no whitespace (see {@see canonicalizeIban()}). Unique within the
+         * organization, and compared directly — no separate normalized half needed.
          *
          * IBANs are ASCII-only by specification (ISO 13616). An IBAN is composed of:
          * - 2-letter ISO country code (A–Z)
          * - 2 check digits (0–9)
          * - BBAN — alphanumeric, A–Z / 0–9
          */
-        #[ORM\Column(length: 34, unique: true)]
+        #[ORM\Column(length: 34)]
         #[Assert\NotBlank]
         #[Assert\Iban]
         #[Assert\Length(max: 34)]
@@ -122,6 +134,7 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
      */
     public static function create(
         string $id,
+        string $organizationId,
         string $bankId,
         string $holderName,
         string $iban,
@@ -129,10 +142,12 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         ?string $alias = null,
         Currency $currency = Currency::EUR,
     ): self {
+        Uuid::ensure($organizationId);
         Uuid::ensure($bankId);
 
         $account = new self(
             $id,
+            $organizationId,
             $bankId,
             $holderName,
             self::canonicalizeIban($iban),
@@ -142,12 +157,12 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
             BankAccountStatus::ACTIVE,
         );
 
-        $account->record(new BankAccountCreatedDomainEvent(
+        $account->record((new BankAccountCreatedDomainEvent(
             $id,
             $account->snapshot($account->createdAt->format(DateTimeInterface::ATOM)),
             null,
             $account->createdAt,
-        ));
+        ))->ofOrganization($organizationId));
 
         return $account;
     }
@@ -183,12 +198,12 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         $now = SystemClock::now();
         $this->updatedAt = $now;
 
-        $this->record(new BankAccountUpdatedDomainEvent(
+        $this->record((new BankAccountUpdatedDomainEvent(
             $this->id(),
             $this->snapshot($now->format(DateTimeInterface::ATOM)),
             null,
             $now,
-        ));
+        ))->ofOrganization($this->organizationId));
     }
 
     /**
@@ -200,12 +215,12 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
             throw BankAccountNotClosedException::withId($this->id());
         }
 
-        $this->record(new BankAccountDeletedDomainEvent(
+        $this->record((new BankAccountDeletedDomainEvent(
             $this->id(),
             $this->snapshot($this->updatedAt->format(DateTimeInterface::ATOM)),
             null,
             SystemClock::now(),
-        ));
+        ))->ofOrganization($this->organizationId));
     }
 
     /**
@@ -224,14 +239,19 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         $this->status = $newStatus;
         $this->updatedAt = SystemClock::now();
 
-        $this->record(new BankAccountStatusChangedDomainEvent(
+        $this->record((new BankAccountStatusChangedDomainEvent(
             $this->id(),
             $this->bankId,
             $previousStatus->value,
             $newStatus->value,
             null,
             $this->updatedAt,
-        ));
+        ))->ofOrganization($this->organizationId));
+    }
+
+    public function getOrganizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function getBankId(): string

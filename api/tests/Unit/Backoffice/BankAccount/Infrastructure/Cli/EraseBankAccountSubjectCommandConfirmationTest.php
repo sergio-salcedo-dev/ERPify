@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Infrastructure\Cli;
 
+use Erpify\Backoffice\BankAccount\Application\BankAccountHistory;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Backoffice\BankAccount\Infrastructure\Cli\EraseBankAccountSubjectCommand;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\Keystore;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\EvidenceDocumentsDouble;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountEvidenceRepository;
 use Erpify\Tests\Unit\Shared\Console\Double\DrainedInputStream;
@@ -177,9 +179,11 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
         return new EraseBankAccountSubject(
             $repository,
             new LiveEvidenceGuard(new InMemoryBankAccountEvidenceRepository(), (new EvidenceDocumentsDouble())->seam()),
+            $this->createStub(BankAccountHistory::class),
             $keystore,
             $this->createStub(AuditLogger::class),
             new ImmediateTransactionManager(),
+            new FixedTenantContext(),
         );
     }
 }

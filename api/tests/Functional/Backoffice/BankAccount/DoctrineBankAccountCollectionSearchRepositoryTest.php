@@ -391,6 +391,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         SystemClock::set(new FixedClock($createdAt));
         $account = BankAccount::create(
             Uuid::v7()->toRfc4122(),
+            FixedTenantContext::ORGANIZATION_ID,
             $bankId,
             $holderName,
             $iban,

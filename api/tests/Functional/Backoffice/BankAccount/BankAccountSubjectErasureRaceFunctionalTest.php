@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Application\BankAccountHistory;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
@@ -152,9 +153,11 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
                 $this->competingErasureFromASecondConnection(...),
             ),
             $this->service(LiveEvidenceGuard::class),
+            $this->service(BankAccountHistory::class),
             $this->service(Keystore::class),
             $this->service(AuditLogger::class),
             $this->service(TransactionManager::class),
+            new FixedTenantContext(),
         );
     }
 
@@ -226,7 +229,13 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
             $entityManager->flush();
 
             $entityManager->persist(
-                BankAccount::create($this->accountId, $this->bankId, 'Juan Pérez', $this->unusedIban()),
+                BankAccount::create(
+                    $this->accountId,
+                    FixedTenantContext::ORGANIZATION_ID,
+                    $this->bankId,
+                    'Juan Pérez',
+                    $this->unusedIban(),
+                ),
             );
             $entityManager->flush();
             $connection->commit();

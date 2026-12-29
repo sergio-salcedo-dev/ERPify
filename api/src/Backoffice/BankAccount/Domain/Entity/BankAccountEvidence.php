@@ -42,12 +42,21 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'bank_account_evidence')]
-#[ORM\UniqueConstraint(name: 'uniq_bank_account_evidence_document', columns: ['document_id'])]
+#[ORM\Index(name: 'idx_bank_account_evidence_organization_account', columns: ['organization_id', 'bank_account_id'])]
+#[ORM\UniqueConstraint(name: self::DOCUMENT_CONSTRAINT, columns: ['document_id'])]
 final readonly class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
 {
+    public const string DOCUMENT_CONSTRAINT = 'uniq_bank_account_evidence_document';
+
     #[ORM\Id]
     #[ORM\Column(type: Types::GUID, unique: true)]
     private string $id;
+
+    /**
+     * The organization of the account it is evidence of, which the foreign key to that account holds it to.
+     */
+    #[ORM\Column(name: 'organization_id', type: Types::GUID)]
+    private string $organizationId;
 
     #[ORM\Column(name: 'bank_account_id', type: Types::GUID)]
     private string $bankAccountId;
@@ -66,31 +75,44 @@ final readonly class BankAccountEvidence implements AuditedEntity, SealedUnderOw
 
     private function __construct(
         string $id,
+        string $organizationId,
         string $bankAccountId,
         string $documentId,
         #[ORM\Column(type: Types::TEXT, enumType: EvidenceKind::class)]
         private EvidenceKind $kind,
     ) {
         Uuid::ensure($id);
+        Uuid::ensure($organizationId);
         Uuid::ensure($bankAccountId);
         Uuid::ensure($documentId);
 
         // Stored in the canonical (lower-case) spelling: the UNIQUE compares the column's text, so an upper-cased id
         // would otherwise be a second link to the same document.
         $this->id = \strtolower($id);
+        $this->organizationId = \strtolower($organizationId);
         $this->bankAccountId = \strtolower($bankAccountId);
         $this->documentId = \strtolower($documentId);
         $this->attachedAt = SystemClock::now();
     }
 
-    public static function attach(string $id, string $bankAccountId, string $documentId, EvidenceKind $kind): self
-    {
-        return new self($id, $bankAccountId, $documentId, $kind);
+    public static function attach(
+        string $id,
+        string $organizationId,
+        string $bankAccountId,
+        string $documentId,
+        EvidenceKind $kind,
+    ): self {
+        return new self($id, $organizationId, $bankAccountId, $documentId, $kind);
     }
 
     public function id(): string
     {
         return $this->id;
+    }
+
+    public function organizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function bankAccountId(): string

@@ -37,10 +37,12 @@ final readonly class BankAccountCreator
      */
     public function create(CreateBankAccountCommand $command): BankAccount
     {
-        $this->bankExistence->ensureExists($this->tenant->organizationId(), $command->bankId);
+        $organizationId = $this->tenant->organizationId();
+        $this->bankExistence->ensureExists($organizationId, $command->bankId);
 
         $account = BankAccount::create(
             Uuid::generate(),
+            $organizationId,
             $command->bankId,
             $command->holderName,
             $command->iban,

@@ -26,6 +26,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 #[ORM\Table(name: 'bank')]
 #[ORM\Index(name: 'idx_bank_organization_created_at_id', columns: ['organization_id', 'created_at', 'id'])]
 #[ORM\Index(name: 'idx_bank_organization_updated_at_id', columns: ['organization_id', 'updated_at', 'id'])]
+#[ORM\UniqueConstraint(name: 'uniq_bank_organization_id', columns: ['organization_id', 'id'])]
 #[ORM\UniqueConstraint(name: self::NAME_CONSTRAINT, columns: ['organization_id', 'name_normalized'])]
 #[ORM\UniqueConstraint(name: self::SHORT_NAME_CONSTRAINT, columns: ['organization_id', 'short_name'])]
 #[UniqueEntity(

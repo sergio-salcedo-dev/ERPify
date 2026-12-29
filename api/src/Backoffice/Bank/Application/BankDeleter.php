@@ -44,7 +44,8 @@ final readonly class BankDeleter
     {
         $bank = $this->bankFinder->find($id);
 
-        $accountCount = $this->bankAccountRepository->countByBankId($id);
+        $organizationId = $bank->getOrganizationId();
+        $accountCount = $this->bankAccountRepository->countByBankId($organizationId, $id);
 
         if ($accountCount > 0) {
             throw BankInUseException::withAccountCount($id, $accountCount);
@@ -83,7 +84,7 @@ final readonly class BankDeleter
             // kept as `previous` so the driver's SQLSTATE and constraint name survive into the debug chain
             // — without it a conflict raised by some other foreign key would be indistinguishable here.
             try {
-                $recount = $this->bankAccountRepository->countByBankId($id);
+                $recount = $this->bankAccountRepository->countByBankId($organizationId, $id);
             } catch (Throwable) {
                 $recount = 0;
             }

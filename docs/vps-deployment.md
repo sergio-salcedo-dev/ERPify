@@ -655,7 +655,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      them is unchanged: keep an operator log of confirmed erasures **off the VPS** (an opaque subject
      reference and a date, never a name), and after a restore re-run
      `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
-     `bank-account:gdpr:erase-subject` / `audit:gdpr:erase` where they apply) for every subject in it. The person's
+     `bank-account:gdpr:erase-subject <id> --organization=<organization id>` / `audit:gdpr:erase` where they apply) for
+     every subject in it. The person's
      **avatar** comes back with them, row and bytes; the identity erasure deletes both again, which it can because the
      restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account

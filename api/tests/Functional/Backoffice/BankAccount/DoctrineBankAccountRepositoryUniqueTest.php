@@ -108,6 +108,7 @@ final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
     {
         return BankAccount::create(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             self::BANK_ID,
             'Race Holder',
             self::IBAN,

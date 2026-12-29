@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 final class BankAccountMother
 {
@@ -23,8 +24,9 @@ final class BankAccountMother
         ?string $alias = null,
         Currency $currency = Currency::EUR,
         BankAccountStatus $status = BankAccountStatus::ACTIVE,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): BankAccount {
-        $account = BankAccount::create($id, $bankId, $holderName, $iban, $bic, $alias, $currency);
+        $account = BankAccount::create($id, $organizationId, $bankId, $holderName, $iban, $bic, $alias, $currency);
         $account->changeStatus($status);
 
         return $account;
@@ -44,8 +46,9 @@ final class BankAccountMother
         ?string $alias = null,
         Currency $currency = Currency::EUR,
         BankAccountStatus $status = BankAccountStatus::ACTIVE,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): BankAccount {
-        $account = self::create($id, $bankId, $holderName, $iban, $bic, $alias, $currency, $status);
+        $account = self::create($id, $bankId, $holderName, $iban, $bic, $alias, $currency, $status, $organizationId);
         $account->pullDomainEvents();
 
         return $account;

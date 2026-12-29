@@ -26,16 +26,13 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(InjectedForeignKeySchemaListener::class)]
 final class BankAccountForeignKeySchemaListenerTest extends TestCase
 {
-    private const string FOREIGN_KEY = 'FK_53A23E0A11C8FB41';
+    private const string FOREIGN_KEY = 'fk_bank_account_organization_bank';
 
-    /**
-     * The backing index DBAL derives from the table+column hash; the committed migration creates it under
-     * this name, so a different one would surface as a DROP/CREATE pair on the next `make db.diff`.
-     */
-    private const string BACKING_INDEX = 'IDX_53A23E0A11C8FB41';
+    /** The index the entity declares over the columns of the key, which spares the one DBAL would derive. */
+    private const string BACKING_INDEX = 'idx_bank_account_organization_bank';
 
     #[Test]
-    public function itReinjectsTheBankAccountToBankForeignKey(): void
+    public function itReinjectsTheKeyThatHoldsAnAccountToABankOfItsOrganization(): void
     {
         $args = $this->args($this->schemaWithBothTables(Schema::editor()));
 
@@ -59,7 +56,7 @@ final class BankAccountForeignKeySchemaListenerTest extends TestCase
     #[Test]
     public function itPreservesEverythingElseInTheSchema(): void
     {
-        $bankAccount = SchemaFixture::table('bank_account', 'bank_id', 'iban')
+        $bankAccount = $this->bankAccount('iban')
             ->edit()
             ->addIndex(SchemaFixture::index('bank_account_iban_idx', 'iban'))
             ->create()
@@ -72,7 +69,7 @@ final class BankAccountForeignKeySchemaListenerTest extends TestCase
         ;
         $args = $this->args(
             Schema::editor()
-                ->addTable(SchemaFixture::table('bank', 'id'))
+                ->addTable(SchemaFixture::table('bank', 'organization_id', 'id'))
                 ->addTable($bankAccount)
                 ->addTable($invoice)
                 ->addSequence(SchemaFixture::sequence('invoice_number_seq', 10))
@@ -115,7 +112,7 @@ final class BankAccountForeignKeySchemaListenerTest extends TestCase
     #[Test]
     public function itDoesNothingWhenTheReferencedTableIsAbsent(): void
     {
-        $schema = Schema::editor()->addTable(SchemaFixture::table('bank_account', 'bank_id'))->create();
+        $schema = Schema::editor()->addTable($this->bankAccount())->create();
         $args = $this->args($schema);
 
         $this->listener()->postGenerateSchema($args);
@@ -129,11 +126,20 @@ final class BankAccountForeignKeySchemaListenerTest extends TestCase
     {
         $this->assertSame([\strtolower(self::FOREIGN_KEY)], \array_keys($table->getForeignKeys()));
         $foreignKey = $table->getForeignKey(self::FOREIGN_KEY);
-        $this->assertSame(['bank_id'], SchemaShape::names($foreignKey->getReferencingColumnNames()));
+        $this->assertSame(
+            ['organization_id', 'bank_id'],
+            SchemaShape::names($foreignKey->getReferencingColumnNames()),
+        );
         $this->assertSame('bank', $foreignKey->getReferencedTableName()->toString());
-        $this->assertSame(['id'], SchemaShape::names($foreignKey->getReferencedColumnNames()));
+        $this->assertSame(
+            ['organization_id', 'id'],
+            SchemaShape::names($foreignKey->getReferencedColumnNames()),
+        );
 
-        $expectedIndexes = [self::BACKING_INDEX => SchemaShape::regularIndex('bank_id'), ...$otherIndexes];
+        $expectedIndexes = [
+            self::BACKING_INDEX => SchemaShape::regularIndex('organization_id', 'bank_id'),
+            ...$otherIndexes,
+        ];
         \ksort($expectedIndexes);
         $this->assertSame($expectedIndexes, SchemaShape::indexesOf($table));
     }
@@ -141,8 +147,18 @@ final class BankAccountForeignKeySchemaListenerTest extends TestCase
     private function schemaWithBothTables(SchemaEditor $editor): Schema
     {
         return $editor
-            ->addTable(SchemaFixture::table('bank', 'id'))
-            ->addTable(SchemaFixture::table('bank_account', 'bank_id'))
+            ->addTable(SchemaFixture::table('bank', 'organization_id', 'id'))
+            ->addTable($this->bankAccount())
+            ->create()
+        ;
+    }
+
+    /** @param non-empty-string ...$columns */
+    private function bankAccount(string ...$columns): Table
+    {
+        return SchemaFixture::table('bank_account', 'organization_id', 'bank_id', ...$columns)
+            ->edit()
+            ->addIndex(SchemaFixture::index(self::BACKING_INDEX, 'organization_id', 'bank_id'))
             ->create()
         ;
     }

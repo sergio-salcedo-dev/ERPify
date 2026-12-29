@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\BankAccount\Infrastructure\Cli;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -28,9 +29,9 @@ use Throwable;
  *
  * **Exit codes are this command's contract with an unattended caller**, which reads `$?` and never the screen:
  * `SUCCESS` means the subject is erased, that the no-op the operator asked for (`--dry-run`, or a
- * confirmation answered "no") happened, or that there was nothing left to erase — a valid id naming no live
- * subject, which is where a typo'd-but-well-formed id lands; `FAILURE` means the erasure was attempted and
- * did not complete;
+ * confirmation answered "no") happened, or that there was nothing left to erase — a valid id naming no
+ * subject of the organization, which is where a typo'd-but-well-formed id and another organization's account land;
+ * `FAILURE` means the erasure was attempted and did not complete;
  * `INVALID` means no erasure was attempted and the command line is what needs repairing — a malformed id, or
  * a confirmation this run could not put. `INVALID` is the one code a caller must not retry on. What makes the
  * distinction matter more here than in a reversible command: the key destruction is a crypto-shred, so a run
@@ -58,6 +59,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
     #[Override]
     protected function configure(): void
     {
+        $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
             ->addArgument('bank-account-id', InputArgument::REQUIRED, 'The bank account id (UUID) to erase')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Report the target without mutating anything')
@@ -66,7 +68,8 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
                 The <info>%command.name%</info> command removes a bank account and destroys its encryption
                 scope's key, so the personal data (<comment>holderName</comment>/<comment>iban</comment>) in
                 the append-only <comment>audit_log</comment> becomes permanently unreadable. Audit rows are
-                never deleted — the trail survives, its PII just becomes unrecoverable.
+                never deleted — the trail survives, its PII just becomes unrecoverable. The account is looked for
+                in the organization of <comment>--organization</comment> alone.
 
                 Exit codes: <comment>0</comment> erased, the no-op you asked for, or nothing left to
                 erase; <comment>1</comment> the erasure was attempted and failed; <comment>2</comment> nothing
@@ -123,7 +126,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
         }
 
         if (!$result->erasedAnything()) {
-            $io->warning('Nothing to erase — the subject has no live record and no key.');
+            $io->warning('Nothing to erase — the organization holds no live record and no key of this subject.');
 
             return Command::SUCCESS;
         }

@@ -57,6 +57,16 @@ final class OwnerConnection
     }
 
     /**
+     * Rebuilds tables and their indexes without the rows earlier tests rolled back. They stay in the files until a
+     * vacuum, and the planner prices an index by its pages, so a plan would depend on how often the suite has run.
+     */
+    public static function compact(Connection $application, string ...$tables): void
+    {
+        $owner = self::beside($application);
+        $owner->executeStatement('VACUUM (FULL) ' . \implode(', ', $tables));
+    }
+
+    /**
      * Refreshes the planner's statistics of a table with the rows the application's open transaction wrote, which no
      * other session sees. The privilege it needs is one no statement of the application uses, so it is granted here
      * and taken back.

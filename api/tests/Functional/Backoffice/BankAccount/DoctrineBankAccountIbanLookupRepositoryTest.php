@@ -120,6 +120,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
 
         $account = BankAccount::create(
             Uuid::v7()->toRfc4122(),
+            FixedTenantContext::ORGANIZATION_ID,
             $bankId,
             'Globex Corporation',
             self::MATCHING_IBAN,

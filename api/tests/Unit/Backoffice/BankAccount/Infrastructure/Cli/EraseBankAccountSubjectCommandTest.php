@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Infrastructure\Cli;
 
+use Erpify\Backoffice\BankAccount\Application\BankAccountHistory;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard;
-use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
@@ -15,8 +15,11 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\KeyState;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\EvidenceDocumentsDouble;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountEvidenceRepository;
+use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -70,7 +73,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     {
         $repository = $this->createStub(BankAccountRepository::class);
         $repository->method('findByIdForUpdate')->willReturn(
-            BankAccount::create(self::ACCOUNT_ID, self::BANK_ID, 'Juan Pérez', 'ES9121000418450200051332'),
+            BankAccountMother::create(id: self::ACCOUNT_ID, bankId: self::BANK_ID),
         );
         $keystore = $this->createStub(Keystore::class);
         $keystore->method('lockState')->willReturn(KeyState::Live);
@@ -96,6 +99,34 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     }
 
     #[Test]
+    public function itAnswersForAnotherOrganizationsSubjectAsForNoneAndDestroysNoKey(): void
+    {
+        $keystore = $this->createMock(Keystore::class);
+        $keystore->method('lockState')->willReturn(KeyState::Live);
+        $keystore->expects($this->never())->method('destroy');
+
+        $foreign = $this->tester($this->eraser(
+            $this->createStub(BankAccountRepository::class),
+            $keystore,
+            history: $this->createStub(BankAccountHistory::class),
+        ));
+        $foreign->execute(['bank-account-id' => self::ACCOUNT_ID, '--force' => true]);
+        $none = $this->tester($this->inertEraser());
+        $none->execute(['bank-account-id' => self::ACCOUNT_ID, '--force' => true]);
+
+        $this->assertSame(Command::SUCCESS, $foreign->getStatusCode());
+        $this->assertSame($none->getDisplay(), $foreign->getDisplay());
+    }
+
+    #[Test]
+    public function itDeclaresTheOrganizationItActsFor(): void
+    {
+        $command = new EraseBankAccountSubjectCommand($this->inertEraser());
+
+        $this->assertTrue($command->getDefinition()->hasOption(OrganizationOption::NAME));
+    }
+
+    #[Test]
     public function itReportsFailureWhenTheErasureThrows(): void
     {
         $keystore = $this->createStub(Keystore::class);
@@ -114,7 +145,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     {
         $repository = $this->createMock(BankAccountRepository::class);
         $repository->method('findByIdForUpdate')->willReturn(
-            BankAccount::create(self::ACCOUNT_ID, self::BANK_ID, 'Juan Pérez', 'ES9121000418450200051332'),
+            BankAccountMother::create(id: self::ACCOUNT_ID, bankId: self::BANK_ID),
         );
         $repository->expects($this->never())->method('remove');
         $keystore = $this->createMock(Keystore::class);
@@ -122,6 +153,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         $keystore->expects($this->never())->method('destroy');
         $evidence = new InMemoryBankAccountEvidenceRepository(BankAccountEvidence::attach(
             self::LINK_ID,
+            FixedTenantContext::ORGANIZATION_ID,
             self::ACCOUNT_ID,
             self::DOCUMENT_ID,
             EvidenceKind::OwnershipCertificate,
@@ -174,13 +206,21 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         Keystore $keystore,
         InMemoryBankAccountEvidenceRepository $evidence = new InMemoryBankAccountEvidenceRepository(),
         EvidenceDocumentsDouble $documents = new EvidenceDocumentsDouble(),
+        ?BankAccountHistory $history = null,
     ): EraseBankAccountSubject {
+        if (!$history instanceof BankAccountHistory) {
+            $history = $this->createStub(BankAccountHistory::class);
+            $history->method('belongedTo')->willReturn(true);
+        }
+
         return new EraseBankAccountSubject(
             $repository,
             new LiveEvidenceGuard($evidence, $documents->seam()),
+            $history,
             $keystore,
             $this->createStub(AuditLogger::class),
             new ImmediateTransactionManager(),
+            new FixedTenantContext(),
         );
     }
 }
