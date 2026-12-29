@@ -38,6 +38,10 @@
     <testsuites>
         <testsuite name="functional">
             <directory>../../tests/Functional</directory>
+            <exclude>../../tests/Functional/Documents</exclude>
+        </testsuite>
+        <testsuite name="documents">
+            <directory>../../tests/Functional/Documents</directory>
         </testsuite>
         <testsuite name="rest">
             <directory>../../tests</directory>
