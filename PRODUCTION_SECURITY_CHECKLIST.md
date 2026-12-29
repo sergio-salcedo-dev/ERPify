@@ -1675,15 +1675,30 @@ mitigated state. Accepting one means recording who accepted it and against which
       session; a session that really ended answers the page's own `/me` with a 401 and reaches the login screen
       by the ordinary route. The server-side alternative, `revoke-others`, would have needed three new
       cross-context seams to know which session is the caller's own, and bought nothing this does not.
-      **Not covered, and why that is acceptable:** (1) the reload discards the stale tab's in-memory state, so
-      an unsaved form there is lost — the same loss the login bounce caused; (2) the in-flight request that
-      raised the 401 still fails, and its error may paint for the instant before the reload (the
+      **Not covered, and why that is acceptable:** (1) a stale tab in the back office with
+      something unsaved is not reloaded: it keeps showing it, under a notice that nothing can be saved from
+      there, until the person loads it again, and anything typed is then lost;
+      (2) the in-flight request that raised the 401 still fails, and its error may paint for the instant before the reload (the
       `credential-replaced` reason deliberately raises no curtain, so the message is not "session expired");
       (3) with storage blocked the marker cannot be written, and the previous behaviour — a login screen —
       returns; (4) a request that meets a 401 more than 30 s after the change is not attributed to it; (5) a
       second browser or device, whose sessions are genuinely revoked, correctly goes to the login screen.
       **Both flows are named on purpose:** the reset surface carried the identical window. History: accepted
       2026-08-05 (Sergio) while it cost three seams; closed once a client-only fix made it cheap.
+- [ ] **A back-office page kept for something unsaved stays readable after its session ended.** When the
+      session expires, or ends or changes in another tab, a page that holds something unsaved, or a
+      credential shown once, is not taken to sign in (`isPageKept()`): whoever is in front of the screen goes on
+      reading what it already showed, which may name people and accounts. It gets nothing more from the API, and
+      its session tag has whatever is sent from it refused, whoever signs in afterwards. **Why:** taking the page
+      away loses what somebody typed for as long as they were away. **What bounds it:** nothing, until somebody
+      acts: it has no limit of time, and it ends when the page is loaded again, signed out of or closed, or when
+      nothing on it is unsaved any more and a later request is refused. **What is covered:** the recovery secret, the
+      secret of an authenticator being set up and the recovery codes leave the screen once the page knows that its session is
+      gone, and come back only behind "Show", which whoever is there can press; and a form that holds
+      only a password keeps no page. **What is left:** everything else on the page; those three credentials for as
+      long as the page has made no request and heard of no change, so it does not know yet; and a password typed in a
+      dialog over a page that is kept for another draft, which stays in its field, masked unless it was revealed.
+      Discarded: leaving those credentials in sight with no limit. Accepted by: nobody yet.
 - [x] **The security stack's four person-data carriers do not reach the buffered application log.** The
       console `command` key is a fifth reach, closed separately and by a separate rule — see the entry below
       for [#788](https://github.com/sergio-salcedo-dev/ERPify/issues/788). The security stack

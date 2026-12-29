@@ -10,6 +10,7 @@ import {
   type UseFormReturn,
 } from "react-hook-form";
 import type { ZodType } from "zod";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 
 /**
  * `useZodForm` is the canonical bridge between a bounded context's Zod
@@ -29,6 +30,10 @@ import type { ZodType } from "zod";
  * });
  * ```
  *
+ * A form somebody has typed into counts as unsaved work while it is mounted, so whoever is about to discard the page can
+ * ask first. One passes `losesNothing` when what is typed there is no work: it only searches, or all it holds is a
+ * password, and a password is better typed again than left on a screen.
+ *
  * Implementation note: zod 4's `ZodType<T>` and the latest
  * `@hookform/resolvers/zod` use slightly different generic shapes for the
  * "input" type, so we cast the schema once at this boundary. The contract
@@ -37,14 +42,22 @@ import type { ZodType } from "zod";
  */
 export function useZodForm<TValues extends FieldValues>(
   schema: ZodType<TValues>,
-  options?: Omit<UseFormProps<TValues>, "resolver"> & { defaultValues?: DefaultValues<TValues> },
+  {
+    losesNothing = false,
+    ...options
+  }: Omit<UseFormProps<TValues>, "resolver"> & {
+    defaultValues?: DefaultValues<TValues>;
+    losesNothing?: boolean;
+  } = {},
 ): UseFormReturn<TValues> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const resolver = zodResolver(schema as any) as unknown as Resolver<TValues>;
-  return useForm<TValues>({
+  const form = useForm<TValues>({
     mode: "onSubmit",
     reValidateMode: "onChange",
     ...options,
     resolver,
   });
+  useUnsavedWork(form.formState.isDirty && !losesNothing);
+  return form;
 }

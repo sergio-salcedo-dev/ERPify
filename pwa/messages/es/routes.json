@@ -99,5 +99,6 @@
   "unauthorized": {
     "title": "Acceso no autorizado · Erpify",
     "description": "No tienes permiso para acceder a este recurso."
-  }
+  },
+  "chooseOrganization": "Elige organización"
 }

@@ -12,6 +12,12 @@ import {
   serverFieldError,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
+import { noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
+import {
+  currentDeparture,
+  DepartureReason,
+} from "@/context/shared/navigation/application/departure";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -42,6 +48,7 @@ import {
   SecondStepCodeSchema,
   type SecondStepCodeFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import { ConcealedSecret } from "@/app/backoffice/_components/ConcealedSecret";
 import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
@@ -205,6 +212,7 @@ export function SecondFactorPanel() {
     setEnrolment(null);
     clearNotices();
     setSignedOut(accessSuspended);
+    if (accessSuspended) noteSessionGone();
     setRecoveryCodes(codes);
     markEnabled(true);
     toastNotifier.success(t("factor.enrol.done"));
@@ -427,6 +435,8 @@ function EnrolmentStep({
   onCancel: () => void;
 }>) {
   const t = useTranslations("profile");
+  // The secret is shown in this step alone: leaving the page starts the setup again.
+  useUnsavedWork(true);
   const fieldError = useFieldError();
   const [fatal, setFatal] = useState<unknown>(null);
   // In-flight latch: a second Enter would present the same code twice, and the replay is a refusal the pending
@@ -488,22 +498,24 @@ function EnrolmentStep({
         <li>{t("factor.setup.enter")}</li>
       </ol>
 
-      <SecretRow
-        label={t("factor.setup.key")}
-        value={enrolment.secret}
-        copyLabel={t("factor.setup.keyCopy")}
-        copiedLabel={t("factor.setup.keyCopied")}
-        copyTitle={t("factor.setup.keyHint")}
-        testId="second-factor__secret"
-      />
-      <SecretRow
-        label={t("factor.setup.link")}
-        value={enrolment.provisioningUri}
-        copyLabel={t("factor.setup.linkCopy")}
-        copiedLabel={t("factor.setup.linkCopied")}
-        copyTitle={t("factor.setup.linkHint")}
-        testId="second-factor__uri"
-      />
+      <ConcealedSecret testId="second-factor__show-secret">
+        <SecretRow
+          label={t("factor.setup.key")}
+          value={enrolment.secret}
+          copyLabel={t("factor.setup.keyCopy")}
+          copiedLabel={t("factor.setup.keyCopied")}
+          copyTitle={t("factor.setup.keyHint")}
+          testId="second-factor__secret"
+        />
+        <SecretRow
+          label={t("factor.setup.link")}
+          value={enrolment.provisioningUri}
+          copyLabel={t("factor.setup.linkCopy")}
+          copiedLabel={t("factor.setup.linkCopied")}
+          copyTitle={t("factor.setup.linkHint")}
+          testId="second-factor__uri"
+        />
+      </ConcealedSecret>
       <p className="text-muted-foreground text-sm leading-relaxed">{t("factor.setup.secrecy")}</p>
 
       <form
@@ -603,6 +615,7 @@ function RecoveryCodesNotice({
   onAcknowledge,
 }: Readonly<{ codes: readonly string[]; onShown: () => void; onAcknowledge: () => void }>) {
   const t = useTranslations("profile");
+  useUnsavedWork(true);
   // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
   // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
   // one — held until they are acknowledged — a sign-out stops, and leaving the page asks first.
@@ -611,6 +624,10 @@ function RecoveryCodesNotice({
     recoveryCodesIssued();
     onShown();
     const warn = (event: BeforeUnloadEvent): void => {
+      // Both were asked for knowing what would be lost, and the session has moved whether or not the page stays.
+      const departure = currentDeparture();
+      if (departure === DepartureReason.ORGANIZATION_SWITCH) return;
+      if (departure === DepartureReason.SESSION_MOVED) return;
       event.preventDefault();
     };
     globalThis.addEventListener("beforeunload", warn);
@@ -633,17 +650,17 @@ function RecoveryCodesNotice({
         />
         {t("factor.codes.once")}
       </output>
-      <ol
-        className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
-        data-testid="second-factor__codes-list"
-      >
-        {codes.map((code) => (
-          <li key={code}>
-            <code className="text-foreground font-mono text-sm select-all">{code}</code>
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap gap-2">
+      <ConcealedSecret testId="second-factor__show-codes">
+        <ol
+          className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
+          data-testid="second-factor__codes-list"
+        >
+          {codes.map((code) => (
+            <li key={code}>
+              <code className="text-foreground font-mono text-sm select-all">{code}</code>
+            </li>
+          ))}
+        </ol>
         <CopyButton
           value={codes.join("\n")}
           label={t("factor.codes.copy")}
@@ -651,6 +668,8 @@ function RecoveryCodesNotice({
           title={t("factor.codes.copyHint")}
           testId="second-factor__codes-copy"
         />
+      </ConcealedSecret>
+      <div>
         <Button
           type="button"
           variant="outline"

@@ -1,5 +1,8 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { copies } from "../../../_copies";
 import { renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
@@ -69,6 +72,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
   it("hands the typed password to the port and closes the confirmation", async () => {
     renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), PASSWORD);
+    expect(hasUnsavedWork()).toBe(false);
 
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
 
@@ -420,5 +424,41 @@ describe("<RecoverySecretPanel> — the instants that bound the secret's life", 
     expect(await screen.findByTestId("recovery-secret__minted")).toBeInTheDocument();
     expect(screen.getByTestId("recovery-secret__minted-at")).toHaveTextContent("2026");
     expect(screen.getByTestId("recovery-secret__expires-at")).toHaveTextContent("2027");
+  });
+
+  it("counts the secret as something to lose until it is acknowledged", async () => {
+    read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
+    mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
+    renderWithIntl(<RecoverySecretPanel />);
+    fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
+      target: { value: PASSWORD },
+    });
+    expect(hasUnsavedWork()).toBe(false);
+    fireEvent.click(screen.getByTestId("mint-recovery-secret__submit"));
+    await screen.findByTestId("recovery-secret__minted");
+
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByTestId("recovery-secret__acknowledge"));
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
+  });
+
+  it("puts the secret out of sight once the session is gone, and gives it back whole when asked", async () => {
+    read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
+    mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
+    renderWithIntl(<RecoverySecretPanel />);
+    fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
+      target: { value: PASSWORD },
+    });
+    fireEvent.click(screen.getByTestId("mint-recovery-secret__submit"));
+    await screen.findByTestId("recovery-secret__value");
+
+    act(() => noteSessionGone());
+    expect(document.body).not.toHaveTextContent("sel.ver");
+    expect(screen.queryByTestId("recovery-secret__copy")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByTestId("recovery-secret__value")).toHaveTextContent("sel.ver");
+    await copies("recovery-secret__copy", "sel.ver");
+    act(() => endHeldMove());
   });
 });

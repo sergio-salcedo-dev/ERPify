@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
@@ -116,6 +117,7 @@ export function ImageUploadField({
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  useUnsavedWork(busy !== null);
   const [refusal, setRefusal] = useState<ImageFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 

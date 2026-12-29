@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { isReplacementUnconfirmed } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -70,6 +71,93 @@ describe("ApiSessionsRepository", () => {
       undefined,
       { timeoutMs: 1_500 },
     );
+  });
+
+  describe("switchOrganization()", () => {
+    const MARK = "erpify:credential-replaced";
+    const ANNOUNCEMENT = "erpify:credential-replacing";
+    const elsewhere = {
+      id: "0190a001-0000-7000-8000-0000000000b1",
+      organizationName: "Sur",
+      active: false,
+    };
+
+    beforeEach(() => localStorage.clear());
+
+    function answering(post: HttpClient["post"]) {
+      return new ApiSessionsRepository(httpClient({ post }));
+    }
+
+    function failure(status: number): HttpError {
+      return new HttpError({
+        type: "x",
+        title: "x",
+        status,
+        instance: "0190a001-0000-7000-8000-000000000001",
+        "correlation-id": "0190a001-0000-7000-8000-000000000002",
+      });
+    }
+
+    it.each([
+      ["another organization", elsewhere],
+      ["the one the session was in for want of a choice", { ...elsewhere, active: true }],
+    ])("names %s, announces it before asking and tells the other tabs after", async (_w, to) => {
+      const post = vi.fn(async () => {
+        expect(localStorage.getItem(ANNOUNCEMENT)).not.toBeNull();
+        expect(localStorage.getItem(MARK)).toBeNull();
+        return undefined as never;
+      });
+
+      await answering(post).switchOrganization(to);
+
+      expect(post).toHaveBeenCalledWith(API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION, {
+        membershipId: elsewhere.id,
+      });
+      expect(localStorage.getItem(MARK)).not.toBeNull();
+      expect(localStorage.getItem(ANNOUNCEMENT)).toBeNull();
+    });
+
+    it("announces nothing while another change of session is under way", async () => {
+      let answer!: () => void;
+      const post = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
+        .mockResolvedValue(undefined);
+      const repository = answering(post);
+
+      const signedOut = repository.revokeCurrent();
+      const switched = repository.switchOrganization(elsewhere);
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(localStorage.getItem(ANNOUNCEMENT)).toBeNull();
+
+      answer();
+      await Promise.all([signedOut, switched]);
+      expect(localStorage.getItem(MARK)).not.toBeNull();
+    });
+
+    it.each([400, 401, 404, 409])("takes the news back when refused with %d", async (status) => {
+      const refusal = failure(status);
+
+      await expect(
+        answering(vi.fn().mockRejectedValue(refusal)).switchOrganization(elsewhere),
+      ).rejects.toBe(refusal);
+
+      expect(localStorage.getItem(MARK)).toBeNull();
+      expect(localStorage.getItem(ANNOUNCEMENT)).toBeNull();
+    });
+
+    it.each([
+      ["no answer came", failure(0)],
+      ["the server failed", failure(503)],
+      ["the answer could not be read", new Error("unreadable")],
+    ])("tells the other tabs, and that nobody confirmed it, when %s", async (_what, lost) => {
+      await expect(
+        answering(vi.fn().mockRejectedValue(lost)).switchOrganization(elsewhere),
+      ).rejects.toBe(lost);
+
+      expect(localStorage.getItem(MARK)).not.toBeNull();
+      expect(isReplacementUnconfirmed()).toBe(true);
+    });
   });
 
   describe("when the cookie the sign-out left with opens nothing any more", () => {

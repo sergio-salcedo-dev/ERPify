@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
-import { DepartureReason } from "@/context/shared/navigation/application/departure";
+import {
+  DepartureReason,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 
@@ -35,7 +39,8 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
  * Blanking the app is only safe because the bounce is bounded, and it is bounded twice over: an
  * ignored navigation releases the claim and this lifts, and the transport stops re-claiming after
  * two give-ups, so a navigable that drops navigations cannot cycle the app blank/usable for ever.
- * The sign-in link is the third — a bound the user holds rather than one they wait out.
+ * The sign-in link is the third — a bound the user holds rather than one they wait out. It leads to the sign-in page
+ * within this document, so arriving there ends the departure: the page it was leaving for is the one on screen.
  *
  * It reads the departure REASON, not merely that one is in flight. A sign-out is a departure too
  * and must not raise this: the user asked to leave, the layout owns that interaction's feedback,
@@ -44,7 +49,12 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNode }>) {
   const t = useTranslations("auth");
   const expiring = useDeparture() === DepartureReason.SESSION_EXPIRED;
+  const isAtSignIn = usePathname() === Routes.LOGIN;
   const curtain = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (expiring && isAtSignIn) releaseDeparture();
+  }, [expiring, isAtSignIn]);
 
   useEffect(() => {
     if (!expiring) return;
