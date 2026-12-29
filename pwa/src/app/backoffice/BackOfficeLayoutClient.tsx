@@ -57,26 +57,24 @@ import {
   currentDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { cn } from "@/components/cn";
+import { NotSignedOut, whyNotSignedOut } from "@/context/shared/access/application/whyNotSignedOut";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 
 const SIDEBAR_STORAGE_KEY = "erpify:sidebar-open";
 
-// How long sign-out waits for the server to confirm it before saying that it did not. Handed to the
-// transport too, which bounds each request; what is this component's to decide is the NUMBER, how
-// long *this* interaction is willing to wait.
+// How long the server is given to confirm a sign-out, from the moment the sign-out has its turn. The transport and the
+// repository hold it; what is this component's to decide is the NUMBER.
 const SIGN_OUT_BUDGET_MS = 3_000;
 
-function rejectAfterMs(ms: number): { elapsed: Promise<never>; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout>;
-  const elapsed = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("Nobody confirmed the sign-out in time.")), ms);
-  });
-  return { elapsed, cancel: () => clearTimeout(timer) };
-}
+// The server's budget is spent by then, so a sign-out still unsettled is one that waits for its turn.
+const SIGN_OUT_WAITS_AFTER_MS = SIGN_OUT_BUDGET_MS + 500;
 
 /**
- * Where the sign-out interaction is. `leaving` is the in-flight window. `unconfirmed` is the server
- * not having said that the session is over, so the page stays and says so. The other three are the
+ * Where the sign-out interaction is. `leaving` is the in-flight window, and `waiting` the same window
+ * once it is known to wait for another change of the session, which can take as long as that change takes. In
+ * `unconfirmed`, `busy`, `not-by-the-server` and `codes-unread` nobody said that the session is over, so the page stays
+ * and says so, each with what the person can do about it. The other three are the
  * ways a confirmed sign-out can end with the user still here. They stay distinct because their BEHAVIOUR differs —
  * `superseded` must not release a departure it never won, and must not raise a toast under the
  * expiry curtain — not because they are different things to SAY. What the user is told is one
@@ -85,7 +83,8 @@ function rejectAfterMs(ms: number): { elapsed: Promise<never>; cancel: () => voi
 const SignOut = {
   IDLE: "idle",
   LEAVING: "leaving",
-  UNCONFIRMED: "unconfirmed",
+  WAITING: "waiting",
+  ...NotSignedOut,
   REFUSED: "refused",
   STALLED: "stalled",
   SUPERSEDED: "superseded",
@@ -106,8 +105,8 @@ type SignOut = (typeof SignOut)[keyof typeof SignOut];
  * of the session before any navigation. "Try again" is safe, because a repeat sign-out finds no
  * session to end and still leaves.
  *
- * `unconfirmed` has a sentence of its own, because there the session may be alive and walking away
- * from a shared computer is what must not happen.
+ * The states where the session may be alive have a sentence each, because there walking away from a shared computer is
+ * what must not happen, and what helps differs: the connection, the change in front, the server, the codes on the page.
  *
  * Emptying a live region announces NOTHING — a `role="status"` speaks on insertion — so every
  * state that ends the window carries a message. Falling back to "" is what made the recovery path
@@ -119,7 +118,11 @@ function useSignOutMessages(): Record<SignOut, string> {
   return {
     [SignOut.IDLE]: "",
     [SignOut.LEAVING]: t("signOut.leaving"),
+    [SignOut.WAITING]: t("signOut.waiting"),
     [SignOut.UNCONFIRMED]: t("signOut.unconfirmed"),
+    [SignOut.BUSY]: t("signOut.busy"),
+    [SignOut.NOT_BY_THE_SERVER]: t("signOut.notByTheServer"),
+    [SignOut.CODES_UNREAD]: t("signOut.codesUnread"),
     [SignOut.REFUSED]: unfinished,
     [SignOut.STALLED]: unfinished,
     [SignOut.SUPERSEDED]: unfinished,
@@ -282,7 +285,8 @@ export default function BackOfficeLayoutClient({
   // Sign-out is in flight. State rather than a ref because the click closes the menu, so a
   // second attempt needs it reopened — an asynchronous gap a re-render always wins.
   const [signOut, setSignOut] = useState<SignOut>(SignOut.IDLE);
-  const isLeaving = signOut === SignOut.LEAVING;
+  const isWaiting = signOut === SignOut.WAITING;
+  const isLeaving = signOut === SignOut.LEAVING || isWaiting;
   // A failure is an action error, so it is `assertive` per DESIGN.md and — unlike the busy
   // window, whose sighted affordance is the relabelled entry — it is VISIBLE. Every surface
   // but the expanded sidebar closes over that entry on activation, and on the sidebar a
@@ -292,11 +296,7 @@ export default function BackOfficeLayoutClient({
   // rendered `sr-only` and `polite`, so the only person who learned the sign-out had not happened
   // was one using a screen reader. That was defensible while the report meant "someone else is
   // leaving with the document" — it is not, now that it arrives only once nobody left.
-  const isSignOutFailure =
-    signOut === SignOut.UNCONFIRMED ||
-    signOut === SignOut.REFUSED ||
-    signOut === SignOut.STALLED ||
-    signOut === SignOut.SUPERSEDED;
+  const isSignOutFailure = signOut !== SignOut.IDLE && !isLeaving;
 
   const handleNavigation = (path: string, action?: NavAction) => {
     // Read before closing: this is the only signal, once the Sheet is shut, of whether it WAS
@@ -308,7 +308,7 @@ export default function BackOfficeLayoutClient({
       // A second click POSTs a second revoke against a session the first one already
       // revoked, and schedules a second navigation behind it. Reachable for as long as the
       // first revoke is outstanding: the click closes the menu, so it needs the menu
-      // reopened, which is exactly the window SIGN_OUT_BUDGET_MS bounds.
+      // reopened.
       if (isLeaving) return;
       if (closingMobileSheet) closingSheetViaNavigationRef.current = true;
       setSignOut(SignOut.LEAVING);
@@ -338,13 +338,12 @@ export default function BackOfficeLayoutClient({
       // redirects to /login before the push to HOME commits. A hard navigation discards all in-memory
       // client state and lands on the public landing.
       //
-      // The budget is raced here AND handed to the transport, and the two are not alternatives. The
-      // transport bound covers a REQUEST; this one covers the OPERATION, which may first wait for a
-      // credential change under way in any tab and may ask twice. Out of budget, the operation goes on:
-      // confirmed late, it clears the session and RequireAuth takes the user out.
-      const budget = rejectAfterMs(SIGN_OUT_BUDGET_MS);
-      void Promise.race([logout(SIGN_OUT_BUDGET_MS), budget.elapsed])
-        .finally(budget.cancel)
+      // It always settles: the wait for its turn has an end, and so has the server's time. So nothing here races it,
+      // and the departure stays claimed until it does, however late: confirmed, it goes to HOME; not confirmed, the
+      // person is still signed in and the page says why.
+      const waits = setTimeout(() => setSignOut(SignOut.WAITING), SIGN_OUT_WAITS_AFTER_MS);
+      void logout(SIGN_OUT_BUDGET_MS)
+        .finally(() => clearTimeout(waits))
         .then(
           () => {
             // Both ways the document can stay are handled, not just the one that raises: a
@@ -388,9 +387,10 @@ export default function BackOfficeLayoutClient({
               // unauthenticated-route guard takes back over.
             });
           },
-          () => {
-            setSignOut(SignOut.UNCONFIRMED);
-            toastNotifier.error(signOutMessages[SignOut.UNCONFIRMED]);
+          (error: unknown) => {
+            const why = whyNotSignedOut(error);
+            setSignOut(why);
+            toastNotifier.error(signOutMessages[why]);
             departure.stay();
           },
         );
@@ -466,11 +466,12 @@ export default function BackOfficeLayoutClient({
     <RequireAuth>
       {/* The only signal that survives the click. Both menus close on activation, so on every
           path but the expanded sidebar the relabelled entry is unmounted before it can say
-          anything — and meanwhile the in-flight guard drops every menu-driven navigation for up
-          to SIGN_OUT_BUDGET_MS. This announces that window to assistive technology, which is the
-          surface that otherwise gets nothing at all. It is `sr-only`, so it states the window
-          without showing it: the sighted affordance is the relabelled entry, which survives on
-          the expanded sidebar and not on the two menus that close over it. It only has to reach
+          anything — and meanwhile the in-flight guard drops every menu-driven navigation. This
+          announces that window to assistive technology, which is the surface that otherwise gets
+          nothing at all. It is `sr-only`, so it states the window without showing it: the sighted
+          affordance is the relabelled entry, which survives on the expanded sidebar and not on the
+          two menus that close over it. A sign-out that waits for its turn can take much longer, and
+          there it is shown. It only has to reach
           the pre-outcome WAIT state — the outcome itself is a toast, which does not depend on
           this guarded subtree still being mounted once it is known.
           `<output>` carries the `status` role natively, so spelling it out would be redundant;
@@ -479,11 +480,14 @@ export default function BackOfficeLayoutClient({
       <output
         aria-live={isSignOutFailure ? "assertive" : "polite"}
         data-testid="bo-layout__leaving-status"
-        className={
-          isSignOutFailure
-            ? "bo-layout__leaving-status border-destructive/30 bg-destructive/10 text-destructive fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
-            : "bo-layout__leaving-status sr-only"
-        }
+        className={cn(
+          "bo-layout__leaving-status",
+          isSignOutFailure || isWaiting
+            ? "fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
+            : "sr-only",
+          isSignOutFailure && "border-destructive/30 bg-destructive/10 text-destructive",
+          isWaiting && "border-border bg-card text-foreground",
+        )}
       >
         {signOutMessages[signOut]}
       </output>

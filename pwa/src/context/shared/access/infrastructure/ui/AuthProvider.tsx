@@ -15,6 +15,8 @@ import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { AuthContext, AuthStatus, type AuthContextValue } from "./AuthContext";
 import { SessionExpiryCurtain } from "./SessionExpiryCurtain";
 import { clearSessionRedeemed } from "../redeemedSession";
+import { onSessionLeftBehind } from "@/context/shared/http-client/infrastructure/sessionTag";
+import { SignOutWaitsForRecoveryCodes } from "../../domain/SignOutWaitsForRecoveryCodes";
 
 const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
 const SESSIONS_REPOSITORY_KEY = "SessionsRepository";
@@ -196,6 +198,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     return probe.session;
   }, [sequencedProbe, applyProbe, winningSession]);
 
+  useEffect(() => onSessionLeftBehind(() => void refresh()), [refresh]);
+
   // A sign-in starts a session of its own, so whatever the previous one was opened by is not its to inherit.
   const login = useCallback((): Promise<Session | null> => {
     clearSessionRedeemed();
@@ -212,10 +216,12 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         setUnavailableAt(null);
       } catch (error) {
         // The browser may still hold a session that works, so the page does not go on as if it had none.
-        telemetry.warn("Failed to revoke the session on sign-out", {
-          scope: apiScope("sessions-revoke-current"),
-          cause: error,
-        });
+        if (!(error instanceof SignOutWaitsForRecoveryCodes)) {
+          telemetry.warn("Failed to revoke the session on sign-out", {
+            scope: apiScope("sessions-revoke-current"),
+            cause: error,
+          });
+        }
         throw error;
       } finally {
         // Again on settling: a probe started while the revoke was in flight read a session

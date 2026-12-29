@@ -115,6 +115,10 @@ final class AcceptUnderAnotherSessionFunctionalTest extends WebTestCase
                 [$invitee->getId()],
             ),
         );
+        // The cookie the browser was left with is theirs.
+        $this->client->request(\Symfony\Component\HttpFoundation\Request::METHOD_GET, '/api/v1/me');
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString(self::INVITEE, (string) $this->client->getResponse()->getContent());
     }
 
     private function accept(string $token): void

@@ -41,6 +41,16 @@ function isInsideWindow(markedAt: number, now: number): boolean {
   return age >= 0 && age <= CREDENTIAL_REPLACEMENT_WINDOW_MS;
 }
 
+function readMarker(): number | null {
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY);
+    const markedAt = raw === null ? Number.NaN : Number(raw);
+    return Number.isFinite(markedAt) ? markedAt : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * True once per marker per document, and only while the marker is recent. A tab acting on a stale
  * marker would turn an unrelated session expiry into a reload instead of the login screen, so
@@ -48,17 +58,21 @@ function isInsideWindow(markedAt: number, now: number): boolean {
  * reloading in a loop.
  */
 export function takeCredentialReplacement(now: number = Date.now()): boolean {
-  let raw: string | null;
-  try {
-    raw = globalThis.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return false;
-  }
-  if (raw === null) return false;
-  const markedAt = Number(raw);
-  if (!Number.isFinite(markedAt)) return false;
+  const markedAt = readMarker();
+  if (markedAt === null) return false;
   if (!isInsideWindow(markedAt, now)) return false;
   if (actedOn === markedAt) return false;
+  actedOn = markedAt;
+  return true;
+}
+
+/**
+ * Whether the credential was replaced after `answeredAt`: a 401 that arrived then was the session before, however long
+ * ago that is by now. It counts as acted on, as {@link takeCredentialReplacement} counts it.
+ */
+export function credentialReplacedSince(answeredAt: number): boolean {
+  const markedAt = readMarker();
+  if (markedAt === null || markedAt < answeredAt) return false;
   actedOn = markedAt;
   return true;
 }

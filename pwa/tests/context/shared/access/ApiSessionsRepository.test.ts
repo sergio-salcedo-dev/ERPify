@@ -77,12 +77,30 @@ describe("ApiSessionsRepository", () => {
       new HttpError({ type: "x", title: "x", status, instance: "i", "correlation-id": "c" });
 
     it("asks once more, with the cookie the browser holds by then", async () => {
-      const post = vi.fn().mockRejectedValueOnce(refused(401)).mockResolvedValue(undefined);
+      vi.useFakeTimers();
+      try {
+        const post = vi
+          .fn()
+          .mockImplementationOnce(() => {
+            vi.advanceTimersByTime(1_000);
+            return Promise.reject(refused(401));
+          })
+          .mockResolvedValue(undefined);
 
-      await new ApiSessionsRepository(httpClient({ post })).revokeCurrent(1_500);
+        await new ApiSessionsRepository(httpClient({ post })).revokeCurrent(1_500);
 
-      expect(post).toHaveBeenCalledTimes(2);
-      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+        // Both share the caller's budget, which says how long the server may take in all.
+        expect(post.mock.calls).toEqual(
+          [1_500, 500].map((timeoutMs) => [
+            API_ENDPOINTS.IDENTITY.SESSIONS_REVOKE_CURRENT,
+            undefined,
+            undefined,
+            { timeoutMs },
+          ]),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("is signed out when that one opens nothing either", async () => {

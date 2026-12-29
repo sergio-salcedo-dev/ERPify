@@ -6,6 +6,8 @@ import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
+import { recoveryCodesWaitToBeRead } from "../application/unreadRecoveryCodes";
+import { SignOutWaitsForRecoveryCodes } from "../domain/SignOutWaitsForRecoveryCodes";
 import { oneSessionChangeAtATime } from "./sessionChange";
 
 type SessionsEnvelope = ApiResponseBody<"iam_my_sessions", 200>;
@@ -53,10 +55,14 @@ export class ApiSessionsRepository implements SessionsRepository {
 
   async revokeCurrent(budgetMs?: number): Promise<void> {
     await oneSessionChangeAtATime(async () => {
+      if (recoveryCodesWaitToBeRead()) throw new SignOutWaitsForRecoveryCodes();
+      // One budget for both questions, counted from its turn: the wait is not the server's delay.
+      const askedAt = Date.now();
       if (await this.endsTheSessionOfTheCookie(budgetMs)) return;
       // The cookie it left with had been replaced, so it goes once more with the one the browser holds now. Refused
       // again, that one opens nothing either, and there is no session left to end.
-      await this.endsTheSessionOfTheCookie(budgetMs);
+      const left = budgetMs === undefined ? undefined : budgetMs - (Date.now() - askedAt);
+      await this.endsTheSessionOfTheCookie(left === undefined ? undefined : Math.max(left, 1));
     });
   }
 

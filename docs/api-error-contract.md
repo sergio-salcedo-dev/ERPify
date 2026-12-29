@@ -762,15 +762,16 @@ The `bank_id` extension is the `context` array, with reserved keys stripped and 
 
 Two processes mint `type`, and until #824 nothing said so. The API mints one per domain failure
 (the table above, plus `ProblemDetailsFactory`'s marker and status defaults). The **client** mints
-three, for failures that never reached a server and therefore have no API problem to carry:
+four, for failures that never reached a server and therefore have no API problem to carry:
 
 | `type`                        | Minted when                                                       | `status` |
 |-------------------------------|--------------------------------------------------------------------|----------|
 | `network-error`               | `fetch` rejected — offline, DNS, CORS, server down. Never sent.     | `0`      |
 | `request-timeout`             | the client aborted its own request. **May have been received and applied.** | `0`      |
+| `session-change-busy`         | a change of session waited too long for another one to end. Never sent. | `0`      |
 | `malformed-response-envelope` | a 2xx body failed its `ResponseGuard`                               | the 2xx  |
 
-The rule: **these three names belong to the client, and the API mints none of them.** No prefix and
+The rule: **these four names belong to the client, and the API mints none of them.** No prefix and
 no registry — a `type` is an opaque category identifier, and prefixing `client:` would read as a URI
 scheme that does not exist while showing up in every `data-problem-type` selector and in the UI.
 
@@ -778,7 +779,7 @@ What makes it worth stating is the collision, not the aesthetics. A 408/504 mark
 `request-timeout` is a plausible next addition here; the moment it exists, a client-minted and a
 server-minted problem are indistinguishable to the `data-problem-type` selectors and to the four
 `switch (problem.type)` sites under `pwa/src/app/backoffice/**`, so a caller picks a recovery action
-from a name that means two different things. Adding a fourth client-minted type means adding it to
+from a name that means two different things. Adding another client-minted type means adding it to
 `pwa/src/context/shared/http-client/domain/HttpClient.ts` with its `ProblemDetails.type` doc comment,
 to this table, and to the error gallery.
 

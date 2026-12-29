@@ -142,14 +142,18 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $good = $jar->get($name);
         $this->assertInstanceOf(BrowserCookie::class, $good);
 
-        $jar->set($left);
-        $this->send(Request::METHOD_GET, self::OF_ANYBODY, $before['sessionTag']);
+        // Refused in one and served in the other, a route that asks for nobody.
+        foreach ([self::OF_ANYBODY => 401, '/api/v1/health' => 200] as $late => $status) {
+            $jar->set($left);
+            $this->send(Request::METHOD_GET, $late, $before['sessionTag']);
 
-        self::assertResponseStatusCodeSame(401);
-        $this->assertNotContains($name, \array_map(
-            static fn (Cookie $cookie): string => $cookie->getName(),
-            $this->client->getResponse()->headers->getCookies(),
-        ));
+            self::assertResponseStatusCodeSame($status);
+            $this->assertNotContains($name, \array_map(
+                static fn (Cookie $cookie): string => $cookie->getName(),
+                $this->client->getResponse()->headers->getCookies(),
+            ), $late);
+        }
+
         $jar->set($good);
         $this->assertSame([$bySwitching ? 'VIEWER' : 'ADMIN'], $this->me()['roles']);
     }

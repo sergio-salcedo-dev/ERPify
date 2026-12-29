@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
@@ -26,6 +26,10 @@ import {
   type EnabledSecondFactor,
   type TotpEnrolment,
 } from "@/context/shared/access/domain/SecondFactor";
+import {
+  recoveryCodesIssued,
+  recoveryCodesRead,
+} from "@/context/shared/access/application/unreadRecoveryCodes";
 import { holdCredentialReplacementReload } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   SECOND_FACTOR_REPOSITORY_KEY,
@@ -125,6 +129,26 @@ export function SecondFactorPanel() {
   // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the codes'
   // acknowledgement once the codes are hidden.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Held from the moment a code is sent, so that a request refused meanwhile cannot take the page away before the codes
+  // it brings are on it; from there on they hold it themselves.
+  const releaseConfirmation = useRef<(() => void) | null>(null);
+  const endConfirmation = useCallback((): void => {
+    releaseConfirmation.current?.();
+    releaseConfirmation.current = null;
+  }, []);
+  const holdForConfirmation = (): void => {
+    endConfirmation();
+    releaseConfirmation.current = holdCredentialReplacementReload();
+  };
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      endConfirmation();
+    };
+  }, [endConfirmation]);
+
   // An act that succeeded replaced the button that opened its dialog, so the focus cannot go back to it.
   const actSucceeded = useRef(false);
 
@@ -176,6 +200,8 @@ export function SecondFactorPanel() {
   };
 
   const handleEnabled = ({ recoveryCodes: codes, accessSuspended }: EnabledSecondFactor): void => {
+    // Whoever left the page meanwhile will not see them, and nothing waits for them any more.
+    if (!isMounted.current) recoveryCodesRead();
     setEnrolment(null);
     clearNotices();
     setSignedOut(accessSuspended);
@@ -210,6 +236,7 @@ export function SecondFactorPanel() {
       return (
         <RecoveryCodesNotice
           codes={recoveryCodes}
+          onShown={endConfirmation}
           onAcknowledge={() => {
             setRecoveryCodes(null);
             headingRef.current?.focus();
@@ -222,7 +249,9 @@ export function SecondFactorPanel() {
       return (
         <EnrolmentStep
           enrolment={enrolment}
+          onSent={holdForConfirmation}
           onEnabled={handleEnabled}
+          onFailed={endConfirmation}
           onUnreadable={handleActivationUnreadable}
           onProblem={handleEnrolmentProblem}
           onCancel={() => setEnrolment(null)}
@@ -382,13 +411,17 @@ export function SecondFactorPanel() {
  */
 function EnrolmentStep({
   enrolment,
+  onSent,
   onEnabled,
+  onFailed,
   onUnreadable,
   onProblem,
   onCancel,
 }: Readonly<{
   enrolment: TotpEnrolment;
+  onSent: () => void;
   onEnabled: (enabled: EnabledSecondFactor) => void;
+  onFailed: () => void;
   onUnreadable: () => void;
   onProblem: (problem: ProblemDetails) => void;
   onCancel: () => void;
@@ -408,9 +441,11 @@ function EnrolmentStep({
   } = useZodForm<SecondStepCodeFormValues>(SecondStepCodeSchema, { defaultValues: { code: "" } });
 
   const confirm = handleSubmit(async ({ code }) => {
+    onSent();
     try {
       onEnabled(await secondFactors().confirm(code));
     } catch (error) {
+      onFailed();
       if (error instanceof SecondFactorActivationUnreadable) {
         onUnreadable();
         return;
@@ -564,23 +599,27 @@ function SecretRow({
  */
 function RecoveryCodesNotice({
   codes,
+  onShown,
   onAcknowledge,
-}: Readonly<{ codes: readonly string[]; onAcknowledge: () => void }>) {
+}: Readonly<{ codes: readonly string[]; onShown: () => void; onAcknowledge: () => void }>) {
   const t = useTranslations("profile");
   // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
   // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
-  // one — held until they are acknowledged — and leaving the page asks first.
+  // one — held until they are acknowledged — a sign-out stops, and leaving the page asks first.
   useEffect(() => {
     const release = holdCredentialReplacementReload();
+    recoveryCodesIssued();
+    onShown();
     const warn = (event: BeforeUnloadEvent): void => {
       event.preventDefault();
     };
     globalThis.addEventListener("beforeunload", warn);
     return () => {
       globalThis.removeEventListener("beforeunload", warn);
+      recoveryCodesRead();
       release();
     };
-  }, []);
+  }, [onShown]);
 
   return (
     <div

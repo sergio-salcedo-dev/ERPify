@@ -70,7 +70,10 @@ export interface AuthContextValue {
    * not confirm it: the browser may still hold a live session, and on a shared computer a page that
    * says "signed out" over one hands it to whoever comes next.
    *
-   * `budgetMs` caps how long each request of it may take.
+   * It always settles, so a caller needs no clock of its own: the wait for another change of session ends by itself, and
+   * so does every request. `whyNotSignedOut()` tells the reasons for a rejection apart.
+   *
+   * `budgetMs` caps how long the server may take, counted from the moment any other change of session is over.
    */
   logout: (budgetMs?: number) => Promise<void>;
   /**

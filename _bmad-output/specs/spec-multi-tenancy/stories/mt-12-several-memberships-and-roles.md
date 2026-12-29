@@ -122,10 +122,16 @@ Built as sections 3, 4 and 5 say, with what each review left to it closed. Where
 - **Confirming a second factor while suspended** answers 200 with the codes and `reason: access-suspended`; the page shows them and the way to sign in.
 - **The reload after the 409 drops the query** and waits while a credential shown once is on the screen.
 - **The session cookie leaves only in the answer of a request that opened, moved or ended a session on purpose**
-  (`SessionCookieLeavesOnPurpose`), and the realtime cookie is taken away by the same rule, or by the 401 of a session that ended. A
-  request sent beside a switch or a password change is answered after it, and the cookie it brought took the place of the good one.
+  (`SessionCookieLeavesOnPurpose`), and the realtime cookie is taken away by the same rule, by the 401 of a session that ended, or
+  when the firewall drops an identity, whatever the answer. A request sent beside a switch or a password change is answered after
+  it, and the cookie it brought took the place of the good one. What remains is the realtime one: such a late answer can still take
+  the new one away, and the page asks for it again when the hub refuses it. Dropping it only with a refusal was tried and is wrong:
+  the identity is dropped once, and under a public answer nobody would take the cookie of somebody deactivated afterwards.
 - **Signing out says so only when the server confirmed it**, waits for a pending change of session (`sessionChange.ts`) and is asked
-  again once after a 401.
+  again once after a 401. The wait ends by itself after 35 s, having sent nothing; the server's 3 s count from its turn.
+- **Recovery codes nobody has saved stop the sign-out** of that page: it says that the session is still open and why. They are held
+  from the moment the code is sent, so no refused request takes the page away before they show.
+- **A page of a credential never leaves because of the session the browser had**: it forgets the tag and asks who is signed in.
 - **`choice_owed` is a column of the session**, and a session that owes the choice is no sign of where the person works.
   "Last" is the last session opened, not the last used.
 - The switch answers `membership-not-found` too when the session ended while it waited for it.
@@ -164,6 +170,15 @@ Built as sections 3, 4 and 5 say, with what each review left to it closed. Where
 | the public routes left out of the tag guard | 3 functional tests and the pinned list |
 | the organization left, when the session was another person's | the listener's test, and those of the acceptance, the reset and the recovery |
 | the lock around one change of session; the second question of a sign-out | `sessionChange.test.ts`, `ApiSessionsRepository.test.ts` |
+| the listener that holds the session cookie back | a late 401 and a late health check, after a switch and after a password change |
+| the sign-in saying that it changes the session | acceptance, reset and redemption, by the `GET /me` they end with, and 4 cases more |
+| a change of session that does not say so | `SessionChangeDeclarationGateTest` |
+| the realtime cookie taken by what is declared; by a dropped identity | 3 tests; 4 cases of `RealtimeCookieEndsWithTheSessionFunctionalTest` |
+| the bounce of an expired session waiting for the codes; for a change on its way | `FetchHttpClient.test.ts`; `secondFactorPanel.test.tsx`, `sessionChange.test.ts` |
+| `logout()` rejecting when nobody confirmed | 2 tests of `AuthProvider.test.tsx` |
+| the layout staying when `logout()` rejects; waiting for a late confirmation | 5 cases and 1 of `backOfficeLayoutClient.test.tsx` |
+| the end of the wait for its turn; the codes stopping the sign-out; one repository without its turn | `sessionChange.test.ts` |
+| the pages of a credential left alone; asking who is signed in | 7 cases of `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx` |
 
 `RevokeAllSessions` without its hold on the person stays green: the ordered lock of the rows is enough alone.
 
@@ -176,7 +191,8 @@ that was admitted before the sign-out and finishes after it still opens a sessio
 
 Blind Hunter, Edge Case Hunter, Acceptance Auditor and an adversarial pass, launched by the coordinating session and not by the
 author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
-Their 13 findings are applied in the same pull request.
+Their 13 findings are applied in the same pull request. A second read of that round, at 025eef28, found nothing grave or major
+and 13 minor points, applied there too.
 
 ## Intent
 

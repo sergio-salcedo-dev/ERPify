@@ -39,6 +39,8 @@ import {
   markSessionRedeemed,
 } from "@/context/shared/access/infrastructure/redeemedSession";
 
+import { askWhoIsSignedIn } from "@/context/shared/http-client/infrastructure/sessionTag";
+
 function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("missing provider");
@@ -232,6 +234,17 @@ describe("AuthProvider", () => {
     });
 
     expect(result.current.status).toBe(AuthStatus.UNAUTHENTICATED);
+  });
+
+  it("asks who is signed in again when the page learns that the session it knew is gone", async () => {
+    me.mockResolvedValueOnce(ADMIN);
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+
+    me.mockResolvedValueOnce({ ...ADMIN, email: "other@erpify.dev" });
+    act(() => askWhoIsSignedIn());
+
+    await waitFor(() => expect(result.current.session?.user.email).toBe("other@erpify.dev"));
   });
 
   it("logout() clears the unavailable verdict", async () => {

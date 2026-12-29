@@ -776,6 +776,29 @@ describe("FetchHttpClient", () => {
         expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
       });
 
+      it("loads the page again, not the login screen, for a 401 that came before the replacement", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          respond401();
+          const client = await freshClient();
+          const { holdCredentialReplacementReload, markCredentialReplaced } =
+            await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+          const release = holdCredentialReplacementReload();
+
+          await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+          await vi.advanceTimersByTimeAsync(1_000);
+          markCredentialReplaced();
+          // However long the codes take to be written down.
+          await vi.advanceTimersByTimeAsync(120_000);
+          expect(replace).not.toHaveBeenCalled();
+          release();
+
+          expect(replace.mock.calls).toEqual([["/backoffice/banks?page=2"]]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it("bounces a 401 that arrives after the replacement window once the surface lets go of the page", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {

@@ -17,10 +17,13 @@ use Symfony\Component\Security\Http\Event\TokenDeauthenticatedEvent;
  *
  * A request that set out to change the session does ({@see SessionCookieLeavesOnPurpose}), and so does a refusal of one
  * that had ended. An answer that merely arrives late, to a request the session was replaced under, does not: the
- * browser may hold the cookie of the new one by then. Such a refusal cannot be told from any other, and costs the page
- * one more request: it asks for the cookie again when the hub refuses it. Two endings leave the native session in place
- * and are listened to by name: the firewall dropping an identity that changed or is gone, and a registry session
- * evicted by another request.
+ * browser may hold the cookie of the new one by then. Two endings leave the native session in place and are listened to
+ * by name: the firewall dropping an identity that changed or is gone, and a registry session that another request
+ * evicted.
+ *
+ * A refusal, or an identity dropped, that is answered late cannot be told from any other, and may take the new cookie
+ * too: the page asks for it again when the hub refuses it. An identity is dropped whatever the answer is, because it
+ * happens once: left for a refusal to come, somebody deactivated would keep the cookie until it expired.
  */
 final readonly class RealtimeCookieListener
 {

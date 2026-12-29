@@ -22,7 +22,21 @@ export function currentSessionTag(): string | null {
   return sessionTag;
 }
 
-/** Test seam: module state outlives a test. */
+/** The next request says nothing about a session, so it is answered for the one the browser holds. */
 export function forgetSessionTag(): void {
   sessionTag = null;
+}
+
+const askers = new Set<() => void>();
+
+/** Calls `ask` when this page learns that the session it knew is not the browser's any more, and stays on screen. */
+export function onSessionLeftBehind(ask: () => void): () => void {
+  askers.add(ask);
+  return () => void askers.delete(ask);
+}
+
+/** For a page that goes on whoever is signed in: it forgets the session it knew and asks who there is now. */
+export function askWhoIsSignedIn(): void {
+  forgetSessionTag();
+  askers.forEach((ask) => ask());
 }

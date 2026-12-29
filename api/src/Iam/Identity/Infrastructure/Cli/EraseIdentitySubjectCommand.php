@@ -230,17 +230,22 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             return Command::FAILURE;
         }
 
-        if (!$result->erasedAnything()) {
-            $io->warning(\sprintf(
-                'Nothing to erase — none of these was left for the subject: %s.',
-                $this->categories(),
-            ));
-
-            return Command::SUCCESS;
-        }
-
-        $io->success(\sprintf('Erased subject %s (%s).', $userId, $this->report($result)));
+        $this->reportErasure($io, $userId, $result);
 
         return Command::SUCCESS;
+    }
+
+    private function reportErasure(SymfonyStyle $io, string $userId, FulfilIdentityErasureResult $result): void
+    {
+        if ($result->erasedAnything()) {
+            $io->success(\sprintf('Erased subject %s (%s).', $userId, $this->report($result)));
+
+            return;
+        }
+
+        $io->warning(\sprintf(
+            'Nothing to erase — none of these was left for the subject: %s.',
+            $this->categories(),
+        ));
     }
 }

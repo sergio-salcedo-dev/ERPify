@@ -112,6 +112,38 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     },
   );
 
+  // Their token is nowhere but in the page, and the language can be changed on each of them.
+  it.each([
+    ["/accept-invitation", 409],
+    ["/reset-password", 409],
+    ["/recovery", 409],
+    ["/login", 409],
+    ["/accept-invitation", 401],
+    ["/reset-password", 401],
+    ["/recovery", 401],
+  ])(
+    "keeps %s when saving the language is refused with %i, and asks who is there",
+    async (page, status) => {
+      vi.stubGlobal("location", { pathname: page, search: "", replace });
+      const { client, rememberSessionTag, currentSessionTag, onSessionLeftBehind } = await fresh();
+      const { ApiUserPreferencesRepository } =
+        await import("@/context/shared/preferences/infrastructure/ApiUserPreferencesRepository");
+      const ask = vi.fn();
+      onSessionLeftBehind(ask);
+      rememberSessionTag("0123456789abcdef");
+      const answer = status === 409 ? STALE : { ...STALE, type: "unauthenticated", status };
+      fetchMock.mockResolvedValueOnce(Response.json(answer, { status }));
+
+      await expect(
+        new ApiUserPreferencesRepository(client).save({ language: "es" }),
+      ).rejects.toBeDefined();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(currentSessionTag()).toBeNull();
+    },
+  );
+
   it.each(["get", "delete", "download"] as const)(
     "loads the page again, once, when a %s is refused as stale",
     async (verb) => {

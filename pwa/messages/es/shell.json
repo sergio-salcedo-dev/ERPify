@@ -31,7 +31,11 @@
   "signOut": {
     "leaving": "Cerrando sesión…",
     "unfinished": "No se ha completado el cierre de sesión. Inténtalo de nuevo.",
-    "unconfirmed": "No hemos podido confirmar el cierre de sesión, así que puede que tu sesión siga abierta en este ordenador. Comprueba la conexión y vuelve a cerrar sesión antes de dejarlo."
+    "unconfirmed": "No hemos podido confirmar el cierre de sesión, así que puede que tu sesión siga abierta en este ordenador. Comprueba la conexión y vuelve a cerrar sesión antes de dejarlo.",
+    "waiting": "Cerraremos la sesión en cuanto termine otro cambio en tu cuenta. Espera, por favor…",
+    "busy": "Tu sesión sigue abierta: hay otro cambio en tu cuenta sin terminar. Vuelve a cerrar sesión en un momento.",
+    "notByTheServer": "El servidor no ha podido cerrar la sesión, así que puede que siga abierta en este ordenador. Espera un momento y vuelve a cerrar sesión antes de dejarlo.",
+    "codesUnread": "Tu sesión sigue abierta, porque tus nuevos códigos de recuperación solo se muestran una vez. Guárdalos en la página de tu perfil, confírmalo ahí y después cierra sesión."
   },
   "recovery": {
     "label": "Recuperación de la cuenta",
