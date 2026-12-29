@@ -154,7 +154,10 @@ final readonly class SeededDocuments
             ),
         );
         $storage->promote($scope);
-        $this->service(DocumentRepository::class)->markPromoted($this->service(TenantContext::class)->organizationId(), $document->documentId());
+        $this->service(DocumentRepository::class)->markPromoted(
+            $this->service(TenantContext::class)->organizationId(),
+            $document->documentId(),
+        );
         $this->service(Connection::class)->executeStatement(
             'UPDATE document SET state = :state WHERE id = CAST(:id AS uuid)',
             ['state' => $state->value, 'id' => $document->documentId()],

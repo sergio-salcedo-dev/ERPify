@@ -162,7 +162,10 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     public function theExpirySweepLogsALeaseItCouldNotTakeBackAndLeavesTheRowForTheNextTick(): void
     {
         $id = $this->fileScannableDocument('lapsed during an outage of the database');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->lapseTheLease($id);
         $expiry = new ExpireScanLeases(
             $this->faulting('returnToReceived'),

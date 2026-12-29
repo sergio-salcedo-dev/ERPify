@@ -98,7 +98,10 @@ final readonly class EraseDocumentController
 
         $this->eraseDocument->erase($id, $request->reason, $actorId);
 
-        $document = $this->documents->findById($this->tenant->organizationId(), $id) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $id,
+        ) ?? throw DocumentNotFound::create();
 
         return $this->resourceResponder->respond($this->mapper->toReceipt($document));
     }

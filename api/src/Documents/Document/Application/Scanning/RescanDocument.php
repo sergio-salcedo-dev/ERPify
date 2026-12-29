@@ -72,7 +72,10 @@ final readonly class RescanDocument
         Uuid::ensure($operatorId);
 
         $documentId = \strtolower($documentId);
-        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::ScanFailed !== $document->state()) {
             throw DocumentNotRescannable::create();

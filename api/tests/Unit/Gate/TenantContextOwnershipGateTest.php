@@ -51,9 +51,9 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
-        'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document whose object it deleted',
-        'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document whose derivatives it releases',
-        'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the document or the upload intent that holds the scope of a ledger entry',
+        'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document it cleans up',
+        'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document it releases',
+        'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the row that holds the scope of a ledger entry',
         'Documents/Document/Application/Scanning/ExpireScanLeases.php' => 'the document whose lease lapsed',
         'Documents/Document/Application/Scanning/ScanDueDocuments.php' => 'the document that is due',
         'Documents/Document/Application/Scanning/SweepCappedDocuments.php' => 'the document that spent its attempts',
@@ -78,9 +78,19 @@ final class TenantContextOwnershipGateTest extends TestCase
      */
     private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
         'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
-        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentCustodyRepository.php' => ['__construct', 'anonymiseActor'],
-        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentRepository.php' => ['__construct', 'anonymiseUploader'],
-        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineUploadIntentRepository.php' => ['__construct', 'countLiveStreaming', 'anonymiseActor'],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentCustodyRepository.php' => [
+            '__construct',
+            'anonymiseActor',
+        ],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentRepository.php' => [
+            '__construct',
+            'anonymiseUploader',
+        ],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineUploadIntentRepository.php' => [
+            '__construct',
+            'countLiveStreaming',
+            'anonymiseActor',
+        ],
         'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
     ];

@@ -176,9 +176,18 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
             8,
         );
 
-        $this->assertTrue($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()), 'the first claim wins');
-        $this->assertFalse($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()), 'a second claim finds it promoted');
-        $this->assertFalse($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, Uuid::generate()), 'an absent row is never claimed');
+        $this->assertTrue(
+            $promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()),
+            'the first claim wins',
+        );
+        $this->assertFalse(
+            $promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()),
+            'a second claim finds it promoted',
+        );
+        $this->assertFalse(
+            $promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, Uuid::generate()),
+            'an absent row is never claimed',
+        );
     }
 
     public function testOneIntentThatCannotBeReapedDoesNotStopTheBatch(): void
@@ -187,17 +196,7 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
         $healthy = $this->plantIntent(Uuid::generate(), UploadIntentState::Expired);
         $storage = (new ScriptedDocumentStorage($this->storage()))->failDeleteFor($poisoned->scopeId);
 
-        (new ReapUploadIntents(
-            $this->service(UploadIntentRepository::class),
-            $this->service(UploadBacklog::class),
-            $this->service(DocumentRepository::class),
-            $this->service(Keystore::class),
-            $storage,
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->reap(10_000);
+        $this->reaper($storage)->reap(10_000);
 
         $this->assertFalse($this->rowOf($healthy), 'the intent behind the poisoned one is reaped');
         $this->assertSame('aborted-upload', $this->keyStateOf($healthy->scopeId));
@@ -234,17 +233,7 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
             ->failDeleteFor($second->scopeId)
         ;
 
-        $reaped = (new ReapUploadIntents(
-            $this->service(UploadIntentRepository::class),
-            $this->service(UploadBacklog::class),
-            $this->service(DocumentRepository::class),
-            $this->service(Keystore::class),
-            $storage,
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->reap(1);
+        $reaped = $this->reaper($storage)->reap(1);
 
         $this->assertSame(1, $reaped);
         $this->assertFalse($this->rowOf($healthy), 'the intent behind two failing ones is reaped');
@@ -295,17 +284,7 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
             $planted[] = $this->plantIntent(Uuid::generate(), UploadIntentState::Expired);
         }
 
-        $reaped = (new ReapUploadIntents(
-            $this->service(UploadIntentRepository::class),
-            $this->service(UploadBacklog::class),
-            $this->service(DocumentRepository::class),
-            $this->service(Keystore::class),
-            (new ScriptedDocumentStorage($this->storage()))->failEveryDelete(),
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->reap(100);
+        $reaped = $this->reaper((new ScriptedDocumentStorage($this->storage()))->failEveryDelete())->reap(100);
 
         $this->assertSame(0, $reaped);
         $this->assertSame(5, $this->logged('could not be reaped'));
@@ -428,6 +407,21 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
     private function storage(): DocumentStorage
     {
         return $this->service(DocumentStorage::class);
+    }
+
+    private function reaper(DocumentStorage $storage): ReapUploadIntents
+    {
+        return new ReapUploadIntents(
+            $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
+            $this->service(DocumentRepository::class),
+            $this->service(Keystore::class),
+            $storage,
+            $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
+            $this->logger(),
+        );
     }
 
     private function rollForward(DocumentStorage $storage): RollForwardPromotions

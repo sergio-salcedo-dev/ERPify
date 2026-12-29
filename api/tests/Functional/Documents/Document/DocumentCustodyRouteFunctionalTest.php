@@ -409,7 +409,13 @@ final class DocumentCustodyRouteFunctionalTest extends WebTestCase
         $this->connection()->executeStatement(
             'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
             . "VALUES (:id, :organization, :document, :seq, 'received', :actor, NOW())",
-            ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId, 'seq' => $seq, 'actor' => Uuid::generate()],
+            [
+                'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'document' => $documentId,
+                'seq' => $seq,
+                'actor' => Uuid::generate(),
+            ],
         );
     }
 

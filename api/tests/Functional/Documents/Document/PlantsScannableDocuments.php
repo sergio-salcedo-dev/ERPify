@@ -154,7 +154,10 @@ trait PlantsScannableDocuments
      */
     private function flipAByteOfTheFinalObject(string $documentId, ?int $fromTheEnd = null): void
     {
-        $scope = $this->connection()->fetchOne('SELECT scope_id FROM document WHERE id = CAST(:id AS UUID)', ['id' => $documentId]);
+        $scope = $this->connection()->fetchOne(
+            'SELECT scope_id FROM document WHERE id = CAST(:id AS UUID)',
+            ['id' => $documentId],
+        );
         $this->assertIsString($scope);
         $root = self::getContainer()->getParameter('erpify.documents.storage_root');
         $this->assertIsString($root);

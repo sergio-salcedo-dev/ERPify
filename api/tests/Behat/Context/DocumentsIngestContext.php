@@ -59,11 +59,13 @@ final class DocumentsIngestContext extends AbstractContext implements Context
         $scope = Uuid::generate();
 
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
-            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) '
+            . 'ON CONFLICT DO NOTHING',
             ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
-            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, '
+            . 'size_bytes, next_scan_at, '
             . 'created_at, updated_at) '
             . 'VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, NOW(), NOW(), NOW())',
             [
@@ -102,7 +104,9 @@ final class DocumentsIngestContext extends AbstractContext implements Context
     public function theUploadReaperRuns(): void
     {
         /** @var list<array{id: string, scope_id: string}> $rows */
-        $rows = OwnerConnection::beside($this->entityManager->getConnection())->fetchAllAssociative('SELECT id, scope_id FROM upload_intent');
+        $rows = OwnerConnection::beside($this->entityManager->getConnection())->fetchAllAssociative(
+            'SELECT id, scope_id FROM upload_intent',
+        );
         $this->beforeReaping = \array_column($rows, 'scope_id', 'id');
 
         $this->reaper->reap(500);

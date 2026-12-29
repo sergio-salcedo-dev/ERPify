@@ -57,6 +57,16 @@ final class OwnerConnection
     }
 
     /**
+     * Rebuilds tables and their indexes without the rows earlier tests rolled back. They stay in the files until a
+     * vacuum, and the planner prices an index by its pages, so a plan would depend on how often the suite has run.
+     */
+    public static function compact(Connection $application, string ...$tables): void
+    {
+        $owner = self::beside($application);
+        $owner->executeStatement('VACUUM (FULL) ' . \implode(', ', $tables));
+    }
+
+    /**
      * Refreshes the planner's statistics of a table with the rows the application's open transaction wrote, which no
      * other session sees. The privilege it needs is one no statement of the application uses, so it is granted here
      * and taken back.
@@ -75,7 +85,10 @@ final class OwnerConnection
         try {
             // A transaction that has already read the table holds its lock and does not look at the grant again, and
             // ANALYZE then skips the table with a warning nobody sees. A lock it does not hold makes it look.
-            $application->executeStatement(\sprintf('LOCK TABLE %s IN SHARE UPDATE EXCLUSIVE MODE', $table));
+            if ($application->isTransactionActive()) {
+                $application->executeStatement(\sprintf('LOCK TABLE %s IN SHARE UPDATE EXCLUSIVE MODE', $table));
+            }
+
             $application->executeStatement('ANALYZE ' . $table);
         } finally {
             $owner->executeStatement(\sprintf('REVOKE MAINTAIN ON %s FROM %s', $table, $role));

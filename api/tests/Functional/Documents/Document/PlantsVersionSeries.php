@@ -47,8 +47,10 @@ trait PlantsVersionSeries
         }
 
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
-            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, CAST(:predecessor AS UUID), '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, '
+            . 'digest, size_bytes, '
+            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, CAST(:predecessor '
+            . 'AS UUID), '
             . ':uploader, :state, :digest, 10, NOW(), '
             . "date_trunc('second', NOW() AT TIME ZONE 'UTC') - make_interval(secs => :age), NOW())",
             [

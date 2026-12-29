@@ -7,9 +7,9 @@ namespace Erpify\Documents\Document\Domain\Erasure;
 use Erpify\Documents\Document\Domain\OwnedRow;
 
 /**
- * What the derivative sweeps ask of every organization's documents at once: which `Erased` rows still owe a release, and
- * whether a document still accounts for its derivatives. Reads only. A row it names is a candidate: the statement that
- * marks it runs for its organization and decides again.
+ * What the derivative sweeps ask of every organization's documents at once: which `Erased` rows still owe a release,
+ * and whether a document still accounts for its derivatives. Reads only. A row it names is a candidate: the statement
+ * that marks it runs for its organization and decides again.
  */
 interface DerivativeReleaseBacklog
 {

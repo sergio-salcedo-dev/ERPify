@@ -9,8 +9,8 @@ use Doctrine\ORM\Tools\ToolEvents;
 use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener;
 
 /**
- * Keeps the foreign key from `upload_intent` to `organization`, which no association derives because the organization is
- * referenced by id. An upload whose organization is gone could be neither finished nor reaped.
+ * Keeps the foreign key from `upload_intent` to `organization`, which no association derives because the organization
+ * is referenced by id. An upload whose organization is gone could be neither finished nor reaped.
  */
 #[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
 final class UploadIntentOrganizationForeignKeySchemaListener extends InjectedForeignKeySchemaListener

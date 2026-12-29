@@ -15,8 +15,8 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 interface DocumentListingRepository
 {
     /**
-     * A keyset page of the organization's documents, newest first by default (`createdAt` descending, the id as the tie-break), with the
-     * `state` filter. Erased documents are listed.
+     * A keyset page of the organization's documents, newest first by default (`createdAt` descending, the id as the
+     * tie-break), with the `state` filter. Erased documents are listed.
      *
      * @return Page<DocumentListRow>
      */

@@ -240,7 +240,8 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return list<DbalDocumentCustodyActorPersonReferences|DbalDocumentUploaderPersonReferences|DbalUploadIntentActorPersonReferences>
+     * @return
+     * list<DbalDocumentCustodyActorPersonReferences|DbalDocumentUploaderPersonReferences|DbalUploadIntentActorPersonReferences>
      */
     private function personReferences(): array
     {
@@ -253,7 +254,10 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
 
     private function claimAndRecord(string $organizationId, string $documentId): bool
     {
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($organizationId, $documentId));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim($organizationId, $documentId),
+        );
         $this->service(AppendCustody::class)->append($documentId, CustodyEvent::ScanClaimed, null);
 
         return true;

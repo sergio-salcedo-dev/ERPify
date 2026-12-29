@@ -80,7 +80,8 @@ final readonly class DbalDocumentErasures implements DocumentErasures
 
         return 1 === $this->connection->executeStatement(
             'UPDATE document SET object_deleted_at = NOW() '
-            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state = :erased AND object_deleted_at IS NULL',
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state = :erased AND '
+            . 'object_deleted_at IS NULL',
             [
                 'id' => \strtolower($documentId),
                 'organization_id' => $organizationId,

@@ -208,7 +208,14 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 
         $this->assertCommitRefused(VersionSlotTaken::class, $first);
 
-        $this->assertTrue($this->service(DocumentScanLeases::class)->settle(FixedTenantContext::ORGANIZATION_ID, $child, 1, DocumentState::Quarantined));
+        $this->assertTrue(
+            $this->service(DocumentScanLeases::class)->settle(
+                FixedTenantContext::ORGANIZATION_ID,
+                $child,
+                1,
+                DocumentState::Quarantined,
+            ),
+        );
 
         $this->assertSame($first, $this->commitVersion($this->streamingVersionOf($first))->predecessorId());
     }
@@ -309,8 +316,14 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $this->application()->beginTransaction();
 
         try {
-            $this->assertThrows(LogicException::class, static fn () => $slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first));
-            $this->assertThrows(LogicException::class, static fn () => $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first));
+            $this->assertThrows(
+                LogicException::class,
+                static fn () => $slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            );
+            $this->assertThrows(
+                LogicException::class,
+                static fn () => $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            );
         } finally {
             $this->application()->rollBack();
         }
@@ -327,7 +340,10 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $this->assertTrue($slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first));
         $closedAt = $this->closedAtOf($first);
         $this->assertNotNull($closedAt);
-        $this->assertFalse($slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first), 'a second close finds it closed');
+        $this->assertFalse(
+            $slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            'a second close finds it closed',
+        );
         $this->assertSame($closedAt, $this->closedAtOf($first), 'and keeps the first stamp');
 
         $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first);

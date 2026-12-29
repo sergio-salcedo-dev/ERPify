@@ -262,7 +262,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             $this->makeDue($id);
             $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
             $this->assertInstanceOf(ScanClaim::class, $claim);
-            $this->assertSame(ReturnOutcome::BackedOff, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, false, false));
+            $this->assertSame(
+                ReturnOutcome::BackedOff,
+                $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, false, false),
+            );
             $this->assertEqualsWithDelta(
                 $seconds,
                 $this->scanRow($id)['delay'],
@@ -315,7 +318,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aLeaseStillLiveIsNotTakenBack(): void
     {
         $id = $this->fileScannableDocument('claimed');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
 
         $this->assertSame(0, $this->expiry($this->scannerThatIsUp())->run());
         $this->assertSame('scanning', $this->scanRow($id)['state']);
@@ -325,7 +331,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aLapsedLeaseOfAWorkerWithoutStreamingAndAScannerDownIsAnOutageReturn(): void
     {
         $id = $this->fileScannableDocument('claimed then lost');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->connection()->executeStatement(
             "UPDATE document SET lease_expires_at = NOW() - INTERVAL '1 second' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
@@ -462,8 +471,13 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             ['id' => $id],
         );
 
-        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, DocumentState::Ready));
-        $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch), 'a heartbeat cannot extend the deadline either');
+        $this->assertFalse(
+            $leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, DocumentState::Ready),
+        );
+        $this->assertFalse(
+            $leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch),
+            'a heartbeat cannot extend the deadline either',
+        );
         $this->assertFalse($leases->markStreaming(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch));
         $this->assertSame('scanning', $this->scanRow($id)['state']);
         $this->assertSame(['received'], $this->custodyEvents($id));
@@ -508,8 +522,14 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, 1, DocumentState::ScanFailed));
         $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, 1));
         $this->assertFalse($leases->markStreaming(FixedTenantContext::ORGANIZATION_ID, $id, 1));
-        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, false, false));
-        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, true, true));
+        $this->assertSame(
+            ReturnOutcome::Lost,
+            $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, false, false),
+        );
+        $this->assertSame(
+            ReturnOutcome::Lost,
+            $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, true, true),
+        );
         $this->assertFalse($leases->failCapped(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->assertFalse($leases->reopen(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id));
@@ -522,7 +542,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $id = $this->fileUnpromotedDocument('not renamed yet');
         $leases = $this->service(DocumentScanLeases::class);
 
-        $this->assertNotContains($id, \array_column($this->service(DocumentScanBacklog::class)->dueCandidates(100), 'id'));
+        $this->assertNotContains(
+            $id,
+            \array_column($this->service(DocumentScanBacklog::class)->dueCandidates(100), 'id'),
+        );
         $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->assertSame(0, $this->sweep()->run());
         $row = $this->scanRow($id);
@@ -539,7 +562,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             ['id' => $id],
         );
         $leases = $this->service(DocumentScanLeases::class);
-        $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the claim predicate refuses a counter at its cap');
+        $this->assertNull(
+            $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+            'the claim predicate refuses a counter at its cap',
+        );
 
         $sweep = new SweepCappedDocuments(
             $leases,
@@ -567,7 +593,11 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $rival = new DbalDocumentScanLeases($holder);
 
         try {
-            $this->assertInstanceOf(ScanClaim::class, $rival->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the rival claims in an open transaction');
+            $this->assertInstanceOf(
+                ScanClaim::class,
+                $rival->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+                'the rival claims in an open transaction',
+            );
 
             $this->application()->executeStatement("SET lock_timeout = '200ms'");
 
@@ -584,7 +614,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             }
 
             $holder->commit();
-            $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the loser finds the row no longer claimable');
+            $this->assertNull(
+                $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+                'the loser finds the row no longer claimable',
+            );
             $this->assertSame(1, $this->scanRow($id)['epoch']);
         } finally {
             if ($holder->isTransactionActive()) {

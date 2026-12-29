@@ -366,7 +366,8 @@ because an empty queue is what it sees. Nothing is lost; the obligations wait fo
   ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229015316" --down --no-interaction'
   ```
 
-  It refuses once two organizations have documents.
+  It refuses while there is a document or an upload and more than one organization, even if only one of them has any:
+  the migration could not be run again.
 - **Further back**, past the release that introduced the roles, needs no more than that and the steps above.
 
 A restore replays the erasure ledger for every organization in one run and needs the sweep's password to do it:

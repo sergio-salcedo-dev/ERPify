@@ -99,13 +99,16 @@ final class DocumentsReadContext extends AbstractContext implements Context
         $this->sealed[$id] = $scope;
 
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
-            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) '
+            . 'ON CONFLICT DO NOTHING',
             ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
-            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, promoted_at, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, '
+            . 'size_bytes, promoted_at, '
             . 'next_scan_at, created_at, updated_at) '
-            . "VALUES (:id, :organization, :scope, :id, :uploader, 'ready', :digest, :size, NOW(), NOW(), NOW(), NOW())",
+            . "VALUES (:id, :organization, :scope, :id, :uploader, 'ready', :digest, :size, NOW(), NOW(), NOW(), "
+            . 'NOW())',
             [
                 'id' => $id,
                 'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => $scope,

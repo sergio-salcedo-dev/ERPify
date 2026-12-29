@@ -61,7 +61,10 @@ final readonly class RescanDocumentController
 
         $this->rescanDocument->rescan($id, $request->reason, $actorId);
 
-        $document = $this->documents->findById($this->tenant->organizationId(), $id) ?? throw new LogicException('A reopened document must exist.');
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $id,
+        ) ?? throw new LogicException('A reopened document must exist.');
 
         return $this->resourceResponder->respond($this->mapper->toReceipt($document));
     }

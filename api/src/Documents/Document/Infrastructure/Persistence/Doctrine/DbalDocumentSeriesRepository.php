@@ -86,7 +86,8 @@ final readonly class DbalDocumentSeriesRepository implements DocumentSeriesRepos
         Uuid::ensure($seriesId);
 
         return false !== $this->connection->fetchOne(
-            'SELECT 1 FROM document WHERE series_id = CAST(:series AS UUID) AND organization_id = :organization_id LIMIT 1',
+            'SELECT 1 FROM document WHERE series_id = CAST(:series AS UUID) AND organization_id = :organization_id '
+            . 'LIMIT 1',
             ['series' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
     }

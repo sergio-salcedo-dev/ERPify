@@ -44,9 +44,9 @@ interface DocumentRepository
      * whatever state it is in — `Erased` included, because this is reference anonymisation and not a state
      * change — and returns how many rows were rewritten.
      *
-     * One statement for each organization, over the subject's rows in ascending id, each locked first. It loads no `Document` into
-     * the unit of work: a managed instance read before this runs would keep the subject's id in the identity
-     * map, which is why the erasure path never reads through the ORM.
+     * One statement for each organization, over the subject's rows in ascending id, each locked first. It loads no
+     * `Document` into the unit of work: a managed instance read before this runs would keep the subject's id in the
+     * identity map, which is why the erasure path never reads through the ORM.
      *
      * Idempotent: a second pass finds no row naming the subject.
      */
@@ -55,8 +55,8 @@ interface DocumentRepository
     public function findById(string $organizationId, string $id): ?Document;
 
     /**
-     * The document of the organization holding the actor-scoped idempotency key hash, in whatever state, read without a lock: the
-     * declare step's re-read after it inserted its intent.
+     * The document of the organization holding the actor-scoped idempotency key hash, in whatever state, read without
+     * a lock: the declare step's re-read after it inserted its intent.
      */
     public function findByIdempotencyKeyHash(string $organizationId, string $keyHash): ?Document;
 

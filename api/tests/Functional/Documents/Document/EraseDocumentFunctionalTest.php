@@ -340,7 +340,9 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
         $this->erase($document['id']);
 
         $leases = $this->service(DocumentScanLeases::class);
-        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $document['id'], 1, DocumentState::Ready));
+        $this->assertFalse(
+            $leases->settle(FixedTenantContext::ORGANIZATION_ID, $document['id'], 1, DocumentState::Ready),
+        );
         $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $document['id'], 1));
         $this->assertSame('erased', $this->rowOf($document['id'])['state']);
     }

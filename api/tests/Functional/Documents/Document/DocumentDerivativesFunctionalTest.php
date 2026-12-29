@@ -380,7 +380,12 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         );
         $backlog = $this->service(DerivativeReleaseBacklog::class);
 
-        $this->assertTrue($this->service(DocumentErasures::class)->reopenObjectDeletion(FixedTenantContext::ORGANIZATION_ID, $document['id']));
+        $this->assertTrue(
+            $this->service(DocumentErasures::class)->reopenObjectDeletion(
+                FixedTenantContext::ORGANIZATION_ID,
+                $document['id'],
+            ),
+        );
         $this->assertSame(
             [],
             $backlog->derivativesOverdue(ErasureLimits::DERIVATIVE_ALARM_SECONDS, 10),
@@ -410,7 +415,12 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
             ['id' => $document['id']],
         );
 
-        $this->assertTrue($this->service(DocumentErasures::class)->reopenObjectDeletion(FixedTenantContext::ORGANIZATION_ID, $document['id']));
+        $this->assertTrue(
+            $this->service(DocumentErasures::class)->reopenObjectDeletion(
+                FixedTenantContext::ORGANIZATION_ID,
+                $document['id'],
+            ),
+        );
 
         $this->assertNotNull($this->outside->fetchOne(
             'SELECT erasure_reopened_at FROM document WHERE id = CAST(:id AS UUID)',

@@ -52,6 +52,10 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
 
     private const int DOCUMENTS_EACH = 10_000;
 
+    private const int TRAIL_LENGTH = 200;
+
+    private const array TABLES = ['document', 'document_series', 'document_custody', 'upload_intent'];
+
     private BufferingLogger $sent;
 
     private Connection $logged;
@@ -62,6 +66,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         self::bootKernel();
         $this->sent = new BufferingLogger();
         $application = $this->application();
+        OwnerConnection::compact($application, ...self::TABLES);
         $this->logged = DriverManager::getConnection(
             $application->getParams(),
             (clone $application->getConfiguration())->setMiddlewares([
@@ -86,13 +91,17 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
      */
     #[Test]
     #[DataProvider('provideAReadUsesAnIndexUnderThePolicyCases')]
-    public function aReadUsesAnIndexUnderThePolicy(callable $read, string $condition, string $index, bool $inOrder): void
-    {
+    public function aReadUsesAnIndexUnderThePolicy(
+        callable $read,
+        string $condition,
+        string $index,
+        ?string $inOrderUnder,
+    ): void {
         $mine = Uuid::generate();
         $this->seed(Uuid::generate());
         $documentId = $this->seed($mine);
 
-        foreach (['document', 'document_series', 'document_custody', 'upload_intent'] as $table) {
+        foreach (self::TABLES as $table) {
             OwnerConnection::letAnalyze($this->logged, $table);
         }
 
@@ -101,19 +110,25 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         $read($this, $mine, $documentId);
         $plan = $this->planOfTheLastStatementOver($condition);
 
-        $this->assertNotSame(0, $this->logged->fetchOne("SELECT reltuples FROM pg_class WHERE oid = 'document'::regclass"));
+        $this->assertNotSame(
+            0,
+            $this->logged->fetchOne("SELECT reltuples FROM pg_class WHERE oid = 'document'::regclass"),
+        );
         $this->assertStringContainsString(\sprintf('"Index Name": "%s"', $index), $plan);
         $this->assertStringContainsString('"Subplan Name": "InitPlan', $plan, 'the policy asks the setting once');
         $this->assertStringNotContainsString('"Node Type": "Seq Scan"', $plan);
 
-        if ($inOrder) {
-            $this->assertStringContainsString('"Index Cond": "(organization_id = ', $plan);
+        if (null !== $inOrderUnder) {
+            $this->assertStringContainsString(
+                \sprintf('"Index Cond": "(%s = ', $inOrderUnder),
+                \str_replace('((', '(', $plan),
+            );
             $this->assertStringNotContainsString('"Node Type": "Sort"', $plan);
         }
     }
 
     /**
-     * @return iterable<string, array{callable(self, string, string): mixed, string, string, bool}>
+     * @return iterable<string, array{callable(self, string, string): mixed, string, string, ?string}>
      */
     public static function provideAReadUsesAnIndexUnderThePolicyCases(): iterable
     {
@@ -124,25 +139,25 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
             ))->search($organizationId, new SearchCriteria(limit: 25)),
             'created_at',
             'idx_document_organization_created_at_id',
-            true,
+            'organization_id',
         ];
         yield 'the versions of a series' => [
-            static fn (self $test, string $organizationId, string $documentId): mixed => (new DbalDocumentSeriesRepository(
+            static fn (self $test, string $organization, string $id): mixed => (new DbalDocumentSeriesRepository(
                 $test->logged,
-            ))->versionsOf($organizationId, $documentId, null, 25),
+            ))->versionsOf($organization, $id, null, 25),
             'series_id',
             'idx_d8698a765278319c',
-            false,
+            null,
         ];
         yield 'a custody trail' => [
-            static fn (self $test, string $organizationId, string $documentId): mixed => (new DoctrineDocumentCustodyRepository(
+            static fn (self $test, string $organization, string $id): mixed => (new DoctrineDocumentCustodyRepository(
                 new EntityManager($test->logged, $test->service(EntityManagerInterface::class)->getConfiguration()),
                 $test->logged,
                 $test->service(EachOrganization::class),
-            ))->trailAfter($organizationId, $documentId, 0, 25),
+            ))->trailAfter($organization, $id, 0, 25),
             'document_id',
             'uniq_document_custody_document_seq',
-            false,
+            'document_id',
         ];
         yield 'the upload a retry names' => [
             static fn (self $test, string $organizationId): mixed => (new DoctrineUploadIntentRepository(
@@ -152,7 +167,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
             ))->findByKeyHash($organizationId, \hash('sha256', '7')),
             'key_hash = ',
             'uniq_upload_intent_organization_key_hash',
-            false,
+            null,
         ];
     }
 
@@ -199,7 +214,8 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         $count = ['organization' => $organizationId, 'count' => self::DOCUMENTS_EACH];
         $connection->executeStatement(
             'INSERT INTO document_series (id, organization_id, created_at) '
-            . 'SELECT gen_random_uuid(), CAST(:organization AS UUID), NOW() FROM generate_series(1, CAST(:count AS INT))',
+            . 'SELECT gen_random_uuid(), CAST(:organization AS UUID), NOW() FROM generate_series(1, '
+            . 'CAST(:count AS INT))',
             $count,
         );
         $connection->executeStatement(
@@ -234,6 +250,18 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
             ['organization' => $organizationId],
         );
         $this->assertIsString($id);
+        // One document has a trail longer than a page, which is what makes reading it in order worth an index.
+        $connection->executeStatement(
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, created_at) '
+            . 'SELECT gen_random_uuid(), CAST(:organization AS UUID), CAST(:document AS UUID), g, :event, NOW() '
+            . 'FROM generate_series(2, CAST(:length AS INT)) g',
+            [
+                'organization' => $organizationId,
+                'document' => $id,
+                'event' => 'rescan_requested',
+                'length' => self::TRAIL_LENGTH,
+            ],
+        );
 
         return $id;
     }

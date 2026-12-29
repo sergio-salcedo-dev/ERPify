@@ -6,9 +6,9 @@ namespace Erpify\Documents\Document\Domain\Erasure;
 
 /**
  * The statements the erasure issues against `document`: the `Erased` compare-and-set and the progress marker of the
- * object-deletion sweep, whose candidates come from {@see DocumentErasureBacklog}. Kept apart from {@see \Erpify\Documents\Document\Domain\Repository\DocumentRepository}, whose
- * one `UPDATE document` belongs to the person purge's lock-order gate, and from the scan's compare-and-sets, which
- * never see an `Erased` row.
+ * object-deletion sweep, whose candidates come from {@see DocumentErasureBacklog}. Kept apart from
+ * {@see \Erpify\Documents\Document\Domain\Repository\DocumentRepository}, whose one `UPDATE document` belongs to the
+ * person purge's lock-order gate, and from the scan's compare-and-sets, which never see an `Erased` row.
  *
  * Every method assumes the caller owns the transaction where one is needed; none opens one.
  */

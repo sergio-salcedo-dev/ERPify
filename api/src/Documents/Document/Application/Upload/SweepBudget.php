@@ -11,8 +11,8 @@ namespace Erpify\Documents\Document\Application\Upload;
  *
  * **A run of failures in a row sets its organization aside, and the run goes on with the others**: the rows of one
  * organization that keep failing sit at the head of the queue at every tick, and stopping there would leave every other
- * organization unserved for as long as they do. Once {@see MAX_ORGANIZATIONS_SET_ASIDE} have been set aside the cause is
- * the store or the database, and the run stops.
+ * organization unserved for as long as they do. Once {@see MAX_ORGANIZATIONS_SET_ASIDE} have been set aside the cause
+ * is the store or the database, and the run stops.
  */
 final class SweepBudget
 {

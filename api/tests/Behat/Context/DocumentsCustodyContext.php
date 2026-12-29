@@ -76,13 +76,15 @@ final class DocumentsCustodyContext extends AbstractContext implements Context
         $this->scopes[$id] = $scope;
 
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
-            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) '
+            . 'ON CONFLICT DO NOTHING',
             ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
             'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
             . 'filename_ciphertext, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . 'VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, :ciphertext, :retention, :basis, NOW(), '
+            . 'VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, :ciphertext, :retention, '
+            . ':basis, NOW(), '
             . 'NOW() - make_interval(secs => :age), NOW())',
             [
                 'id' => $id,

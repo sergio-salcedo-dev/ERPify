@@ -133,9 +133,17 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
             . "lease_expires_at = NOW() - INTERVAL '1 second'");
         $this->change($capped, 'scan_attempts = ' . ScanPolicy::MAX_ATTEMPTS);
 
-        $this->tick(static fn (self $test) => $test->service(ScanDueDocumentsHandler::class)(new ScanDueDocumentsMessage()));
-        $this->tick(static fn (self $test) => $test->service(ExpireScanLeasesHandler::class)(new ExpireScanLeasesMessage()));
-        $this->tick(static fn (self $test) => $test->service(SweepCappedDocumentsHandler::class)(new SweepCappedDocumentsMessage()));
+        $this->tick(
+            static fn (self $test) => $test->service(ScanDueDocumentsHandler::class)(new ScanDueDocumentsMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(ExpireScanLeasesHandler::class)(new ExpireScanLeasesMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(
+                SweepCappedDocumentsHandler::class,
+            )(new SweepCappedDocumentsMessage()),
+        );
 
         $this->assertSame(['ready', 'ready'], $this->statesOf($due));
         $this->assertSame(['received', 'received'], $this->statesOf($lapsed), 'the lapsed lease is given back');
@@ -171,9 +179,19 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         );
         $this->assertSame(4, $this->rowsIn('upload_intent'), 'two of each organization');
 
-        $this->tick(static fn (self $test) => $test->service(ReapUploadIntentsHandler::class)(new ReapUploadIntentsMessage()));
-        $this->tick(static fn (self $test) => $test->service(RollForwardPromotionsHandler::class)(new RollForwardPromotionsMessage()));
-        $this->tick(static fn (self $test) => $test->service(PruneCommittedIntentsHandler::class)(new PruneCommittedIntentsMessage()));
+        $this->tick(
+            static fn (self $test) => $test->service(ReapUploadIntentsHandler::class)(new ReapUploadIntentsMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(
+                RollForwardPromotionsHandler::class,
+            )(new RollForwardPromotionsMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(
+                PruneCommittedIntentsHandler::class,
+            )(new PruneCommittedIntentsMessage()),
+        );
 
         $this->assertSame(0, $this->rowsIn('upload_intent'), 'abandoned and committed intents of both are gone');
         $this->assertSame(
@@ -192,9 +210,21 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
             return $id;
         });
 
-        $this->tick(static fn (self $test) => $test->service(CompleteInterruptedErasuresHandler::class)(new CompleteInterruptedErasuresMessage()));
-        $this->tick(static fn (self $test) => $test->service(DeleteErasedObjectsHandler::class)(new DeleteErasedObjectsMessage()));
-        $this->tick(static fn (self $test) => $test->service(ReleaseErasedDerivativesHandler::class)(new ReleaseErasedDerivativesMessage()));
+        $this->tick(
+            static fn (self $test) => $test->service(
+                CompleteInterruptedErasuresHandler::class,
+            )(new CompleteInterruptedErasuresMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(
+                DeleteErasedObjectsHandler::class,
+            )(new DeleteErasedObjectsMessage()),
+        );
+        $this->tick(
+            static fn (self $test) => $test->service(
+                ReleaseErasedDerivativesHandler::class,
+            )(new ReleaseErasedDerivativesMessage()),
+        );
 
         $this->assertSame(['erased', 'erased'], $this->statesOf($interrupted));
         $this->assertSame(['erased'], $this->custodyEvents($interrupted[self::MINE]));
@@ -235,7 +265,10 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
 
         $this->assertSame(1, $done, 'the other organization is served in the same tick');
         $this->assertContains(StorageArea::Final->value . ':' . $this->scopeOf($served), $storage->deletes);
-        $this->assertSame([self::MINE], $log->getRecords()[SweepBudget::MAX_CONSECUTIVE_FAILURES]->context['organizationIds'] ?? null);
+        $this->assertSame(
+            [self::MINE],
+            $log->getRecords()[SweepBudget::MAX_CONSECUTIVE_FAILURES]->context['organizationIds'] ?? null,
+        );
     }
 
     /**
@@ -274,13 +307,18 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
      */
     public static function provideAListReadByARoleThePoliciesHoldIsAnErrorAndNotAnEmptyQueueCases(): iterable
     {
-        yield 'due scans' => [static fn (Connection $sweep): array => (new DbalDocumentScanBacklog($sweep))->dueCandidates(5)];
-        yield 'uploads to reap' => [static fn (Connection $sweep): array => (new DbalUploadBacklog($sweep))->reapCandidates(5)];
+        yield 'due scans' => [
+            static fn (Connection $sweep): array => (new DbalDocumentScanBacklog($sweep))->dueCandidates(5),
+        ];
+        yield 'uploads to reap' => [
+            static fn (Connection $sweep): array => (new DbalUploadBacklog($sweep))->reapCandidates(5),
+        ];
         yield 'objects to delete' => [
             static fn (Connection $sweep): array => (new DbalDocumentErasureBacklog($sweep))->awaitingObjectDeletion(5),
         ];
         yield 'derivatives to release' => [
-            static fn (Connection $sweep): array => (new DbalDerivativeReleaseBacklog($sweep))->awaitingDerivativeRelease(60, 5),
+            static fn (Connection $sweep): array => (new DbalDerivativeReleaseBacklog($sweep))
+                ->awaitingDerivativeRelease(60, 5),
         ];
     }
 

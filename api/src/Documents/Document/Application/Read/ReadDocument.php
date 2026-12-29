@@ -77,7 +77,10 @@ final readonly class ReadDocument
      */
     public function open(string $documentId): DocumentTransfer
     {
-        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();

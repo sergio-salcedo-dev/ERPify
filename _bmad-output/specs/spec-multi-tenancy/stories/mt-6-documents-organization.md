@@ -71,8 +71,8 @@ the list reads `idx_document_organization_created_at_id` in order with no sort; 
 `uniq_document_custody_document_seq`; a retry's key, `uniq_upload_intent_organization_key_hash`. Each asks the policy's setting once.
 The queue of due scans reads `idx_document_scan_due` on `sweep`.
 
-**The migration** on a database with rows: up, down, up. `up()` refuses rows with two organizations or none; `down()` refuses while two have
-documents or uploads. An empty database migrates. `make db.diff` finds nothing afterwards.
+**The migration** on a database with rows: up, down, up. `up()` refuses rows with two organizations or none, and `down()`
+refuses in the same state, because `up()` could not run again. An empty database migrates. `make db.diff` finds nothing afterwards.
 
 **Erasing a person** costs three more statements, one list of organizations for each class of row.
 

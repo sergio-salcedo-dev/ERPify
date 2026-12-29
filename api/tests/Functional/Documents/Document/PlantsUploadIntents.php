@@ -67,10 +67,12 @@ trait PlantsUploadIntents
         $scope = $scopeId ?? RandomUuid::v4()->toRfc4122();
 
         $this->intentConnection()->executeStatement(
-            'INSERT INTO upload_intent (id, organization_id, actor_id, scope_id, document_id, predecessor_id, committed_at, state, '
+            'INSERT INTO upload_intent (id, organization_id, actor_id, scope_id, document_id, predecessor_id, '
+            . 'committed_at, state, '
             . 'declared_size, '
             . 'declared_sha256, key_hash, retention_reason, legal_basis, created_at, ttl_expires_at, claimed_at, '
-            . 'lease_expires_at, upload_deadline_at) VALUES (:id, :organization, :actor, :scope, CAST(:document AS UUID), '
+            . 'lease_expires_at, upload_deadline_at) VALUES (:id, :organization, :actor, :scope, '
+            . 'CAST(:document AS UUID), '
             . 'CAST(:predecessor AS UUID), '
             . 'CASE WHEN CAST(:document AS UUID) IS NULL THEN NULL ELSE NOW() END, :state, 10, :sha, :key, '
             . "'technical-file', 'contract', NOW(), NOW() + INTERVAL '1 day', "

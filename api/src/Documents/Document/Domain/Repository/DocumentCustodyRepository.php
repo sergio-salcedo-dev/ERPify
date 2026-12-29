@@ -48,8 +48,8 @@ interface DocumentCustodyRepository
      * {@see \Erpify\Documents\Document\Domain\ErasedPersonMarker::UUID}, in every state of the document it
      * belongs to, and returns how many rows were rewritten. The one sanctioned write to the log after insert.
      *
-     * One statement for each organization, over the subject's rows in ascending id, each locked first, run after the document pass
-     * ({@see DocumentRepository::anonymiseUploader()}) inside the caller's transaction. Idempotent.
+     * One statement for each organization, over the subject's rows in ascending id, each locked first, run after the
+     * document pass ({@see DocumentRepository::anonymiseUploader()}) inside the caller's transaction. Idempotent.
      */
     public function anonymiseActor(string $subjectId): int;
 }

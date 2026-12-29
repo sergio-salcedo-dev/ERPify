@@ -306,7 +306,10 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
             . 'WHERE id = CAST(:id AS UUID)',
             ['id' => $document['id'], 'age' => ErasureLimits::OBJECT_ALARM_SECONDS + 60],
         );
-        $this->assertSame([$document['id']], $this->service(DocumentErasureBacklog::class)->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10));
+        $this->assertSame(
+            [$document['id']],
+            $this->service(DocumentErasureBacklog::class)->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10),
+        );
     }
 
     #[Test]
@@ -632,7 +635,9 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         ))->run(50);
 
         $this->assertSame(0, $done);
-        $this->assertTrue($this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error));
+        $this->assertTrue(
+            $this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error),
+        );
         $this->assertCount(
             SweepBudget::MAX_CONSECUTIVE_FAILURES,
             \array_filter(
@@ -679,7 +684,9 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
             static fn (LogRecord $record): bool => \str_contains($record->message, 'could not be completed'),
         );
         $this->assertCount(SweepBudget::MAX_CONSECUTIVE_FAILURES, $failures, 'the scopes behind it were not tried');
-        $this->assertTrue($this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error));
+        $this->assertTrue(
+            $this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error),
+        );
         $this->assertSame(0, $this->rowsWhere("state = 'erased'"), 'a fault rolled each erasure back');
     }
 

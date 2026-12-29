@@ -106,7 +106,8 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
             try {
                 $id = Uuid::generate();
                 $this->connection()->executeStatement(
-                    'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, '
+                    'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, '
+                    . 'state, digest, '
                     . 'size_bytes, next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, '
                     . "CAST(:predecessor AS UUID), :uploader, 'received', :digest, 10, NOW(), NOW(), NOW())",
                     [
@@ -234,7 +235,12 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
         $this->connection()->executeStatement(
             'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
             . "VALUES (:id, :organization, :document, 1, 'a_fact_a_later_story_writes', :actor, NOW())",
-            ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId, 'actor' => Uuid::generate()],
+            [
+                'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'document' => $documentId,
+                'actor' => Uuid::generate(),
+            ],
         );
 
         $this->assertSame(1, $this->rowsIn('document_custody'));
@@ -245,7 +251,8 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
     {
         $scope = RandomUuid::v4()->toRfc4122();
         $insert = 'INSERT INTO document '
-            . '(id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, created_at, '
+            . '(id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
+            . 'created_at, '
             . 'updated_at) '
             . "VALUES (:id, :organization, :scope, :id, :uploader, 'received', :digest, 1, NOW(), NOW(), NOW())";
         $first = Uuid::generate();

@@ -119,7 +119,10 @@ final readonly class PreviewDocument
             throw InvalidPreviewPage::create();
         }
 
-        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();
@@ -155,7 +158,10 @@ final readonly class PreviewDocument
 
     private function assertStillReadable(string $documentId): void
     {
-        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();

@@ -9,9 +9,8 @@ use Doctrine\ORM\Tools\ToolEvents;
 use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener;
 
 /**
- * Keeps the foreign key from `document_series` to `organization`, which no association derives because the organization is
- * referenced by id. It runs after the listener that
- * injects the table.
+ * Keeps the foreign key from `document_series` to `organization`, which no association derives because the
+ * organization is referenced by id. It runs after the listener that injects the table.
  */
 #[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
 final class DocumentSeriesOrganizationForeignKeySchemaListener extends InjectedForeignKeySchemaListener

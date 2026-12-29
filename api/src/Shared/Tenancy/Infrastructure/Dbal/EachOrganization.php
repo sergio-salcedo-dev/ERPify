@@ -7,9 +7,9 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 use Doctrine\DBAL\Connection;
 
 /**
- * Repeats one statement for every organization, on the application's connection and inside the caller's transaction, each
- * time under that organization's policy: a person's id leaves the tables of every company they worked in, and a cap that
- * protects the installation counts every company's rows.
+ * Repeats one statement for every organization, on the application's connection and inside the caller's transaction,
+ * each time under that organization's policy: a person's id leaves the tables of every company they worked in, and a
+ * cap that protects the installation counts every company's rows.
  *
  * For an `Infrastructure/` adapter whose statement takes the organization as an argument, never for a use case, which
  * would read {@see \Erpify\Shared\Tenancy\Application\TenantContext} and find another organization in the policy. It

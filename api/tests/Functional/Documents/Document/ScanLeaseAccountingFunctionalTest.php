@@ -191,7 +191,10 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
             'UPDATE document SET scan_attempts = 2 WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->connection()->executeStatement(
             "UPDATE document SET scan_streaming_started_at = NOW(), lease_expires_at = NOW() - INTERVAL '1 second' "
             . 'WHERE id = CAST(:id AS UUID)',
@@ -213,7 +216,10 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
             'UPDATE document SET scan_outage_returns = 9 WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->lapseTheLease($id);
 
         $this->assertSame(1, $this->expiry(new ProbeOnlyScanner(false))->run());

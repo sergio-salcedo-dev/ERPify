@@ -123,7 +123,8 @@ final class ReportDocumentStorageFunctionalTest extends KernelTestCase
             ['organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, created_at, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, '
+            . 'size_bytes, created_at, '
             . 'updated_at) SELECT s.id, s.organization_id, gen_random_uuid(), s.id, gen_random_uuid(), '
             . "'received', repeat('a', 64), 1, NOW(), NOW() FROM document_series s "
             . 'WHERE NOT EXISTS (SELECT 1 FROM document d WHERE d.series_id = s.id)',

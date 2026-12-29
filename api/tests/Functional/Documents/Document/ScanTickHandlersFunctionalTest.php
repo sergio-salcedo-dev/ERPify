@@ -84,7 +84,10 @@ final class ScanTickHandlersFunctionalTest extends KernelTestCase
     public function theLeaseExpiryTickTakesBackALapsedClaimOnceAndADuplicateTickChangesNothing(): void
     {
         $id = $this->fileScannableDocument('worker died');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->lapseTheLease($id);
         $handler = new ExpireScanLeasesHandler($this->expiry(new ProbeOnlyScanner(true)));
 

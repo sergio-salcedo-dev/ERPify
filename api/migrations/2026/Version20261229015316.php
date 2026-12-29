@@ -25,11 +25,7 @@ final class Version20261229015316 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->abortIf(
-            $this->holds(
-                'SELECT EXISTS (SELECT 1 FROM document_series) OR EXISTS (SELECT 1 FROM document) '
-                . 'OR EXISTS (SELECT 1 FROM document_custody) OR EXISTS (SELECT 1 FROM upload_intent)',
-            )
-                && !$this->holds('SELECT COUNT(*) = 1 FROM organization'),
+            $this->holdsRowsWithoutOneOwner(),
             'The existing documents can be given to an organization only when there is exactly one. '
             . 'With none, provision it past the entrypoint, which migrates first: '
             . 'docker compose run --rm --entrypoint php php bin/console organization:provision "<name>". Then start again.',
@@ -78,13 +74,8 @@ final class Version20261229015316 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->abortIf(
-            $this->holds(
-                'SELECT COUNT(DISTINCT organization_id) > 1 FROM ('
-                . 'SELECT organization_id FROM document_series '
-                . 'UNION ALL SELECT organization_id FROM upload_intent'
-                . ') owners',
-            ),
-            'The documents, or the uploads in flight, belong to more than one organization, and the previous version shows every document to everybody.',
+            $this->holdsRowsWithoutOneOwner(),
+            'There are documents, or uploads in flight, and more than one organization: the previous version shows every document to everybody, and this migration could not be run again.',
         );
 
         foreach (self::TABLES as $table) {
@@ -111,8 +102,13 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('CREATE UNIQUE INDEX uniq_upload_intent_key_hash ON upload_intent (key_hash)');
     }
 
-    private function holds(string $question): bool
+    /** Whether there are rows and not exactly one organization to give them to. */
+    private function holdsRowsWithoutOneOwner(): bool
     {
-        return true === $this->connection->fetchOne($question);
+        return true === $this->connection->fetchOne(
+            'SELECT (EXISTS (SELECT 1 FROM document_series) OR EXISTS (SELECT 1 FROM document) '
+            . 'OR EXISTS (SELECT 1 FROM document_custody) OR EXISTS (SELECT 1 FROM upload_intent)) '
+            . 'AND (SELECT COUNT(*) <> 1 FROM organization)',
+        );
     }
 }

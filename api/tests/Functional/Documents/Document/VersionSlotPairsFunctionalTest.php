@@ -185,7 +185,12 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $holder->fetchOne('SELECT id FROM document_series WHERE id = CAST(:id AS UUID) FOR UPDATE', ['id' => $first]);
 
         $this->assertFalse($this->waits(
-            fn () => $this->service(DocumentScanLeases::class)->settle(FixedTenantContext::ORGANIZATION_ID, $scanning, 1, DocumentState::Quarantined),
+            fn () => $this->service(DocumentScanLeases::class)->settle(
+                FixedTenantContext::ORGANIZATION_ID,
+                $scanning,
+                1,
+                DocumentState::Quarantined,
+            ),
         ));
         $this->assertFalse($this->waits(fn () => $this->erase($first)));
         $this->assertFalse($this->waits(fn () => $this->erase($sibling)));
@@ -272,7 +277,9 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
 
         $this->assertSame([], FakeErasureLedger::attempts(), 'a closing refused by the lock starts no version');
         $this->assertSame('ready', $this->stateOfDocument($first));
-        $this->assertFalse($this->service(DocumentVersionSlots::class)->isSeriesClosed(FixedTenantContext::ORGANIZATION_ID, $first));
+        $this->assertFalse(
+            $this->service(DocumentVersionSlots::class)->isSeriesClosed(FixedTenantContext::ORGANIZATION_ID, $first),
+        );
         $this->holder()->commit();
 
         $erasure = $this->eraseSeries($first);
@@ -303,8 +310,10 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $id = Uuid::generate();
 
         return [
-            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
-            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, :predecessor, :uploader, :state, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, '
+            . 'digest, size_bytes, '
+            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, :predecessor, '
+            . ':uploader, :state, '
             . ':digest, 10, NOW(), NOW(), NOW())',
             [
                 'id' => $id,

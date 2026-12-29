@@ -50,9 +50,11 @@ trait PlantsNamedDocuments
 
         $this->plantSeries($id, $organizationId);
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, '
+            . 'digest, size_bytes, '
             . 'filename_ciphertext, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . 'VALUES (:id, :organization, :scope, :id, NULL, :uploader, :state, :digest, 10, :ciphertext, :retention, :basis, '
+            . 'VALUES (:id, :organization, :scope, :id, NULL, :uploader, :state, :digest, 10, :ciphertext, '
+            . ':retention, :basis, '
             . 'NOW(), NOW() - make_interval(secs => :age), NOW())',
             [
                 'id' => $id,
@@ -108,8 +110,10 @@ trait PlantsNamedDocuments
             $rescan = $seq > 1;
 
             $this->connection()->executeStatement(
-                'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, reason, created_at) '
-                . 'VALUES (:id, :organization, :document, :seq, :event, :actor, :reason, NOW() + make_interval(secs => :seq))',
+                'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, reason, '
+                . 'created_at) '
+                . 'VALUES (:id, :organization, :document, :seq, :event, :actor, :reason, '
+                . 'NOW() + make_interval(secs => :seq))',
                 [
                     'id' => Uuid::generate(),
                     'organization' => FixedTenantContext::ORGANIZATION_ID,

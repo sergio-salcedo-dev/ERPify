@@ -219,7 +219,11 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
         $this->connection()->executeStatement(
             'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
             . "VALUES (:id, :organization, :document, 2, 'scan_ready', NULL, NOW())",
-            ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId],
+            [
+                'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'document' => $documentId,
+            ],
         );
 
         // The NULL is in the table, and what the detective source lists is the person only.

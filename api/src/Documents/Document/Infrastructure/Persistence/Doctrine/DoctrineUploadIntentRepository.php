@@ -27,8 +27,8 @@ use UnexpectedValueException;
  * whose key conflict must not close the entity manager, the counts the caps read, and the two bulk statements
  * (the retention prune and the person purge) that must load nothing into the unit of work.
  *
- * **The insert resolves its own key conflict.** `INSERT … ON CONFLICT (organization_id, key_hash) DO NOTHING` never raises:
- * a unique violation through the ORM would close the entity manager mid-transaction, and the declare step
+ * **The insert resolves its own key conflict.** `INSERT … ON CONFLICT (organization_id, key_hash) DO NOTHING` never
+ * raises: a unique violation through the ORM would close the entity manager mid-transaction, and the declare step
  * still has to read the winner and answer it.
  *
  * **Advisory locks are transaction-scoped** (`pg_advisory_xact_lock`), keyed by `hashtextextended` of a
@@ -73,10 +73,12 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
     {
         $inserted = $this->connection->executeStatement(
             'INSERT INTO upload_intent ('
-            . 'id, organization_id, actor_id, scope_id, document_id, predecessor_id, state, declared_size, declared_sha256, key_hash, '
+            . 'id, organization_id, actor_id, scope_id, document_id, predecessor_id, state, declared_size, '
+            . 'declared_sha256, key_hash, '
             . 'retention_reason, legal_basis, review_at, created_at, ttl_expires_at'
             . ') VALUES ('
-            . ':id, :organization_id, :actor_id, :scope_id, NULL, :predecessor_id, :state, :declared_size, :declared_sha256, :key_hash, '
+            . ':id, :organization_id, :actor_id, :scope_id, NULL, :predecessor_id, :state, :declared_size, '
+            . ':declared_sha256, :key_hash, '
             . ':retention_reason, :legal_basis, :review_at, :created_at, :ttl_expires_at'
             . ') ON CONFLICT (organization_id, key_hash) DO NOTHING',
             [
@@ -109,10 +111,11 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
     #[Override]
     public function findByKeyHash(string $organizationId, string $keyHash): ?UploadIntent
     {
-        $id = $this->connection->fetchOne('SELECT id FROM upload_intent WHERE key_hash = :key_hash AND organization_id = :organization_id', [
-            'key_hash' => $keyHash,
-            'organization_id' => $organizationId,
-        ]);
+        $id = $this->connection->fetchOne('SELECT id FROM upload_intent '
+            . 'WHERE key_hash = :key_hash AND organization_id = :organization_id', [
+                'key_hash' => $keyHash,
+                'organization_id' => $organizationId,
+            ]);
 
         return \is_string($id) ? $this->read($organizationId, $id) : null;
     }
@@ -232,7 +235,8 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
 
         $this->connection->fetchOne(
             'SELECT id FROM upload_intent '
-            . 'WHERE scope_id = CAST(:scope_id AS UUID) AND upload_intent.organization_id = :organization_id FOR UPDATE',
+            . 'WHERE scope_id = CAST(:scope_id AS UUID) AND upload_intent.organization_id = :organization_id '
+            . 'FOR UPDATE',
             ['scope_id' => \strtolower($scopeId), 'organization_id' => $organizationId],
         );
     }

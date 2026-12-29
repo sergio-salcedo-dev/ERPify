@@ -22,7 +22,10 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
 #[AsAlias(DocumentScanBacklog::class)]
 final readonly class DbalDocumentScanBacklog implements DocumentScanBacklog
 {
-    private const array CAPS = ['max_attempts' => ScanPolicy::MAX_ATTEMPTS, 'max_outage' => ScanPolicy::MAX_OUTAGE_RETURNS];
+    private const array CAPS = [
+        'max_attempts' => ScanPolicy::MAX_ATTEMPTS,
+        'max_outage' => ScanPolicy::MAX_OUTAGE_RETURNS,
+    ];
 
     private const array TYPES = [
         'limit' => Types::INTEGER,

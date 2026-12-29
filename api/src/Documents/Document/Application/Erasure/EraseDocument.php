@@ -78,7 +78,10 @@ final readonly class EraseDocument
         Uuid::ensure($operatorId);
 
         $documentId = \strtolower($documentId);
-        $document = $this->documents->findById($this->tenant->organizationId(), $documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             return false;
@@ -194,7 +197,11 @@ final readonly class EraseDocument
         // closed it and failed opened it in the meantime.
         $this->slots->closeSeries($organizationId, $seriesId);
 
-        $erasure = new SeriesErasure($seriesId, $erased, $this->series->unerasedNewestFirst($organizationId, $seriesId));
+        $erasure = new SeriesErasure(
+            $seriesId,
+            $erased,
+            $this->series->unerasedNewestFirst($organizationId, $seriesId),
+        );
         $this->logRun($erasure, $reason);
 
         return $erasure;

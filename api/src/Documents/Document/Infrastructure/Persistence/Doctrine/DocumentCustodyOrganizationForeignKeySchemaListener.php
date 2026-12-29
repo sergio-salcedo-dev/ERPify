@@ -9,8 +9,9 @@ use Doctrine\ORM\Tools\ToolEvents;
 use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener;
 
 /**
- * Keeps the foreign key from `document_custody` to `organization`, which no association derives because the organization is
- * referenced by id. A custody row carries the organization of its document, so the trail is held by the same policy as the document.
+ * Keeps the foreign key from `document_custody` to `organization`, which no association derives because the
+ * organization is referenced by id. A custody row carries the organization of its document, so the trail is held by
+ * the same policy as the document.
  */
 #[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
 final class DocumentCustodyOrganizationForeignKeySchemaListener extends InjectedForeignKeySchemaListener
