@@ -189,7 +189,8 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   - **Un tipo sin organización que no está en la lista se rechaza** y la transacción de quien publica falla. Descartado:
     archivarlo como de nadie, porque ninguna organización lo vería y nadie lo sabría. La release siguiente no llega a escribir
     antes que su migración: el contenedor `php` migra antes de servir y los workers esperan a que esté sano. Un volcado
-    anterior se restaura con sus restricciones y `up()` se ejecuta después; se niega, nombrando los agregados, si alguno no
+    anterior trae sus restricciones: `restore-prod.sh` vacía la base de datos y lo carga en una sola transacción, porque
+    `pg_restore --clean` solo borra lo que el volcado lista, y después ejecuta `up()`. Este se niega, nombrando los agregados, si alguno no
     cumple la lista o si un evento nombra una organización que no existe.
   - **Una política por comando.** Leer muestra las filas de la organización, los nombres que se están proyectando (D6), el
     stream de nadie cuyo id está probado y las filas que nombran a una persona que se está borrando (D12). Anexar acepta una

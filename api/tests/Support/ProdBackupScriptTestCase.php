@@ -61,7 +61,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
           config) printf '%s\n' "$FAKE_SERVICES" ;;
           exec)
             case "$*" in
-              *"pg_restore -U"*) FAKE_SCRIPT_PID=$PPID exec sh -c "${*: -1}" ;;
+              *"DROP SCHEMA"*) FAKE_SCRIPT_PID=$PPID exec bash -c "${*: -1}" ;;
               *"pg_restore -f - "*) cat ;;
               *pg_dump*) cat "$FAKE_DUMP" ;;
               *"psql "*)
@@ -92,8 +92,16 @@ abstract class ProdBackupScriptTestCase extends TestCase
     private const string FAKE_PG_RESTORE = <<<'SH'
         #!/usr/bin/env bash
         cat > /dev/null
+        echo "-- the dump"
         [[ -z "${FAKE_PGRESTORE_SIGNAL:-}" ]] || kill -s "$FAKE_PGRESTORE_SIGNAL" "$FAKE_SCRIPT_PID"
         exit "${FAKE_PGRESTORE_EXIT:-0}"
+        SH;
+
+    /** The psql that pg_restore feeds: it keeps what it was sent, and like the real one ends well at the end of it. */
+    private const string FAKE_PSQL = <<<'SH'
+        #!/usr/bin/env bash
+        cat > "$FAKE_RESTORED"
+        exit "${FAKE_PSQL_EXIT:-0}"
         SH;
 
     /** Free space is the real one unless a case names it: the volume is asked as `.`, the host by its path. */
@@ -119,7 +127,12 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \file_put_contents($this->directory . '/live-keys', '');
         \file_put_contents($this->directory . '/sql', '');
 
-        $commands = ['docker' => self::FAKE_DOCKER, 'pg_restore' => self::FAKE_PG_RESTORE, 'df' => self::FAKE_DF];
+        $commands = [
+            'docker' => self::FAKE_DOCKER,
+            'pg_restore' => self::FAKE_PG_RESTORE,
+            'psql' => self::FAKE_PSQL,
+            'df' => self::FAKE_DF,
+        ];
 
         foreach ($commands as $name => $body) {
             \file_put_contents($this->directory . '/bin/' . $name, $body);
@@ -159,6 +172,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
                 'FAKE_LIVE_KEYS' => $this->directory . '/live-keys',
                 'FAKE_CONTAINER_TMP' => $this->directory . '/container-tmp',
                 'FAKE_STOPPED' => $this->directory . '/stopped',
+                'FAKE_RESTORED' => $this->directory . '/restored',
                 'FAKE_SQL' => $this->directory . '/sql',
                 'FAKE_VOLUME' => $this->directory . '/volume',
                 'FAKE_SERVICES' => "php\nmessenger_worker\nscheduler_worker\ndatabase",

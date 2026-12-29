@@ -74,7 +74,7 @@ final class Version20261229075429 extends AbstractMigration
         $this->addSql('ALTER TABLE event_store ADD CONSTRAINT fk_event_store_organization FOREIGN KEY (tenant_id) REFERENCES organization (id)');
 
         $this->addSql(<<<'SQL'
-            CREATE FUNCTION events_being_projected() RETURNS text[]
+            CREATE OR REPLACE FUNCTION events_being_projected() RETURNS text[]
             LANGUAGE sql STABLE PARALLEL SAFE
             RETURN CASE
                 WHEN pg_input_is_valid(current_setting('app.projected_events', true), 'text[]')
@@ -82,7 +82,7 @@ final class Version20261229075429 extends AbstractMigration
             END
             SQL);
         $this->addSql(<<<'SQL'
-            CREATE FUNCTION required_people_to_erase() RETURNS uuid[]
+            CREATE OR REPLACE FUNCTION required_people_to_erase() RETURNS uuid[]
             LANGUAGE plpgsql STABLE PARALLEL SAFE
             AS $$
             DECLARE

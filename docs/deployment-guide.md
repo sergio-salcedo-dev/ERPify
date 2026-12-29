@@ -500,7 +500,11 @@ image's own append, read and erasure statements, as `erpify_app`:
 The second row matters only once there are two organizations: that image would move its checkpoint past the other one's events. If it
 ever ran so, repair the counts after going forward again with `ENV=prod make sf c='event:projection:rebuild --all'`.
 
-**Restoring** a dump taken before this release needs nothing: it comes back with its own constraints and `restore.prod` migrates it.
+**Restoring** a dump taken before this release, or before any release of this section: `restore.prod` drops the live schema
+whole, loads the dump with the schema it had, and migrates it. A migration that would have refused that data at a deploy
+refuses it here too, and the writers then stay stopped; the way out is that migration's own, above. Do it with the script of this
+release or a later one: the ones before ran `pg_restore --clean`, which fails over a schema newer than the dump
+(`cannot drop constraint organization_pkey`) and leaves the live database as it was.
 
 ### Several `php` replicas starting at once
 

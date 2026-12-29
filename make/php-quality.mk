@@ -392,13 +392,16 @@ php.lint.schedule-consumption: ## Schedule transport-consumption gate
 # Every volume the production stack declares is archived by backup-prod.sh AND put back by restore-prod.sh, or
 # carries a reason why not (ProdVolumeBackupGateTest); and the two scripts do to the image store what they say,
 # run over real files with a fake docker (BackupProdImagesGateTest, RestoreProdImagesGateTest,
-# RestoreProdRecoveryModeGateTest). A green proves neither a real dump, nor the offsite copy, nor that the
+# RestoreProdRecoveryModeGateTest); and the command that restores the database loads a dump older than the live
+# schema, over two throwaway databases of the test server (RestoreOverNewerSchemaGateTest, which needs the test
+# database). A green proves neither a real dump, nor the offsite copy, nor that the
 # reason given for a volume is a good one.
-php.lint.volume-backup: ## Production volumes are backed up and restored, or say why not
+php.lint.volume-backup: db.test.prepare ## Production volumes are backed up and restored, or say why not
 	@$(PHP_TEST) bin/phpunit --filter=ProdVolumeBackupGateTest
 	@$(PHP_TEST) bin/phpunit --filter=BackupProdImagesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdImagesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdRecoveryModeGateTest
+	@$(PHP_TEST) bin/phpunit --filter=RestoreOverNewerSchemaGateTest
 
 ## —— Prod-container compile gate ———————————————————————————————————————————
 
