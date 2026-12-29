@@ -125,7 +125,7 @@ iam:invitation:create                      => tenant-bound :: --organization
 
 As built, all three in `make php.lint.tenancy`:
 
-- **Presence** (`TenancyTablePolicyGateTest`, with G1's rules): every `tenant-owned` table G1 does not owe has row security
+- **Presence** (`TenancyTablePolicyGateTest`, with G1's rules; `TenancyPolicyShapeGateTest` shows each wider policy refused): every `tenant-owned` table G1 does not owe has row security
   forced and exactly one policy, permissive, for every command, whose `USING` and `WITH CHECK` are the recipe's expression.
   A line with `read by proven key <column>: <reason>` (`membership`, `iam_session`, `iam_invitation`) has exactly one more,
   `FOR SELECT`, whose expression names that column; any other second policy, and any third, is refused.
@@ -141,7 +141,7 @@ As built, all three in `make php.lint.tenancy`:
 - **Efficacy** (`RowSecurityEfficacyGateTest`, provider fed by G1): through the runtime connection, a `SELECT` with no
   predicate returns only the context's organization and no rows with none, and an `INSERT` or an `UPDATE` that stamps another
   organization is refused.
-- **Projection** (`ProjectedPersonEventGateTest`, with `TenantContextOwnershipGateTest`): only `DbalEventStore::stream()` reads
+- **Projection** (`ProjectedPersonEventGateTest`): only `DbalEventStore::stream()` reads
   events across organizations, by the names of the registered projectors, none of them an event about a person.
 - **Reset, requests** (`RowSecurityResetGateTest`): requests through a FrankenPHP the test starts, one worker
   in `prod` mode with a persistent connection: the first organization reads and ends in one of seven ways (by itself, an

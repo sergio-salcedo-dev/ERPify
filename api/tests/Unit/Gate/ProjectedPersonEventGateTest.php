@@ -9,6 +9,7 @@ use Erpify\Iam\Session\Domain\Event\SessionStarted;
 use Erpify\Shared\Event\Application\Projector;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\PersistentTransportPolicy;
+use Erpify\Tests\Support\SourceMethods;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -18,7 +19,7 @@ use ReflectionClass;
  * No projector subscribes to an event about a person. The names a projector subscribes to are the events the policy of
  * `event_store` shows it in every organization, whole, so such a name would put what one organization knows of a person
  * within reach of work done for another. Who is a person is what `api/.persistent-transport-policy` says of the
- * aggregate type.
+ * aggregate type. And only the projection reads that way: the methods that open it, and their callers, are listed.
  *
  * **What a green does not prove:** that the payload of the events that are projected names nobody, which the registry
  * does not speak of; nor anything of a projector that computes its names from what its constructor was given, which is
@@ -29,6 +30,19 @@ use ReflectionClass;
 #[CoversNothing]
 final class ProjectedPersonEventGateTest extends TestCase
 {
+    /**
+     * The methods that may read the events of every organization, and those that call them. The names a projection
+     * opens are the ones its projector subscribes to, so a second caller is a second source of names.
+     */
+    private const array READS_THE_EVENTS_OF_EVERY_ORGANIZATION = [
+        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['stream'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['projecting'],
+    ];
+
+    private const array CALLS_THE_STREAM_OF_THE_LOG = [
+        'Shared/Event/Application/ProjectionRunner.php' => ['project'],
+    ];
+
     #[Test]
     public function noProjectorSubscribesToAnEventAboutAPerson(): void
     {
@@ -54,6 +68,29 @@ final class ProjectedPersonEventGateTest extends TestCase
                 'erpify.backoffice.bank.created',
                 'erpify.nobody.declares_it',
             ]),
+        );
+    }
+
+    #[Test]
+    public function onlyAProjectionReadsTheEventsOfEveryOrganization(): void
+    {
+        $this->assertSame(
+            self::READS_THE_EVENTS_OF_EVERY_ORGANIZATION,
+            SourceMethods::matching('/\bprojecting\b/'),
+            'The policy of event_store shows each event of the names this is given, whole and in every organization.',
+        );
+        $this->assertSame(
+            self::CALLS_THE_STREAM_OF_THE_LOG,
+            \array_intersect_key(
+                SourceMethods::matching('/->\s*stream\s*\(/'),
+                \array_flip(SourceMethods::filesMatching('/\bEventStore\b/')),
+            ),
+            'Whoever calls EventStore::stream() chooses the names of the events it is shown.',
+        );
+        $this->assertStringContainsString(
+            '->stream($cursor, $projector->subscribedTo(), self::BATCH)',
+            (string) \file_get_contents(ApiSourceFiles::root() . '/Shared/Event/Application/ProjectionRunner.php'),
+            'the names are those a registered projector subscribes to',
         );
     }
 

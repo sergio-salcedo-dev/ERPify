@@ -691,6 +691,7 @@ php.lint.credential-proof: ## Credential-affecting route current-password proof 
 # Doctrine's metadata knows nothing of the raw-DBAL tables. Hence the prerequisite, which is idempotent.
 php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, queries, routes, entry points and who may create or choose an organization
 	@$(PHP_TEST) bin/phpunit --filter=TenancyTablePolicyGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenancyPolicyShapeGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenancyTableRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RowSecurityEfficacyGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RowSecurityResetGateTest

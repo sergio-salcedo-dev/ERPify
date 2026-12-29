@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\ApiSourceFiles;
-use Erpify\Tests\Support\PhpSource;
+use Erpify\Tests\Support\SourceMethods;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -147,19 +146,6 @@ final class TenantContextOwnershipGateTest extends TestCase
     ];
 
     /**
-     * The methods that may read the events of every organization, and those that call them. The names a projection
-     * opens are the ones its projector subscribes to, so a second caller is a second source of names.
-     */
-    private const array READS_THE_EVENTS_OF_EVERY_ORGANIZATION = [
-        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['stream'],
-        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['projecting'],
-    ];
-
-    private const array CALLS_THE_STREAM_OF_THE_LOG = [
-        'Shared/Event/Application/ProjectionRunner.php' => ['project'],
-    ];
-
-    /**
      * The methods of each port that find their rows by a key nobody compared with an organization, the ones that go on
      * to write in each organization they found included.
      */
@@ -236,7 +222,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->code() as $file => $code) {
+        foreach (SourceMethods::code() as $file => $code) {
             if (1 === \preg_match('/\bScopedTenantContext\b/', $code)) {
                 $found[$file] = 1 === \preg_match('/->\s*enter\s*\(/', $code);
             }
@@ -254,7 +240,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->code() as $file => $code) {
+        foreach (SourceMethods::code() as $file => $code) {
             if (1 === \preg_match('/\bTenantStamp\b/', $code)) {
                 $found[] = $file;
             }
@@ -271,7 +257,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->code() as $file => $code) {
+        foreach (SourceMethods::code() as $file => $code) {
             if (1 === \preg_match('/\b(?:ScopedTenant)?OrganizationScope\b/', $code)) {
                 $found[] = $file;
             }
@@ -289,7 +275,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $this->assertSame(
             self::ACTS_FOR_A_NAMED_ORGANIZATION,
-            $this->methodsMatching('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/'),
+            SourceMethods::matching('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/'),
             'The policies of the database believe whatever organization RowSecurityOrganization names, so a method '
             . 'that names one reads and writes its rows whoever the unit of work acts for.',
         );
@@ -300,7 +286,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->methodsMatching('/\bactingForNobody\b/') as $file => $methods) {
+        foreach (SourceMethods::matching('/\bactingForNobody\b/') as $file => $methods) {
             foreach ($methods as $method) {
                 $found[] = $file . '::' . $method;
             }
@@ -313,7 +299,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsReadByAProvenKey(): void
     {
-        $found = $this->methodsMatching('/\bprovenBy\b/');
+        $found = SourceMethods::matching('/\bprovenBy\b/');
 
         $this->assertSame(self::READS_BY_A_PROVEN_KEY, $found, 'The policies of the database show the row of that '
             . 'key whoever the unit of work acts for, so a method that names one has to be handed something its '
@@ -329,7 +315,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->code() as $file => $code) {
+        foreach (SourceMethods::code() as $file => $code) {
             if ($this->handsOverAProvenKey($code)) {
                 $found[] = $file;
             }
@@ -369,83 +355,13 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyTheErasureOfAPersonReachesTheirRowsInEveryOrganization(): void
     {
-        $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsMatching('/\breachingRowsNaming\b/'), 'The '
+        $this->assertSame(
+            self::REACHES_THE_ROWS_OF_A_PERSON,
+            SourceMethods::matching('/\breachingRowsNaming\b/'),
+            'The '
             . 'policies of audit_log and event_store open the rows that name whoever this is given, in every '
             . 'organization, for reading '
-            . 'and for rewriting. A request that lists or shows the trail never needs it.');
-    }
-
-    #[Test]
-    public function onlyAProjectionReadsTheEventsOfEveryOrganization(): void
-    {
-        $this->assertSame(
-            self::READS_THE_EVENTS_OF_EVERY_ORGANIZATION,
-            $this->methodsMatching('/\bprojecting\b/'),
-            'The policy of event_store shows each event of the names this is given, whole and in every organization.',
+            . 'and for rewriting. A request that lists or shows the trail never needs it.',
         );
-        $this->assertSame(
-            self::CALLS_THE_STREAM_OF_THE_LOG,
-            \array_intersect_key(
-                $this->methodsMatching('/->\s*stream\s*\(/'),
-                \array_flip($this->filesMatching('/\bEventStore\b/')),
-            ),
-            'Whoever calls EventStore::stream() chooses the names of the events it is shown.',
-        );
-        $this->assertStringContainsString(
-            '->stream($cursor, $projector->subscribedTo(), self::BATCH)',
-            (string) \file_get_contents(ApiSourceFiles::root() . '/Shared/Event/Application/ProjectionRunner.php'),
-            'the names are those a registered projector subscribes to',
-        );
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function filesMatching(string $pattern): array
-    {
-        $found = [];
-
-        foreach ($this->code() as $file => $code) {
-            if (1 === \preg_match($pattern, $code)) {
-                $found[] = $file;
-            }
-        }
-
-        return $found;
-    }
-
-    /**
-     * @return array<string, list<string>> the methods whose signature or body matches, by path under `src`
-     */
-    private function methodsMatching(string $pattern): array
-    {
-        $found = [];
-
-        foreach ($this->code() as $file => $code) {
-            // Each piece is one method: its name, its parameters and its body.
-            foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match($pattern, $piece)) {
-                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $method) ? $method[0] : '';
-                }
-            }
-        }
-
-        \ksort($found);
-
-        return $found;
-    }
-
-    /**
-     * @return iterable<string, string> the code of every source file, comments removed, by path under `src`
-     */
-    private function code(): iterable
-    {
-        $prefix = \strlen(ApiSourceFiles::root()) + 1;
-
-        foreach (ApiSourceFiles::phpFiles() as $file) {
-            yield \substr($file->getPathname(), $prefix) => PhpSource::withoutComments(
-                (string) \file_get_contents($file->getPathname()),
-            );
-        }
     }
 }

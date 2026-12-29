@@ -269,9 +269,8 @@ suscritos durante su única sentencia, y la política de lectura los muestra sea
 - **Qué hace legible entre organizaciones al proceso que proyecta:** las filas de `erpify.backoffice.bank.created` (nombre,
   nombre corto y fechas del banco) y `erpify.backoffice.bank.deleted` (payload vacío), con sus `metadata`. Solo llegan al
   proyector, que escribe la fila de la organización del evento.
-- **Los nombres salen de los proyectores registrados**, nunca de quien llama. `TenantContextOwnershipGateTest` fija quién abre
-  la lectura, y `ProjectedPersonEventGateTest` rechaza un proyector suscrito a un evento cuyo agregado es una persona según
-  `api/.persistent-transport-policy`.
+- **Los nombres salen de los proyectores registrados**, nunca de quien llama. `ProjectedPersonEventGateTest` fija quién abre la
+  lectura y rechaza un proyector suscrito a un evento cuyo agregado es una persona según `api/.persistent-transport-policy`.
 - Descartado: la conexión de barrido, que una petición no tiene y que no vería la transacción en curso; no proyectar dentro de
   una petición, que quita la reconciliación de D11; un checkpoint por organización, que rompe el orden global.
 
