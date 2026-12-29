@@ -174,10 +174,10 @@ final readonly class DoctrineSessionRepository implements SessionRepository
      * stale.
      */
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
         /** @var list<list<string>> $ids */
-        $ids = $this->inEachOrganizationOf($userId, fn (string $organizationId): mixed => $this->entityManager
+        $ids = $this->inEachOrganizationOf($userId, fn (string $each): mixed => $this->entityManager
             ->createQueryBuilder()
             ->select('s.id')
             ->from(Session::class, 's')
@@ -186,11 +186,11 @@ final readonly class DoctrineSessionRepository implements SessionRepository
             ->andWhere(self::ACTIVE_STATUS_FILTER)
             ->orderBy('s.id', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)
-            ->setParameter('organizationId', $organizationId)
+            ->setParameter('organizationId', $each)
             ->setParameter('active', SessionStatus::ACTIVE->value)
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
-            ->getSingleColumnResult());
+            ->getSingleColumnResult(), $organizationId);
 
         return \array_map(SessionId::fromString(...), \array_merge(...$ids));
     }

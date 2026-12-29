@@ -6,20 +6,40 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
+use Erpify\Iam\Identity\Application\ErasedRows;
+use Erpify\Iam\Identity\Application\ErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\EraseSubjectReferences;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\LeaveOrganization;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
+use Erpify\Iam\Identity\Domain\Exception\AdministratorRemovalRequiresDemotion;
+use Erpify\Iam\Identity\Domain\Exception\RemovalTimedOut;
+use Erpify\Iam\Identity\Domain\Exception\SelfRemovalForbidden;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserRemoveController;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
+use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
+use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditSubjectRowLock;
+use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Persistence\Application\TimeBound;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
+use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Persistence\Infrastructure\TimeBound\DbalTimeBoundTransaction;
+use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadline;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
@@ -29,6 +49,7 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -47,6 +68,18 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(LeaveOrganization::class)]
 #[CoversClass(EraseSubjectReferences::class)]
 #[CoversClass(FulfilIdentityErasure::class)]
+#[CoversClass(ErasedSubjectReferences::class)]
+#[CoversClass(ErasedRows::class)]
+#[CoversClass(SelfRemovalForbidden::class)]
+#[CoversClass(AdministratorRemovalRequiresDemotion::class)]
+#[CoversClass(RemovalTimedOut::class)]
+#[CoversClass(RemovalLimits::class)]
+#[CoversClass(OrderedAuditSubjectTrailErasure::class)]
+#[CoversClass(DbalAuditSubjectRowLock::class)]
+#[CoversClass(PurgeUserInvitations::class)]
+#[CoversClass(PurgeUserSessions::class)]
+#[CoversClass(DoctrineInvitationRepository::class)]
+#[CoversClass(AccountActPolicy::class)]
 final class RemoveFromOrganizationFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
@@ -86,7 +119,9 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
     public function theirRowsHereStopNamingThemAndTheRestStaysAsItWas(): void
     {
         $this->join($this->person, self::SECOND, Role::ADMIN);
+        $this->plantSecondFactor($this->person);
         $before = $this->rowsOutside(self::FIRST);
+        $this->assertCount(1, $before['identity_totp_factor']);
         $this->assertNotSame([], $this->tablesNaming($this->person, self::FIRST));
 
         $this->remove($this->person);
@@ -274,6 +309,34 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
         self::assertResponseStatusCodeSame(204);
     }
 
+    /** However short each wait and each statement is, what is bound is the whole act. */
+    #[Test]
+    public function aRemovalWhoseStatementsAddUpToMoreThanItHasChangesNothing(): void
+    {
+        $real = new DbalTimeBoundTransaction(
+            $this->service(StatementDeadline::class),
+            $this->service(TransactionManager::class),
+        );
+        $asked = [];
+        $hurried = $this->createStub(TimeBoundTransaction::class);
+        $hurried->method('run')->willReturnCallback(
+            static function (TimeBound $bound, callable $work) use ($real, &$asked): mixed {
+                $asked[] = $bound;
+
+                return $real->run(new TimeBound($bound->lockMilliseconds, $bound->statementMilliseconds, 3), $work);
+            },
+        );
+        self::getContainer()->set(TimeBoundTransaction::class, $hurried);
+        $before = $this->rowsOutside(null, ['audit_log', 'event_store']);
+
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(503);
+        $this->assertStringContainsString('"removal-timed-out"', (string) $this->client->getResponse()->getContent());
+        $this->assertSame([new TimeBound(5_000, 10_000, 20_000)], $asked);
+        $this->assertSame($before, $this->rowsOutside(null, ['audit_log', 'event_store']));
+    }
+
     /** The invitation of another organization goes with the account it was for, and its link names nobody. */
     #[Test]
     public function anInvitationOfAnotherOrganizationRevivesNobodyOnceTheAccountIsGone(): void
@@ -297,6 +360,91 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
         }
 
         $this->assertSame([], $this->tablesNaming($this->person, null));
+    }
+
+    /**
+     * The re-sweep is scheduled last, when every pass has already written: whatever fails there undoes all of it.
+     */
+    #[Test]
+    #[DataProvider('provideAFailureAfterEveryPassUndoesTheWholeActCases')]
+    public function aFailureAfterEveryPassUndoesTheWholeAct(bool $alsoElsewhere, bool $asTheOperator): void
+    {
+        if ($alsoElsewhere) {
+            $this->join($this->person, self::SECOND, Role::VIEWER);
+        }
+
+        $failing = $this->createMock(ErasureResweepRepository::class);
+        $failing->expects($this->once())->method('save')->willReturnCallback(
+            function (): never {
+                // What the act has done by now, as its own connection sees it.
+                $this->assertSame(0, $this->connection->fetchOne(
+                    'SELECT COUNT(*) FROM audit_log WHERE actor_id = ?',
+                    [$this->person],
+                ));
+
+                throw new RuntimeException('after every write');
+            },
+        );
+        self::getContainer()->set(ErasureResweepRepository::class, $failing);
+        $before = $this->rowsOutside(null);
+
+        if ($asTheOperator) {
+            $this->assertFailsAsTheOperator();
+        } else {
+            $this->remove($this->person);
+            self::assertResponseStatusCodeSame(500);
+        }
+
+        $this->assertSame($before, $this->rowsOutside(null));
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function provideAFailureAfterEveryPassUndoesTheWholeActCases(): iterable
+    {
+        yield 'leaving one of two, over the route' => [true, false];
+        yield 'the end of the account, over the route' => [false, false];
+        yield 'leaving one of two, as the operator' => [true, true];
+        yield 'the end of the account, as the operator' => [false, true];
+    }
+
+    /** Whoever works on the person's rows of the other organization is not waited for, and does not wait. */
+    #[Test]
+    public function theirRowsOfAnotherOrganizationAreNotHeld(): void
+    {
+        $this->join($this->person, self::SECOND, Role::VIEWER);
+        $holder = OwnerConnection::openBeside($this->connection);
+        $holder->beginTransaction();
+
+        foreach (['audit_log' => 'actor_id', 'iam_session' => 'user_id'] as $table => $column) {
+            $holder->fetchFirstColumn(
+                \sprintf('SELECT id FROM %s WHERE %s = ? AND organization_id = ? FOR UPDATE', $table, $column),
+                [$this->person, self::SECOND],
+            );
+        }
+
+        try {
+            $this->remove($this->person);
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
+    }
+
+    private function assertFailsAsTheOperator(): void
+    {
+        try {
+            $this->service(ScopedTenantContext::class)->reset();
+            $this->service(OrganizationScope::class)->within(
+                self::FIRST,
+                fn () => $this->service(RemoveFromOrganization::class)->run($this->person),
+            );
+            $this->fail('The act did not reach its last write.');
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame('after every write', $runtimeException->getMessage());
+        }
     }
 
     private function remove(string $personId, string $password = 'functional-password'): void

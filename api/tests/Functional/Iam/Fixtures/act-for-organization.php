@@ -19,6 +19,7 @@ use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
+use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -131,6 +132,7 @@ try {
         'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
         'remove' => $container->service(RemoveFromOrganization::class)->run($subject),
+        'resweep' => $container->service(ResweepErasedSubjects::class)->resweep(),
         'join' => $container->service(TransactionManager::class)->transactional(
             static function () use ($container, $organizationId, $subject): void {
                 $container->service(UserRepository::class)->findByIdForUpdate($subject)

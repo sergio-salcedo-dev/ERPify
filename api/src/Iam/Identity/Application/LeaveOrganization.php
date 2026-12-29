@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
@@ -38,6 +39,7 @@ final readonly class LeaveOrganization
 
     /**
      * @throws TenantNotInContext when the unit of work acts for no organization
+     * @throws UserNotFound       when the organization neither has the person nor holds a row that names them
      */
     public function leave(string $userId): void
     {
@@ -46,6 +48,10 @@ final readonly class LeaveOrganization
         $memberships = $this->purgeUserMembership->purge($userId, $organizationId);
         $owedAlerts = $this->owedAdministratorAlerts->deleteAllForUser($userId, $organizationId);
         $erased = $this->references->erase($userId, $organizationId);
+
+        if (0 === $memberships + $owedAlerts + $erased->total()) {
+            throw UserNotFound::withId($userId);
+        }
 
         // It names nobody: the person exists, and an entry that said who left would be one more row to erase.
         $this->auditLogger->log(AuditErasureEvidence::ACTOR_TRAIL_ERASED, AuditLevel::SECURITY, null, [

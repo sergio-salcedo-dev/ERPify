@@ -5,18 +5,35 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentCustodyActorPersonReferences;
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentUploaderPersonReferences;
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalUploadIntentActorPersonReferences;
+use Erpify\Iam\Identity\Application\ErasureResweepIncomplete;
 use Erpify\Iam\Identity\Application\LeaveOrganization;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\ReturnedSubjects;
+use Erpify\Iam\Identity\Application\StrayPersonReferences;
+use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
+use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
+use Erpify\Iam\Identity\Infrastructure\Cli\ReconcileErasedSubjectReferencesCommand;
 use Erpify\Iam\Identity\Infrastructure\Cli\RemoveMembershipCommand;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOwedAdministratorAlertPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPeopleOfEveryOrganization;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineErasureResweepRepository;
 use Erpify\Iam\Invitation\Application\OrganizationInvitations;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
+use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DbalInvitationPersonReferences;
+use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
+use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalSessionPersonReferences;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPeopleNamedByOrganization;
+use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Persistence\Application\TimeRanOut;
+use Erpify\Shared\Privacy\Application\OrganizationPersonReferenceSource;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -26,7 +43,9 @@ use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -48,6 +67,19 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[CoversClass(ReconcilePeopleOfOrganizations::class)]
 #[CoversClass(DbalPeopleOfEveryOrganization::class)]
 #[CoversClass(RemoveMembershipCommand::class)]
+#[CoversClass(ErasureResweep::class)]
+#[CoversClass(OrderedAuditSubjectTrailErasure::class)]
+#[CoversClass(DoctrineInvitationRepository::class)]
+#[CoversClass(PurgeUserInvitations::class)]
+#[CoversClass(StrayPersonReferences::class)]
+#[CoversClass(ReconcileErasedSubjectReferencesCommand::class)]
+#[CoversClass(DbalPeopleNamedByOrganization::class)]
+#[CoversClass(DbalUploadIntentActorPersonReferences::class)]
+#[CoversClass(DbalDocumentCustodyActorPersonReferences::class)]
+#[CoversClass(DbalDocumentUploaderPersonReferences::class)]
+#[CoversClass(DbalOwedAdministratorAlertPersonReferences::class)]
+#[CoversClass(DbalInvitationPersonReferences::class)]
+#[CoversClass(DbalSessionPersonReferences::class)]
 final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
 {
     use PlantsRowsNamingAPerson;
@@ -105,6 +137,32 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         );
     }
 
+    /** Signing in, and every other organization, waits for the row of the person: a tick with nothing to do leaves it. */
+    #[Test]
+    public function aSweepThatFindsNothingWaitsForNobody(): void
+    {
+        $this->removeFromTheFirst();
+        $holder = $this->holdThePerson();
+        // A wait with no bound of its own would hang the suite instead of failing it.
+        $this->connection->executeStatement("SET lock_timeout = '8s'");
+
+        try {
+            $this->assertSame(0, $this->service(ResweepErasedSubjects::class)->resweep());
+            $this->assertSame([self::FIRST], $this->scheduled());
+
+            $this->plantAuditRow($this->person, self::FIRST);
+            $this->service(ResweepErasedSubjects::class)->resweep();
+            $this->fail('It rewrote the rows of somebody it did not hold.');
+        } catch (ErasureResweepIncomplete $incomplete) {
+            $this->assertStringContainsString(TimeRanOut::class, $incomplete->getMessage());
+            $this->assertSame(['audit_log'], $this->tablesNaming($this->person, self::FIRST));
+        } finally {
+            $this->connection->executeStatement('RESET lock_timeout');
+            $holder->rollBack();
+            $holder->close();
+        }
+    }
+
     #[Test]
     public function whoIsBackThereIsNotSweptAndTheirScheduleIsForgotten(): void
     {
@@ -156,8 +214,8 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
 
         $strays = $this->service(ReconcilePeopleOfOrganizations::class)->strays();
         $this->assertSame([self::FIRST], \array_keys($strays->byOrganization));
-        // The sources of the documents, the custody, the upload, the owed alert, and the trail's resource axis.
-        $this->assertSame(5, $strays->total());
+        // The sources of the documents, the custody, the upload and the owed alert, and the trail's two axes.
+        $this->assertSame(6, $strays->total());
         $this->assertTrue($this->service(ReconcileErasedSubjectReferences::class)->unreconciledReferences()->isEmpty());
 
         [$exit, $display] = $this->reconcile();
@@ -170,6 +228,37 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
         $this->assertSame($before, $this->rowsOutside(self::FIRST));
         $this->assertSame([Command::SUCCESS, ''], $this->reconcile());
+    }
+
+    /**
+     * @param class-string<OrganizationPersonReferenceSource> $source
+     */
+    #[Test]
+    #[DataProvider('provideASourceAnswersForTheOrganizationItIsAskedAboutCases')]
+    public function aSourceAnswersForTheOrganizationItIsAskedAbout(string $source): void
+    {
+        $theirs = Uuid::generate();
+        $this->plantAccount($theirs);
+        $this->plantRowsNaming($theirs, self::SECOND);
+        $this->plantSession($theirs, self::SECOND);
+        $this->plantSession($this->person, self::FIRST);
+
+        $sut = new $source($this->owner());
+
+        $this->assertSame([$this->person], $sut->retainedPersonIdsIn(self::FIRST));
+        $this->assertContains($theirs, $sut->retainedPersonIdsIn(self::SECOND));
+        $this->assertSame([], $sut->retainedPersonIdsIn(Uuid::generate()));
+    }
+
+    /** @return iterable<string, array{class-string<OrganizationPersonReferenceSource>}> */
+    public static function provideASourceAnswersForTheOrganizationItIsAskedAboutCases(): iterable
+    {
+        yield 'the custody' => [DbalDocumentCustodyActorPersonReferences::class];
+        yield 'the uploader' => [DbalDocumentUploaderPersonReferences::class];
+        yield 'the invitation' => [DbalInvitationPersonReferences::class];
+        yield 'the owed alert' => [DbalOwedAdministratorAlertPersonReferences::class];
+        yield 'the session' => [DbalSessionPersonReferences::class];
+        yield 'the upload' => [DbalUploadIntentActorPersonReferences::class];
     }
 
     /** The members of an organization, and whoever it invited, are no strays: the control would cry every day. */
@@ -202,6 +291,78 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $this->assertSame(Command::SUCCESS, $this->remove($this->person, self::FIRST, ['--dry-run' => true]));
 
         $this->assertSame($before, $this->rowsOutside(null, ['audit_log']));
+    }
+
+    #[Test]
+    public function theOperatorIsAskedAndIsToldWhatHappened(): void
+    {
+        [$exit, $said] = $this->ask('no');
+        $this->assertSame(Command::SUCCESS, $exit);
+        $this->assertStringContainsString('nothing was removed', $said);
+        $this->assertStringContainsString('their account is erased too', $said);
+        $this->assertContains('membership', $this->tablesNaming($this->person, self::FIRST));
+
+        [$exit, $said] = $this->ask('yes');
+        $this->assertSame(Command::SUCCESS, $exit);
+        $this->assertStringContainsString('The person was removed', $said);
+        $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
+    }
+
+    #[Test]
+    public function aRemovalThatFailsIsSaidToBeUndone(): void
+    {
+        $failing = $this->createStub(ErasureResweepRepository::class);
+        $failing->method('save')->willThrowException(new RuntimeException('the disk is full'));
+        self::getContainer()->set(ErasureResweepRepository::class, $failing);
+        $before = $this->rowsOutside(null);
+
+        [$exit, $said] = $this->ask('yes');
+
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertStringContainsString('failed and was undone', $said);
+        $this->assertSame($before, $this->rowsOutside(null));
+    }
+
+    /** With nothing to end and nothing to rewrite there was no removal, so nothing says there was one. */
+    #[Test]
+    public function theCommandRefusesAPersonTheOrganizationHoldsNothingOf(): void
+    {
+        $third = Uuid::generate();
+        $this->seatOrganization($third);
+        $before = $this->rowsOutside(null);
+
+        $this->assertSame(Command::INVALID, $this->remove($this->person, $third), 'an organization they never were of');
+        $this->assertSame($before, $this->rowsOutside(null));
+
+        $this->assertSame(Command::SUCCESS, $this->remove($this->person, self::FIRST));
+        $before = $this->rowsOutside(null);
+        $this->assertSame(Command::INVALID, $this->remove($this->person, self::FIRST), 'a second run');
+        $this->assertSame($before, $this->rowsOutside(null));
+    }
+
+    private function holdThePerson(): Connection
+    {
+        $holder = OwnerConnection::openBeside($this->connection);
+        $holder->beginTransaction();
+        $holder->fetchOne('SELECT id FROM identity_user WHERE id = ? FOR UPDATE', [$this->person]);
+
+        return $holder;
+    }
+
+    /**
+     * @return array{int, string}
+     */
+    private function ask(string $answer): array
+    {
+        $console = $this->console();
+        $console->setInputs([$answer]);
+        $exit = $console->run([
+            'command' => 'identity:membership:remove',
+            'userId' => $this->person,
+            '--organization' => self::FIRST,
+        ], ['interactive' => true]);
+
+        return [$exit, (string) \preg_replace('/\s+/', ' ', $console->getDisplay())];
     }
 
     private function removeFromTheFirst(): void

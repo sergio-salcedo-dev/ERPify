@@ -10,6 +10,8 @@ use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditErasureEvidence;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Persistence\Application\TimeBound;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Throwable;
@@ -51,8 +53,8 @@ use Throwable;
  * EntityManager a failed commit closed, and the row is forgotten by a statement rather than through the entity
  * read before it, so nothing after the failure depends on the manager that failed. The failures are raised
  * together once the others are done ({@see ErasureResweepIncomplete}), which is what keeps the tick visible at
- * `critical`; a failing subject keeps its row, is retried on the next tick, and is reported by the detective
- * source once it outlives its window. The lock order is the erasure's — invitations, then audit rows, then
+ * `critical`; a failing subject keeps its row, is retried on the next tick, and is reported once it outlives its
+ * window ({@see ReconcileErasedSubjectReferences}, or {@see ReconcilePeopleOfOrganizations} for one organization's). The lock order is the erasure's — invitations, then audit rows, then
  * sessions, then the business log, then the Documents rows, for the reason {@see FulfilIdentityErasure} purges
  * sessions first — with `identity_user` absent because the row is gone.
  *
@@ -62,6 +64,9 @@ final readonly class ResweepErasedSubjects
 {
     private const string ERASURE_ACTION = AuditErasureEvidence::ACTOR_TRAIL_ERASED;
 
+    /** Longer than whoever holds the person for a moment; past it the tick leaves them for the next one. */
+    private const int LOCK_MILLISECONDS = 5_000;
+
     public function __construct(
         private ErasureResweepRepository $erasureResweeps,
         private ReturnedSubjects $returned,
@@ -69,6 +74,7 @@ final readonly class ResweepErasedSubjects
         private OrganizationScope $organizations,
         private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
+        private TimeBoundTransaction $timeBoundTransaction,
         private Clock $clock,
     ) {
     }
@@ -105,12 +111,43 @@ final readonly class ResweepErasedSubjects
      */
     private function sweep(ErasureResweep $scheduled, bool $windowClosed): int
     {
-        $sweep = fn (): int => $this->transactionManager->transactional(
-            fn (): int => $this->resweepSubject($scheduled, $windowClosed),
-        );
         $organizationId = $scheduled->organizationId();
 
-        return null === $organizationId ? $sweep() : $this->organizations->within($organizationId, $sweep);
+        if (null !== $organizationId) {
+            return $this->organizations->within(
+                $organizationId,
+                fn (): int => $this->sweepWhoLeft($scheduled, $windowClosed),
+            );
+        }
+
+        return $this->transactionManager->transactional(
+            fn (): int => $this->resweepSubject($scheduled, $windowClosed),
+        );
+    }
+
+    /**
+     * Whoever left one organization goes on signing in to another, and their row is what that waits for. Nearly every
+     * tick finds nothing of theirs, so the first run holds nobody and stands only when it rewrote nothing. One that
+     * found something is undone and run again holding them, since they may have been admitted back meanwhile.
+     */
+    private function sweepWhoLeft(ErasureResweep $scheduled, bool $windowClosed): int
+    {
+        try {
+            return $this->transactionManager->transactional(function () use ($scheduled, $windowClosed): int {
+                $found = $this->resweepSubject($scheduled, $windowClosed);
+
+                return 0 === $found ? 0 : throw new RowsLeftToRewrite();
+            });
+        } catch (RowsLeftToRewrite) {
+            return $this->timeBoundTransaction->run(
+                new TimeBound(self::LOCK_MILLISECONDS),
+                function () use ($scheduled, $windowClosed): int {
+                    $this->returned->hold($scheduled);
+
+                    return $this->resweepSubject($scheduled, $windowClosed);
+                },
+            );
+        }
     }
 
     /**

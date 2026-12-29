@@ -7,13 +7,19 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Messenger\Maintenance;
 use Erpify\Iam\Identity\Application\PersonReferenceProbeFailed;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Repository\LiveIdentityDirectory;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesMessage;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Iam\Identity\Application\FixedPeopleOfOrganizations;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryLiveIdentityDirectory;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPeopleNamedByOrganization;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPersonResourceReferences;
 use Erpify\Tests\Unit\Shared\Privacy\Infrastructure\Double\FixedPersonReferenceSource;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -124,28 +130,38 @@ final class ReconcilePersonReferencesHandlerTest extends TestCase
     public function itReportsThePeopleAnOrganizationNamesAndDoesNotHaveByCountAndNeverById(): void
     {
         $said = '';
-        $counts = null;
+        $contexts = [];
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())->method('error')->willReturnCallback(
-            static function (string $message, array $context) use (&$said, &$counts): void {
+            static function (string $message, array $context) use (&$said, &$contexts): void {
                 $said = $message . \json_encode($context, JSON_THROW_ON_ERROR);
-                $counts = $context['divergentByOrganization'] ?? null;
+                $contexts[] = $context;
             },
         );
         $organization = '0190f400-0000-7000-8000-0000000000d1';
 
         $strays = new ReconcilePeopleOfOrganizations(
             new FixedPeopleOfOrganizations([$organization => []]),
-            new FixedPersonResourceReferences([self::GONE_ID]),
+            new FixedPeopleNamedByOrganization([$organization => [self::GONE_ID]]),
             [],
             new InMemoryLiveIdentityDirectory([self::GONE_ID]),
+            new InMemoryErasureResweepRepository(
+                $this->overdueFor(self::GONE_ID, $organization),
+            ),
+            new FixedClock(SystemClock::now()),
         );
         $handler = new ReconcilePersonReferencesHandler($this->reconciler([], []), $strays, $logger);
         $handler(new ReconcilePersonReferencesMessage());
 
         $this->assertStringNotContainsString(self::GONE_ID, $said);
-        $this->assertStringContainsString('in an organization without them', $said);
-        $this->assertSame([$organization => ['audit_log.resource_id' => 1]], $counts);
+        $this->assertStringContainsString('in organizations that no longer have the person', $said);
+        $this->assertCount(1, $contexts);
+        $this->assertSame(2, $contexts[0]['total']);
+        $this->assertSame(
+            [$organization => ['audit_log.resource_id' => 1]],
+            $contexts[0]['divergentByOrganization'],
+        );
+        $this->assertSame([$organization => 1], $contexts[0]['overdueResweepsByOrganization']);
     }
 
     #[Test]
@@ -199,13 +215,25 @@ final class ReconcilePersonReferencesHandlerTest extends TestCase
         $handler(new ReconcilePersonReferencesMessage());
     }
 
+    /** Older than any re-sweep is let to be. */
+    private function overdueFor(string $personId, string $organizationId): ErasureResweep
+    {
+        SystemClock::set(new FixedClock(SystemClock::now()->modify('-3 hours')));
+        $erasureResweep = ErasureResweep::scheduleForOneWhoLeft($personId, $organizationId);
+        FreezeSystemClockExtension::pin();
+
+        return $erasureResweep;
+    }
+
     private function nobodyStrays(): ReconcilePeopleOfOrganizations
     {
         return new ReconcilePeopleOfOrganizations(
             new FixedPeopleOfOrganizations([]),
-            new FixedPersonResourceReferences([]),
+            new FixedPeopleNamedByOrganization(),
             [],
             new InMemoryLiveIdentityDirectory(),
+            new InMemoryErasureResweepRepository(),
+            new FixedClock(SystemClock::now()),
         );
     }
 }

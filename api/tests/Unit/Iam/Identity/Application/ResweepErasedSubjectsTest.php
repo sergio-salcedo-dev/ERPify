@@ -23,8 +23,10 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasu
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
+use Erpify\Shared\Persistence\Application\TimeBound;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Persistence\InlineTimeBoundTransaction;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
@@ -41,6 +43,7 @@ use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Erpify\Tests\Unit\Shared\Privacy\Application\Double\RecordingPersonReferenceErasure;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -177,6 +180,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             new RecordingOrganizationScope(),
             new RecordingAuditLogger(),
             new InlineTransactionManager(),
+            new InlineTimeBoundTransaction(),
             new FixedClock(SystemClock::now()),
         );
         $resweep->resweep();
@@ -459,6 +463,36 @@ final class ResweepErasedSubjectsTest extends TestCase
     }
 
     /**
+     * @param list<int> $lockMilliseconds
+     *
+     * Holding who left is what makes their sign-in elsewhere wait, so that run has a bound, and a tick that finds
+     * nothing has no such run
+     */
+    #[TestWith([1, [5_000]])]
+    #[TestWith([0, []])]
+    public function testOnlyATickThatFindsRowsOfWhoLeftHoldsThemAndNotForLong(int $rows, array $lockMilliseconds): void
+    {
+        $bounded = new InlineTimeBoundTransaction();
+
+        $this->useCase(
+            new InMemoryErasureResweepRepository(
+                ErasureResweep::scheduleForOneWhoLeft(self::SUBJECT_ID, '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01'),
+            ),
+            new RecordingAuditActorAnonymiser(matchCount: $rows),
+            new RecordingAuditResourceAnonymiser(matchCount: 0),
+            new RecordingEventStoreSubjectAnonymiser(),
+            new InMemorySessionRepository(),
+            new RecordingAuditLogger(),
+            bounded: $bounded,
+        )->resweep();
+
+        $this->assertSame(
+            $lockMilliseconds,
+            \array_map(static fn (TimeBound $bound): int => $bound->lockMilliseconds, $bounded->bounds),
+        );
+    }
+
+    /**
      * @SuppressWarnings("PHPMD.ExcessiveParameterList") a double for each table the sweep reaches
      */
     private function useCase(
@@ -474,6 +508,7 @@ final class ResweepErasedSubjectsTest extends TestCase
         ?InMemoryInvitationRepository $invitations = null,
         ?InMemoryMembershipRepository $memberships = null,
         ?RecordingOrganizationScope $scope = null,
+        ?InlineTimeBoundTransaction $bounded = null,
     ): ResweepErasedSubjects {
         $invitations ??= new InMemoryInvitationRepository();
 
@@ -495,6 +530,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             $scope ?? new RecordingOrganizationScope(),
             $audit,
             $transactions ?? new InlineTransactionManager(),
+            $bounded ?? new InlineTimeBoundTransaction(),
             new FixedClock(SystemClock::now()),
         );
     }

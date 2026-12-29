@@ -187,6 +187,25 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         });
     }
 
+    public function testAnErasureOfOneOrganizationLeavesTheInvitationOfTheOther(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = Uuid::generate();
+            $this->repository->save($this->invitationFor($userId));
+            $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->repository->save(
+                $this->invitationFor($userId, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+
+            $this->assertSame(
+                1,
+                $this->repository->deleteAllForInvitedUser($userId, FixedTenantContext::ORGANIZATION_ID),
+            );
+            $this->assertSame(1, $this->countFor($userId));
+            $this->assertTrue($this->repository->hasInvited(FixedTenantContext::OTHER_ORGANIZATION_ID, $userId));
+        });
+    }
+
     public function testDeleteAllForInvitedUserIsIdempotent(): void
     {
         $this->inRolledBackTransaction(function (): void {

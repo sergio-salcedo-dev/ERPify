@@ -221,7 +221,7 @@ final class InMemorySessionRepository implements OrganizationSessions, RetiredSe
      * UPDATE` — the same selection {@see bulkRevokeActive()} flips, and case-insensitive for the same reason.
      */
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
         if ($this->beforeLockActive instanceof Closure) {
             ($this->beforeLockActive)();
@@ -232,7 +232,11 @@ final class InMemorySessionRepository implements OrganizationSessions, RetiredSe
         $ids = [];
 
         foreach ($this->byId as $id => $session) {
-            if (0 === \strcasecmp($session->userId(), $userId) && SessionStatus::ACTIVE === $session->status()) {
+            if (
+                0 === \strcasecmp($session->userId(), $userId)
+                && SessionStatus::ACTIVE === $session->status()
+                && \in_array($organizationId, [null, $session->organizationId()], true)
+            ) {
                 $ids[] = (string) $id;
             }
         }

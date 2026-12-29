@@ -53,9 +53,9 @@ final readonly class RivalBeforeLockSessionRepository implements SessionReposito
     }
 
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
-        return $this->inner->lockActiveForUser($userId);
+        return $this->inner->lockActiveForUser($userId, $organizationId);
     }
 
     #[Override]

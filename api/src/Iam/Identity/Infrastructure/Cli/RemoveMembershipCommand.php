@@ -27,7 +27,7 @@ use Throwable;
  * rows stop naming a person.
  *
  * Exit codes: `0` removed, or the no-op asked for; `1` the removal failed and nothing was changed; `2` nothing was
- * attempted, or the person is nobody of the organization, or administers it.
+ * attempted, or there is nothing of the person in the organization, or they administer it.
  */
 #[AsCommand(
     name: 'identity:membership:remove',
@@ -90,7 +90,14 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
     {
         try {
             $this->removeFromOrganization->run($userId);
-        } catch (AdministratorRemovalRequiresDemotion|InvalidUuidException|UserNotFound $refused) {
+        } catch (UserNotFound) {
+            $io->error(
+                'Nobody was removed: there is no such account, or no organization has it, or the one named neither has '
+                . 'the person nor holds a row that names them. Nothing was recorded.',
+            );
+
+            return Command::INVALID;
+        } catch (AdministratorRemovalRequiresDemotion|InvalidUuidException $refused) {
             $io->error(\sprintf('Nobody was removed: %s', ThrowableSummary::of($refused)));
 
             return Command::INVALID;

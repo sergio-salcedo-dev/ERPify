@@ -14,8 +14,8 @@ use Override;
  * `NULLS NOT DISTINCT` is what keeps one row for each erased account, whose re-sweep names no organization.
  *
  * `down()` refuses while such a re-sweep waits: the previous version reads every row as an erased account and would
- * forget it on finding the person alive, with the rows it was owed still naming them. It ends by itself within the
- * window of an hour.
+ * forget it on finding the person alive, with the rows it was owed still naming them. It ends with the first
+ * tick that works once its hour is over, so one that fails on every tick has to be repaired first.
  */
 final class Version20261229170533 extends AbstractMigration
 {
@@ -43,8 +43,8 @@ final class Version20261229170533 extends AbstractMigration
             0 !== $this->connection->fetchOne(
                 'SELECT COUNT(*) FROM identity_erasure_resweep WHERE organization_id IS NOT NULL',
             ),
-            'Somebody left an organization within the last hour and its rows are still being swept. '
-            . 'Wait for the re-sweep to forget them.',
+            'Somebody left an organization and its rows are still being swept, for an hour. Let the scheduler '
+            . 'forget them; if one is older, its sweep is failing and the log of the scheduler says why.',
         );
 
         $this->addSql('DROP INDEX uniq_identity_erasure_resweep_subject_organization');

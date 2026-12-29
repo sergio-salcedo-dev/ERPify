@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ProveActorPassword;
+use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\RemoveFromOrganizationRequest;
@@ -12,6 +13,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -41,6 +43,7 @@ final readonly class UserRemoveController
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
+        private RequestTimeLimit $timeLimit,
     ) {
     }
 
@@ -64,6 +67,7 @@ final readonly class UserRemoveController
             $request->code,
         );
 
+        $this->timeLimit->arm(RemovalLimits::REQUEST_SECONDS);
         $this->removeFromOrganization->run($id);
 
         return new Response(status: Response::HTTP_NO_CONTENT);

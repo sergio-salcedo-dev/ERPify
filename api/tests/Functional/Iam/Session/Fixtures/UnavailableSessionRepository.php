@@ -47,7 +47,7 @@ final readonly class UnavailableSessionRepository implements SessionRepository
     }
 
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
         throw SessionStoreUnavailable::storeUnreachable();
     }

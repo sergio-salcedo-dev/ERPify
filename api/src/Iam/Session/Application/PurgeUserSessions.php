@@ -31,10 +31,21 @@ final readonly class PurgeUserSessions
 
         // The active rows are the ones a concurrent revocation contends for, so they are taken first in the id
         // order every such revocation uses; the DELETE then meets only rows this transaction already holds or
-        // that no revocation reaches. All of them are taken even when one organization's go, because the revocations
-        // that spare one session take them all. The lock needs the caller's transaction, which the erasure provides.
-        $this->sessions->lockActiveForUser($userId);
+        // that no revocation reaches. The lock needs the caller's transaction, which the erasure provides.
+        $this->sessions->lockActiveForUser($userId, $organizationId);
 
         return $this->sessions->deleteAllForUser($userId, $organizationId);
+    }
+
+    /**
+     * Holds every active one, whichever organization it is in, until the caller's transaction ends. For a caller that
+     * purges one organization's and then the rest: a revocation takes them organization by organization, in order, and
+     * would otherwise meet this one coming the other way.
+     */
+    public function hold(string $userId): void
+    {
+        Uuid::ensure($userId);
+
+        $this->sessions->lockActiveForUser($userId);
     }
 }

@@ -9,12 +9,19 @@ use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
+use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
+use Erpify\Iam\Identity\Application\ReturnedSubjects;
+use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
 use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\HeldMembership;
+use Erpify\Organization\Membership\Application\PersonMemberships;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
@@ -31,6 +38,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Session\Session as HttpSession;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Process\Process;
 
 /**
  * A removal and another act on the same person at the same time, each in both orders. Whichever comes second waits for
@@ -43,6 +55,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * @SuppressWarnings("PHPMD.UnusedPrivateMethod") called by the closures of the data providers
  */
 #[CoversClass(RemoveFromOrganization::class)]
+#[CoversClass(PurgeUserInvitations::class)]
+#[CoversClass(ReturnedSubjects::class)]
+#[CoversClass(ResweepErasedSubjects::class)]
 final class RemovalRacesFunctionalTest extends KernelTestCase
 {
     use PlantsRowsNamingAPerson;
@@ -59,6 +74,8 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
     private string $person;
 
     private string $administrator;
+
+    private string $session;
 
     #[Override]
     protected function setUp(): void
@@ -101,9 +118,9 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
             $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
         }
 
-        $session = Uuid::generate();
+        $this->session = Uuid::generate();
         $this->service(SessionRepository::class)->save(Session::start(
-            $session,
+            $this->session,
             $this->person,
             $alsoInTheSecond ? self::SECOND : self::FIRST,
             'A browser',
@@ -113,12 +130,12 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         $this->enterOrganization();
 
         $rival = $this->service(TransactionManager::class)->transactional(
-            function () use ($first, $second, $organizationId, $session): \Symfony\Component\Process\Process {
+            function () use ($first, $second, $organizationId): Process {
                 $first($this);
                 $rival = $this->rival(
                     $second,
                     $organizationId,
-                    'switch' === $second ? $session : $this->person,
+                    'switch' === $second ? $this->session : $this->person,
                     'remove' === $second && self::FIRST === $organizationId ? $this->administrator : null,
                 );
                 $this->untilItWaitsFor($this->connection, $rival);
@@ -173,6 +190,10 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         yield 'a switch to here behind the removal' => [
             true, $removal, 'switch', self::FIRST, 'membership-not-found', [true, [$theirs], [$theirs]],
         ];
+        yield 'a removal behind a switch to here' => [
+            true, static fn (self $test) => $test->switchToTheFirst(), 'remove', self::FIRST, 'done',
+            [true, [$theirs], []],
+        ];
         yield 'a removal behind the end of the account' => [
             false,
             static function (self $test): void {
@@ -216,6 +237,45 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
 
         $this->assertSame([$this->person], $held);
         $this->assertSame('done', $this->outcomeOf($rival));
+    }
+
+    /** The sweep of the organization they left reads that they are not back, and waits to act on it. */
+    #[Test]
+    public function whoIsAdmittedBackWhileTheirRowsAreSweptKeepsThem(): void
+    {
+        $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
+        $this->enterOrganization();
+        $this->service(RemoveFromOrganization::class)->run($this->person);
+        $this->plantAuditRow($this->person, self::FIRST);
+
+        $rival = $this->service(TransactionManager::class)->transactional(function (): Process {
+            $this->service(UserRepository::class)->findByIdForUpdate($this->person);
+            $this->service(GrantMembership::class)->grantIn(self::FIRST, $this->person, Role::VIEWER);
+            $rival = $this->rival('resweep', self::FIRST, $this->person);
+            $this->untilItWaitsFor($this->connection, $rival);
+
+            return $rival;
+        });
+
+        $this->assertSame('done', $this->outcomeOf($rival));
+        $this->assertContains('audit_log', $this->tablesNaming($this->person, self::FIRST));
+        $this->assertSame(0, $this->owner()->fetchOne('SELECT COUNT(*) FROM identity_erasure_resweep'));
+    }
+
+    private function switchToTheFirst(): void
+    {
+        $request = new Request();
+        $request->setSession(new HttpSession(new MockArraySessionStorage()));
+        $this->service(RequestStack::class)->push($request);
+        $here = \array_find(
+            $this->service(PersonMemberships::class)->of($this->person),
+            static fn (HeldMembership $held): bool => $held->isOf(self::FIRST),
+        );
+        $this->assertInstanceOf(HeldMembership::class, $here);
+
+        $this->service(SwitchOrganization::class)
+            ->to($here->id, SessionId::fromString($this->session), $this->person, self::SECOND)
+        ;
     }
 
     private function joinTheSecond(): void

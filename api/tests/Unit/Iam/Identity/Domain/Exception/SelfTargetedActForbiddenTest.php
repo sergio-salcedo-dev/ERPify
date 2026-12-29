@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The audit listener records a self-targeted refusal by this marker alone, so a refusal that stops carrying it
- * is refused in silence — still a 409, and no longer a row. Each of the four is pinned here with the problem
+ * is refused in silence — still a 409, and no longer a row. Each of them is pinned here with the problem
  * type the row copies into its metadata.
  *
  * @internal
@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SelfSecondFactorResetForbidden::class)]
 #[CoversClass(SelfStatusChangeForbidden::class)]
 #[CoversClass(SelfUnlockForbidden::class)]
+#[CoversClass(SelfRemovalForbidden::class)]
 final class SelfTargetedActForbiddenTest extends TestCase
 {
     private const string ACTOR_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';

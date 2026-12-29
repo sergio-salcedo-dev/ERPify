@@ -41,6 +41,17 @@ trait PlantsRowsNamingAPerson
         );
     }
 
+    /** Of the account and of no organization, so only the end of the account may take it. */
+    private function plantSecondFactor(string $personId): void
+    {
+        $this->owner()->executeStatement(
+            'INSERT INTO identity_totp_factor (id, user_id, scope_id, sealed_secret, enrolment_started_at, '
+            . 'failed_confirm_attempts, enabled_at, created_at, updated_at) '
+            . "VALUES (:id, :person, :scope, 'sealed', NOW(), 0, NOW(), NOW(), NOW())",
+            ['id' => Uuid::generate(), 'person' => $personId, 'scope' => RandomUuid::v4()->toRfc4122()],
+        );
+    }
+
     private function plantRowsNaming(string $personId, string $organizationId): void
     {
         $this->plantInvitation($personId, $organizationId);
@@ -97,6 +108,16 @@ trait PlantsRowsNamingAPerson
             . 'metadata, tenant_id, occurred_on, recorded_on) '
             . "VALUES (:id, :id, 'Backoffice.Bank', 1, 'planted', '{}', "
             . "jsonb_build_object('actorId', CAST(:person AS TEXT)), :organization, NOW(), NOW())",
+            $this->row($personId, $organizationId),
+        );
+    }
+
+    private function plantSession(string $personId, string $organizationId): void
+    {
+        $this->owner()->executeStatement(
+            'INSERT INTO iam_session (id, user_id, organization_id, status, device, expires_at, '
+            . "created_at, updated_at) VALUES (:id, :person, :organization, 'ACTIVE', 'A browser', "
+            . "TIMESTAMP '2100-01-01', NOW(), NOW())",
             $this->row($personId, $organizationId),
         );
     }

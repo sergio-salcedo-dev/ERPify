@@ -95,13 +95,14 @@ final readonly class ReconcilePersonReferencesHandler
         }
 
         $this->logger->error(
-            'GDPR person-reference divergence: {total} reference(s) name a person in an organization without them.',
+            'GDPR person-reference divergence: {total} reference(s) in organizations that no longer have the person.',
             [
                 'total' => $strays->total(),
                 'divergentByOrganization' => \array_map(
                     static fn (array $byAxis): array => \array_map(\count(...), $byAxis),
                     $strays->byOrganization,
                 ),
+                'overdueResweepsByOrganization' => \array_map(\count(...), $strays->overdue),
                 'repairWith' => 'identity:gdpr:reconcile-subject-references',
             ],
         );

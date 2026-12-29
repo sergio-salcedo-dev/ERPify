@@ -529,6 +529,7 @@ final readonly class FulfilIdentityErasure
         SubjectPseudonymisation $pseudonymisation,
         ?string $organizationId,
     ): array {
+        $this->purgeUserSessions->hold($pseudonymisation->subjectId);
         $sessions = ErasedRows::countedBy(
             fn (?string $of): int => $this->purgeUserSessions->purge($pseudonymisation->subjectId, $of),
             $organizationId,

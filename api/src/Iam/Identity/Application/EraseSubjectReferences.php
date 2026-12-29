@@ -46,7 +46,9 @@ final readonly class EraseSubjectReferences
         $invitations = $this->purgeUserInvitations->purge($subjectId, $organizationId);
 
         $subject = AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $subjectId);
-        $anonymisation = $this->auditTrail->beginForSubject($subject, $organizationId);
+        $anonymisation = null === $organizationId
+            ? $this->auditTrail->beginForSubject($subject)
+            : $this->auditTrail->beginInOneOrganization($subject, $organizationId);
         $resourceRows = $this->auditTrail->completeForSubject($subject, $anonymisation, $organizationId)
             + $this->auditTrail->completeForSubject(
                 AuditResource::of(FulfilIdentityErasure::AVATAR_RESOURCE_TYPE, $subjectId),

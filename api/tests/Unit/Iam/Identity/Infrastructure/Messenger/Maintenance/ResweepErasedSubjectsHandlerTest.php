@@ -20,6 +20,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Persistence\InlineTimeBoundTransaction;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
@@ -106,6 +107,7 @@ final class ResweepErasedSubjectsHandlerTest extends TestCase
             new RecordingOrganizationScope(),
             new RecordingAuditLogger(),
             new InlineTransactionManager(),
+            new InlineTimeBoundTransaction(),
             new FixedClock(SystemClock::now()),
         ));
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ProveActorPassword;
+use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -14,9 +15,12 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Error;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -41,6 +45,14 @@ final class UserRemoveControllerTest extends TestCase
     private const string PASSWORD = 'the-current-password';
 
     private const string TARGET_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d';
+
+    private RecordingTimeLimit $timeLimit;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $this->timeLimit = new RecordingTimeLimit();
+    }
 
     #[Test]
     public function aWrongPasswordRefusesBeforeTheRemovalIsReached(): void
@@ -81,6 +93,28 @@ final class UserRemoveControllerTest extends TestCase
         $controller($this->caller(), self::TARGET_ID, new RemoveFromOrganizationRequest(self::PASSWORD));
     }
 
+    /** Past what PHP gives a request by default nobody would answer, and the act is what has to give up first. */
+    #[Test]
+    public function theActIsGivenItsTimeOnceTheCallerIsProven(): void
+    {
+        $controller = $this->controller($this->limiter(5));
+
+        try {
+            $controller($this->caller(), self::TARGET_ID, new RemoveFromOrganizationRequest('not-it'));
+        } catch (InvalidCurrentPassword) {
+            $this->assertSame([], $this->timeLimit->armed());
+        }
+
+        try {
+            $controller($this->caller(), self::TARGET_ID, new RemoveFromOrganizationRequest(self::PASSWORD));
+        } catch (Error) {
+            // The act has no collaborators here, so it fails at its first step.
+        }
+
+        $this->assertSame([30], $this->timeLimit->armed());
+        $this->assertGreaterThan(RemovalLimits::WHOLE_MILLISECONDS, 1_000 * $this->timeLimit->armed()[0]);
+    }
+
     private function caller(): SecurityUser
     {
         return new SecurityUser(UserMother::create(password: HashedPassword::fromHash(self::PASSWORD)));
@@ -104,6 +138,7 @@ final class UserRemoveControllerTest extends TestCase
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
+            $this->timeLimit,
         );
     }
 }

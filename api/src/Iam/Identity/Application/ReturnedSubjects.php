@@ -30,8 +30,7 @@ final readonly class ReturnedSubjects
     }
 
     /**
-     * Ask it inside the sweep's transaction, and acting for the organization the sweep is of. The rows that admit
-     * somebody are held, in the order whoever admits them takes them, so the answer lasts until the sweep commits.
+     * Ask it acting for the organization the sweep is of. Nothing is held, so somebody may be back a moment later.
      */
     public function include(ErasureResweep $scheduled): bool
     {
@@ -41,9 +40,16 @@ final readonly class ReturnedSubjects
             return $this->users->findById($subjectId) instanceof User;
         }
 
-        $this->purgeUserInvitations->hold($subjectId);
+        return $this->members->include($subjectId) || $this->organizationInvitations->include($subjectId);
+    }
 
-        return $this->users->findByIdForUpdate($subjectId) instanceof User
-            && ($this->members->include($subjectId) || $this->organizationInvitations->include($subjectId));
+    /**
+     * Keeps the answer of {@see include()} true until the transaction it is called in ends: the rows that admit
+     * somebody are held, in the order whoever admits them takes them. Signing in anywhere waits for the second.
+     */
+    public function hold(ErasureResweep $scheduled): void
+    {
+        $this->purgeUserInvitations->hold($scheduled->subjectId());
+        $this->users->findByIdForUpdate($scheduled->subjectId());
     }
 }

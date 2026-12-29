@@ -107,4 +107,13 @@ final class ErasureResweep extends AggregateRoot
     {
         return $this->createdAt->add(new DateInterval(self::WINDOW)) < $now;
     }
+
+    /**
+     * Whether the row should be gone by now: its last tick is due when the window closes, and one more window is left
+     * for a tick that is running or was late.
+     */
+    public function overdueAt(DateTimeImmutable $now): bool
+    {
+        return $this->windowClosedAt($now->sub(new DateInterval(self::WINDOW)));
+    }
 }

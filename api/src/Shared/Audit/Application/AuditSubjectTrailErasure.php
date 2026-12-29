@@ -40,8 +40,9 @@ interface AuditSubjectTrailErasure
      * **Must run inside the caller's transaction** — a lock taken outside one is released at the end of the
      * statement and protects nothing.
      *
-     * The lock covers the subject's rows in every organization whatever is rewritten, so that a pass over one and a
-     * pass over all take them in the same order.
+     * The lock covers the subject's rows in every organization even when one's are rewritten, because
+     * {@see goOnForSubject()} goes on to the rest: taken after, they would be out of order. An act that stops at one
+     * organization is {@see beginInOneOrganization()}.
      *
      * @param string|null $organizationId the one organization whose rows are rewritten, or `null` for every
      *                                    organization's and those of none
@@ -53,6 +54,13 @@ interface AuditSubjectTrailErasure
         AuditResource $subject,
         ?string $organizationId = null,
     ): ActorAnonymisationResult;
+
+    /**
+     * The same over the rows of one organization alone, which are all it locks: what another one holds of the person is
+     * neither rewritten nor made to wait. Taking part of the rows cannot close a cycle with whoever takes them all,
+     * since both take them by ascending id and this one takes no more of the trail afterwards.
+     */
+    public function beginInOneOrganization(AuditResource $subject, string $organizationId): ActorAnonymisationResult;
 
     /**
      * After a pass over the rows of one organization, the rest the subject authored: in every other one and in none,

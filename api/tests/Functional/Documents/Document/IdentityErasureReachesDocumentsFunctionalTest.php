@@ -26,6 +26,7 @@ use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
@@ -187,6 +188,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->service(OrganizationScope::class),
             new RecordingAuditLogger(),
             $this->service(TransactionManager::class),
+            $this->service(TimeBoundTransaction::class),
             $this->service(Clock::class),
         );
         $resweep->resweep();

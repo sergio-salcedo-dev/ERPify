@@ -17,7 +17,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@link AuditSubjectTrailErasure} as the composition of the three ports it orders. It holds no SQL of its
  * own — the ordering IS its whole contribution, which is why the class is named after it.
  *
- * `beginForSubject()` is where the invariant lives: the lock is the first statement of the pair and there is
+ * The two methods that begin are where the invariant lives: the lock is the first statement of the pair and there is
  * no path through this class that reaches the actor `UPDATE` without it. That is the difference between a
  * rule a caller must remember and one it cannot break.
  */
@@ -37,6 +37,14 @@ final readonly class OrderedAuditSubjectTrailErasure implements AuditSubjectTrai
         ?string $organizationId = null,
     ): ActorAnonymisationResult {
         $this->rowLock->lock($subject);
+
+        return $this->actorAnonymiser->anonymise($subject->id, $organizationId);
+    }
+
+    #[Override]
+    public function beginInOneOrganization(AuditResource $subject, string $organizationId): ActorAnonymisationResult
+    {
+        $this->rowLock->lock($subject, $organizationId);
 
         return $this->actorAnonymiser->anonymise($subject->id, $organizationId);
     }

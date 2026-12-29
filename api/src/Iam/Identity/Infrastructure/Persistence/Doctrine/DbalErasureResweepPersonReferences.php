@@ -19,8 +19,8 @@ use Override;
  * in bounded keyset pages ({@see KeysetDistinctIds}), never a mutation and never a hydration.
  *
  * **It lists only the rows that outlived their window, and that narrowing is the point rather than a gap.**
- * Every id in this column names an erased subject by construction: the row is written by the erasure itself,
- * after the identity is gone. Listed whole, the column would report each erasure as a divergence for the hour
+ * An id here names an erased subject, or somebody who left one organization and still has an account, which the
+ * control over erasures takes for a live person; {@see ReconcilePeopleOfOrganizations} reports those. Listed whole, the column would report each erasure as a divergence for the hour
  * its re-sweep is meant to run — a false alarm per erasure, which teaches an operator to ignore the control.
  * The defect this control exists for is a reference its owner failed to erase, and for this column that is a
  * row {@see ResweepErasedSubjects} should already have deleted. One extra window of slack keeps a tick that

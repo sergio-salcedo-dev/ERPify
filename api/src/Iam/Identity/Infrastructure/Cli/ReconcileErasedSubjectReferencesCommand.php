@@ -94,15 +94,24 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
             return $this->reportMiswiredControl($io, $logicException);
         }
 
-        if ($strays->found()) {
-            $this->reportStrays($io, $strays);
+        return $this->report($io, $verdict, $strays);
+    }
+
+    /**
+     * `FAILURE` and nothing else means "somebody is still named where they should not be, go and repair it" — the one
+     * code an operator is sent to a repair on.
+     */
+    private function report(SymfonyStyle $io, UnreconciledPersonReferences $verdict, StrayPersonReferences $strays): int
+    {
+        if ($verdict->isEmpty() && !$strays->found()) {
+            return $this->reportClean($io, $verdict);
         }
 
-        if (!$verdict->isEmpty()) {
-            return $this->reportFindings($io, $verdict);
-        }
+        $this->reportOverdue($io, $strays);
+        $this->reportStrays($io, $strays);
+        $this->reportFindings($io, $verdict);
 
-        return $strays->found() ? Command::FAILURE : $this->reportClean($io, $verdict);
+        return Command::FAILURE;
     }
 
     /**
@@ -117,7 +126,8 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
     {
         $io->success([
             'No erased identity is still named by its real id in the axes checked.',
-            'No organization names a person it does not have.',
+            'No organization names a person it does not have, in the audit trail or in the axes that say which '
+            . 'organization a row is of. The event log is not read.',
         ]);
         $io->listing($verdict->axesCheckedKeys());
 
@@ -176,9 +186,13 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
      */
     private function reportStrays(SymfonyStyle $io, StrayPersonReferences $strays): void
     {
+        if ([] === $strays->byOrganization) {
+            return;
+        }
+
         $io->error(\sprintf(
             '%d reference(s) name a person in the rows of an organization that does not have them:',
-            $strays->total(),
+            $strays->total() - \array_sum(\array_map(\count(...), $strays->overdue)),
         ));
 
         foreach ($strays->byOrganization as $organizationId => $byAxis) {
@@ -196,12 +210,27 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
         );
     }
 
-    /**
-     * `FAILURE` and nothing else means "a person survived their erasure, go repair them" — the one code an
-     * operator is sent to `identity:gdpr:erase-subject` on.
-     */
-    private function reportFindings(SymfonyStyle $io, UnreconciledPersonReferences $verdict): int
+    private function reportOverdue(SymfonyStyle $io, StrayPersonReferences $strays): void
     {
+        foreach ($strays->overdue as $organizationId => $personIds) {
+            $io->error(\sprintf('Overdue re-sweep of organization %s, for:', $organizationId));
+            $io->listing($personIds);
+        }
+
+        if ([] !== $strays->overdue) {
+            $io->note(
+                'It is tried again on every tick, so a tick is failing or none runs: read why in the log of the '
+                . 'scheduler, where it is `critical`. There is nothing to repair by hand while it fails.',
+            );
+        }
+    }
+
+    private function reportFindings(SymfonyStyle $io, UnreconciledPersonReferences $verdict): void
+    {
+        if ($verdict->isEmpty()) {
+            return;
+        }
+
         $findings = $verdict->findings();
 
         $io->error(\sprintf(
@@ -238,7 +267,5 @@ final class ReconcileErasedSubjectReferencesCommand extends Command
             . 'completed under a separate pseudonym — the original one is irreversible and cannot be reused. '
             . 'Neither reverts to the person, so this still completes the erasure.',
         ]);
-
-        return Command::FAILURE;
     }
 }

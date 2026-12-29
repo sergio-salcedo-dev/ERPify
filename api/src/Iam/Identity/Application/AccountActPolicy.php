@@ -74,7 +74,7 @@ final readonly class AccountActPolicy
         }
     }
 
-    private function isTheOperator(): bool
+    public function isTheOperator(): bool
     {
         return ActorType::SYSTEM === $this->actorContext->current()->type;
     }

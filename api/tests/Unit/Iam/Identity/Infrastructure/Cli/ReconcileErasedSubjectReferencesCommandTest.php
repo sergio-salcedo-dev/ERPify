@@ -6,11 +6,17 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Cli;
 
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
+use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Repository\LiveIdentityDirectory;
 use Erpify\Iam\Identity\Infrastructure\Cli\ReconcileErasedSubjectReferencesCommand;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Iam\Identity\Application\FixedPeopleOfOrganizations;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryLiveIdentityDirectory;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPeopleNamedByOrganization;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedPersonResourceReferences;
 use Erpify\Tests\Unit\Shared\Privacy\Infrastructure\Double\FixedPersonReferenceSource;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -38,6 +44,8 @@ use Symfony\Component\Console\Tester\CommandTester;
 #[CoversClass(ReconcileErasedSubjectReferencesCommand::class)]
 final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
 {
+    private const string ORGANIZATION_ID = '0190f400-0000-7000-8000-0000000000d1';
+
     private const string MEMBERSHIP_AXIS = Membership::class . '::$userId';
 
     private const string DANGLING_ID = '0190f500-0000-7000-8000-0000000000d1';
@@ -78,6 +86,43 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
         // `--force` included: without it the repair asks for a confirmation, and a run that cannot be asked is
         // refused rather than answered for.
         $this->assertStringContainsString('identity:gdpr:erase-subject <id> --force', $display);
+    }
+
+    /** Two controls, each with its own repair, and one that is clean says nothing of the other. */
+    #[Test]
+    public function whatAnOrganizationStillNamesIsToldWithItsOwnRepair(): void
+    {
+        $tester = new CommandTester($this->command([], $this->strays([self::DANGLING_ID])));
+
+        $tester->execute([]);
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString('1 reference(s) name a person in the rows of an organization', $display);
+        $this->assertStringContainsString('audit_log.resource_id, organization ' . self::ORGANIZATION_ID, $display);
+        $this->assertStringContainsString(self::DANGLING_ID, $display);
+        $this->assertStringContainsString('identity:membership:remove <id>', $display);
+        $this->assertStringNotContainsString('survive an erasure', $display);
+        $this->assertStringNotContainsString('Overdue re-sweep', $display);
+    }
+
+    /** Running the removal again would fail as the sweep does, so it is not offered as the repair. */
+    #[Test]
+    public function aSweepThatNeverEndedSendsTheOperatorToItsLog(): void
+    {
+        $tester = new CommandTester($this->command([], $this->strays(
+            [],
+            $this->overdueFor(self::OTHER_DANGLING_ID, self::ORGANIZATION_ID),
+        )));
+
+        $tester->execute([]);
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString('organization ' . self::ORGANIZATION_ID, $display);
+        $this->assertStringContainsString('Overdue re-sweep', $display);
+        $this->assertStringContainsString(self::OTHER_DANGLING_ID, $display);
+        $this->assertStringNotContainsString('identity:membership:remove', $display);
     }
 
     #[Test]
@@ -176,13 +221,30 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
     /**
      * @param list<FixedPersonReferenceSource> $sources
      */
-    private function command(array $sources): ReconcileErasedSubjectReferencesCommand
-    {
+    private function command(
+        array $sources,
+        ?ReconcilePeopleOfOrganizations $strays = null,
+    ): ReconcileErasedSubjectReferencesCommand {
         return new ReconcileErasedSubjectReferencesCommand(new ReconcileErasedSubjectReferences(
             new FixedPersonResourceReferences([]),
             $sources,
             new InMemoryLiveIdentityDirectory(),
-        ), $this->nobodyStrays());
+        ), $strays ?? $this->nobodyStrays());
+    }
+
+    /**
+     * @param list<string> $named
+     */
+    private function strays(array $named, ErasureResweep ...$resweeps): ReconcilePeopleOfOrganizations
+    {
+        return new ReconcilePeopleOfOrganizations(
+            new FixedPeopleOfOrganizations([self::ORGANIZATION_ID => []]),
+            new FixedPeopleNamedByOrganization([self::ORGANIZATION_ID => $named]),
+            [],
+            new InMemoryLiveIdentityDirectory($named),
+            new InMemoryErasureResweepRepository(...$resweeps),
+            new FixedClock(SystemClock::now()),
+        );
     }
 
     /**
@@ -204,13 +266,25 @@ final class ReconcileErasedSubjectReferencesCommandTest extends TestCase
         return new CommandTester(new ReconcileErasedSubjectReferencesCommand($reconciler, $this->nobodyStrays()));
     }
 
+    /** Older than any re-sweep is let to be. */
+    private function overdueFor(string $personId, string $organizationId): ErasureResweep
+    {
+        SystemClock::set(new FixedClock(SystemClock::now()->modify('-3 hours')));
+        $erasureResweep = ErasureResweep::scheduleForOneWhoLeft($personId, $organizationId);
+        FreezeSystemClockExtension::pin();
+
+        return $erasureResweep;
+    }
+
     private function nobodyStrays(): ReconcilePeopleOfOrganizations
     {
         return new ReconcilePeopleOfOrganizations(
             new FixedPeopleOfOrganizations([]),
-            new FixedPersonResourceReferences([]),
+            new FixedPeopleNamedByOrganization(),
             [],
             new InMemoryLiveIdentityDirectory(),
+            new InMemoryErasureResweepRepository(),
+            new FixedClock(SystemClock::now()),
         );
     }
 }

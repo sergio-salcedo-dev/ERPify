@@ -14,7 +14,8 @@ use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
+use Erpify\Shared\Persistence\Application\TimeRanOut;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -41,6 +42,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * The operator's command acts as `system`. It may run for a person who is not of the organization any more, to finish
  * what left rows behind, but only while another organization has them: with none, erasing the account is another act.
+ * Where there is nothing of them to end or to rewrite it refuses, since there was no removal to record.
  * It has no time limit, so it is also the way out for a person with more rows than the limit allows.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals one act declares and the locks it takes
@@ -84,13 +86,17 @@ final readonly class RemoveFromOrganization
             $this->remove($userId);
         };
 
-        if (ActorType::SYSTEM === $this->actorContext->current()->type) {
+        if ($this->accountActs->isTheOperator()) {
             $this->transactionManager->transactional($remove);
 
             return;
         }
 
-        $this->timeBoundTransaction->run($remove);
+        try {
+            $this->timeBoundTransaction->run(RemovalLimits::ofARequest(), $remove);
+        } catch (TimeRanOut $timeRanOut) {
+            throw new RemovalTimedOut($timeRanOut);
+        }
     }
 
     private function remove(string $userId): void

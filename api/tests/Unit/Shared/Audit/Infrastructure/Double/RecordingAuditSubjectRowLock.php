@@ -42,8 +42,9 @@ final class RecordingAuditSubjectRowLock implements AuditSubjectRowLock
     }
 
     #[Override]
-    public function lock(AuditResource $subject): void
+    public function lock(AuditResource $subject, ?string $organizationId = null): void
     {
+        unset($organizationId);
         $this->locked[] = $subject;
         $this->lockOrderJournal?->locked(LockOrderJournal::AUDIT_LOG);
 

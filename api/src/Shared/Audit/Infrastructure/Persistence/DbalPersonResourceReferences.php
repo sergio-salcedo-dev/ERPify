@@ -44,17 +44,13 @@ final readonly class DbalPersonResourceReferences implements PersonResourceRefer
     }
 
     #[Override]
-    public function unerasedIdsOfType(string $resourceType, ?string $organizationId = null): array
+    public function unerasedIdsOfType(string $resourceType): array
     {
         return $this->ids->idsOf(
             'audit_log',
             'resource_id',
-            'resource_type = :resource_type AND resource_erased = FALSE'
-            . (null === $organizationId ? '' : ' AND organization_id = CAST(:organization_id AS UUID)'),
-            [
-                'resource_type' => $resourceType,
-                ...(null === $organizationId ? [] : ['organization_id' => $organizationId]),
-            ],
+            'resource_type = :resource_type AND resource_erased = FALSE',
+            ['resource_type' => $resourceType],
         );
     }
 }
