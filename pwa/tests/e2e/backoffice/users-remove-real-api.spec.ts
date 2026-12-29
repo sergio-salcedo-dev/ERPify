@@ -2,11 +2,13 @@ import { request } from "@playwright/test";
 import { test, expect, type APIRequestContext } from "../fixtures/authenticatedTest";
 import { E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
 import { apiBaseURL } from "../fixtures/api";
+import { admitMember } from "../helpers/admittedMember";
 
 /**
  * An administrator takes a member out of the organization with the keyboard alone, over the real API: every step of
  * the act is reached by tabbing to it, and the person's page is then a 404. What it leaves in the database is the API
- * suite's to prove. The target is minted per run, since the act cannot be undone.
+ * suite's to prove. The target is minted per run, since the act cannot be undone, and it has accepted its invitation: a
+ * pending one is withdrawn and not removed.
  */
 const COLD_ROUTE_TIMEOUT_MS = 30_000;
 
@@ -32,12 +34,9 @@ test.describe("BackOffice - Remove a user from the organization (real API)", () 
     await api.dispose();
   });
 
-  test("an admin removes a member from the keyboard", async ({ page }, testInfo) => {
+  test("an admin removes a member from the keyboard", async ({ browser, page }, testInfo) => {
     const email = `remove-e2e-${testInfo.parallelIndex}-${Date.now()}@erpify.test`;
-    const invite = await api.post("/api/v1/backoffice/invitations", {
-      data: { email, roles: ["VIEWER"] },
-    });
-    expect(invite.ok()).toBe(true);
+    await admitMember(browser, api, email);
     const list = await api.get(
       "/api/v1/backoffice/users" +
         `?filters[0][field]=email&filters[0][operator]=contains&filters[0][value]=${encodeURIComponent(
@@ -47,7 +46,8 @@ test.describe("BackOffice - Remove a user from the organization (real API)", () 
     const target = ((await list.json()) as { data: UserRow[] }).data.find(
       (row) => row.email === email,
     );
-    if (!target) throw new Error(`Disposable e2e identity ${email} not found after its invite.`);
+    if (!target)
+      throw new Error(`Disposable e2e identity ${email} not found after it was admitted.`);
 
     await page.goto(`/backoffice/users/${target.id}`);
     await expect(page.getByTestId("users-detail")).toHaveAttribute("data-state", "ready", {
