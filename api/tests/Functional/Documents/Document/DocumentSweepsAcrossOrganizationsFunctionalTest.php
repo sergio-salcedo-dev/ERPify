@@ -22,6 +22,7 @@ use Erpify\Documents\Document\Application\Upload\SweepStagedOrphans;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
+use Erpify\Documents\Document\Domain\Erasure\ErasureSystemReason;
 use Erpify\Documents\Document\Domain\OwnedRow;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
@@ -272,6 +273,28 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         $this->assertSame(2, $this->intOf($this->connection()->fetchOne(
             'SELECT COUNT(*) FROM document WHERE object_deleted_at IS NOT NULL AND derivatives_released_at IS NOT NULL',
         )));
+    }
+
+    #[Test]
+    public function anErasureTheSystemCompletesIsRecordedInTheCustodyOfItsOrganizationAndNotInTheAuditTrail(): void
+    {
+        $audited = $this->rowsIn('audit_log');
+        $planted = $this->forEachOrganization(
+            fn (string $organizationId): string => $this->plantDocument(
+                Uuid::generate(),
+                DocumentState::Ready,
+                organizationId: $organizationId,
+            ),
+        );
+        $replay = $this->service(ReplayErasure::class);
+
+        $replay->replay($this->scopeOf($planted[self::MINE]), ErasureSystemReason::LedgerCompletion);
+        $replay->replay($this->scopeOf($planted[self::THEIRS]), ErasureSystemReason::LedgerReplay);
+
+        $this->assertSame(['erased'], $this->custodyEvents($planted[self::MINE]));
+        $this->assertSame(['erased'], $this->custodyEvents($planted[self::THEIRS]));
+        $this->assertEveryCustodyRowHasTheOrganizationOfItsDocument();
+        $this->assertSame($audited, $this->rowsIn('audit_log'));
     }
 
     #[Test]

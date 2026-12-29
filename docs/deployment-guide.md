@@ -404,7 +404,7 @@ worker.
 
   It refuses while there is a document or an upload and more than one organization, even if only one of them has any:
   the migration could not be run again.
-- **Further back**: this `down()` first, then that of the bank accounts, then the steps above, newest migration first. It drops
+- **Further back**: this `down()` first, then that of the bank accounts, then that of the audit trail, then the steps above, newest migration first. It drops
   the function `required_organization()`, so once a later release holds another table with it, that release's `down()` goes
   before this one: PostgreSQL refuses to drop a function a policy still uses.
 

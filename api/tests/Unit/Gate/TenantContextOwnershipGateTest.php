@@ -359,7 +359,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     }
 
     /**
-     * @return array<string, list<string>> the methods whose signature or body names it, by path under `src`
+     * @return array<string, list<string>> the methods whose signature or body matches, by path under `src`
      */
     private function methodsNaming(string $pattern): array
     {
