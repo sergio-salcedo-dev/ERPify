@@ -157,16 +157,17 @@ behind (6 rows became 9 with the tests green) before it connected as the owner.
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 2, then 0 | 8356 tests, 93142 assertions, 19 skipped, one red: the gate that lists who writes about a person in the trail did not know the new writer. Fixed, then every gate and audit test again (2467 tests, exit 0) |
-| `make php.behat` | 0 | 772 scenarios |
+| `make php.unit` | 0 | 8544 tests, 100595 assertions, 19 skipped |
+| `make php.behat` | 0 | 779 scenarios |
 | `make php.stan` | 0 | |
-| `make -k php.quality`, `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
+| `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
 | `make php.lint.tenancy` | 0 | |
 | `make db.diff` | 2 | "No changes detected", which that command reports as an error |
 | `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4134 tests, 1 skipped |
 | `make secrets.scan` | 0 | |
 
-The table is of the tree that already holds mt-5. Not run here: the browser suite, which CI runs; the opt-in scanner and renderer
+The table is of the tree that already holds mt-5, mt-6 and mt-9; the pwa line ran before the last two, which changed nothing
+under `pwa/`. The migration also ran late, on a database that already had mt-6's and mt-9's. Not run here: the browser suite, which CI runs; the opt-in scanner and renderer
 integration tests, and a deployment on a real server.
 
 ## Where the review layers ran
