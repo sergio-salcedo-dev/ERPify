@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
+use Closure;
 use Doctrine\Persistence\ManagerRegistry;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -13,6 +14,8 @@ use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Iam\Session\Domain\SessionTag;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -32,6 +35,7 @@ use Symfony\Component\Mime\Email;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") who asks, what they name and what came back, for every probe
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the session a request is sent under and the request itself
  */
 final class TenantExchange
@@ -42,8 +46,11 @@ final class TenantExchange
 
     private readonly TenantRouteRequests $requests;
 
-    /** @var array{SeededOrganization, SeededOrganization}|null */
+    /** @var array{SeededOrganization, SeededOrganization}|null the one that asks, and the one whose data it is */
     private ?array $seeded = null;
+
+    /** @var Closure(): array{SeededOrganization, SeededOrganization} */
+    private Closure $seeding;
 
     /**
      * @param array<string, TenancyDeclaration> $registry
@@ -56,11 +63,37 @@ final class TenantExchange
         $this->rows = new TenantRows($container);
         $this->organizations = new TwoOrganizations($container, $this->rows);
         $this->requests = new TenantRouteRequests();
+        $this->seeding = $this->organizations->seedWithAnotherOrganizationEach(...);
+    }
+
+    /**
+     * From here on one person asks, of both organizations: signed in to the one where they may do everything, for the
+     * rows of the one where they may only read.
+     */
+    public function asOnePersonInTheirFirst(): void
+    {
+        $this->seeding = function (): array {
+            [$first, $second] = $this->organizations->seedWithOnePersonOfBoth();
+
+            return [$first->askedBy(TwoOrganizations::PERSON), $second];
+        };
+    }
+
+    /**
+     * The other way round: signed in to where they may only read, for the rows of where they may do everything.
+     */
+    public function asOnePersonInTheirSecond(): void
+    {
+        $this->seeding = function (): array {
+            [$first, $second] = $this->organizations->seedWithOnePersonOfBoth();
+
+            return [$second->askedBy(TwoOrganizations::PERSON), $first->askedBy(TwoOrganizations::PERSON)];
+        };
     }
 
     public function seed(): void
     {
-        $this->seeded = $this->organizations->seed();
+        $this->seeded = ($this->seeding)();
     }
 
     public function forget(): void
@@ -245,6 +278,7 @@ final class TenantExchange
         $before = $compared ? $this->rows->snapshot(...$this->seeded ?? []) : [];
         $this->client->request($request->method, $request->uri, server: [
             'CONTENT_TYPE' => $request->contentType,
+            'HTTP_X_SESSION_TAG' => SessionTag::of(SessionId::fromString((string) $session->getId())),
             'CONTENT_LENGTH' => (string) \strlen((string) $request->content),
         ], content: $request->content);
 

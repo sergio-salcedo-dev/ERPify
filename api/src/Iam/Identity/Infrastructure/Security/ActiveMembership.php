@@ -24,18 +24,33 @@ final readonly class ActiveMembership
 {
     private const string ATTRIBUTE = '_iam_active_membership';
 
+    private const string ELSEWHERE = '_iam_works_elsewhere';
+
     public function __construct(private RequestStack $requests)
     {
     }
 
-    public static function bind(Request $request, string $userId, MembershipStanding $standing): void
-    {
+    /**
+     * @param bool $worksElsewhere whether the person may work in another organization too
+     */
+    public static function bind(
+        Request $request,
+        string $userId,
+        MembershipStanding $standing,
+        bool $worksElsewhere,
+    ): void {
         $request->attributes->set(self::ATTRIBUTE, [\strtolower($userId), $standing]);
+        $request->attributes->set(self::ELSEWHERE, $worksElsewhere);
     }
 
     public static function isBoundTo(Request $request): bool
     {
         return $request->attributes->has(self::ATTRIBUTE);
+    }
+
+    public static function worksElsewhere(Request $request): bool
+    {
+        return true === $request->attributes->get(self::ELSEWHERE);
     }
 
     /**

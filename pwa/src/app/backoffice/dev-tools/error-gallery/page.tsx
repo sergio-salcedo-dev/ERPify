@@ -222,6 +222,16 @@ const PROBLEM_FIXTURES: ReadonlyArray<ProblemCase> = [
     }),
   },
   {
+    label: "0 — change of session that never got its turn",
+    description: "Nothing was sent: another change to the account held the session for too long.",
+    problem: makeProblem({
+      type: "session-change-busy",
+      title: "Another change to your account is still in progress",
+      status: 0,
+      detail: "Nothing was sent. Try again in a moment.",
+    }),
+  },
+  {
     label: "200 — malformed response envelope",
     description:
       "A 2xx whose body failed its response guard: the only fixture here carrying a SUCCESS status, which is what makes it easy to forget.",

@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Infrastructure\Http\CompletePasswordResetController;
 use Erpify\Iam\Identity\Infrastructure\Http\RedeemRecoverySecretController;
+use Erpify\Iam\Identity\Infrastructure\Security\SessionTagHeader;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -155,6 +156,10 @@ final class RecoverUnderAnotherSessionFunctionalTest extends WebTestCase
                 [$this->person],
             ),
         );
+        // The cookie the browser was left with is theirs.
+        $this->client->request(Request::METHOD_GET, '/api/v1/me');
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString($this->person, (string) $this->client->getResponse()->getContent());
     }
 
     /**
@@ -169,11 +174,13 @@ final class RecoverUnderAnotherSessionFunctionalTest extends WebTestCase
                 'CONTENT_TYPE' => 'application/json',
                 'HTTP_ORIGIN' => 'http://localhost',
                 'HTTP_X_CSRF_TOKEN' => 'a-32-char-stateless-csrf-nonce!!',
+                'HTTP_X_SESSION_TAG' => 'of the page of whoever is signed in',
             ],
             content: (string) \json_encode($body),
         );
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertTrue($response->headers->has(SessionTagHeader::NAME), 'the page goes on with its old tag');
     }
 
     private function empty(): void

@@ -64,6 +64,7 @@
   "iam_my_sessions": { "path": "/api/v1/sessions", "methods": ["GET"] },
   "iam_revoke_current_session": { "path": "/api/v1/sessions/revoke-current", "methods": ["POST"] },
   "iam_revoke_other_sessions": { "path": "/api/v1/sessions/revoke-others", "methods": ["POST"] },
+  "iam_switch_organization": { "path": "/api/v1/sessions/switch-organization", "methods": ["POST"] },
   "identity_forgot_password": { "path": "/api/v1/backoffice/forgot-password", "methods": ["POST"] },
   "identity_login": { "path": "/api/v1/backoffice/login", "methods": ["POST"] },
   "identity_redeem_recovery_secret": { "path": "/api/v1/backoffice/recovery/redeem", "methods": ["POST"] },

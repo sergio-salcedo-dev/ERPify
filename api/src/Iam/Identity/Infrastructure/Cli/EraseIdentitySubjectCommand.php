@@ -6,6 +6,9 @@ namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
+use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
@@ -44,6 +47,8 @@ use Throwable;
  * `--force`. What no exit code here can cover is a command line the console cannot **bind** — an unknown
  * option, a wrong arity, a mistyped name — which raises before `execute()` and exits `1`, so "never retry on
  * `INVALID`" is a floor on retries rather than a partition of them.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the console's own types and each refusal it words
  */
 #[AsCommand(
     name: 'identity:gdpr:erase-subject',
@@ -60,6 +65,7 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
 
     public function __construct(
         private readonly FulfilIdentityErasure $eraser,
+        private readonly FindMembershipStanding $memberships,
     ) {
         parent::__construct();
     }
@@ -79,8 +85,8 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
                 <<<'HELP'
                 The business-log rewrite covers <comment>event_store</comment> in the aggregate column and inside
                 the stored JSON alike. The erasure self-audits as <comment>GDPR_SUBJECT_ERASED</comment> and
-                <comment>GDPR_ERASURE_EXECUTED</comment> security entries, and is refused if the subject is the
-                last active administrator.
+                <comment>GDPR_ERASURE_EXECUTED</comment> security entries, and is refused while the
+                subject holds the administrator role in any organization; the refusal names which.
 
                 Exit codes: <comment>0</comment> erased, the no-op you asked for, or nothing left to
                 erase; <comment>1</comment> the erasure was attempted and failed; <comment>2</comment> nothing
@@ -193,27 +199,53 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             : \sprintf('%d (%s)', $references->total(), \implode(' + ', $parts));
     }
 
+    /**
+     * The operator acts for every organization and has to know where to take the role away. An administrator refused
+     * over HTTP is never told of another organization.
+     *
+     * @return list<string>
+     */
+    private function administeredBy(string $userId): array
+    {
+        return \array_keys(\array_filter(
+            $this->memberships->allOf($userId),
+            static fn (MembershipStanding $standing): bool => $standing->holdsAdministration(),
+        ));
+    }
+
     private function eraseAndReport(SymfonyStyle $io, string $userId): int
     {
         try {
             $result = $this->eraser->execute($userId);
+        } catch (AdministratorErasureRequiresDemotion $refusal) {
+            $io->error([
+                \sprintf('Erasure refused: %s', $refusal->title()),
+                \sprintf('It holds the role in: %s.', \implode(', ', $this->administeredBy($userId))),
+            ]);
+
+            return Command::FAILURE;
         } catch (Throwable $throwable) {
             $io->error(\sprintf('Erasure failed: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }
 
-        if (!$result->erasedAnything()) {
-            $io->warning(\sprintf(
-                'Nothing to erase — none of these was left for the subject: %s.',
-                $this->categories(),
-            ));
-
-            return Command::SUCCESS;
-        }
-
-        $io->success(\sprintf('Erased subject %s (%s).', $userId, $this->report($result)));
+        $this->reportErasure($io, $userId, $result);
 
         return Command::SUCCESS;
+    }
+
+    private function reportErasure(SymfonyStyle $io, string $userId, FulfilIdentityErasureResult $result): void
+    {
+        if ($result->erasedAnything()) {
+            $io->success(\sprintf('Erased subject %s (%s).', $userId, $this->report($result)));
+
+            return;
+        }
+
+        $io->warning(\sprintf(
+            'Nothing to erase — none of these was left for the subject: %s.',
+            $this->categories(),
+        ));
     }
 }

@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 /**
  * `ProblemDetails.type` has two minters and nothing said so.
  *
- * The API mints one per domain failure; the client mints three of its own, for failures that never
- * reached a server — `network-error`, `request-timeout`, `malformed-response-envelope`. Neither
+ * The API mints one per domain failure; the client mints four of its own, for failures no
+ * server reported — `network-error`, `request-timeout`, `malformed-response-envelope`, `session-change-busy`. Neither
  * `docs/api-error-contract.md` nor any registry decided who may mint what, which is fine while the
  * two sets happen not to overlap and stops being fine the moment they do: a 408/504 marker claiming
  * `request-timeout` is a plausible next addition on the API side, and at that point a client-minted
@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
  * The convention this pins is documented in `docs/api-error-contract.md`: the client owns exactly
  * the names declared in `HttpClient.ts`, and the API mints none of them.
  *
- * It lives on the PWA side because the subject is the PWA's namespace — the three constants and the
+ * It lives on the PWA side because the subject is the PWA's namespace — the four constants and the
  * gallery that exhibits them. Two costs of that home, stated rather than hidden: an API developer
  * adding a colliding `type:` sees this in CI and not in `make php.quality`, and this file is the
  * one thing making the PWA suite depend on a sibling tree — a checkout with no `api/src` fails

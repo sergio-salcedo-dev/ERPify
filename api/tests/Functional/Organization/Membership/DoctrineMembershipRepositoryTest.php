@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Organization\Membership;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Enum\MembershipStatus;
-use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
+use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineMembershipRepository;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
@@ -29,6 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Each test empties the organization graph and runs inside a transaction that always rolls back.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the rows it writes and the store it reads
  */
 #[CoversClass(DoctrineMembershipRepository::class)]
 final class DoctrineMembershipRepositoryTest extends KernelTestCase
@@ -57,7 +60,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->organizations = new DoctrineOrganizationRepository($entityManager);
     }
 
-    public function testSaveThenFindByUserIdRoundTrips(): void
+    public function testSaveThenReadRoundTrips(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $organizationId = $this->provisionOrganization();
@@ -66,35 +69,34 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
             $this->entityManager->clear();
 
-            $found = $this->repository->findByUserId($userId);
-            $this->assertInstanceOf(Membership::class, $found);
-            $this->assertSame($userId, $found->userId());
-            $this->assertSame($organizationId, $found->organizationId());
+            $this->assertSame([$organizationId], \array_keys($this->repository->standingsOf($userId)));
         });
     }
 
-    /**
-     * The UNIQUE index on `user_id` is what holds the invariant, so the second row is only reachable with it
-     * gone — dropped inside the rolled-back transaction, which restores it with everything else. Reading the
-     * first match instead would hand the login path an organization chosen by scan order.
-     *
-     * It runs as the owner of the database, because the application's role may not drop an index.
-     */
-    public function testAUserWithTwoMembershipsIsRefusedRatherThanResolvedToEitherOrganization(): void
+    public function testAPersonIsNeverTwiceAMemberOfOneOrganization(): void
     {
-        $this->workAsTheOwner();
-
         $this->inRolledBackTransaction(function (): void {
-            $this->allowSeveralMemberships();
+            $organizationId = $this->provisionOrganization();
             $userId = Uuid::generate();
-            $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
-            $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
+            $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
 
+            $this->expectException(UserAlreadyMember::class);
+
+            $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+        });
+    }
+
+    /** Any other unique is a defect, and calling it a duplicate would answer 409 to it for ever. */
+    public function testAnotherUniqueIsRaisedAsItCame(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $id = Uuid::generate();
+            $this->repository->save(Membership::grant($id, Uuid::generate(), $this->provisionOrganization()));
             $this->entityManager->clear();
 
-            $this->expectException(MembershipCardinalityViolated::class);
+            $this->expectException(UniqueConstraintViolationException::class);
 
-            $this->repository->findByUserId($userId);
+            $this->repository->save(Membership::grant($id, Uuid::generate(), $this->provisionOrganization()));
         });
     }
 
@@ -133,7 +135,6 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
-            $this->allowSeveralMemberships();
             $userId = Uuid::generate();
             [$first, $second, $none] = [
                 $this->provisionOrganization(), $this->provisionOrganization(), $this->provisionOrganization(),
@@ -179,15 +180,14 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
     }
 
     /**
-     * As the owner, for the same reason. A person of two organizations is a member of each and of no third, where the
-     * read by the person alone has no answer to give.
+     * As the owner, for the same reason. A person of two organizations is a member of each and of no
+     * third.
      */
     public function testAPersonIsAMemberOfEachOrganizationThatHasThemAndOfNoOther(): void
     {
         $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
-            $this->allowSeveralMemberships();
             $userId = Uuid::generate();
             $theirs = [$this->provisionOrganization(), $this->provisionOrganization()];
             $another = $this->provisionOrganization();
@@ -217,7 +217,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
 
             $this->entityManager->clear();
 
-            $this->assertNotInstanceOf(Membership::class, $this->repository->findByUserId($userId));
+            $this->assertSame([], $this->repository->standingsOf($userId));
         });
     }
 
@@ -237,8 +237,8 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             $this->entityManager->clear();
 
             $this->assertSame(1, $deleted);
-            $this->assertNotInstanceOf(Membership::class, $this->repository->findByUserId($userId));
-            $this->assertInstanceOf(Membership::class, $this->repository->findByUserId($other));
+            $this->assertSame([], $this->repository->standingsOf($userId));
+            $this->assertCount(1, $this->repository->standingsOf($other));
         });
     }
 
@@ -256,18 +256,6 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->connection = $this->entityManager->getConnection();
         $this->repository = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
         $this->organizations = new DoctrineOrganizationRepository($this->entityManager);
-    }
-
-    private function allowSeveralMemberships(): void
-    {
-        $index = $this->connection->fetchOne(
-            "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
-            . " AND indexdef LIKE 'CREATE UNIQUE INDEX % (user_id)'",
-        );
-        $this->assertIsString($index, 'the one-membership-per-user index this test removes no longer exists');
-        $this->connection->executeStatement(
-            \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
-        );
     }
 
     private function grant(string $userId, string $organizationId, Role ...$roles): Membership

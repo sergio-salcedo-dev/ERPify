@@ -77,10 +77,17 @@ import {
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { SignOutWaitsForRecoveryCodes } from "@/context/shared/access/domain/SignOutWaitsForRecoveryCodes";
+import shell from "../../../messages/en/shell.json";
 import { menuIn } from "./_menu";
 import { renderWithIntl } from "../../_intl";
 
 const { account: accountMenuItem } = menuIn();
+
+function refusal(type: string, status: number): HttpError {
+  return new HttpError({ type, title: type, status, instance: "i", "correlation-id": "c" });
+}
 
 const SESSION: Session = {
   user: {
@@ -229,16 +236,20 @@ const LEAVING_MESSAGE = "Signing out…";
  * resolve to the same string is the point, and a rename back to one constant would hide it.
  */
 const UNFINISHED_MESSAGE = "Sign-out didn't finish. Please try again.";
+const UNCONFIRMED_MESSAGE =
+  "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it.";
 const REFUSED_MESSAGE = UNFINISHED_MESSAGE;
 const STALLED_MESSAGE = UNFINISHED_MESSAGE;
 const SUPERSEDED_MESSAGE = UNFINISHED_MESSAGE;
 
+const LAYOUT = (
+  <BackOfficeLayoutClient>
+    <p data-testid="bo-layout-test__child">Section content</p>
+  </BackOfficeLayoutClient>
+);
+
 function renderLayout() {
-  return renderWithIntl(
-    <BackOfficeLayoutClient>
-      <p data-testid="bo-layout-test__child">Section content</p>
-    </BackOfficeLayoutClient>,
-  );
+  return renderWithIntl(LAYOUT);
 }
 
 describe("BackOfficeLayoutClient", () => {
@@ -760,15 +771,90 @@ describe("BackOfficeLayoutClient", () => {
     expect(logout).toHaveBeenCalledWith(SIGN_OUT_BUDGET_MS);
   });
 
-  it("recovers the menu when the navigation is refused", async () => {
-    // The revoke is held open so the BUDGET wins the race. That ordering is not a convenience:
-    // it is the only one in which a recovery exists to be seen. When logout() settles first it
-    // clears the session, RequireAuth returns null, and menu, entry and status region are gone
-    // before the navigation is even attempted — so a case whose logout resolves immediately
-    // *without* clearing the session proves the recovery works in a world the app never enters.
+  it("stays and says so when nobody confirmed that the session is over", async () => {
+    logout.mockRejectedValueOnce(new Error("the server did not answer"));
+    renderLayout();
+    await openAccountMenu();
+
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+    // The public landing reads as "signed out": over a live session, the next person at this
+    // computer would have it.
+    const status = screen.getByTestId("bo-layout__leaving-status");
+    await waitFor(() => expect(status).toHaveTextContent(UNCONFIRMED_MESSAGE));
+    expect(status).toHaveAttribute("aria-live", "assertive");
+    expect(status).not.toHaveClass("sr-only");
+    expect(toastError).toHaveBeenCalledWith(UNCONFIRMED_MESSAGE);
+    expect(replace).not.toHaveBeenCalled();
+    // A departure still claimed would swallow every later 401 of this page.
+    expect(currentDeparture()).toBeNull();
+
+    await openAccountMenu();
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(Routes.HOME));
+  });
+
+  it.each([
+    ["the codes on the page", new SignOutWaitsForRecoveryCodes(), shell.signOut.codesUnread],
+    ["the change in front", refusal("session-change-busy", 0), shell.signOut.busy],
+    ["the server", refusal("session-store-unavailable", 503), shell.signOut.notByTheServer],
+    ["the connection", refusal("network-error", 0), shell.signOut.unconfirmed],
+  ])("stays and says that it is %s", async (_label, error, words) => {
+    logout.mockRejectedValueOnce(error);
+    renderLayout();
+    await openAccountMenu();
+
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+    const status = screen.getByTestId("bo-layout__leaving-status");
+    await waitFor(() => expect(status).toHaveTextContent(words));
+    expect(status).toHaveAttribute("aria-live", "assertive");
+    expect(replace).not.toHaveBeenCalled();
+    expect(currentDeparture()).toBeNull();
+  });
+
+  it("says what it waits for past the server's time, and still leaves for the landing when it is confirmed late", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
+      let confirm!: () => void;
+      logout.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            confirm = () => {
+              auth.session = null;
+              auth.status = "unauthenticated";
+              resolve();
+            };
+          }),
+      );
+      const { rerender } = renderLayout();
+      await openAccountMenu();
+      fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+      await act(() => vi.advanceTimersByTimeAsync(SIGN_OUT_BUDGET_MS * 4));
+      const status = screen.getByTestId("bo-layout__leaving-status");
+      expect(status).toHaveTextContent(shell.signOut.waiting);
+      expect(status).toHaveAttribute("aria-live", "polite");
+      expect(status).not.toHaveClass("sr-only");
+      expect(toastError).not.toHaveBeenCalled();
+
+      confirm();
+      rerender(LAYOUT);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(replace.mock.calls).toEqual([[Routes.HOME]]);
+      expect(routerReplace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("recovers the menu when the navigation is refused", async () => {
+    // The mocked logout() leaves the session in place, so the region can be read. In the app it
+    // clears the session and the region usually goes with it: the toast is the channel that is left,
+    // and the case of its own below holds that.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
       replace.mockImplementationOnce(() => {
         throw new Error("navigation refused");
       });
@@ -809,7 +895,6 @@ describe("BackOfficeLayoutClient", () => {
     // for the life of the document — every menu-driven navigation dropped from then on.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
@@ -843,7 +928,6 @@ describe("BackOfficeLayoutClient", () => {
     // caller has. A bare Event would assert nothing about that distinction.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
@@ -868,7 +952,6 @@ describe("BackOfficeLayoutClient", () => {
     // the ordering the case above cannot: the budget elapses FIRST, pagehide arrives after.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));

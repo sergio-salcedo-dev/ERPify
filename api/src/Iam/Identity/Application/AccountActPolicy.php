@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorType;
@@ -23,25 +24,58 @@ use Erpify\Shared\Audit\Domain\ActorType;
 final readonly class AccountActPolicy
 {
     public function __construct(
+        private OrganizationPeople $people,
         private OrganizationMembers $members,
         private ActorContextFactory $actorContext,
     ) {
     }
 
     /**
-     * Ask it while holding the person's identity row: whoever grants a membership holds it too, so the answer is still
-     * true when the act commits.
+     * Whether the person is still one of the organization's. The route asked when the request arrived, and they may
+     * have left while it waited for their row. Ask it holding that row, as {@see ensureSoleOrganization()}.
      *
+     * @throws UserNotFound when the person is not one of this organization's people
+     */
+    public function ensureIncluded(string $userId): void
+    {
+        if (!$this->isTheOperator()) {
+            $this->people->ensureIncludes($userId);
+        }
+    }
+
+    /**
+     * Ask it while holding the person's identity row: whoever grants or ends a membership holds it too, so the answer
+     * is still true when the act commits. Ask it before anything that says more about the person, since a refusal for
+     * what they are elsewhere would tell it.
+     *
+     * @throws UserNotFound         when the person is not one of this organization's people
      * @throws AccountNotManageable when the person is a member of another organization, suspended there or not
      */
     public function ensureSoleOrganization(string $userId): void
     {
-        if (ActorType::SYSTEM === $this->actorContext->current()->type) {
+        if ($this->isTheOperator()) {
             return;
         }
 
-        if ($this->members->belongsElsewhere($userId)) {
+        $this->people->ensureIncludes($userId);
+        $this->ensureOfNoOtherOrganization($userId);
+    }
+
+    /**
+     * The half of {@see ensureSoleOrganization()} for an act that has already asked for the other, and has since taken
+     * away what may be the only reason the person was the organization's: a withdrawn invitation.
+     *
+     * @throws AccountNotManageable when the person is a member of another organization, suspended there or not
+     */
+    public function ensureOfNoOtherOrganization(string $userId): void
+    {
+        if (!$this->isTheOperator() && $this->members->belongsElsewhere($userId)) {
             throw new AccountNotManageable();
         }
+    }
+
+    private function isTheOperator(): bool
+    {
+        return ActorType::SYSTEM === $this->actorContext->current()->type;
     }
 }

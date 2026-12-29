@@ -177,13 +177,30 @@ E2E_LANGUAGE_PASSWORD ?= e2eLanguagePassword123
 # An administrator reaches only the people of their organization, so the seeded member needs a membership too. The check
 # divides by the number of memberships, because an insert that selected nobody succeeds.
 E2E_SUSPENDABLE_IDENTITY_SQL = INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', updated_at = NOW()
-E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, (SELECT id FROM organization), json_build_array('VIEWER'), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
+E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, (SELECT id FROM organization WHERE id <> '$(E2E_SECOND_ORG_ID)'), json_build_array('VIEWER'), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
 E2E_SUSPENDABLE_CHECK_SQL = SELECT 1 / COUNT(*) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = '$(E2E_SUSPENDABLE_EMAIL)'
 
 # One statement on the connection no row-level security policy holds, because the application's own writes no membership
 # with nobody in context. Each may be repeated, so a failure is a real one: it stops the run and shows what was said.
+# Somebody may belong to several organizations and the CLI provisions one, so the second is seeded by SQL, after every
+# account the CLI creates: it creates an administrator only while there is one organization to put them in.
+# $(E2E_TWO_ORGS_EMAIL) is an ADMIN of the first and a VIEWER of the second, and a retired session in the first says where
+# they worked last, so a sign-in asks them nothing. $(E2E_CHOOSER_EMAIL) is an ADMIN of both and left no session, so
+# their first sign-in of a run is asked where to work; a later one is not. Keep the values in sync with
+# E2E_TWO_ORGS_* and E2E_CHOOSER_* in pwa/tests/e2e/constants.ts.
+E2E_SECOND_ORG_ID ?= 0190e2e5-5050-7050-8050-000000000002
+E2E_SECOND_ORG_NAME ?= E2E-Second-Organization
+E2E_TWO_ORGS_EMAIL ?= e2e-two-orgs@erpify.test
+E2E_TWO_ORGS_PASSWORD ?= e2eTwoOrgsPassword123
+E2E_CHOOSER_EMAIL ?= e2e-chooser@erpify.test
+E2E_CHOOSER_PASSWORD ?= e2eChooserPassword123
+E2E_SECOND_ORG_SQL = INSERT INTO organization (id, name, created_at, updated_at) VALUES ('$(E2E_SECOND_ORG_ID)', '$(E2E_SECOND_ORG_NAME)', NOW(), NOW()) ON CONFLICT (id) DO NOTHING
+E2E_SECOND_MEMBERSHIPS_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, '$(E2E_SECOND_ORG_ID)', json_build_array(CASE email WHEN '$(E2E_CHOOSER_EMAIL)' THEN 'ADMIN' ELSE 'VIEWER' END), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)') ON CONFLICT (user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
+E2E_FORGET_SESSIONS_SQL = DELETE FROM iam_session WHERE user_id IN (SELECT id FROM identity_user WHERE email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)'))
+E2E_LAST_USED_SQL = INSERT INTO iam_session (id, user_id, organization_id, status, expires_at, revoked_at, device, created_at, updated_at) SELECT gen_random_uuid(), user_id, organization_id, 'REVOKED', NOW(), NOW(), 'e2e seed', NOW(), NOW() FROM membership JOIN identity_user u ON u.id = user_id WHERE u.email = '$(E2E_TWO_ORGS_EMAIL)' AND organization_id <> '$(E2E_SECOND_ORG_ID)'
+E2E_SECOND_CHECK_SQL = SELECT 1 / (CASE WHEN COUNT(*) = 4 THEN 1 ELSE 0 END) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)')
 define e2e_seed
-said=$$($(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(1)\"" 2>&1) || { echo "$$said"; echo "[e2e] the suspendable member could not be seeded with its membership."; exit 1; }
+said=$$($(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(1)\"" 2>&1) || { echo "$$said"; echo "[e2e] the rows above could not be seeded."; exit 1; }
 endef
 
 pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI_SHARD=N CI_TOTAL_SHARDS=M for sharded runs; pass c='…' for extra args
@@ -213,6 +230,15 @@ pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI
 	@$(call e2e_seed,$(E2E_SUSPENDABLE_MEMBERSHIP_SQL))
 	@$(call e2e_seed,$(E2E_SUSPENDABLE_CHECK_SQL))
 	@echo "[e2e] suspendable member seeded (ACTIVE, VIEWER, of the organization)."
+	@echo "[e2e] seeding two people of two organizations, $(E2E_TWO_ORGS_EMAIL) and $(E2E_CHOOSER_EMAIL)…"
+	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_TWO_ORGS_EMAIL) $(E2E_TWO_ORGS_PASSWORD)' >/dev/null 2>&1 || true
+	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_CHOOSER_EMAIL) $(E2E_CHOOSER_PASSWORD)' >/dev/null 2>&1 || true
+	@$(call e2e_seed,$(E2E_SECOND_ORG_SQL))
+	@$(call e2e_seed,$(E2E_SECOND_MEMBERSHIPS_SQL))
+	@$(call e2e_seed,$(E2E_FORGET_SESSIONS_SQL))
+	@$(call e2e_seed,$(E2E_LAST_USED_SQL))
+	@$(call e2e_seed,$(E2E_SECOND_CHECK_SQL))
+	@echo "[e2e] people of two organizations seeded."
 	@if [ -n "$(CI_SHARD)" ] && [ -n "$(CI_TOTAL_SHARDS)" ]; then \
 		$(call pwa_cmd,npm run test:e2e:shard -- $(CI_SHARD)/$(CI_TOTAL_SHARDS) $(c)); \
 	else \

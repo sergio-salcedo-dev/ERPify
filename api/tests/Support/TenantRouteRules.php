@@ -140,7 +140,7 @@ final class TenantRouteRules
     }
 
     /**
-     * A route that acts on its caller has no way to name anybody else, or refuses everybody else alike.
+     * A route that acts on its caller has no way to name anybody else or what is theirs, or refuses it all alike.
      *
      * @param list<TenantRouteProbe> $probes
      *
@@ -151,12 +151,13 @@ final class TenantRouteRules
         return [
             ...self::disagreements($route->pathParameters, self::subjects($probes, TenantRouteProbe::PATH)),
             ...self::repeated($probes),
-            ...[] === [...$route->uuidBodyProperties, ...$route->uuidQueryParameters]
-                ? [] : ['`identity-scoped`, but its request names a row by id.'],
+            ...self::bodyViolations($probes, $route),
+            ...[] === $route->uuidQueryParameters ? [] : ['`identity-scoped`, but its query names a row by id.'],
             ...\array_any($probes, static fn (TenantRouteProbe $probe): bool => $probe->isOwed())
                 ? ['only a `tenant-scoped` route can be owed to a story.'] : [],
-            ...\array_all($probes, self::namesTheCaller(...))
-                ? [] : ['`identity-scoped` takes only `path <parameter>=self` clauses.'],
+            ...\array_all($probes, static fn (TenantRouteProbe $probe): bool => self::namesTheCaller($probe)
+                || TenantRouteProbe::BODY === $probe->kind)
+                ? [] : ['`identity-scoped` takes only `path <parameter>=self` and `body` clauses.'],
         ];
     }
 

@@ -9,9 +9,9 @@ Authorization is `Permission = (resource, action)` resolved by a static policy o
 by string literal in `#[IsGranted('bank.read')]`; no context imports the core's types. Model and mechanism are
 recorded in [`rbac-authorization-model.md`](rbac-authorization-model.md).
 
-The product is single-tenant today — one organization per installation, `Membership.user_id` is `UNIQUE`, and a
-successful login stamps exactly one organization on the session. The intended direction is multi-tenant SaaS:
-several organizations, users belonging to more than one, billing, ownership transfer, and a support console
+A person may belong to several organizations, once in each and with other roles in each, and a session is in exactly
+one of them ([`tenancy-model.md`](./tenancy-model.md) D21). The intended direction is multi-tenant SaaS:
+several organizations, billing, ownership transfer, and a support console
 operated by people who are not members of any customer organization.
 
 That direction produces recurring pressure to answer each new question by adding a role — `SUPER_ADMIN` for
@@ -31,9 +31,11 @@ closed when the pressure returns — which is the only moment at which this docu
 A person operating the SaaS platform (support, migrations, incident response) is **not** a member of a customer
 organization, and will never be represented by a member of the `Role` enum.
 
-The repo already forbids it structurally, which is why this is a boundary and not a preference: `Membership.user_id`
-is `UNIQUE` — one user belongs to exactly one organization, enforced by the database — and `SessionMintingSuccessListener`
-resolves a single `organizationId` onto the session at login. A platform operator fits neither. Modelling them as a
+The repo already forbids it structurally, which is why this is a boundary and not a preference: a role is held on a
+`Membership`, in one organization; a session is minted for one active membership, and one without any is refused
+(`SessionMintingSuccessListener`, `ActiveMembershipListener`); and row-level security shows it the rows of that
+organization alone. A platform operator, who is a member of none, fits none of the three. That a person may belong to
+several does not soften it: they enter each because that organization made them a member. Modelling the operator as a
 role would force a member of every organization to exist for someone who is a member of none, and the wildcard
 tier would hand them every tenant permission by default rather than by decision.
 

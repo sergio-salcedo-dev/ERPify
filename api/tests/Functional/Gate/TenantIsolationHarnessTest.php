@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Gate;
 
 use Erpify\Tests\Doctrine\TestDebugDataHolder;
-use Erpify\Tests\Functional\Gate\TenantIsolation\CollectionProbe;
-use Erpify\Tests\Functional\Gate\TenantIsolation\ForeignIdProbe;
-use Erpify\Tests\Functional\Gate\TenantIsolation\HeldValueProbe;
-use Erpify\Tests\Functional\Gate\TenantIsolation\OwnRowsProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantExchange;
+use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRouteJudges;
 use Erpify\Tests\Support\TenancyDeclaration;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRouteProbe;
@@ -59,14 +56,14 @@ final class TenantIsolationHarnessTest extends WebTestCase
     public function everyClauseIsSettledOrStillOwed(string $route): void
     {
         $complaints = [];
-        $collection = new CollectionProbe($this->exchange);
+        $judges = new TenantRouteJudges($this->exchange);
 
         foreach ($this->probesOf($route) as $probe) {
             if (!$probe->continuesACollection()) {
                 $this->exchange->seed();
             }
 
-            $violations = \iterator_to_array($this->judge($probe, $collection)->violations($route, $probe), false);
+            $violations = $judges->violations($route, $probe);
 
             if (!$probe->isOwed()) {
                 \array_push($complaints, ...$violations);
@@ -109,17 +106,5 @@ final class TenantIsolationHarnessTest extends WebTestCase
     private static function registry(): array
     {
         return TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenant-isolation-policy');
-    }
-
-    private function judge(
-        TenantRouteProbe $probe,
-        CollectionProbe $collection,
-    ): CollectionProbe|ForeignIdProbe|HeldValueProbe|OwnRowsProbe {
-        return match ($probe->kind) {
-            TenantRouteProbe::COLLECTION, TenantRouteProbe::COUNT, TenantRouteProbe::CURSOR => $collection,
-            TenantRouteProbe::ACCEPTS => new HeldValueProbe($this->exchange),
-            TenantRouteProbe::METHOD => new OwnRowsProbe($this->exchange),
-            default => new ForeignIdProbe($this->exchange),
-        };
     }
 }

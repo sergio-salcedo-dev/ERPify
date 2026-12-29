@@ -90,15 +90,18 @@ final class GrantMembershipTest extends TestCase
         $this->assertSame([Role::EDITOR], $membership->standing()->roles);
     }
 
-    public function testRejectsAMembershipForSomebodyWhoBelongsToAnotherOrganization(): void
+    public function testSomebodyMayBelongToSeveralOrganizationsAndHoldOtherRolesInEach(): void
     {
-        $granter = new GrantMembership(new InMemoryMembershipRepository(), $this->organizationsWith('ACME Corp'));
+        $memberships = new InMemoryMembershipRepository();
+        $granter = new GrantMembership($memberships, $this->organizationsWith('ACME Corp'));
         $userId = Uuid::generate();
-        $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, $userId);
 
-        $this->expectException(UserAlreadyMember::class);
+        $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, $userId, Role::ADMIN);
+        $granter->grantIn(FixedTenantContext::ORGANIZATION_ID, $userId, Role::VIEWER);
 
-        $granter->grantIn(FixedTenantContext::ORGANIZATION_ID, $userId);
+        $standings = $memberships->standingsOf($userId);
+        $this->assertSame([Role::ADMIN], ($standings[FixedTenantContext::OTHER_ORGANIZATION_ID] ?? null)?->roles);
+        $this->assertSame([Role::VIEWER], ($standings[FixedTenantContext::ORGANIZATION_ID] ?? null)?->roles);
     }
 
     private function organizationsWith(string $name): InMemoryOrganizationRepository

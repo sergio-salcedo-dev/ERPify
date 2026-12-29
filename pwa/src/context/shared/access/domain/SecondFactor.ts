@@ -34,6 +34,8 @@ export interface TotpEnrolment {
 export interface EnabledSecondFactor {
   readonly enabledAt: string;
   readonly recoveryCodes: readonly string[];
+  /** The person's organization suspended them meanwhile: the factor is on and this device was not signed back in. */
+  readonly accessSuspended: boolean;
 }
 
 /**

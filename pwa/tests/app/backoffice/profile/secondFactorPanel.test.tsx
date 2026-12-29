@@ -31,6 +31,7 @@ import { Role } from "@/context/shared/access/domain/Role";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 import { SecondFactorActivationUnreadable } from "@/context/shared/access/domain/SecondFactor";
+import { recoveryCodesWaitToBeRead } from "@/context/shared/access/application/unreadRecoveryCodes";
 import {
   deferCredentialReplacementReload,
   resetCredentialReplacementForTests,
@@ -96,6 +97,7 @@ describe("<SecondFactorPanel>", () => {
     factors.confirm.mockResolvedValue({
       enabledAt: "2026-12-01T10:00:00+00:00",
       recoveryCodes: CODES,
+      accessSuspended: false,
     });
   });
 
@@ -141,6 +143,24 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.queryByTestId("second-factor__codes")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(CODES[0]);
     expect(screen.getByTestId("second-factor__disable")).toBeInTheDocument();
+  });
+
+  it("shows the codes and the way to sign in to somebody suspended meanwhile", async () => {
+    factors.confirm.mockResolvedValueOnce({
+      enabledAt: "2026-12-01T10:00:00+00:00",
+      recoveryCodes: CODES,
+      accessSuspended: true,
+    });
+    renderPanel();
+    await enrolAndConfirm();
+
+    expect(await screen.findByTestId("second-factor__codes-list")).toHaveTextContent(CODES[0]);
+    expect(screen.getByTestId("second-factor__sign-in")).toHaveAttribute("href", "/login");
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+
+    expect(screen.getByTestId("second-factor__signed-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("second-factor__disable")).not.toBeInTheDocument();
   });
 
   it("keeps a refused confirmation code on its field", async () => {
@@ -245,6 +265,44 @@ describe("<SecondFactorPanel>", () => {
     expect(await screen.findByTestId("second-factor__activation-unreadable")).toBeInTheDocument();
     expect(screen.getByTestId("second-factor__state")).toHaveTextContent("On");
     expect(screen.getByTestId("second-factor__regenerate")).toBeInTheDocument();
+  });
+
+  it("shows the codes although another request was refused before they came", async () => {
+    let answer!: (enabled: unknown) => void;
+    factors.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderPanel();
+    await enrolAndConfirm();
+    await waitFor(() => expect(factors.confirm).toHaveBeenCalled());
+
+    const leave = vi.fn();
+    expect(deferCredentialReplacementReload(leave)).toBe(true);
+    answer({
+      enabledAt: "2026-12-01T10:00:00+00:00",
+      recoveryCodes: CODES,
+      accessSuspended: false,
+    });
+
+    await screen.findByTestId("second-factor__codes");
+    expect(leave).not.toHaveBeenCalled();
+    expect(recoveryCodesWaitToBeRead()).toBe(true);
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(recoveryCodesWaitToBeRead()).toBe(false);
+  });
+
+  it("lets the page go once the code is refused", async () => {
+    let refuse!: (error: unknown) => void;
+    factors.confirm.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    renderPanel();
+    await enrolAndConfirm();
+    await waitFor(() => expect(factors.confirm).toHaveBeenCalled());
+    const leave = vi.fn();
+    deferCredentialReplacementReload(leave);
+
+    refuse(refusal("invalid-second-factor-code", 422));
+
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
   });
 
   it("holds the credential-replaced reload and guards leaving while the codes are shown", async () => {

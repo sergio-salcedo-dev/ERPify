@@ -14,6 +14,11 @@ export const DepartureReason = {
    * `/login`, which would tell the user their change threw them out.
    */
   CREDENTIAL_REPLACED: "credential-replaced",
+  /**
+   * The browser's session is not the one this page was drawn for: another tab changed the organization or signed in
+   * again. Ends on a reload of the current page.
+   */
+  SESSION_MOVED: "session-moved",
 } as const;
 
 export type DepartureReason = (typeof DepartureReason)[keyof typeof DepartureReason];

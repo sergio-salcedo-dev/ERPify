@@ -66,14 +66,14 @@ export interface AuthContextValue {
   refresh: () => Promise<Session | null>;
   /**
    * Sign out: revoke the current server-side session (so the server drops its
-   * cookie) and clear the in-memory session. The server call is best-effort —
-   * the local session is always cleared, so a failed revoke never leaves the
-   * user stuck signed in.
+   * cookie) and clear the in-memory session. It rejects, and clears nothing, when the server did
+   * not confirm it: the browser may still hold a live session, and on a shared computer a page that
+   * says "signed out" over one hands it to whoever comes next.
    *
-   * `budgetMs` caps how long that revoke may take. A caller that goes on to leave the page
-   * needs the call to SETTLE, not merely to be best-effort: without a bound it can stay
-   * pending for ever, and "never leaves the user stuck signed in" is only true of a promise
-   * that resolves.
+   * It always settles, so a caller needs no clock of its own: the wait for another change of session ends by itself, and
+   * so does every request. `whyNotSignedOut()` tells the reasons for a rejection apart.
+   *
+   * `budgetMs` caps how long the server may take, counted from the moment any other change of session is over.
    */
   logout: (budgetMs?: number) => Promise<void>;
   /**

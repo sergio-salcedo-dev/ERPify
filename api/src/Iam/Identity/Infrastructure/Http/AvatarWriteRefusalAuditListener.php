@@ -40,7 +40,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * answered 429 by the throttle and never reaches this listener.
  *
  * It hooks `kernel.exception` above the Problem Details responder, reads only and never sets a response, for the
- * reasons {@see SelfTargetedActRefusalAuditListener} gives; the write goes through
+ * reasons {@see RefusedAccountActAuditListener} gives; the write goes through
  * {@see RequestBoundarySecurityAudit}, which commits it in autocommit before the 403 is built, refuses inside a
  * leaked transaction, and turns a failed write into a Problem Details 5xx rather than an unrecorded refusal.
  */

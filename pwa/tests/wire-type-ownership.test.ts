@@ -154,7 +154,7 @@ const PROBES: readonly (readonly [name: string, source: string, expected: readon
     "refuses a value where the operation states an object",
     `http.get<string>(API_ENDPOINTS.IDENTITY.ME);`,
     [
-      "response: string, where the operation states { data: { id: string; email: string; roles: string[]; permissions: string[]; hasAvatar: boolean; secondFactorEnabled: boolean; }; }",
+      "response: string, where the operation states { data: { id: string; email: string; roles: string[]; permissions: string[]; hasAvatar: boolean; secondFactorEnabled: boolean; memberships: { id: string; organizationName: string; active: boolean; }[]; chooseOrganization: boolean; sessionTag: string; }; }",
     ],
   ],
   [

@@ -165,7 +165,7 @@ final class CollectionProbe
 
         foreach ($pages as $page) {
             foreach ($this->items($page) as $item) {
-                $own += $caller->holds(self::text($item)) ? 1 : 0;
+                $own += $caller->lists(self::text($item)) ? 1 : 0;
             }
         }
 
