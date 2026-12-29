@@ -1007,8 +1007,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       layer, and one cap of 2560 characters is held by the request mapping and by the codec: the old cap
       applied on decode only, so a boundary value past about 215 characters produced a `next` link answering
       422. Gate: `KeysetCursorConfidentialityGateTest`; decision: `docs/adr/keyset-pagination.md` → Cursor
-      confidentiality. **Residuals, none gated — each accepted by the director under the owner's delegation,
-      2026-12-24:**
+      confidentiality. **Residuals, none gated. The director judged each tolerable, 2026-12-24.
+      Accepted by: nobody yet; they are the owner's to accept:**
       - **The cursor is a bearer token for a position.** It is bound to the query (fingerprint) and to nothing
         else — not to a session, a user or a time — so a copied link is replayable for as long as `APP_SECRET`
         stands. It grants nothing the route's own authorization does not: the follow-up request is
@@ -1038,8 +1038,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       to be set and `make prod.env.check` refused an empty or `CHANGE_ME` value, and nothing looked at its
       strength. The container entrypoint now refuses, in `prod`, an `APP_SECRET` that is unset, shorter than
       32 characters or equal to a value committed beside the application, and `make prod.env.check` holds the
-      same floor. Gate: `ApplicationSecretGuardGateTest`. **Residuals (director under the owner's delegation,
-      2026-12-24):** the floor is a length, not an entropy estimate — 32 repeated characters pass; a container
+      same floor. Gate: `ApplicationSecretGuardGateTest`. **Residuals (the director judged them tolerable,
+      2026-12-24. Accepted by: nobody yet; they are the owner's to accept):** the floor is a length, not an entropy estimate — 32 repeated characters pass; a container
       started with another `--entrypoint`, or an image built from another script, is not covered; and the
       guard could not be exercised in a built production image here (the image cannot be built in the
       session that wrote it), only by running the script's guard region under `sh`. **Reopen if** a deployment
@@ -3472,8 +3472,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       owed alerts are served earliest due first, a failed or throwing delivery putting its row off, and every send of
       every mail sweep is within a 15-second budget (mfa-7); (5) **an identity erasure drops every owed alert** with the rows that held it — nothing is said about
       someone being erased; (6) with no other active administrator the alert is discharged, not kept for one appointed
-      later. **Accepted — director under the owner's delegation, 2026-12-01 (ADR `two-step-verification.md` D9);
-      reopen if a deployment needs per-lockout alerts or a lockout's time in the mail.**
+      later. **The director judged these limits tolerable, 2026-12-01 (the design is ADR `two-step-verification.md`
+      D9). Accepted by: nobody yet; they are the owner's to accept. Reopen if a deployment needs per-lockout alerts
+      or a lockout's time in the mail.**
 - [x] **Seven limits of the administrators' alert found by review (#1335, 2026-12-01): two accepted, one worded away, four closed by mfa-7.**
       (1) **The second-step lock is stamped told when the owner OR any administrator was reached**: if every
       administrator's send fails while the owner's succeeds, the administrators are never alerted; if the owner's fails
@@ -3539,8 +3540,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       lockout notice whose lock lapses before a budget reaches it is lost**: the obligation lives only while
       `locked_until` is in the future, the candidates come lock-nearest-to-lapsing first, and under sustained mailer
       slowness — every tick's 15 seconds spent before the lock's turn — the notice is never sent and nothing records
-      that it was owed. **Accepted — director under the owner's delegation, 2026-12-02 (ADR
-      `two-step-verification.md` D10; the owner's "retried, never dropped" excludes an attempt cap). Reopen** if an
+      that it was owed. **The director judged the three tolerable, 2026-12-02 (ADR `two-step-verification.md` D10;
+      the owner's "retried, never dropped" excludes an attempt cap). Accepted by: nobody yet; they are the owner's to
+      accept. Reopen** if an
       owed row is ever observed older than a day, if a deployment's mail server is slow enough that a maintenance
       tick routinely spends its budget, or if a person reports a sign-in lockout they were never told of.
 - [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
@@ -3572,13 +3574,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       Once copied, a value sits in the operating system's clipboard and its history, synced clipboards and clipboard
       managers included, out of the application's reach and for as long as the person leaves it there; nothing in a
       browser can clear it reliably. Withholding the copy control would push people to retype a 32-character key or
-      ten codes by hand, or to screenshot them, which is worse. **Accepted — director, 2026-12-01, under the owner's
-      delegation (mfa-6 review).**
+      ten codes by hand, or to screenshot them, which is worse. **The director judged it tolerable, 2026-12-01
+      (mfa-6 review). Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The one-time-code field is not masked.** `<OneTimeCodeInput>` shows what is typed, so a recovery code typed into
       the second step, a re-proof or the disable can be read over the shoulder before it is spent. A code is spent on
       acceptance and is read off another screen while it is typed; masking it would trade a typo-free entry for a
       shoulder-surfing window that closes on the first accepted use. The text-assist attributes are off, so no cloud
-      spell checker receives it. **Accepted — director, 2026-12-01, under the owner's delegation (mfa-6 review).**
+      spell checker receives it. **The director judged it tolerable, 2026-12-01 (mfa-6 review). Accepted by: nobody
+      yet; it is the owner's to accept.**
 - [ ] **A sign-in whose code was accepted just before a reset still mints its session after it.** The second step
       commits in its own unit before the mint; a reset landing between the two revokes the sessions that exist, and
       the mint then opens one more. That sign-in held the password and a valid code, so it gains nothing the
@@ -3659,8 +3662,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       That loss is the intended trade, so that a revoked session never stays looking signed in: past the window
       the "session expired" curtain replaces the back-office subtree, the codes screen unmounts and its
       `beforeunload` guard goes with it. Whether the browser's leave prompt still appears first was not measured
-      in a real browser. **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet);
-      reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
+      in a real browser. **The director judged it tolerable, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
       under the curtain.
 - [ ] **A theme write admitted before its person's erasure commits can leave a preferences row behind for about
       five minutes.** `PUT /api/v1/me/preferences` takes no lock on the identity, so a request already past the
@@ -3670,8 +3673,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `identity:gdpr:reconcile-subject-references` lists it meanwhile. A row written after that hour would stay
       until the reconciler is read; reaching it needs a request held open for an hour. Closing the window needs a
       lock on the `identity_user` row per theme write (a port lifted into `Shared/Privacy`, or SQL naming another
-      module's table), declined for a colour theme. **Accepted — director under the owner's delegation,
-      2026-12-24 (no deployment yet); reopen if** this aggregate comes to hold anything more sensitive than a
+      module's table), declined for a colour theme. **The director judged it tolerable,
+      2026-12-24 (no deployment yet). Accepted by: nobody yet; it is the owner's to accept. Reopen if** this aggregate comes to hold anything more sensitive than a
       theme.
       Extended to the language, 2026-12-25 (decision by director under the owner's delegation): the same route now
       stores one, the exposed datum is the same `user_id` for the same five minutes, and the row still holds
@@ -3721,8 +3724,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **An older file still points into the trail.** It carries no entry id and no identifier for an axis already
       erased, but the instant (to the microsecond) and the action join most rows of a file made BEFORE an erasure to
       the same rows afterwards, so whoever holds both can put the old identifier beside the pseudonym. Coarser
-      instants would close it and cost the file its order and its use as evidence. **Open — owner: told; accepted
-      until they decide otherwise.**
+      instants would close it and cost the file its order and its use as evidence. **Open — the owner
+      was told and has not decided. Accepted by: nobody yet.**
       **What reopens it:** a request to make exports expire or be registered individually, or a decision to coarsen
       the instant.
 
