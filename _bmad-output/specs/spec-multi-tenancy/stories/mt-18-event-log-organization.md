@@ -2,7 +2,7 @@
 title: 'mt-18: The event log per organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '80a07cc7'
 route: 'dispatch'
 context:
@@ -228,8 +228,9 @@ The three layers and the adversarial pass ran on PR #1478 at `f31aae6a`: no grav
    `database:roles:assert`; a cut dump, a terminated connection and a killed `psql` left the live schema as it was. The whole script
    against a production stack was not run.
 2. The refusals of `up()` count the events, name their aggregates or organizations and give the query and the next step.
-3. The erasure's corpus runs as the application. A row naming the person only in `metadata.correlation_id`, which a client may choose, made the
-   policy refuse the whole erasure: the statement now leaves the pseudonym there. *Discarded:* a looser check in the policy. The new row
+3. The erasure's corpus runs as the application. A row naming the person only in `metadata.correlation_id` made the
+   policy refuse the whole erasure: the statement now leaves the pseudonym there. No path produces such a row today, since the
+   server mints the id and ignores the header; an imported or hand-written one can. *Discarded:* a looser check in the policy. The new row
    has to pass the `SELECT` policy too, so that one would have to show every event to any statement of an erasure.
 4. The previous image: a kept test with its statement, and the guide forbids it over two organizations. mt-11 owes the check.
 5. The catch-up and the rebuild also run with nobody in context, over exact events.

@@ -314,7 +314,9 @@ Catch-up is driven by `ProjectionRunner` under a per-projection checkpoint (`SEL
 exactly-once, ordered) — the same mechanism live and on rebuild. Live, it is fired by
 [`RunProjectionsOnDomainEvent`](../../api/src/Shared/Event/Infrastructure/Messenger/RunProjectionsOnDomainEvent.php),
 which handles **every** `DomainEvent` and calls `catchUpAll()` from the permanent log (never the
-delivered message — so a missed or duplicated delivery cannot corrupt a read model).
+delivered message — so a missed or duplicated delivery cannot corrupt a read model). Each page stops below any
+event another open transaction may still commit, and a tick every minute projects what was held back
+([ADR D6](../adr/event-store-and-projections.md)).
 
 ## Consumer matrix
 

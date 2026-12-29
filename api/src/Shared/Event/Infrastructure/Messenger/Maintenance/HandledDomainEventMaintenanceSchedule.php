@@ -15,8 +15,9 @@ use Symfony\Contracts\Cache\CacheInterface;
 /**
  * Maintenance schedule. The messenger_worker consumes the generated ticks via the
  * `scheduler_maintenance` transport (added to its `messenger:consume` command in the compose files):
- * two daily prunes — stale dedup claims, and the failure transport past its retention window — and an
- * hourly dead-letter backlog check that alarms over threshold.
+ * two daily prunes — stale dedup claims, and the failure transport past its retention window — an
+ * hourly dead-letter backlog check that alarms over threshold, a catch-up of the projections every minute and, every
+ * five, a look for a transaction that holds them back.
  *
  * The prune and the alarm read the same table on purpose and must not be tuned independently: the alarm
  * reports the age of the oldest surviving failed message, so a retention window narrow enough to reach rows
@@ -28,6 +29,9 @@ use Symfony\Contracts\Cache\CacheInterface;
  * `--time-limit=3600` with `restart: unless-stopped` — so the daily prune is re-seeded every hour and never
  * comes due, and the hourly backlog check sits exactly on the boundary, racing the process that would emit
  * it.
+ *
+ * **One run stands for all the missed ones.** Each tick acts on what the tables hold when it runs, so after a day
+ * without the worker it owes one catch-up and not 1,440 in a row.
  *
  * **The pool is named rather than autowired, and that is the load-bearing half.** The autowired `app` pool
  * is the filesystem adapter under `var/cache`, which no production service mounts a volume over, so a
@@ -49,9 +53,12 @@ final readonly class HandledDomainEventMaintenanceSchedule implements SchedulePr
     {
         return (new Schedule())
             ->stateful($this->checkpointState)
+            ->processOnlyLastMissedRun(true)
             ->add(RecurringMessage::every('1 day', new PruneHandledDomainEventsMessage()))
             ->add(RecurringMessage::every('1 day', new PruneFailedMessagesMessage()))
             ->add(RecurringMessage::every('1 hour', new ReportDeadLetterBacklogMessage()))
+            ->add(RecurringMessage::every('1 minute', new CatchUpProjectionsMessage()))
+            ->add(RecurringMessage::every('5 minutes', new ReportEventLogHoldMessage()))
         ;
     }
 }

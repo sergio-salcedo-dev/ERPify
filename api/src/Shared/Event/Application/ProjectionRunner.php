@@ -72,6 +72,23 @@ final readonly class ProjectionRunner
         }
     }
 
+    /**
+     * The same for a caller that has no event of its own to project and must not wait: a projection some transaction
+     * holds is left for the next call. That transaction may be the one of a use case, which keeps it to its end.
+     */
+    public function catchUpWhatIsFree(): void
+    {
+        foreach ($this->projectors as $projector) {
+            $this->transactionManager->transactional(function () use ($projector): void {
+                $checkpoint = $this->checkpointStore->lockAndReadIfFree($projector->name());
+
+                if (null !== $checkpoint) {
+                    $this->project($projector, $projector->name(), $checkpoint);
+                }
+            });
+        }
+    }
+
     public function rebuild(string $name): void
     {
         $projector = $this->projector($name);
