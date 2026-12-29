@@ -38,7 +38,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * is what lets it reach an event under a key nobody enumerated — it is why the bound belongs to the caller,
  * and asserting it here is what keeps the caller's guard from looking redundant.
  *
- * Each test runs inside a rolled-back transaction, so the shared dev DB is left as it was found.
+ * The rows are planted and read as the owner, whom no policy hides one from; the statement runs as the application
+ * does, with an organization in context that is not theirs.
  *
  * @internal
  */
@@ -53,13 +54,15 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
 
     private const string INVITATION_ID = '0190f400-0000-7000-8000-0000000000c3';
 
+    private const string ORGANIZATION_IN_CONTEXT = '0190f400-0000-7000-8000-0000000000c5';
+
     private const string BANK_ID = '0190f400-0000-7000-8000-0000000000c4';
 
     #[Test]
     public function itRewritesEveryAxisAndLeavesAnotherSubjectsRowsByteIdentical(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
-            $anonymiser = new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity());
+        $this->withAnEmptyLog(function (Connection $connection): void {
+            $anonymiser = $this->anonymiser();
             $pseudonym = Uuid::generate();
 
             // The column axis: an identity event whose aggregate IS the person.
@@ -124,7 +127,7 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     #[Test]
     public function itDropsTheCorrelationIdOfEveryRowItRewritesAndOfNoOther(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (Connection $connection): void {
             $pseudonym = Uuid::generate();
             $correlationId = Uuid::generate();
             $metadata = \sprintf('{"correlation_id": "%s", "kept": "value"}', $correlationId);
@@ -146,7 +149,7 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
                 $metadata,
             );
 
-            (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))
+            $this->anonymiser()
                 ->anonymise($this->pair(self::SUBJECT_ID, $pseudonym))
             ;
 
@@ -161,10 +164,37 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
         });
     }
 
+    /**
+     * A client chooses its correlation id and may send a person's. Without the key such a row would name nobody, and
+     * the policy takes only one that names somebody of the erasure.
+     */
+    #[Test]
+    public function aCorrelationIdThatIsThePersonsBecomesThePseudonymInARowOfAnybody(): void
+    {
+        $this->withAnEmptyLog(function (Connection $connection): void {
+            $pseudonym = Uuid::generate();
+            $metadata = \sprintf('{"kept": "value", "correlation_id": "%s"}', \strtoupper(self::SUBJECT_ID));
+            $events = [];
+
+            foreach (['Iam.Session', 'Backoffice.Bank'] as $type) {
+                $events[] = $this->seed($connection, Uuid::generate(), $type, 'probe', '{}', $metadata);
+            }
+
+            $this->assertSame(2, $this->anonymiser()->anonymise($this->pair(self::SUBJECT_ID, $pseudonym)));
+
+            foreach ($events as $event) {
+                $this->assertJsonStringEqualsJsonString(
+                    \sprintf('{"kept": "value", "correlation_id": "%s"}', $pseudonym),
+                    $this->columnOf($connection, $event, 'metadata'),
+                );
+            }
+        });
+    }
+
     #[Test]
     public function itReachesAnAggregateThatIsNotAPersonBecauseTheBoundBelongsToTheCaller(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (Connection $connection): void {
             $bankEvent = $this->seed($connection, self::BANK_ID, 'Backoffice.Bank', 'bank.updated', '{}');
             $accountEvent = $this->seed(
                 $connection,
@@ -174,7 +204,7 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
                 \sprintf('{"bankId": "%s"}', self::BANK_ID),
             );
 
-            $affected = (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))
+            $affected = $this->anonymiser()
                 ->anonymise($this->pair(self::BANK_ID, Uuid::generate()))
             ;
 
@@ -192,10 +222,10 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     #[Test]
     public function itIsIdempotentBecauseTheValueItSearchedForIsGone(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (Connection $connection): void {
             $this->seed($connection, self::SUBJECT_ID, 'Iam.Identity', 'identity.suspended', '{}');
 
-            $anonymiser = new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity());
+            $anonymiser = $this->anonymiser();
 
             $this->assertSame(1, $anonymiser->anonymise($this->pair(self::SUBJECT_ID, Uuid::generate())));
             $this->assertSame(
@@ -209,12 +239,12 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     #[Test]
     public function itRefusesAMalformedSubjectBeforeReachingTheDriver(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (): void {
             $this->expectException(InvalidUuidException::class);
 
             // Interpolated into a regular expression and into a `LIKE` pattern: `%` and `.` would both be read
             // as syntax. The guard is what makes that interpolation safe, so it has to be the thing that fires.
-            (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))
+            $this->anonymiser()
                 ->anonymise($this->unvalidatedPair('%.*%', Uuid::generate()))
             ;
         });
@@ -223,12 +253,12 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     #[Test]
     public function itRefusesAMalformedPseudonymBeforeReachingTheDriver(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (): void {
             $this->expectException(InvalidUuidException::class);
 
             // The replacement string has its own syntax in Postgres — `\1`…`\9` and `\&` — so it needs the
             // same guard as the pattern, and for a different reason.
-            (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))
+            $this->anonymiser()
                 ->anonymise($this->unvalidatedPair(self::SUBJECT_ID, '\1'))
             ;
         });
@@ -237,11 +267,11 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     #[Test]
     public function itRefusesAPairWhoseSubjectIsItsOwnPseudonymRatherThanReportItAnonymised(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->withAnEmptyLog(function (): void {
             $this->expectException(InvalidArgumentException::class);
 
             // Case-insensitive, as the rewrite itself is: an upper-cased copy is still the same identifier.
-            (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))
+            $this->anonymiser()
                 ->anonymise($this->unvalidatedPair(self::SUBJECT_ID, \strtoupper(self::SUBJECT_ID)))
             ;
         });
@@ -316,26 +346,29 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
         return $value;
     }
 
-    private function inRolledBackTransaction(callable $body): void
+    private function anonymiser(): DbalEventStoreSubjectAnonymiser
+    {
+        $anonymiser = self::getContainer()->get(DbalEventStoreSubjectAnonymiser::class);
+        $this->assertInstanceOf(DbalEventStoreSubjectAnonymiser::class, $anonymiser);
+
+        return $anonymiser;
+    }
+
+    private function withAnEmptyLog(callable $body): void
     {
         self::bootKernel();
         $this->seatOrganization();
+        $this->enterOrganization(self::ORGANIZATION_IN_CONTEXT);
 
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
-
-        // As the owner, whom no policy hides a row from: what the statement selects is the subject here.
-        $connection = OwnerConnection::openBeside($application);
-        $connection->beginTransaction();
+        $owner = OwnerConnection::beside($application);
+        $owner->executeStatement('TRUNCATE event_store');
 
         try {
-            $body($connection);
+            $body($owner);
         } finally {
-            if ($connection->isTransactionActive()) {
-                $connection->rollBack();
-            }
-
-            $connection->close();
+            $owner->executeStatement('TRUNCATE event_store');
         }
     }
 }

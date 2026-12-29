@@ -530,6 +530,11 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
 `reachingRowsNaming([sujeto, seudónimo])`, que abre las filas que nombran a la persona en cualquier organización y en
 ninguna (D4). Fuera de un borrado la política de `UPDATE` lanza en vez de responder cero filas: la imagen anterior, que no
 nombra a nadie, daría a la persona por borrada con su id todavía en el log.
+La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` era el id de la persona —lo elige el
+cliente— se quedaba sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ahí la sentencia deja el
+seudónimo en vez de quitarla; no es el id de ninguna petición y `DbalCorrelatedErasureEntries` no lo cuenta. Descartado:
+relajar la comprobación de la política, porque la fila nueva también pasa por la de lectura, que tendría que mostrar todos los
+eventos a cualquier sentencia de un borrado.
 
 **Alternativas descartadas:**
 

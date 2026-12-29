@@ -95,7 +95,7 @@ password while a bank event of B waits for the worker.
 Proposed: it stays on the application's connection. `DbalEventStore::stream()`, and nothing else, sets `app.projected_events` to the names
 the projector subscribes to, for its one statement; the `SELECT` policy shows those names whoever they belong to. The setting is opened inside
 the method, so no caller can read the log without it. The reach is those names and not the log: with it open, a count of the whole
-table returns only `bank.created` and `bank.deleted`, no event about a person. A gate pins the method. The page keeps using an index.
+table returns only `bank.created` and `bank.deleted`, no event about a person. A gate pins the method. The page used an index when measured, and no test holds that.
 
 *Discarded:* the sweep connection, which a request does not have, and which would not see the transaction it runs in.
 *Discarded:* not projecting inside a request, which drops the reconciliation of D11 for every projector of an unrouted event.
@@ -193,12 +193,13 @@ Medians of the append's transaction, three alternate rounds of 8 s each, one cli
 | --- | --- |
 | each organization reads its events and nobody those of nobody | G5 `RowSecurityEfficacyGateTest`, extended |
 | an event of another organization, or an unclassified type, is refused | `EventStoreOrganizationConstraintFunctionalTest`, extended |
-| no projection skips another organization's event, from a request, a worker or a rebuild | `EventStoreRowSecurityFunctionalTest`, `BankCountRebuildFunctionalTest` with an organization in context |
-| the previous image loses none while there is one organization | its own classes run once as `erpify_app`, not kept: see *Verification* |
-| an erasure and a re-sweep rewrite the rows of two organizations and of nobody | `EventStoreRowSecurityFunctionalTest`, `EventStoreSubjectAnonymiserFunctionalTest`, `ResweepErasedSubjectsFunctionalTest` |
+| no projection skips another organization's event, from a request, a worker or a rebuild | `EventStoreRowSecurityFunctionalTest`, `BankCountRebuildFunctionalTest`, with an organization and with nobody in context |
+| the previous image loses none while there is one organization | `EventStoreUnderThePreviousReleaseFunctionalTest`, with its statement; its own classes were also run once by hand: see *Verification* |
+| an erasure and a re-sweep rewrite the rows of two organizations and of nobody | `EventStoreRowSecurityFunctionalTest`, `EventStoreSubjectAnonymiserFunctionalTest`, `ResweepReachesEveryOrganizationFunctionalTest` |
 | the erasure uses the indexes with an administrator in context | `EventStoreSubjectAnonymiserPlanFunctionalTest`, extended |
 | the rewrite outside an erasure raises | the same |
 | versions do not repeat under the policy | `EventStoreOrganizationStreamFunctionalTest`, `EventStoreRowSecurityFunctionalTest`, `DbalEventStoreAppendTest` |
+| a dump older than the live schema restores and is migrated | `RestoreOverNewerSchemaGateTest`, `RestoreProdRecoveryModeGateTest` |
 | up, down and up lose nothing | `EventStoreOrganizationMigrationFunctionalTest` |
 | another organization's bank account is still answered as one that never existed | the existing test of the command, as the runtime role |
 
@@ -218,4 +219,22 @@ classes. After the code:
 
 ## Where the review layers ran
 
-Pending.
+The three layers and the adversarial pass ran on PR #1478 at `f31aae6a`: no grave finding, one major. All twelve items were applied there.
+
+1. **Major: a dump older than the live schema could not be restored.** `pg_restore --clean` drops only what the dump lists, so any key or
+   function added later stood in its way; true of `main` since mt-3. `restore.prod` empties the database and loads the dump in one transaction,
+   with the `COMMIT` written only after `pg_restore` exits 0. Run on PostgreSQL 19 over throwaway databases: dumps from before
+   `Version20261228190000` and from before this story's migration restored over the current schema, migrated and passed
+   `database:roles:assert`; a cut dump, a terminated connection and a killed `psql` left the live schema as it was. The whole script
+   against a production stack was not run.
+2. The refusals of `up()` count the events, name their aggregates or organizations and give the query and the next step.
+3. The erasure's corpus runs as the application. A row naming the person only in `metadata.correlation_id`, which a client may choose, made the
+   policy refuse the whole erasure: the statement now leaves the pseudonym there. *Discarded:* a looser check in the policy. The new row
+   has to pass the `SELECT` policy too, so that one would have to show every event to any statement of an erasure.
+4. The previous image: a kept test with its statement, and the guide forbids it over two organizations. mt-11 owes the check.
+5. The catch-up and the rebuild also run with nobody in context, over exact events.
+6. The re-sweep: late events of two organizations and of none, counted as the owner.
+7. `ProjectedPersonEventGateTest` recognises the adapter as well as the port.
+8. The reason `DbalBankAccountHistory` reads on the sweep connection. 9. The guide's list of who uses that role. 10. Section 7 of the checklist.
+11. The name of a projected event needs a dot: `null` alone is no value in the text of an array.
+12. The counts of `SPEC.md`, the claim about the page of `stream()`, withdrawn, and the wording of two acceptance lines.

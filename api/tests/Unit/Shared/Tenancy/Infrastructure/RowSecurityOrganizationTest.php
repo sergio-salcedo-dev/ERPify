@@ -189,5 +189,6 @@ final class RowSecurityOrganizationTest extends TestCase
         yield 'a quote' => ['"a"'];
         yield 'a line end' => ["erpify.a\n"];
         yield 'an empty part' => ['erpify..a'];
+        yield 'what an array reads as no value' => ['null'];
     }
 }

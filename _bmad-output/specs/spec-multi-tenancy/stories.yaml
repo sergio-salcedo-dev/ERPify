@@ -181,7 +181,8 @@
     OQ-8 is answered: this story owns the use case and the command line, which also bootstraps; the screen is
     mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). Needs every
     isolation story (mt-5 to mt-10, mt-18), mt-12 and mt-14. The use case, not only the command, refuses while any of the three
-    registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Residuals go to
+    registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Owes the check that no
+    image older than mt-18 runs over two organizations (story-plan.md). Residuals go to
     PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
 - id: "mt-16"
   title: Platform operator principal

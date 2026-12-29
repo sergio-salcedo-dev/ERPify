@@ -25,8 +25,8 @@ final class RowSecurityOrganization
 {
     public const string NONE = '';
 
-    /** No character of it has a meaning in the text of a PostgreSQL array. */
-    private const string EVENT_NAME = '/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/D';
+    /** No character of it has a meaning in the text of a PostgreSQL array, and with a dot no name is its NULL. */
+    private const string EVENT_NAME = '/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$/D';
 
     private ?string $named = null;
 

@@ -122,6 +122,10 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
         $release = 'erpify.shared.image.deletion_requested';
 
         yield 'about a pseudonym' => [['aggregate_id' => self::PSEUDONYM], 1];
+        yield 'about a pseudonym, which stands in its place' => [
+            ['aggregate_id' => self::PSEUDONYM, 'metadata' => \sprintf('{"correlation_id": "%s"}', self::PSEUDONYM)],
+            0,
+        ];
         yield 'about a pseudonym, cleared' => [['aggregate_id' => self::PSEUDONYM, 'metadata' => '{}'], 0];
         yield 'naming a pseudonym in its payload' => [['payload' => $named], 1];
         yield 'naming it on two axes counts once' => [['aggregate_id' => self::PSEUDONYM, 'payload' => $named], 1];

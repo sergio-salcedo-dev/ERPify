@@ -181,11 +181,11 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 ### mt-18. The event log
 
 - `event_store.tenant_id` has a foreign key to `organization`, and one constraint says which aggregate types may have none. A gate
-  compares it with the event classes both ways; a planted type reds it.
+  compares it with the event classes both ways. Shown red once with an event class of an unlisted type of nobody in `api/src`, not kept.
 - A policy per command: an organization reads its own events and nobody those of nobody; an insert names the organization in context or
   nobody; only an erasure rewrites, and only rows that name the person.
 - The catch-up from a request, from a worker and the rebuild apply every organization's events in the order of the log, whoever is in
-  context. The previous image's statement is shown to lose none.
+  context. The previous image's statement is shown to lose none over one organization; over two it does, so that image is forbidden there.
 - The erasure and its re-sweep rewrite a person's rows in two organizations and in none, by the indexes, with an administrator in context.
 - No version repeats in a stream of an organization. The set of sanctioned mutations does not grow.
 
@@ -213,6 +213,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
 - In G3 the debt sits on each probe (`method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12`) and not on
   the line, so the refusal reads that `until` too. A test plants one and sees it refuse.
+- The guide forbids an image older than mt-18 over two organizations: its catch-up passes the other's events unseen. This story
+  owes the check, because it is what makes a second one possible: say what refuses or warns when such an image starts, or argue that nothing can.
 - It does not ship before mt-12 nor mt-14, whose mark in G4 it would refuse on. Until then an organization can tell an address another one knows from a fresh one, by
   its own list and its own trail, and the person invited there cannot join.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no

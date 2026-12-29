@@ -43,6 +43,9 @@ final class ProjectedPersonEventGateTest extends TestCase
         'Shared/Event/Application/ProjectionRunner.php' => ['project'],
     ];
 
+    /** By its port or by its adapter, whose name ends in the port's. */
+    private const string HOLDS_THE_STORE = '/\b\w*EventStore\b/';
+
     #[Test]
     public function noProjectorSubscribesToAnEventAboutAPerson(): void
     {
@@ -83,7 +86,7 @@ final class ProjectedPersonEventGateTest extends TestCase
             self::CALLS_THE_STREAM_OF_THE_LOG,
             \array_intersect_key(
                 SourceMethods::matching('/->\s*stream\s*\(/'),
-                \array_flip(SourceMethods::filesMatching('/\bEventStore\b/')),
+                \array_flip(SourceMethods::filesMatching(self::HOLDS_THE_STORE)),
             ),
             'Whoever calls EventStore::stream() chooses the names of the events it is shown.',
         );
@@ -91,6 +94,20 @@ final class ProjectedPersonEventGateTest extends TestCase
             '->stream($cursor, $projector->subscribedTo(), self::BATCH)',
             (string) \file_get_contents(ApiSourceFiles::root() . '/Shared/Event/Application/ProjectionRunner.php'),
             'the names are those a registered projector subscribes to',
+        );
+    }
+
+    #[Test]
+    public function theStoreIsRecognisedByItsPortAndByItsAdapter(): void
+    {
+        foreach (['private EventStore $log', 'private DbalEventStore $log'] as $holder) {
+            $this->assertMatchesRegularExpression(self::HOLDS_THE_STORE, $holder);
+        }
+
+        $this->assertDoesNotMatchRegularExpression(self::HOLDS_THE_STORE, 'private EventStoreSubjectAnonymiser $a');
+        $this->assertContains(
+            'Shared/Event/Infrastructure/Persistence/DbalEventStore.php',
+            SourceMethods::filesMatching(self::HOLDS_THE_STORE),
         );
     }
 

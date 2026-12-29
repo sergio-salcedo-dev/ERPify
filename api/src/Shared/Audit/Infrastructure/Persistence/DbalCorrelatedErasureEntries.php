@@ -23,7 +23,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * query whose expected answer is zero.
  *
  * **`event_store`.** No column marks a rewritten row, but the evidence of each erasure holds the pseudonym it wrote
- * and is never pruned, and a pseudonym is a fresh UUID, so a row naming one was rewritten. The two branches are a
+ * and is never pruned, and a pseudonym is a fresh UUID, so a row naming one was rewritten. One that is itself the
+ * correlation id stands where the person's own id was, and joins to no log. The two branches are a
  * `UNION` so that each is answered by an index: the pseudonyms through the same expressions the erasure's own
  * predicate uses, the declared events through their name.
  */
@@ -62,7 +63,8 @@ final readonly class DbalCorrelatedErasureEntries implements CorrelatedErasureEn
             . 'JOIN event_store e ON e.aggregate_id = pseudonym.id '
             . 'OR event_store_uuids(e.payload) @> ARRAY[pseudonym.id] '
             . 'OR event_store_uuids(e.metadata) @> ARRAY[pseudonym.id] '
-            . "WHERE jsonb_exists(e.metadata, 'correlation_id') "
+            . "WHERE e.metadata->>'correlation_id' IS DISTINCT FROM pseudonym.id::text "
+            . "AND jsonb_exists(e.metadata, 'correlation_id') "
             . 'UNION '
             . 'SELECT sequence FROM event_store '
             . "WHERE event_name IN (:events) AND jsonb_exists(metadata, 'correlation_id')"

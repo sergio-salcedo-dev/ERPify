@@ -81,32 +81,42 @@ final class EventStoreOrganizationMigrationFunctionalTest extends KernelTestCase
     {
         $this->migrate('down');
         $this->plant('Purchasing.Order', null);
-
-        $this->expectException(AbortMigration::class);
-        $this->expectExceptionMessageIsOrContains('Purchasing.Order');
-        $this->migrate('up');
-    }
-
-    #[Test]
-    public function anEventOfNobodyThatNamesAnOrganizationStopsIt(): void
-    {
-        $this->migrate('down');
+        $this->plant('Purchasing.Order', null);
         $this->plant('Iam.Session', $this->organization);
 
-        $this->expectException(AbortMigration::class);
-        $this->expectExceptionMessageIsOrContains('Iam.Session');
-        $this->migrate('up');
+        $this->assertRefused('3 event(s) name no organization', 'Iam.Session (1), Purchasing.Order (2).', 3);
     }
 
     #[Test]
     public function anOrganizationThatDoesNotExistStopsIt(): void
     {
         $this->migrate('down');
-        $this->plant('Backoffice.Bank', Uuid::generate());
+        $missing = Uuid::generate();
+        $this->plant('Backoffice.Bank', $missing);
+        $this->plant('Backoffice.Bank', $this->organization);
 
-        $this->expectException(AbortMigration::class);
-        $this->expectExceptionMessageIsOrContains('does not exist');
-        $this->migrate('up');
+        $this->assertRefused('1 event(s) name an organization', $missing . ' (1).', 1);
+    }
+
+    /**
+     * What stops it says how many there are and of what, and gives a query that lists them.
+     */
+    private function assertRefused(string $count, string $values, int $listed): void
+    {
+        try {
+            $this->migrate('up');
+        } catch (AbortMigration $abortMigration) {
+            $message = $abortMigration->getMessage();
+            $this->assertStringContainsString($count, $message);
+            $this->assertStringContainsString($values, $message);
+            $this->assertStringContainsString('make db.test.reset', $message);
+            $this->assertSame(1, \preg_match('/SELECT .+?;/', $message, $query));
+            $this->assertCount($listed, $this->owner->fetchAllAssociative($query[0]));
+
+            return;
+        }
+
+        $this->fail('The migration ran.');
     }
 
     /**

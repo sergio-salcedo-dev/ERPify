@@ -158,7 +158,7 @@ final class RowSecurityReachFunctionalTest extends KernelTestCase
         $organization = $this->service(RowSecurityOrganization::class);
         $events = fn (): mixed => $this->connection->fetchOne('SELECT events_being_projected()::text');
 
-        $this->assertSame('{a.b,c-d}', $organization->projecting(['a.b', 'c-d'], $events));
+        $this->assertSame('{a.b,c.d-e}', $organization->projecting(['a.b', 'c.d-e'], $events));
         $this->assertNull($events());
 
         $this->connection->beginTransaction();

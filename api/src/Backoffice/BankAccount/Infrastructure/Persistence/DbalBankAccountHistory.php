@@ -12,9 +12,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Reads the organization the log recorded with the account's events, which outlive its row. It is asked by an
- * operator's command, before anybody is in context, so it reads on the sweep connection: the application's own shows
- * nobody the events of an organization, and "no such account" would then be the answer for every one.
+ * Reads the organization the log recorded with the account's events, which outlive its row. The question is whether an
+ * account is another organization's, and the policy of the log would hide that very answer from the one in context: the
+ * account would read as one nobody holds. So it reads on the sweep connection, for one operator's command.
  */
 #[AsAlias(BankAccountHistory::class)]
 final readonly class DbalBankAccountHistory implements BankAccountHistory

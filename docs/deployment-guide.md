@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`), from a worker or a command | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing` and the reconcilers of the audit trail use it, and the Documents sweeps list their queues with it and write as `erpify_app`; the release of an image deletes its row with it |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`), from a worker or a command | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing`, `bank-account:gdpr:erase-subject` (whose the account was) and the reconcilers of the audit trail use it, and the Documents sweeps list their queues with it and write as `erpify_app`; the release of an image deletes its row with it |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -475,8 +475,16 @@ Further back, this `down()` goes **before** the one of `Version20261229040000` (
 `Version20261229075429` adds a foreign key, one closed constraint and three policies to `event_store`. It changes no row. On a
 million events the key took 77 ms and the constraint 181 ms, with the table locked meanwhile.
 
-**Deploying.** It refuses, naming the aggregates, if an event that should name an organization does not, or names one that does
-not exist. The constraints of the releases before it already prevent both. As with documents, no worker of the previous image may run once it has
+**Deploying.** It refuses to run when an event of an aggregate other than `Iam.Identity`, `Iam.Session` and `Shared.Image`
+names no organization, when one of those three names one, or when one names an organization that does not exist. The releases
+before it only make sure that the events of banks, bank accounts and invitations name one, so a row written by hand or by a
+migration of your own can be any of the three. Nothing serves at that point: the new `php` stops at the migration and starts again
+for ever. Start the previous image and its workers. The message counts the events, names their aggregates or
+organizations, and gives the query that lists them. What becomes of such a row is not the operator's to settle: the log is only
+appended to, so whoever answers for the installation's data says which organization it belongs to, and it is corrected by a
+migration of its own, reviewed, before deploying again. On a test database, `make db.test.reset`.
+
+As with documents, no worker of the previous image may run once it has
 migrated; the usual deploys stop them. One that does run fails on every event it has to log for nobody and its erasure re-sweep
 answers `the event log is rewritten only for a person being erased`; both wait for the new worker.
 
@@ -497,8 +505,9 @@ image's own append, read and erasure statements, as `erpify_app`:
 | read the events a projection has pending | those of the organization in context alone, none with nobody in context | all |
 | erase a person, or re-sweep one | refused (42501), nothing rewritten | works |
 
-The second row matters only once there are two organizations: that image would move its checkpoint past the other one's events. If it
-ever ran so, repair the counts after going forward again with `ENV=prod make sf c='event:projection:rebuild --all'`.
+**Never run an image older than this release over two organizations.** Without `down()` it moves the checkpoint of a
+projection past the other one's events (the second row), and with `down()` nothing of the log is held to anybody. Over one it passes
+none. If it ever ran so, repair the counts after going forward again with `ENV=prod make sf c='event:projection:rebuild --all'`.
 
 **Restoring** a dump taken before this release, or before any release of this section: `restore.prod` drops the live schema
 whole, loads the dump with the schema it had, and migrates it. A migration that would have refused that data at a deploy

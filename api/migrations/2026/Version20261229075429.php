@@ -47,23 +47,15 @@ final class Version20261229075429 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $unlisted = $this->connection->fetchOne(
-            'SELECT string_agg(DISTINCT aggregate_type, \', \') FROM event_store '
-            . 'WHERE (aggregate_type IN (' . self::OF_NOBODY . ')) <> (tenant_id IS NULL)',
+        $this->refuseIfAny(
+            '(aggregate_type IN (' . self::OF_NOBODY . ')) <> (tenant_id IS NULL)',
+            'aggregate_type',
+            'name no organization and should, or name one and should not; their aggregates are',
         );
-        $this->abortIf(
-            \is_string($unlisted),
-            \sprintf(
-                'Events of these aggregates name no organization and should, or name one and should not: %s.',
-                \is_string($unlisted) ? $unlisted : '',
-            ),
-        );
-        $this->abortIf(
-            true === $this->connection->fetchOne(
-                'SELECT EXISTS (SELECT 1 FROM (SELECT DISTINCT tenant_id FROM event_store WHERE tenant_id IS NOT NULL) '
-                . 'named WHERE NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = named.tenant_id))',
-            ),
-            'An event names an organization that does not exist.',
+        $this->refuseIfAny(
+            'tenant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = tenant_id)',
+            'tenant_id',
+            'name an organization that does not exist',
         );
 
         foreach (\array_keys(self::OWNED) as $constraint) {
@@ -135,6 +127,31 @@ final class Version20261229075429 extends AbstractMigration
         foreach (self::OWNED as $constraint => $type) {
             $this->addSql(\sprintf("ALTER TABLE event_store ADD CONSTRAINT event_store_%s_has_organization CHECK (aggregate_type <> '%s' OR tenant_id IS NOT NULL)", $constraint, $type));
         }
+    }
+
+    /**
+     * Stops before anything changes, saying how many events there are, what they have in common and what to do next.
+     */
+    private function refuseIfAny(string $condition, string $what, string $complaint): void
+    {
+        $found = $this->connection->fetchNumeric(\sprintf(
+            "SELECT COALESCE(SUM(events), 0), string_agg(value || ' (' || events || ')', ', ' ORDER BY value) FROM "
+            . '(SELECT CAST(%1$s AS text) AS value, COUNT(*) AS events FROM event_store WHERE %2$s GROUP BY %1$s) found',
+            $what,
+            $condition,
+        )) ?: [0, ''];
+        [$count, $values] = \array_map(static fn (mixed $value): string => \is_scalar($value) ? (string) $value : '', $found);
+
+        $this->abortIf('0' !== $count, \sprintf(
+            '%s event(s) %s: %s. Nothing was changed. Start the previous image again, and list them as the owner of the '
+            . 'database: SELECT sequence, event_name, aggregate_type, aggregate_id, tenant_id FROM event_store WHERE %s '
+            . 'ORDER BY sequence; — docs/deployment-guide.md says who decides about them. A test database is made again '
+            . 'with `make db.test.reset`.',
+            $count,
+            $complaint,
+            $values,
+            $condition,
+        ));
     }
 
     /** The rows that name one of the people a function answers, in the expressions the indexes of the table are over. */

@@ -119,8 +119,9 @@ final class EventStoreRowSecurityFunctionalTest extends KernelTestCase
         $this->plant($this->theirs, self::BANK, self::OTHER);
         $second = $this->plant($this->mine, self::BANK, self::CREATED);
         $this->plant(null, self::IDENTITY, self::OTHER);
-        $this->enter($this->mine);
 
+        $this->assertSame([$first, $second], $this->streamed([self::CREATED], 10), 'with nobody in context');
+        $this->enter($this->mine);
         $this->assertSame([$first, $second], $this->streamed([self::CREATED], 10));
         $this->assertSame([$first], $this->streamed([self::CREATED], 1));
         $this->assertSame([$second], $this->visible(), 'and it is over once the page is read');
@@ -130,13 +131,14 @@ final class EventStoreRowSecurityFunctionalTest extends KernelTestCase
     #[Test]
     public function theReachOfAProjectionIsOverBeforeItsFirstEventIsHandedOver(): void
     {
-        $this->plant($this->theirs, self::BANK, self::CREATED);
+        $planted = $this->plant($this->theirs, self::BANK, self::CREATED);
+        $seen = [];
 
         foreach ($this->service(EventStore::class)->stream(0, [self::CREATED], 10) as $event) {
-            $this->assertSame(self::BANK, $event->aggregateType);
-            $this->assertSame([], $this->visible());
+            $seen[$event->eventId] = $this->visible();
         }
 
+        $this->assertSame([$planted => []], $seen);
         $this->assertNull($this->connection->fetchOne('SELECT events_being_projected()'));
     }
 
