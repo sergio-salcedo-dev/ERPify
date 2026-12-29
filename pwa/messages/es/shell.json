@@ -116,7 +116,7 @@
     },
     "moved": {
       "title": "Esta página ya no está al día",
-      "body": "Tu sesión ha cambiado o ha terminado en otra pestaña. Lo que no has guardado aquí ya no se puede guardar: cópialo si lo necesitas y vuelve a cargar la página. Puede que tengas que iniciar sesión.",
+      "body": "Tu sesión ha cambiado o ha terminado. Lo que no has guardado aquí ya no se puede guardar: cópialo si lo necesitas y vuelve a cargar la página. Puede que tengas que iniciar sesión.",
       "reload": "Volver a cargar"
     }
   }

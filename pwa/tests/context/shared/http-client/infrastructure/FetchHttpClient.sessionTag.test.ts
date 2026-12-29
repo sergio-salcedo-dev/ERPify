@@ -199,6 +199,51 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       expect(isMoveHeld()).toBe(true);
     });
 
+    it("stays when the session just ends, and is given to nobody who signs in after", async () => {
+      const { client, rememberSessionTag, isMoveHeld, saved } = await withUnsavedWork();
+      rememberSessionTag("0123456789abcdef");
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+      await expect(client.post("/api/v1/x", {})).rejects.toMatchObject({
+        problem: { status: 401 },
+      });
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(isMoveHeld()).toBe(true);
+
+      // Somebody else signs in: the server refuses this page by its tag, and the page neither leaves nor changes it.
+      fetchMock.mockImplementation(async () =>
+        Response.json(STALE, { status: 409, headers: { "X-Session-Tag": "fedcba9876543210" } }),
+      );
+      await expect(client.post("/api/v1/x", {})).rejects.toBeDefined();
+      await expect(client.post("/api/v1/x", {})).rejects.toBeDefined();
+      expect(replace).not.toHaveBeenCalled();
+      expect(fetchMock.mock.calls.map((_, call) => sentTag(call))).toEqual(
+        Array.from({ length: 3 }, () => "0123456789abcdef"),
+      );
+
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+      saved();
+      await client.get("/api/v1/x").catch(() => undefined);
+      expect(replace.mock.calls).toEqual([
+        [`/login?next=${encodeURIComponent(`${HERE}?page=2`)}&reason=session-expired`],
+      ]);
+    });
+
+    it("does not hold a sign-out that is already leaving", async () => {
+      const { client, isMoveHeld } = await withUnsavedWork();
+      const { claimDeparture, currentDeparture, DepartureReason } =
+        await import("@/context/shared/navigation/application/departure");
+      claimDeparture(DepartureReason.SIGN_OUT);
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(isMoveHeld()).toBe(false);
+      expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+      expect(replace).not.toHaveBeenCalled();
+    });
+
     it("loads again by itself once nothing is unsaved", async () => {
       const { client, saved } = await withUnsavedWork();
       fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));

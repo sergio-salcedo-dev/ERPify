@@ -28,6 +28,7 @@ import {
   type HardNavigationFailure,
 } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  holdForMovedSession,
   reloadForMovedSession,
   waitsForThePerson,
 } from "@/context/shared/navigation/infrastructure/movedSession";
@@ -38,6 +39,7 @@ import {
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   claimDeparture,
+  currentDeparture,
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
@@ -184,6 +186,7 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
+  if (currentDeparture() === null && holdForMovedSession()) return;
   if (!claimDeparture(DepartureReason.SESSION_EXPIRED)) return;
   const current = `${globalThis.location.pathname}${globalThis.location.search}`;
   const next = encodeURIComponent(safeInternalPath(current, Routes.BACKOFFICE));

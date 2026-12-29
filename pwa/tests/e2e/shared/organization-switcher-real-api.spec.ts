@@ -5,10 +5,13 @@ import {
   E2E_SECOND_ORGANIZATION_NAME,
   E2E_TWO_ORGS_USER_EMAIL,
   E2E_TWO_ORGS_USER_PASSWORD,
+  E2E_USER_EMAIL,
+  E2E_USER_PASSWORD,
   VIEWPORT_DESKTOP,
 } from "../constants";
 import { apiBaseURL } from "../fixtures/api";
 import { ensureLiveRecoverySecret } from "../fixtures/recovery-secret-api";
+import { logoutViaSidebarDesktop } from "../helpers/backoffice-nav";
 
 /**
  * The switcher against the live API: that the server and the page agree on what a change of organization ends, which
@@ -168,6 +171,53 @@ test("a switch whose answer is lost ends at the sign-in page, which says why, an
   await expect(name).toHaveValue("Banco sin guardar");
   await other.getByTestId("moved-session-notice__reload").click();
   await expect(other).toHaveURL(/\/login\?next=%2Fbackoffice%2Fbanks%2Fnew/);
+});
+
+test("a draft outlives a sign-out in another tab, and is saved for nobody who signs in after", async ({
+  page,
+  context,
+}) => {
+  await openInFirst(page);
+  const other = await context.newPage();
+  await other.goto(`${BANKS}/new`);
+  const name = other.getByTestId("bank-form__name");
+  await name.fill("Banco sin guardar");
+  await other.getByTestId("bank-form__short-name").fill("BSG");
+  const save = async (): Promise<number> => {
+    const answer = other.waitForResponse((response) => response.request().method() === "POST");
+    await other.getByTestId("bank-form__submit").click();
+    return (await answer).status();
+  };
+
+  await logoutViaSidebarDesktop(page);
+  await expect(page).toHaveURL("/");
+
+  expect(await save()).toBe(401);
+  await expect(other.getByTestId("moved-session-notice")).toBeVisible();
+  await expect(name).toHaveValue("Banco sin guardar");
+
+  await signIn(context, E2E_USER_EMAIL, E2E_USER_PASSWORD);
+  expect(await save()).toBe(409);
+  await expect(name).toHaveValue("Banco sin guardar");
+  await expect(other).toHaveURL(/\/backoffice\/banks\/new$/);
+
+  await context.clearCookies();
+  await other.getByTestId("moved-session-notice__reload").click();
+  await expect(other).toHaveURL(/\/login\?next=%2Fbackoffice%2Fbanks%2Fnew$/);
+});
+
+test("a page kept for its draft is still left by signing out on it", async ({ page, context }) => {
+  await openInFirst(page);
+  await page.goto(`${BANKS}/new`);
+  await page.getByTestId("bank-form__name").fill("Banco sin guardar");
+  await page.getByTestId("bank-form__short-name").fill("BSG");
+  await context.clearCookies();
+  await page.getByTestId("bank-form__submit").click();
+  await expect(page.getByTestId("moved-session-notice")).toBeVisible();
+
+  await logoutViaSidebarDesktop(page);
+
+  await expect(page).toHaveURL("/");
 });
 
 test("a choice that is owed is asked, and answered goes on to the page asked for", async ({
