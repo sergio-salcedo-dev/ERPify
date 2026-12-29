@@ -36,6 +36,7 @@ use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
 use Erpify\Tests\Unit\Shared\Event\Infrastructure\Double\RecordingEventStoreSubjectAnonymiser;
 use Erpify\Tests\Unit\Shared\Privacy\Application\Double\RecordingPersonReferenceErasure;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -241,8 +242,8 @@ final class FulfilIdentityErasureTest extends TestCase
     }
 
     /**
-     * The account is not one organization's to erase while another one has the person too. The invitations go before the
-     * question and come back with the transaction, which nothing here can show.
+     * The account is not one organization's to erase while another one has the person too. The invitations go before
+     * the question and come back with the transaction, which nothing here can show.
      */
     public function testAPersonOfAnotherOrganizationTooIsNotErasedAndNothingIsTouched(): void
     {
@@ -273,7 +274,12 @@ final class FulfilIdentityErasureTest extends TestCase
         }
     }
 
-    public function testAnActorCannotEraseTheirOwnIdentity(): void
+    /**
+     * The id carries hex letters, so the upper-cased one is the same UUID, which `Uuid::ensure()` admits as well.
+     */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAnActorCannotEraseTheirOwnIdentity(bool $recased): void
     {
         $users = new InMemoryUserRepository(UserMother::create());
         $anonymiser = new RecordingAuditActorAnonymiser(matchCount: 3);
@@ -291,45 +297,10 @@ final class FulfilIdentityErasureTest extends TestCase
         );
 
         try {
-            $useCase->execute(UserMother::DEFAULT_ID);
+            $useCase->execute($recased ? \strtoupper(UserMother::DEFAULT_ID) : UserMother::DEFAULT_ID);
             $this->fail('Expected SelfErasureForbidden.');
         } catch (SelfErasureForbidden) {
             // refused before the transaction opens — the admin guard is never even consulted
-        }
-
-        $this->assertFalse($users->removeCalled);
-        $this->assertSame([], $directory->askedWhetherAdministrator);
-        $this->assertSame([], $anonymiser->anonymisedActorIds);
-        $this->assertSame([], $sessions->deleteAllCalls);
-    }
-
-    public function testAnActorCannotEraseTheirOwnIdentityUnderADifferentUuidCasing(): void
-    {
-        // DEFAULT_ID carries hex letters, so upper-casing it yields the same UUID in a different case.
-        $upperCasedOwnId = \strtoupper(UserMother::DEFAULT_ID);
-
-        $users = new InMemoryUserRepository(UserMother::create());
-        $anonymiser = new RecordingAuditActorAnonymiser(matchCount: 3);
-        $sessions = new InMemorySessionRepository();
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
-
-        // The sealed actor id is canonical lower case; the same UUID spelled upper case still passes Uuid::ensure
-        // (RFC 4122 validation is case-insensitive). The self-erasure refusal must hold regardless of casing.
-        $useCase = $this->useCase(
-            $users,
-            new InMemoryPasswordResetTokenRepository(),
-            new RecordingAuditLogger(),
-            $anonymiser,
-            $sessions,
-            $directory,
-            ActorContext::forUser(UserMother::DEFAULT_ID),
-        );
-
-        try {
-            $useCase->execute($upperCasedOwnId);
-            $this->fail('Expected SelfErasureForbidden.');
-        } catch (SelfErasureForbidden) {
-            // refused before the transaction opens — a case-flipped id is still the actor's own identity
         }
 
         $this->assertFalse($users->removeCalled);
@@ -420,7 +391,6 @@ final class FulfilIdentityErasureTest extends TestCase
         ?RecordingAuditResourceAnonymiser $resourceAnonymiser = null,
         ?InMemoryMembershipRepository $memberships = null,
         ?InMemoryInvitationRepository $invitations = null,
-        ?RecordingEventStoreSubjectAnonymiser $eventAnonymiser = null,
         ?AccountActPolicy $accountActs = null,
     ): FulfilIdentityErasure {
         return new FulfilIdentityErasure(
@@ -439,7 +409,7 @@ final class FulfilIdentityErasureTest extends TestCase
                 $anonymiser,
                 $resourceAnonymiser ?? new RecordingAuditResourceAnonymiser(matchCount: 0),
             ),
-            $eventAnonymiser ?? new RecordingEventStoreSubjectAnonymiser(),
+            new RecordingEventStoreSubjectAnonymiser(),
             $directory,
             new PurgeUserSessions($sessions),
             new PurgeUserMembership($memberships ?? new InMemoryMembershipRepository()),

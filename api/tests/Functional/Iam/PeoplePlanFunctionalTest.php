@@ -163,7 +163,8 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The view has no index of its own to sort by, so what each order and the filter have to keep is the organization's.
+     * The view has no index of its own to sort by, so what each order and the filter have to keep is the
+     * organization's.
      */
     #[Test]
     public function everyOrderAndTheFilterOfTheRegisterReadTheOrganizationByItsIndex(): void
@@ -173,12 +174,14 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
         $active = new Filters(Filter::eq('status', 'ACTIVE'));
 
-        foreach ([
+        $pages = [
             new SearchCriteria(limit: 25, sort: 'email'),
             new SearchCriteria(limit: 25, sort: 'status'),
             new SearchCriteria(limit: 25, sort: 'updatedAt'),
             new SearchCriteria(limit: 25, filters: $active, sort: 'createdAt'),
-        ] as $criteria) {
+        ];
+
+        foreach ($pages as $criteria) {
             $this->assertContains(
                 'idx_membership_organization_id',
                 $this->indexesReadBy(fn (): mixed => $register->search($this->organizationId, $criteria)),

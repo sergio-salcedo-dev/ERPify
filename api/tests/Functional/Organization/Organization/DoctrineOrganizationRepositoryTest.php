@@ -81,7 +81,7 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
     {
         $this->inRolledBackTransaction(function (): void {
             $this->expectException(LogicException::class);
-            $this->expectExceptionMessage('is not there');
+            $this->expectExceptionMessageIsOrContains('is not there');
 
             $this->repository->hold(Uuid::generate());
         });
@@ -90,7 +90,7 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
     public function testAnOrganizationIsNotHeldOutsideATransaction(): void
     {
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessage('called outside');
+        $this->expectExceptionMessageIsOrContains('called outside');
 
         $this->repository->hold(Uuid::generate());
     }

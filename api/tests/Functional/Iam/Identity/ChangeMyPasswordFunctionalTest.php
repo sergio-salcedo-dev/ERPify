@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
-use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Infrastructure\Controller\ChangeMyPasswordController;
 use Erpify\Iam\Identity\Infrastructure\Http\ChangeMyPasswordRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
@@ -20,9 +19,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mailer\Envelope;
-use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\RawMessage;
 
 /**
  * The credential change driven over a real request through the real firewall, which is the only way the
@@ -148,19 +144,7 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
         $this->seedAnOrganizationMember($userId, $email, self::CURRENT_PASSWORD);
         $owner = OwnerConnection::beside($this->functionalConnection());
 
-        self::getContainer()->set('mailer.mailer', new class ($owner, $userId) implements MailerInterface {
-            public function __construct(private readonly Connection $owner, private readonly string $userId)
-            {
-            }
-
-            public function send(RawMessage $message, ?Envelope $envelope = null): void
-            {
-                $this->owner->executeStatement(
-                    "UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)",
-                    ['id' => $this->userId],
-                );
-            }
-        });
+        self::getContainer()->set('mailer.mailer', new SuspendsTheReaderMailer($owner, $userId));
 
         try {
             $client->request(
@@ -173,7 +157,11 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
 
             $this->postChange($client);
 
-            $this->assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
+            $this->assertSame(
+                Response::HTTP_OK,
+                $client->getResponse()->getStatusCode(),
+                (string) $client->getResponse()->getContent(),
+            );
             $this->assertJsonStringEqualsJsonString(
                 '{"data":{"reason":"access-suspended"}}',
                 (string) $client->getResponse()->getContent(),

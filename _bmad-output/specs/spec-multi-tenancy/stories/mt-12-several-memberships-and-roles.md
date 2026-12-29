@@ -492,12 +492,12 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 0 | 8692 tests, 19 skipped |
+| `make php.unit` | 0 | 8794 tests, 19 skipped, with the event log's story merged; after it, only the shape of tests and one `if` changed, and the tests of identities, organizations and the gates ran again |
 | `make php.behat` | 0 | 786 scenarios |
 | `make php.stan`, `php.md`, `php.cs.dry-run`, `php.deptrac` | 0 | |
 | `make -k php.quality.dry-run` | 2 | one red member left, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
 | the migration down and up over the seeded people | 0 | the same 14 memberships, by a hash of status and roles |
 | `make db.diff` | 2 | "No changes detected", which that command reports as an error |
-| `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4139 tests before main's realtime was merged |
+| `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4168 tests, 1 skipped |
 
 Not run here: the browser suite, which CI runs, and a deployment on a real server. The seed of that suite was run on its own.

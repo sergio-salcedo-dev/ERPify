@@ -963,9 +963,8 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: roles on the membership (`Version20261229110000`), the event log
-    (`Version20261229075429`), images
-    (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
+    Coming back from a later release, the order is newest first: roles on the membership (`Version20261229110000`), the
+    event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
   - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
     creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no

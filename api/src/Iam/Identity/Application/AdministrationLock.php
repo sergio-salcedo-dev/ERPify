@@ -10,8 +10,8 @@ use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorType;
 
 /**
- * The first step of every act that changes who may do what in an organization: it takes the organization's lock and then
- * asks again whether whoever acts is one of its administrators.
+ * The first step of every act that changes who may do what in an organization: it takes the organization's lock and
+ * then asks again whether whoever acts is one of its administrators.
  *
  * The permission of the request was decided when it arrived. Between that and the lock another administrator may have
  * taken the role away, and without the second reading somebody demoted could still promote another, or themselves

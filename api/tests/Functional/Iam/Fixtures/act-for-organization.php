@@ -24,6 +24,7 @@ use Erpify\Kernel;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Tests\Functional\Iam\Fixtures\TypedServices;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -51,40 +52,28 @@ $kernel->boot();
 $services = $kernel->getContainer()->get('test.service_container');
 assert($services instanceof ContainerInterface);
 
-/**
- * @template T of object
- *
- * @param class-string<T> $class
- *
- * @return T
- */
-function serviceOf(ContainerInterface $services, string $class): object
-{
-    $found = $services->get($class);
-    assert($found instanceof $class);
-
-    return $found;
-}
-
-serviceOf($services, ScopedTenantContext::class)->enter($organizationId);
+$container = new TypedServices($services);
+$container->service(ScopedTenantContext::class)->enter($organizationId);
 
 if (is_string($actorId)) {
-    $actor = serviceOf($services, UserRepository::class)->findById($actorId);
+    $actor = $container->service(UserRepository::class)->findById($actorId);
     assert($actor instanceof User);
-    serviceOf($services, RequestStack::class)->push(new Request());
-    serviceOf($services, TokenStorageInterface::class)->setToken(new UsernamePasswordToken(new SecurityUser($actor), 'main'));
+    $container->service(RequestStack::class)->push(new Request());
+    $container->service(TokenStorageInterface::class)
+        ->setToken(new UsernamePasswordToken(new SecurityUser($actor), 'main'))
+    ;
 }
 
 try {
     match ($act) {
-        'invite' => serviceOf($services, SendInvitation::class)->invite($subject, Role::EDITOR),
-        'invite-administrator' => serviceOf($services, SendInvitation::class)->invite($subject, Role::ADMIN),
-        'promote' => serviceOf($services, ChangeUserRoles::class)->run($subject, Role::ADMIN),
-        'demote' => serviceOf($services, ChangeUserRoles::class)->run($subject, Role::EDITOR),
-        'suspend' => serviceOf($services, ChangeUserStatus::class)->suspend($subject),
-        'reinstate' => serviceOf($services, ChangeUserStatus::class)->reinstate($subject),
-        'deactivate' => serviceOf($services, ChangeUserStatus::class)->deactivate($subject),
-        'erase' => serviceOf($services, FulfilIdentityErasure::class)->execute($subject),
+        'invite' => $container->service(SendInvitation::class)->invite($subject, Role::EDITOR),
+        'invite-administrator' => $container->service(SendInvitation::class)->invite($subject, Role::ADMIN),
+        'promote' => $container->service(ChangeUserRoles::class)->run($subject, Role::ADMIN),
+        'demote' => $container->service(ChangeUserRoles::class)->run($subject, Role::EDITOR),
+        'suspend' => $container->service(ChangeUserStatus::class)->suspend($subject),
+        'reinstate' => $container->service(ChangeUserStatus::class)->reinstate($subject),
+        'deactivate' => $container->service(ChangeUserStatus::class)->deactivate($subject),
+        'erase' => $container->service(FulfilIdentityErasure::class)->execute($subject),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };
 

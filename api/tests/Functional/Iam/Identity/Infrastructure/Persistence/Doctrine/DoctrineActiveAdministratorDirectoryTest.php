@@ -151,9 +151,15 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
             $this->assertTrue($this->directory->includes(self::ADMIN_A));
             $this->assertTrue($this->directory->includes(\strtoupper(self::ADMIN_A)));
 
-            foreach (
-                [self::SUSPENDED_ADMIN, self::DEACTIVATED_ADMIN, self::ACTIVE_VIEWER, self::ADMIN_B, self::UNKNOWN_ID] as $id
-            ) {
+            $others = [
+                self::SUSPENDED_ADMIN,
+                self::DEACTIVATED_ADMIN,
+                self::ACTIVE_VIEWER,
+                self::ADMIN_B,
+                self::UNKNOWN_ID,
+            ];
+
+            foreach ($others as $id) {
                 $this->assertFalse($this->directory->includes($id), $id);
             }
         });

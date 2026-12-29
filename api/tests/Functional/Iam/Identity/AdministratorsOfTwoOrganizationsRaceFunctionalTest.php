@@ -33,6 +33,8 @@ use Symfony\Component\Process\Process;
  * left with nobody able to administer it, whoever administers the other, and neither one waits for the other's.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(DoctrineActiveAdministratorDirectory::class)]
 final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTestCase

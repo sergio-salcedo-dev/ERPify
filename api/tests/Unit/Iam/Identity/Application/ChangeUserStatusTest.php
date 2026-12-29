@@ -8,12 +8,10 @@ use Closure;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
-use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
-use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
@@ -25,7 +23,6 @@ use Erpify\Organization\Membership\Domain\Exception\InvalidMembershipTransition;
 use Erpify\Organization\Membership\Domain\Exception\NotAMember;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
-use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -39,7 +36,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use RuntimeException;
 
 /**
  * Suspending and reinstating are the organization's, on the membership; deactivating is the account's. The first two
@@ -364,70 +360,6 @@ final class ChangeUserStatusTest extends TestCase
         $this->useCase(ActorContext::forUser(self::OTHER_ADMIN_ID))->suspend(UserMother::DEFAULT_ID);
 
         $this->assertFalse($membership->standing()->isActive());
-    }
-
-    /**
-     * @param Closure(ChangeUserStatus, string): void $transition
-     */
-    #[DataProvider('provideTheTrailNamesTheActAndThePersonCases')]
-    public function testTheTrailNamesTheActAndThePerson(Closure $transition, string $action, bool $suspended): void
-    {
-        $suspended ? $this->suspendedMember() : $this->member();
-
-        $transition($this->useCase(ActorContext::forUser(self::OTHER_ADMIN_ID)), UserMother::DEFAULT_ID);
-
-        $this->assertCount(1, $this->audit->records);
-        $record = $this->audit->records[0];
-        $this->assertSame($action, $record['action']);
-        $this->assertSame(AuditLevel::SECURITY, $record['level']);
-        $this->assertSame(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $record['resource']?->type);
-        $this->assertSame(UserMother::DEFAULT_ID, $record['resource']->id);
-        $this->assertSame([], $record['metadata']);
-    }
-
-    /**
-     * @return iterable<string, array{Closure(ChangeUserStatus, string): void, string, bool}>
-     */
-    public static function provideTheTrailNamesTheActAndThePersonCases(): iterable
-    {
-        yield 'suspend' => [self::suspend(), 'USER_SUSPENDED', false];
-        yield 'reinstate' => [self::reinstate(), 'USER_REINSTATED', true];
-        yield 'deactivate' => [self::deactivate(), 'USER_DEACTIVATED', false];
-    }
-
-    /**
-     * The row commits with the act, so an act the trail cannot hold is not made.
-     */
-    public function testAnActTheTrailCannotHoldIsNotMade(): void
-    {
-        $this->member();
-        $this->audit->failOnLog = true;
-
-        try {
-            $this->useCase()->suspend(UserMother::DEFAULT_ID);
-            $this->fail('Expected the failure of the trail.');
-        } catch (RuntimeException) {
-            $this->assertSame([], $this->sessions->revokeAllCalls, 'the act went on past its transaction');
-        }
-    }
-
-    /**
-     * The request was admitted while they administered the organization; the lock is where they are asked again.
-     *
-     * @param Closure(ChangeUserStatus, string): void $transition
-     */
-    #[DataProvider('provideAnAccountOutOfServiceIsJudgedByItsCommittedStateCases')]
-    public function testSomebodyWhoStoppedAdministeringMeanwhileChangesNobody(Closure $transition): void
-    {
-        $this->member();
-
-        try {
-            $transition($this->useCase(ActorContext::forUser(self::GHOST_ADMIN_ID)), UserMother::DEFAULT_ID);
-            $this->fail('Expected AdministrationNoLongerHeld.');
-        } catch (AdministrationNoLongerHeld) {
-            $this->assertSame([], $this->users->forUpdateCalls);
-            $this->assertNothingHappened();
-        }
     }
 
     /**

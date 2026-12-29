@@ -196,7 +196,7 @@ final class MembershipRolesMigrationTest extends KernelTestCase
         );
 
         $this->expectException(DriverException::class);
-        $this->expectExceptionMessage('the roles were not dropped');
+        $this->expectExceptionMessageIsOrContains('the roles were not dropped');
         $this->migrate('up');
     }
 
@@ -211,7 +211,10 @@ final class MembershipRolesMigrationTest extends KernelTestCase
 
         $this->migrate('up', $logger);
 
-        $this->assertStringContainsString('1 account(s) belong to no organization', \implode(' ', \array_column($logger->records, 'message')));
+        $this->assertStringContainsString(
+            '1 account(s) belong to no organization',
+            \implode(' ', \array_column($logger->records, 'message')),
+        );
     }
 
     #[Test]

@@ -35,9 +35,9 @@ use SensitiveParameter;
  * nor audited, the person is not in this organization's list, and the link is refused. An address this organization
  * invited or counts as a member is refused as a duplicate, which tells it nothing it did not know.
  *
- * **An invitation that hands out `ADMIN` is an act on who administers the organization**, so it waits for the others and
- * is refused to somebody who stopped being an administrator meanwhile ({@see AdministrationLock}). Nothing is written
- * then, whoever the address belongs to.
+ * **An invitation that hands out `ADMIN` is an act on who administers the organization**, so it waits for the others
+ * and is refused to somebody who stopped being an administrator meanwhile ({@see AdministrationLock}). Nothing is
+ * written then, whoever the address belongs to.
  *
  * The single reusable use case behind both the CLI now and the management HTTP surface later (OCP): the command
  * is a thin adapter over the returned {@see IssuedInvitation}; a future endpoint wraps the very same call. The

@@ -54,8 +54,11 @@ final readonly class ReauthenticateDeviceBestEffort
     ) {
     }
 
-    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): ReauthenticationOutcome
-    {
+    public function reauthenticate(
+        #[SensitiveParameter]
+        string $emailIdentifier,
+        SecondStep $secondStep,
+    ): ReauthenticationOutcome {
         try {
             $this->reauthenticateDevice->reauthenticate($emailIdentifier, $secondStep);
 

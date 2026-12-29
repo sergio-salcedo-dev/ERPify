@@ -88,6 +88,13 @@ final readonly class AlertAdministratorsOfLockouts
             }
         }
 
+        if ([] === $administered) {
+            $user->dischargeLockout($lockout);
+            $this->users->save($user);
+
+            return;
+        }
+
         foreach ($administered as $organizationId) {
             $this->alerts->owe(OwedAdministratorAlert::owe(
                 AdministratorAlertKind::SignInLock,
@@ -96,12 +103,7 @@ final readonly class AlertAdministratorsOfLockouts
             ));
         }
 
-        if ([] === $administered) {
-            $user->dischargeLockout($lockout);
-        } else {
-            $user->markLockoutAlertOwed($lockout, $now);
-        }
-
+        $user->markLockoutAlertOwed($lockout, $now);
         $this->users->save($user);
     }
 }
