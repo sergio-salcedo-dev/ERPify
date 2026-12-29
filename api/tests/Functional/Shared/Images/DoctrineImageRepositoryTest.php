@@ -6,13 +6,16 @@ namespace Erpify\Tests\Functional\Shared\Images;
 
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -136,6 +139,56 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     }
 
     /**
+     * Asked as the owner, whom no policy holds: behind one, a statement that forgot whose image it reads answers as if
+     * it had said it.
+     */
+    public function testEveryReadSaysWhoseImageItAsksFor(): void
+    {
+        self::bootKernel();
+        $this->seatOrganization();
+        $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $application = self::getContainer()->get(EntityManagerInterface::class);
+        $this->assertInstanceOf(EntityManagerInterface::class, $application);
+        $entityManager = OwnerConnection::entityManagerBeside($application);
+        $repository = new DoctrineImageRepository($entityManager, $this->rowSecurity());
+        $origin = new DerivativeOrigin('Documents.Document', Uuid::generate());
+        $mine = ImageId::generate();
+        $theirs = ImageId::generate();
+        $nobodys = ImageId::generate();
+        $entityManager->beginTransaction();
+
+        try {
+            $repository->save(self::image($mine, FixedTenantContext::ORGANIZATION_ID, $origin));
+            $repository->save(self::image($theirs, FixedTenantContext::OTHER_ORGANIZATION_ID, $origin));
+            $repository->save(self::image($nobodys, null));
+            $entityManager->clear();
+
+            foreach (
+                [
+                    [FixedTenantContext::ORGANIZATION_ID, $mine, $theirs],
+                    [FixedTenantContext::OTHER_ORGANIZATION_ID, $theirs, $mine],
+                ] as [$organizationId, $own, $foreign]
+            ) {
+                $this->assertInstanceOf(Image::class, $repository->find($organizationId, $own));
+                $this->assertNotInstanceOf(Image::class, $repository->find($organizationId, $foreign));
+                $this->assertNotInstanceOf(Image::class, $repository->find($organizationId, $nobodys));
+                $this->assertNotInstanceOf(Image::class, $repository->findOfNobody($own));
+                $part = $repository->findByOriginPart($organizationId, $origin, 1);
+                $this->assertSame($own->toString(), $part?->id()->toString());
+                $ids = $repository->idsByOrigin($organizationId, $origin, 10);
+                $this->assertSame(
+                    [$own->toString()],
+                    \array_map(static fn (ImageId $id): string => $id->toString(), $ids),
+                );
+            }
+
+            $this->assertInstanceOf(Image::class, $repository->findOfNobody($nobodys));
+        } finally {
+            $entityManager->rollback();
+        }
+    }
+
+    /**
      * Identity is unique by construction, and the primary key is what makes a collision fail rather than
      * silently overwrite. It must fail TRANSLATED: the driver's own message names the offending key value,
      * and that text reaches `messenger_messages` through `ErrorDetailsStamp` and Sentry, neither of which
@@ -170,9 +223,11 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
         });
     }
 
-    private static function image(ImageId $id, ?string $organizationId): Image
+    private static function image(ImageId $id, ?string $organizationId, ?DerivativeOrigin $origin = null): Image
     {
-        return new Image($id, $organizationId, \str_repeat('d', 64), 'image/webp', 16, 16, 256);
+        $part = $origin instanceof DerivativeOrigin ? 1 : null;
+
+        return new Image($id, $organizationId, \str_repeat('d', 64), 'image/webp', 16, 16, 256, $origin, $part);
     }
 
     /**
