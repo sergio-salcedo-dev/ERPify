@@ -52,6 +52,10 @@ By the director under the owner's delegation, 2026-12-29.
     the request for a render would protect nothing. What arrives in between belongs to the organization still on screen.
 13. **One rule says whether a page stays** (`isPageKept()`), for an expired session, a moved one and a replaced credential.
     Discarded: one per way of learning it, which had already come to disagree.
+14. **A credential shown once leaves the screen when the session is known to be gone**, and comes back when somebody asks:
+    the recovery secret, the secret of an authenticator, the recovery codes. Discarded: leaving them in sight with no limit.
+15. **A form that holds only a password keeps no page**, and declares it itself (`losesNothing`). Discarded: a list of the
+    forms.
 
 ## Acceptance to test
 
@@ -65,6 +69,10 @@ By the director under the owner's delegation, 2026-12-29.
 | A sign-out or a second switch, from any tab, waits for the switch; the chooser says signed out only when it is so, and why not; a switch that never got its turn was not sent | `sessionChange.test.ts`; `ApiSessionsRepository.test.ts`; `chooseOrganization.test.tsx`; `organizationSwitchOutcome.test.ts`; `organization-switcher.spec.ts` ("two of them switch at once") |
 | Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
 | A draft survives a refused save, a 409 nobody clicked for, an open dialog and the end of the session, however it ended; it is saved for nobody who signs in after; signing out on that page still leaves it | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts`; the one rule in `movedSession.test.ts` |
+| Signing in without another document ends the hold: no notice, streams open, other tabs followed again | `endedSession.test.tsx`; the curtain's link in `SessionExpiryCurtain.test.tsx` |
+| "Discard and switch" on a page whose session ended loads the page | `useOrganizationSwitch.test.ts` |
+| Why somebody has to sign in after a lost switch does not expire, and `next` carries no query of the back office | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `RequireAuth.test.tsx` |
+| The three credentials leave the screen and come back whole; a password alone keeps no page | `recoverySecretPanel.test.tsx`; `secondFactorPanel.test.tsx`; `changePasswordForm.test.tsx`; `endedSession.test.tsx` |
 | The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |
 | The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher-real-api.spec.ts`, with the exact set of requests; `organization-switcher.spec.ts` ("A choice that is owed") |
 | Only a path inside the back office is gone on to | `chooseOrganization.test.tsx` |
@@ -80,7 +88,16 @@ gone, a late 401, fifty names. The other browser suite uses the people `make pwa
 
 ## Where the review layers ran
 
-Four reviews, the director's, read `10ad249b` on 2026-12-29. Their merged findings, fourteen items, are applied in the push
-after it. Another review read `323c49ad`, with `025eef28` merged; its six findings are applied in what follows, together with
-the page kept when its session expires, the one rule for keeping a page and the merge of mt-12 as it reached `main`
-(`0f5137bd`), which no review has read.
+Each read the diff for correctness, for its edges and against the acceptance above; none was the author's.
+
+1. Four reviews, the director's, read `10ad249b` on 2026-12-29. Fourteen findings, applied.
+2. Another read `323c49ad`, with mt-12 merged. Six findings, applied, together with the page kept when its session expires
+   and the one rule for keeping a page.
+3. Two more read what followed, up to `070bbf74`. Nothing grave. One major, reproduced: the hold outlived its session, so
+   somebody who signed in again in the same document was told that nothing could be saved. The rest: "Discard and switch"
+   that did nothing over an ended session, a reason that expired before the network returned, credentials and passwords in
+   sight on a kept page, a chooser that did not say it was waiting, tests that could not fail, and a residual that stood
+   under an acceptance the owner gave for something else. Eleven items, applied in the push after it, which no review has read.
+
+The tests of items of the third round, of the chooser, of the switch that never got its turn and of `isPageKept()` were each
+seen to fail with their code taken out.
