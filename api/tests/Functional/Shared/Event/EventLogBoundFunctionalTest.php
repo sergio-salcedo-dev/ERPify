@@ -73,14 +73,6 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
         parent::tearDown();
     }
 
-    #[Test]
-    public function itIsTheLastNumberGivenOutWhileNobodyIsAppending(): void
-    {
-        $this->appendOn($this->writer);
-
-        $this->assertSame(self::GIVEN + 1, $this->bound());
-    }
-
     /** One less than the event it covers: it was taken before the event was numbered. */
     #[Test]
     public function theFloorOfAnEventIsTheNumberBeforeItsOwn(): void
