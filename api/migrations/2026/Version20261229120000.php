@@ -20,7 +20,7 @@ use Override;
  * The condition is the trigger's own, so the function is not called at all for a session that has the setting, nor
  * for a checkpoint that goes back to be rebuilt.
  */
-final class Version20261229110000 extends AbstractMigration
+final class Version20261229120000 extends AbstractMigration
 {
     #[Override]
     public function getDescription(): string

@@ -260,7 +260,7 @@ those of `ERPify`. `users/erase.feature` allows 44 queries and not 41, because t
 
 ## The guard against an older release
 
-`Version20261229110000`, a trigger on `projection_checkpoint`. It refuses an advance when the session never set `app.projected_events` and there is more than one
+`Version20261229120000`, a trigger on `projection_checkpoint`. It refuses an advance when the session never set `app.projected_events` and there is more than one
 organization. Every image from mt-18 on sends that setting with the first statement of each connection.
 
 - **An accident's guard, not a boundary.** Any session can set it.
