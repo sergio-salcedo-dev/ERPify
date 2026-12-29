@@ -37,7 +37,8 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
  * predecessor is `Ready` and that no live version holds its slot. The new scope's keystore row comes before the
  * series because it is reachable only through the intent this commit already holds. A refusal rolls everything back
  * and leaves the writer's abort to expire the intent, so the loser's sealed bytes and key fall into the
- * aborted-upload class like any other refused commit.
+ * aborted-upload class like any other refused commit. A version filed is announced in this same transaction
+ * ({@see DocumentVersionAnnouncement}).
  *
  * **Everything the document records about who filed it comes from the locked row** — the actor and the key
  * hash — never from the writer's memory, so a person purge that ran during the stream is honoured.
@@ -60,6 +61,7 @@ final readonly class CommitUpload
         private TransactionManager $transactionManager,
         private TakeVersionSlot $versionSlot,
         private TenantContext $tenant,
+        private DocumentVersionAnnouncement $announcement,
     ) {
     }
 
@@ -126,6 +128,10 @@ final readonly class CommitUpload
 
         $intent->commit($document->documentId(), $now);
         $this->intents->save($intent);
+
+        if (null !== $predecessorId) {
+            $this->announcement->announce($document->documentId(), $predecessorId);
+        }
 
         return $document;
     }

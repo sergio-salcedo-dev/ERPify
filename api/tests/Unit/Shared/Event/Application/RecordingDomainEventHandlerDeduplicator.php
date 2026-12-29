@@ -18,6 +18,9 @@ final class RecordingDomainEventHandlerDeduplicator implements DomainEventHandle
 {
     public int $claimCalls = 0;
 
+    /** @var list<array{string, string}> every (id, handler) pair a claim was asked for, in order */
+    public array $claims = [];
+
     public int $releaseCalls = 0;
 
     private bool $claimResult = true;
@@ -49,6 +52,7 @@ final class RecordingDomainEventHandlerDeduplicator implements DomainEventHandle
     public function claim(string $eventId, string $handlerKey): bool
     {
         ++$this->claimCalls;
+        $this->claims[] = [$eventId, $handlerKey];
 
         return $this->claimResult;
     }

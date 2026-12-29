@@ -110,4 +110,15 @@ final readonly class DbalDocumentScanBacklog implements DocumentScanBacklog
 
         return OwnedRows::of($rows);
     }
+
+    #[Override]
+    public function waitingForAScan(): int
+    {
+        $waiting = $this->sweepConnection->fetchOne(
+            'SELECT COUNT(*) FROM document WHERE state = :received AND promoted_at IS NOT NULL',
+            ['received' => DocumentState::Received->value],
+        );
+
+        return \is_numeric($waiting) ? (int) $waiting : 0;
+    }
 }

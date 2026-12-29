@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Application\Scanning\ScannerHealth;
 use Erpify\Documents\Document\Application\Scanning\ScanResult;
 use Erpify\Documents\Document\Application\Scanning\ScanSession;
 use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
+use Erpify\Documents\Document\Application\Scanning\WatchScanner;
 use Erpify\Documents\Document\Application\Scanning\WriteCallbackStream;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
@@ -110,6 +111,7 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
             new FakeMalwareScanner(),
             $this->scanDocumentOver($leases),
             $this->service(OrganizationScope::class),
+            $this->service(WatchScanner::class),
             new Logger('observability', [$this->log]),
         );
 

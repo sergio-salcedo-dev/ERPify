@@ -9,6 +9,7 @@ use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\I18n\Infrastructure\SymfonyMessageCatalogue;
 use Erpify\Shared\Mailer\Application\MailLocale;
 use Erpify\Shared\Mailer\Application\MailWording;
+use Erpify\Shared\Mailer\Infrastructure\AppBaseUrl;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
 use Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer;
@@ -97,9 +98,8 @@ final class MailBench
         return new SecurityLinkMailer(
             new RedactingMailer($mailer),
             self::sender(),
-            self::APP,
+            new AppBaseUrl(self::APP, 'dev'),
             new BulletproofEmailChrome(),
-            'dev',
             new DeliverableSecurityTransport('smtp://localhost', 'dev'),
             self::wording(),
         );
