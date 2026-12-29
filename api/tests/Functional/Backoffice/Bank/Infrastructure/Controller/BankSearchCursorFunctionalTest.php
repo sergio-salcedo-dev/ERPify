@@ -12,6 +12,7 @@ use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -56,7 +57,9 @@ final class BankSearchCursorFunctionalTest extends WebTestCase
         $entityManager = $this->entityManager();
 
         // Isolation: no DAMA rollback in this suite, so start from a known-empty table.
-        $entityManager->getConnection()->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($entityManager->getConnection())
+            ->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE')
+        ;
 
         // 30 banks with zero-padded names so `sort=name` is a deterministic 01..30 sequence.
         for ($i = 1; $i <= self::DATASET_SIZE; ++$i) {
@@ -227,7 +230,7 @@ final class BankSearchCursorFunctionalTest extends WebTestCase
         $this->assertNotNull($prev);
 
         // Delete banks 01–10 so navigating that prev cursor lands in a logical gap (AR6/FR3).
-        $this->entityManager()->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager()->getConnection())->executeStatement(
             "DELETE FROM bank WHERE short_name LIKE 'BNK0%' OR short_name = 'BNK10'",
         );
 

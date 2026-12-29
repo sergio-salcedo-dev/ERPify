@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -82,7 +83,9 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            $this->connection->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE')
+            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

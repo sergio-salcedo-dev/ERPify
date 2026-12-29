@@ -29,6 +29,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -113,7 +114,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
         }
 
         $connection = $this->outsideConnection();
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM event_store WHERE event_id = CAST(:id AS UUID) OR aggregate_id = CAST(:session AS UUID)',
             ['id' => $this->eventId, 'session' => $this->sessionId],
         );

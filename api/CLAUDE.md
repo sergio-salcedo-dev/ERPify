@@ -112,7 +112,7 @@ New bounded contexts/modules follow the same three-layer split. Cross-context ca
 
     Both gates compile or resolve against the **dev** vendor tree, since that is what the dev image installs. A `src` class importing a `require-dev` package therefore passes `php.lint.prod-container` and dies under the image's `composer install --no-dev`; `composer.check.missing-deps` is the half that catches that, which is why the two are wired together rather than either being treated as sufficient.
 -   Keep lines under 120 characters; wrap longer ones unless breaking them hurts readability (e.g. long URLs, string literals).
--   Prod requires `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD` in env — see [`../docs/deployment-guide.md`](../docs/deployment-guide.md) and [`../pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
+-   Prod requires `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD`, `DATABASE_SWEEP_PASSWORD` in env — see [`../docs/deployment-guide.md`](../docs/deployment-guide.md) and [`../pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
 
 ## Security review (mandatory on every change)
 

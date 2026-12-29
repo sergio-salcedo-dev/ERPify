@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Application\ImageHolder;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\OwnerNotFound;
 use Override;
 
@@ -32,14 +33,14 @@ final class ProbeHolder implements ImageHolder
 
     public static function create(Connection $connection): void
     {
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'CREATE TABLE IF NOT EXISTS ' . self::TABLE . ' (owner_id UUID PRIMARY KEY, image_id UUID NULL)',
         );
     }
 
     public static function drop(Connection $connection): void
     {
-        $connection->executeStatement('DROP TABLE IF EXISTS ' . self::TABLE);
+        OwnerConnection::beside($connection)->executeStatement('DROP TABLE IF EXISTS ' . self::TABLE);
     }
 
     public static function seed(Connection $connection, string $ownerId, ?string $imageId): void

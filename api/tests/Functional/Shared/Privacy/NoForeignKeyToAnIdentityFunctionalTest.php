@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Shared\Privacy;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -47,7 +48,7 @@ final class NoForeignKeyToAnIdentityFunctionalTest extends KernelTestCase
     #[Test]
     public function aPlantedForeignKeyToAnIdentityIsNamed(): void
     {
-        $connection = $this->service(Connection::class);
+        $connection = OwnerConnection::beside($this->service(Connection::class));
         $connection->beginTransaction();
 
         try {
@@ -69,7 +70,7 @@ final class NoForeignKeyToAnIdentityFunctionalTest extends KernelTestCase
     private function foreignKeysTo(string $table): array
     {
         /** @var list<string> */
-        return $this->service(Connection::class)->fetchFirstColumn(
+        return OwnerConnection::beside($this->service(Connection::class))->fetchFirstColumn(
             "SELECT c.conrelid::regclass::text || '.' || a.attname FROM pg_constraint c "
             . 'JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey) '
             . "WHERE c.contype = 'f' AND c.confrelid = CAST(:table AS regclass) ORDER BY 1",

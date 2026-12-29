@@ -51,6 +51,7 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -118,7 +119,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         self::bootKernel();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
-        $this->connection()->executeStatement('TRUNCATE erasure_ledger_override');
+        OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE erasure_ledger_override');
         $this->log = new TestHandler();
         $this->logger = new Logger('test', [$this->log]);
     }
@@ -131,7 +132,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         }
 
         FakeErasureLedger::reset();
-        $this->connection()->executeStatement('TRUNCATE erasure_ledger_override');
+        OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE erasure_ledger_override');
         $this->emptyDocumentTables();
         parent::tearDown();
     }
@@ -466,7 +467,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         );
         $this->assertTrue($this->service(ErasureLedgerOverride::class)->isActive());
 
-        $this->connection()->executeStatement('TRUNCATE erasure_ledger_override');
+        OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE erasure_ledger_override');
         $invalid = $this->command('documents:erasure:set-override');
         $invalid->execute(['reason' => 'because']);
 

@@ -13,6 +13,8 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\AsciiUpperTextFieldNormalizer;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\ErrorHandler\BufferingLogger;
@@ -20,6 +22,8 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 /**
  * The bank repository over a connection of its own that logs each statement, so a test can explain the very statement
  * a search sent rather than a copy of it.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final readonly class LoggedBankRepository
 {
@@ -34,11 +38,16 @@ final readonly class LoggedBankRepository
         $this->sent = new BufferingLogger();
         $manager = $container->get('doctrine.orm.default_entity_manager');
         $engine = $container->get(DoctrineSearchEngine::class);
+        $organization = $container->get(RowSecurityOrganization::class);
         \assert($manager instanceof EntityManager && $engine instanceof DoctrineSearchEngine);
+        \assert($organization instanceof RowSecurityOrganization);
 
         $this->connection = DriverManager::getConnection(
             $manager->getConnection()->getParams(),
-            (clone $manager->getConnection()->getConfiguration())->setMiddlewares([new Middleware($this->sent)]),
+            (clone $manager->getConnection()->getConfiguration())->setMiddlewares([
+                new RowSecurityMiddleware($organization),
+                new Middleware($this->sent),
+            ]),
         );
         $this->repository = new DoctrineBankRepository(
             new EntityManager($this->connection, $manager->getConfiguration()),

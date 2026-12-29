@@ -120,7 +120,9 @@ IP from the VPS's perspective:
 - **DBeaver:** *Connection settings → Network → SSH* → VPS host, user, key.
   Main tab: Host = `10.89.0.10`, Port = `5432`.
 - Database / user / password come from `.env.prod.local`
-  (`POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD`).
+  (`POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD`). That user is the owner of the database and sees every
+  organization. To look as the application does, connect as `erpify_app` with `DATABASE_APP_PASSWORD` and set
+  `app.organization_id`; without it `bank` is empty.
 
 Works because the Docker host can route to the container on the internal network
 (`internal: true` blocks external egress and host-port publishing, not the host
@@ -216,8 +218,9 @@ owned there (`PRODUCTION_SECURITY_CHECKLIST.md` §7). `caddy_data` holds Caddy's
 certificates, and `caddy_config` its autosave. Losing them costs a certificate
 re-issue on the next boot, not data — but on a real domain that re-issue counts
 against the Let's Encrypt duplicate-certificate rate limit, so snapshot
-`caddy_data` too before rebuilding a host. `pg_dump` covers one database, not cluster roles: they are
-recreated from `POSTGRES_USER` by Compose, which a drill confirms rather than assumes.
+`caddy_data` too before rebuilding a host. `pg_dump` covers one database, not cluster roles: the owner is
+recreated from `POSTGRES_USER` by Compose, and `erpify_app` and `erpify_sweep` by the `php` entrypoint from their passwords
+in `.env.prod.local` ([`deployment-guide.md`](./deployment-guide.md) § Database roles). A drill confirms it rather than assumes.
 
 ### Taking a backup — `make backup.prod`
 
@@ -531,9 +534,11 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
 
 # 1) database — restore the stamp's dump (--single-transaction: wrap the whole
 #    restore in one BEGIN/COMMIT so an error rolls back to the pre-restore state
-#    instead of leaving a half-restored DB that only looks intact)
+#    instead of leaving a half-restored DB that only looks intact; --no-owner
+#    --no-privileges: the grants name roles a new server does not have, and the
+#    php entrypoint provisions roles and grants before anything connects)
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
-  exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' \
+  exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges --single-transaction' \
   < /var/backups/erpify/db-<stamp>.dump
 
 # 2) images — drop the page previews (no archive holds them), then replace the store with the archive's
@@ -622,7 +627,9 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
    credentials, rotation) are in [`docs/runbooks/documents-erasure-ledger.md`](./runbooks/documents-erasure-ledger.md).
    What the restore does with it, in order:
    - `restore-prod.sh` stops `php`, `messenger_worker` **and `scheduler_worker`**, runs `pg_restore`, then
-     runs `documents:erasure:replay-ledger` in a one-off container: it proves the ledger readable in full
+     starts a one-off container that migrates the restored database and provisions its roles
+     (`database:roles:assert`; a refusal there keeps the writers stopped, says it is the roles and offers no ledger
+     override), then runs `documents:erasure:replay-ledger` in another: it proves the ledger readable in full
      (`restic check --read-data` exits 0 **and** the listing exits 0 with no `Ignoring` line — restic up to
      0.19 skips an unreadable snapshot file and still exits 0), then replays every scope: the row `Erased`, the key
      tombstoned, the sealed object queued for deletion, an object under a scope this database never held

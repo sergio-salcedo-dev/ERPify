@@ -26,6 +26,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -314,6 +315,6 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
 
     private function truncate(): void
     {
-        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
     }
 }

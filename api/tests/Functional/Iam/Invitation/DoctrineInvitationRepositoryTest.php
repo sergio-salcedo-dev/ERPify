@@ -12,6 +12,7 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -335,7 +336,9 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            $this->connection->executeStatement('TRUNCATE iam_invitation RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE iam_invitation RESTART IDENTITY CASCADE')
+            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

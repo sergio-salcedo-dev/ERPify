@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserReposito
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -260,8 +261,9 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            // TRUNCATE is transactional in Postgres, so it is undone with the rollback below.
-            $this->connection->executeStatement('TRUNCATE identity_user RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE identity_user RESTART IDENTITY CASCADE')
+            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

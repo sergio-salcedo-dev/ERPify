@@ -117,12 +117,14 @@ final class RefuseRuntimeDatabaseGuard
         $parsed = Yaml::parseFile($testDoctrineConfig);
         $doctrine = \is_array($parsed) ? ($parsed['doctrine'] ?? null) : null;
         $dbal = \is_array($doctrine) ? ($doctrine['dbal'] ?? null) : null;
-        $suffix = \is_array($dbal) ? ($dbal['dbname_suffix'] ?? null) : null;
+        $connections = \is_array($dbal) ? ($dbal['connections'] ?? null) : null;
+        $default = \is_array($connections) ? ($connections['default'] ?? null) : null;
+        $suffix = \is_array($default) ? ($default['dbname_suffix'] ?? null) : null;
 
         if (!\is_string($suffix)) {
             throw new RuntimeException(\sprintf(
-                'No `doctrine.dbal.dbname_suffix` in %s. Without it every APP_ENV=test process resolves the '
-                . 'runtime database, and this suite would truncate it.',
+                'No `doctrine.dbal.connections.default.dbname_suffix` in %s. Without it every APP_ENV=test process '
+                . 'resolves the runtime database, and this suite would truncate it.',
                 $testDoctrineConfig,
             ));
         }

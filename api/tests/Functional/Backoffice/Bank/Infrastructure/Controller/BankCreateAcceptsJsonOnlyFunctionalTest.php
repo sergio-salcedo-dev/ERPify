@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Backoffice\Bank\Infrastructure\Controller;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -38,7 +39,7 @@ final class BankCreateAcceptsJsonOnlyFunctionalTest extends WebTestCase
         $this->client = self::createClient();
 
         // Isolation: no DAMA rollback in this suite, so start from a known-empty table.
-        $this->entityManager()->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager()->getConnection())->executeStatement(
             'TRUNCATE bank_account, bank RESTART IDENTITY CASCADE',
         );
 
@@ -136,7 +137,9 @@ final class BankCreateAcceptsJsonOnlyFunctionalTest extends WebTestCase
 
     private function countBanks(): int
     {
-        $count = $this->entityManager()->getConnection()->fetchOne('SELECT COUNT(*) FROM bank');
+        $count = OwnerConnection::beside($this->entityManager()->getConnection())
+            ->fetchOne('SELECT COUNT(*) FROM bank')
+        ;
         $this->assertIsNumeric($count);
 
         return (int) $count;

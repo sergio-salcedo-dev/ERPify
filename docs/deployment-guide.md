@@ -42,7 +42,8 @@ Defined in `compose.prod.yaml` on top of the base stack:
 
 - `APP_SECRET` — at least 32 characters (`openssl rand -hex 16`) and never a value committed to the repository: the container entrypoint refuses to start a PHP service under a weaker one, and `make prod.env.check` refuses the env file first.
 - `CADDY_MERCURE_JWT_SECRET`
-- `POSTGRES_PASSWORD`
+- `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD` and `DATABASE_SWEEP_PASSWORD` — one password per database role, hex
+  (`openssl rand -hex 24`) and all three different: see *Database roles* below. `make prod.env.check` refuses a repeated one.
 
 Plus SMTP credentials and the `SERVER_NAME` / `NEXT_PUBLIC_API_BASE_URL`
 origin for the deployment host.
@@ -295,6 +296,92 @@ container that the web `php` container recompiled out from under it — see
 
 See [`../PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md).
 
+## Database roles
+
+Three roles, one password each. The names of the last two are fixed; the owner is whatever `POSTGRES_USER` says.
+
+| Role | Connects as it | What it may do |
+| --- | --- | --- |
+| `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
+| `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; nothing uses it yet |
+
+The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
+
+Neither of the last two owns a table, can `TRUNCATE`, change the schema or become another role. Both have `SELECT`,
+`INSERT`, `UPDATE` and `DELETE` on every table, except that `event_store` cannot be deleted from and
+`doctrine_migration_versions` can only be read. A grant is the outer limit: which mutations of `event_store`, `audit_log` and
+`document_custody` the code may issue is held by their own gates.
+
+**Nobody creates them by hand.** At every start the `php` entrypoint, as the owner: creates or corrects both roles and their
+passwords, migrates, grants again for the tables the migrations added, and drops the owner's and the sweep's credentials
+before it starts FrankenPHP. The workers start once `php` is healthy. That covers an empty volume, an existing one and a
+restored dump alike; on a development stack `make db.migrate` and `make db.roles` do the same.
+
+### The release that introduces them, on an existing installation
+
+1. Take a backup (`make backup.prod`).
+2. Add `DATABASE_APP_PASSWORD` and `DATABASE_SWEEP_PASSWORD` to `.env.prod.local`, each from its own `openssl rand -hex 24`.
+   Leave `POSTGRES_USER` and `POSTGRES_PASSWORD` as they are; the check refuses the development passwords and the two
+   reserved names. `make prod.env.check` says whether anything is missing.
+3. Deploy as usual. There is no database step to run by hand.
+4. Check: `ENV=prod make sf c='database:roles:assert'` exits 0 when the policies hold the role the application is
+   connected as, and otherwise says why they do not.
+
+**Rolling back** to the release before it, measured on a database with banks:
+
+- **The whole release, its compose files and its image** (a checkout of the previous tag, deployed as usual): no database step.
+  Those compose files connect as the owner, which the policies do not hold; people sign in and banks are listed, counted
+  and created as before. The roles stay, unused.
+- **The image alone, under this release's compose files: not without a database step.** That image connects as `erpify_app`
+  and never says which organization it works for. It boots and looks healthy, the list and the count of banks are **empty**,
+  creating one answers 500, and so does a sign-in while a bank event is waiting to be projected. Nothing is lost. Undo the
+  policies first, then start it:
+
+  ```bash
+  ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261228230000" --down --no-interaction'
+  ```
+
+  With that done it signs in, lists, counts and creates, with either set of compose files.
+- **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
+  (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
+
+### Several `php` replicas starting at once
+
+Roles belong to the server and the lock that orders two provisionings to one database, so two replicas can meet. One waits
+for the other's `CREATE ROLE` and goes on. If a replica is inside a migration that changed a table's row security, the other
+waits for it and then stops with `tuple concurrently updated`; the restart policy starts it again and it converges.
+Migrating once, before the replicas start, avoids it
+([`scaling.md`](../api/docs/production-ready/scaling.md)).
+
+### What fails, and how it shows
+
+| Situation | What happens |
+| --- | --- |
+| a password missing from `.env.prod.local` | `make prod.env.check` and Compose refuse, naming the variable |
+| `php` started without `DATABASE_OWNER_URL` | it prints `✗ DATABASE_OWNER_URL is unset` and exits 1 |
+| `DATABASE_URL` names the owner, a superuser, a role with `BYPASSRLS`, one that owns tables or one that can become another | `✗ refusing to boot: the check of the role DATABASE_URL connects as did not pass`, with the reason above it, exit 1, in the `php` service and in the workers |
+| `erpify_app` was changed by hand: an attribute, a membership, an expiry, a stored setting | the next start of `php` puts it back |
+| `erpify_app` owns a table, because somebody created one while connected as it | every process refuses to boot and says so. Provisioning does not repair it. As the owner: `ALTER TABLE <table> OWNER TO <POSTGRES_USER>`, or `REASSIGN OWNED BY erpify_app TO <POSTGRES_USER>` for everything it owns in the database, then start again |
+| a restore whose roles are refused | `make restore.prod` stops before it replays the erasures and keeps the writers stopped; the reason is the roles, not the ledger, and the ledger's override does not apply |
+| a worker whose role does not exist or whose password is wrong | it does not reach the database and exits 1 after its wait |
+| a query run with no organization | no rows, and a write is refused: never an error that shows data, never everybody's rows |
+
+### Rotating a password
+
+- **`erpify_app` or `erpify_sweep`**: change it in `.env.prod.local` and deploy. The entrypoint writes the new one, and the
+  containers that held the old one are recreated by the same deploy. Until they are, a worker keeps the connection it has and
+  cannot open another one.
+- **The owner**: PostgreSQL reads `POSTGRES_PASSWORD` only when it creates the volume, so change it in the server first, then in
+  the file, then deploy. `\password` sends a hash, so nothing is left in a log or in the shell's history:
+
+  ```bash
+  ENV=prod make db.shell      # then: \password
+  ```
+
+A managed PostgreSQL whose administrator is not a superuser is not supported as it is: creating a role with `BYPASSRLS` needs
+one, or a role that has the attribute itself, and provisioning reads `pg_authid`.
+
 ## Document scanner (`scanner`)
 
 Every evidence original is scanned before anything may read it: a document stays `Received` until `ScanDueDocuments` (a tick of the `documents_maintenance` schedule, run by `scheduler_worker`; `messenger_worker` runs a pass early on each wake-up) unseals it and streams the plaintext to clamd, and only a clean answer makes it `Ready`. Accounting and lock order: `docs/adr/documents-custody-log.md` D8.
@@ -503,10 +590,11 @@ process, never the operator.
 
 - Images are immutable (digest-pinned). Redeploy the previous image tag.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
-- **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Three** shapes break under that, and they break different parts of the application:
+- **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Four** shapes break under that, and they break different parts of the application:
   - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, `bank.organization_id` today, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
+  - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before it names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles).
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
 
   ```sql
@@ -540,8 +628,10 @@ process, never the operator.
 - **Rolling back past a column drop means running `down()` first, and no `make` target does it.** `make/db.mk` exposes `db.migrate` and nothing that reverses it. Take the schema back one migration **before** starting the old image:
 
   ```bash
-  ENV=prod make sf c='doctrine:migrations:migrate prev --no-interaction'
+  ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:migrate prev --no-interaction'
   ```
+
+  `bin/as-database-owner` is what makes it run: the application's own role may not change the schema (§ Database roles).
 
   `down()` restores the column's **shape, not its content** — measured, `migrate prev` exits 0 and `Version20260819091752` re-adds `membership.roles` empty and `NOT NULL` with no default. So the order is `down()` **then** the old image, never the reverse, and the schema it leaves is again one only the old image can write to. That is enough here only because the dropped column had no reader in the previous image either (`Membership::hasRole()`/`roles()` had no caller in `api/src`); it was written and never consulted, which is why it was droppable at all. A drop whose column the old image genuinely read back is not recoverable this way — that one is the backup, not the migration.
 - **Drain the queues before rolling back past the release that stamps messages.** The transports serialise with `PhpSerializer`, so every envelope in `async` and in `failed` (kept 30 days) names the class `CorrelationIdStamp`. An image that predates that class cannot decode them: each is diverted to `failed`, the dead-letter alarm fires and the queue stalls. Nothing is lost — the bytes stay and decode again after rolling forward — but the old image handles none of it. Check `messenger:failed:status` and an empty `async` first. The same reason orders a rolling deploy: start the worker with, or before, the web container, never after it. And it freezes the class name: renaming or moving `CorrelationIdStamp` is a queue migration, not a refactor ([`event-driven-architecture.md`](adr/event-driven-architecture.md) D8).
@@ -582,10 +672,12 @@ process, never the operator.
     create one (`bank.organization_id` has no default), and it cannot change or delete one either: the event it writes names
     no organization, `event_store_bank_has_organization` refuses it and the whole transaction fails. `GET …/banks/count`
     fails too, because it reads `bank_count.id`, a column that is gone; and a bank event it had not yet projected would
-    fail its projector, and with it every sign-in on that image. So run `down()` **before** starting it:
+    fail its projector, and with it every sign-in on that image. So run `down()` **before** starting it, after the one that
+    added the policies, because the column cannot be dropped while a policy reads it:
 
     ```bash
-    ENV=prod make sf c='doctrine:migrations:execute "DoctrineMigrations\Version20261228190000" --down --no-interaction'
+    ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261228230000" --down --no-interaction'
+    ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261228190000" --down --no-interaction'
     ```
 
     `down()` refuses once two organizations have banks or bank events; from then on this release is not rolled back.

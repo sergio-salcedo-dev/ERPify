@@ -14,6 +14,7 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * Steps for the operator erasure: scripting the ledger into the endings a real one has, setting the ledger override,
@@ -32,14 +33,18 @@ final class DocumentsErasureContext extends AbstractContext implements Context
     public function startWithAHealthyLedger(): void
     {
         FakeErasureLedger::reset();
-        $this->entityManager->getConnection()->executeStatement('TRUNCATE erasure_ledger_override');
+        OwnerConnection::beside($this->entityManager->getConnection())
+            ->executeStatement('TRUNCATE erasure_ledger_override')
+        ;
     }
 
     #[AfterScenario]
     public function leaveNoLedgerState(): void
     {
         FakeErasureLedger::reset();
-        $this->entityManager->getConnection()->executeStatement('TRUNCATE erasure_ledger_override');
+        OwnerConnection::beside($this->entityManager->getConnection())
+            ->executeStatement('TRUNCATE erasure_ledger_override')
+        ;
     }
 
     #[Given('the erasure ledger cannot make an entry durable')]

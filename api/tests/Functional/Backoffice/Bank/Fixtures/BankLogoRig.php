@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\Bank\Fixtures;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Application\BankDeleter;
 use Erpify\Backoffice\Bank\Application\BankFinder;
@@ -21,6 +20,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Psr\Log\NullLogger;
 
@@ -53,7 +53,7 @@ trait BankLogoRig
         $this->enterOrganization();
         $this->entityManager = $this->service(EntityManagerInterface::class);
         // A second connection: only COMMITTED rows are visible from it.
-        $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         $this->root = \sys_get_temp_dir() . '/erpify-bank-logo-' . \bin2hex(\random_bytes(6));
         \mkdir($this->root, 0o755, true);
 

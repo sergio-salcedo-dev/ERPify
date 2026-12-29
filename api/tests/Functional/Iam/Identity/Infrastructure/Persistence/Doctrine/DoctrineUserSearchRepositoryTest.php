@@ -21,6 +21,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngin
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -263,7 +264,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
 
     private function truncate(): void
     {
-        $this->connection->executeStatement('TRUNCATE identity_user RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE identity_user RESTART IDENTITY CASCADE');
     }
 
     private function flushAndClear(): void

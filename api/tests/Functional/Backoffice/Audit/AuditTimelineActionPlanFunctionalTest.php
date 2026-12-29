@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\Audit;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -128,6 +129,6 @@ final class AuditTimelineActionPlanFunctionalTest extends KernelTestCase
             $columns . "'PLAN_TEST_RARE_ACTION', 'user', gen_random_uuid(), gen_random_uuid(), '{}'::jsonb, "
             . "now() - interval '3 years' - (g * interval '1 day') FROM generate_series(1, " . self::RARE_ROWS . ') g',
         );
-        $connection->executeStatement('ANALYZE audit_log');
+        OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 }

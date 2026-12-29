@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
@@ -21,6 +20,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -307,7 +307,7 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
+            $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         }
 
         return $this->outside;

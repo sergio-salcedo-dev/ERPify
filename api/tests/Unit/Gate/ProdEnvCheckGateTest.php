@@ -185,6 +185,33 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
         yield 'no-reply sender' => ['MAILER_SECURITY_FROM', 'no-reply@erpify.dev', 'refused at send time'];
         yield 'URL-unsafe password' => ['POSTGRES_PASSWORD', 'a/b+c', 'URL-unreserved'];
         yield 'a hash in the password' => ['POSTGRES_PASSWORD', '"ab#cd"', 'URL-unreserved'];
+        yield 'URL-unsafe password of the runtime role' => ['DATABASE_APP_PASSWORD', 'a/b+c', 'URL-unreserved'];
+        yield 'URL-unsafe password of the sweep role' => ['DATABASE_SWEEP_PASSWORD', 'a/b+c', 'URL-unreserved'];
+        yield 'a password of its own for the runtime role' => ['DATABASE_APP_PASSWORD', 'abc1234', ''];
+        yield "the runtime role with the owner's password" => [
+            'DATABASE_APP_PASSWORD',
+            'abc123',
+            'repeats the password',
+        ];
+        yield "the sweep role with the owner's password" => [
+            'DATABASE_SWEEP_PASSWORD',
+            'abc123',
+            'repeats the password',
+        ];
+        yield 'the owner named like the runtime role' => ['POSTGRES_USER', 'erpify_app', 'is reserved'];
+        yield 'the owner named like the sweep role' => ['POSTGRES_USER', '"erpify_sweep"', 'is reserved'];
+        yield 'an owner with a name of its own' => ['POSTGRES_USER', 'erpify_user', ''];
+
+        foreach (
+            [
+                'POSTGRES_PASSWORD' => 'erpify_password',
+                'DATABASE_APP_PASSWORD' => 'erpify_app_password',
+                'DATABASE_SWEEP_PASSWORD' => 'erpify_password',
+            ] as $key => $committed
+        ) {
+            yield 'a committed development password in ' . $key => [$key, $committed, 'committed to the repository'];
+        }
+
         yield "a sender with no domain is the app's call, not this check's" => [
             'MAILER_SECURITY_FROM',
             'security.local',
@@ -251,6 +278,21 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
         \sort($knobs);
         \sort($declared);
         $this->assertSame($knobs, $declared);
+    }
+
+    /** The passwords the check refuses are the ones the development stack falls back to. */
+    #[Test]
+    public function theRefusedPasswordsAreTheOnesComposeFallsBackTo(): void
+    {
+        $compose = (string) \file_get_contents($this->root() . '/compose.yaml');
+        \preg_match_all('/\$\{(?:POSTGRES|DATABASE_APP|DATABASE_SWEEP)_PASSWORD:-([^}]+)\}/', $compose, $found);
+        $defaults = \array_values(\array_unique($found[1]));
+        $refused = $this->bashArray('PROD_COMMITTED_DATABASE_PASSWORDS');
+        \sort($defaults);
+        \sort($refused);
+
+        $this->assertCount(3, $defaults);
+        $this->assertSame($defaults, $refused);
     }
 
     private function writeComposeFixtures(string $rehearsal = "m: mailpit\n"): void

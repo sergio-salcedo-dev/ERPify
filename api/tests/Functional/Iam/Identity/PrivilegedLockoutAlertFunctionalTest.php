@@ -19,6 +19,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -81,7 +82,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
         foreach ($this->seeded as $id) {
             foreach ($subjectColumns as $table => $column) {
-                $this->connection->executeStatement(
+                OwnerConnection::beside($this->connection)->executeStatement(
                     \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS uuid)', $table, $column),
                     ['id' => $id],
                 );

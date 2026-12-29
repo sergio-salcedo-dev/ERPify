@@ -12,6 +12,8 @@
 |----------------------------|--------------------------------------|----------------------------------------------------------------------------------|
 | `APP_SECRET`               | *(empty)*                            | 32-character cryptographically random hex string                                 |
 | `POSTGRES_PASSWORD`        | `erpify_password`                    | Strong random password — avoid `@`, `#`, `/`, `?` to prevent URL-encoding issues |
+| `DATABASE_APP_PASSWORD`    | `erpify_app_password`                | Same rules, a value of its own                                                   |
+| `DATABASE_SWEEP_PASSWORD`  | `erpify_sweep_password`              | Same rules, a value of its own                                                   |
 | `CADDY_MERCURE_JWT_SECRET` | `!ChangeThisMercureHubJWTSecretKey!` | Random string ≥ 32 characters                                                    |
 
 Generate secure values with `openssl`:
@@ -20,7 +22,7 @@ Generate secure values with `openssl`:
 # APP_SECRET
 openssl rand -hex 32
 
-# POSTGRES_PASSWORD (alphanumeric only, safe in URLs)
+# POSTGRES_PASSWORD, DATABASE_APP_PASSWORD, DATABASE_SWEEP_PASSWORD (alphanumeric only, safe in URLs; one run each)
 openssl rand -base64 24 | tr -d '+/='
 
 # CADDY_MERCURE_JWT_SECRET
@@ -46,6 +48,8 @@ SERVER_NAME=api.your-domain.com
 
 POSTGRES_USER=erpify_prod
 POSTGRES_PASSWORD=<strong-random-password>
+DATABASE_APP_PASSWORD=<another>
+DATABASE_SWEEP_PASSWORD=<another>
 POSTGRES_DB=erpify_prod
 POSTGRES_VERSION=19
 
@@ -88,6 +92,8 @@ interpolation.
 | `SERVER_NAME`              | Caddy         | Yes      | `localhost`                          | Your public domain, e.g. `api.example.com`                               |
 | `POSTGRES_USER`            | DB + php      | Yes      | `erpify_user`                        | Change to a dedicated prod user                                          |
 | `POSTGRES_PASSWORD`        | DB + php      | Yes      | `erpify_password`                    | Strong random password — see [database.md](database.md)                  |
+| `DATABASE_APP_PASSWORD`    | php + workers | Yes      | `erpify_app_password`                | Role `erpify_app`, which row-level security holds to one organization    |
+| `DATABASE_SWEEP_PASSWORD`  | php + workers | Yes      | `erpify_sweep_password`              | Role `erpify_sweep`, for platform sweeps; different from the other two   |
 | `POSTGRES_DB`              | DB + php      | Yes      | `erpify_db`                          | Change to a dedicated prod database name                                 |
 | `POSTGRES_VERSION`         | php           | No       | `19`                                 | Only `serverVersion=` in `DATABASE_URL`; the image tag is pinned literally in `compose.yaml`, so this does not select it — keep the two in step |
 | `POSTGRES_PORT`            | host only     | No       | `15432`                              | Dev overlay only; not published by `compose.yaml` or `compose.prod.yaml` |
@@ -117,7 +123,8 @@ Overview: [docs-info/production-deployment.md](../../../docs-info/production-dep
 If a secret is accidentally committed to git:
 
 1. Immediately rotate it — generate a new value with `openssl`.
-2. Update `.env.prod.local` on the server.
+2. Update `.env.prod.local` on the server. For a database password follow [deployment-guide.md](../../../docs/deployment-guide.md)
+   (*Database roles*): the owner's has to change in the server first.
 3. Restart the stack to pick up the new value.
 4. Purge the secret from git history using `git filter-repo` or GitHub's
    "Secret scanning" remediation flow.

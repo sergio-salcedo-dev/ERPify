@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Shared\Event\Application\SubjectPseudonym;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStoreSubjectAnonymiser;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -116,7 +117,7 @@ final class EventStoreSubjectAnonymiserPlanFunctionalTest extends KernelTestCase
                 . "jsonb_build_object('userId', upper(:subject)), '{}', NULL, now(), now()",
                 ['subject' => self::SUBJECT],
             );
-            $connection->executeStatement('ANALYZE event_store');
+            OwnerConnection::letAnalyze($connection, 'event_store');
 
             $plan = $connection->fetchOne(
                 'EXPLAIN (FORMAT JSON) ' . $statement,

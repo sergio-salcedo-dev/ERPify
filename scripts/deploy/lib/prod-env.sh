@@ -42,6 +42,9 @@ PROD_MEM_KNOBS=(PHP_MEM_LIMIT PWA_MEM_LIMIT DB_MEM_LIMIT WORKER_MEM_LIMIT SCHEDU
 # Mirrors SecuritySenderAddress::UNDELIVERABLE_DOMAINS and its no-reply refusal,
 # which otherwise fire only at send time.
 PROD_UNDELIVERABLE_DOMAINS=(test example invalid localhost local)
+# The roles compose names itself, and the passwords compose.yaml falls back to for a development stack.
+PROD_RESERVED_DATABASE_ROLES=(erpify_app erpify_sweep)
+PROD_COMMITTED_DATABASE_PASSWORDS=(erpify_password erpify_app_password erpify_sweep_password)
 
 # The shortest APP_SECRET a deployment may run under: what `openssl rand -hex 16` yields. The container
 # entrypoint refuses the same floor at start, and ApplicationSecretGuardGateTest holds the two equal.
@@ -250,7 +253,7 @@ prod_env_check() {
   local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes secret_chars
   local sender domain pw tmo dsn dsn_options dsn_timeout dsn_reason sentry_env bad_mem=""
   local locale
-  local -a overlays=()
+  local -a overlays=() passwords=()
   [[ "$(prod_tls_profile "$file")" == internal ]] && overlays=("$PROD_COMPOSE_REHEARSAL")
   keys="$(prod_required_keys "$root" "${overlays[@]}")" || return 1
   [[ -n "$keys" ]] || { echo "✗ No required keys derived from the prod compose files — refusing an empty set."; return 1; }
@@ -325,12 +328,33 @@ prod_env_check() {
     return 1
   fi
 
-  pw="$(prod_env_value POSTGRES_PASSWORD "$file")"
-  if ! [[ "$pw" =~ ^[A-Za-z0-9._~-]+$ ]]; then
-    echo "✗ POSTGRES_PASSWORD may hold only URL-unreserved chars (A-Z a-z 0-9 . _ ~ -) — anything else corrupts DATABASE_URL."
-    echo "  Regenerate URL-safe, e.g.: openssl rand -hex 24"
+  # Provisioning would take from the owner everything its role needs, so it refuses, after the deploy has begun.
+  value="$(prod_env_value POSTGRES_USER "$file" 2>/dev/null || true)"
+  if [[ " ${PROD_RESERVED_DATABASE_ROLES[*]} " == *" $value "* ]]; then
+    echo "✗ POSTGRES_USER='$value' is reserved: the application and its sweeps connect as erpify_app and erpify_sweep,"
+    echo "  and the owner of the database is a third role."
     return 1
   fi
+
+  # The runtime role is held to one organization and the other two are not, so a password they share would hand
+  # whoever reads the application's the rows of every organization.
+  for key in POSTGRES_PASSWORD DATABASE_APP_PASSWORD DATABASE_SWEEP_PASSWORD; do
+    pw="$(prod_env_value "$key" "$file" 2>/dev/null)" || continue
+    if ! [[ "$pw" =~ ^[A-Za-z0-9._~-]+$ ]]; then
+      echo "✗ $key may hold only URL-unreserved chars (A-Z a-z 0-9 . _ ~ -) — anything else corrupts the database URL."
+      echo "  Regenerate URL-safe, e.g.: openssl rand -hex 24"
+      return 1
+    fi
+    if [[ " ${PROD_COMMITTED_DATABASE_PASSWORDS[*]} " == *" $pw "* ]]; then
+      echo "✗ $key is a development password committed to the repository. Generate one, e.g.: openssl rand -hex 24"
+      return 1
+    fi
+    if [[ " ${passwords[*]} " == *" $pw "* ]]; then
+      echo "✗ $key repeats the password of another database role: each of the three needs its own."
+      return 1
+    fi
+    passwords+=("$pw")
+  done
 
   tmo="$(prod_env_value MAILER_SMTP_TIMEOUT "$file" 2>/dev/null || true)"
   if [[ -n "$tmo" ]]; then

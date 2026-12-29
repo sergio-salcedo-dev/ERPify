@@ -15,6 +15,7 @@ use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCommand;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -186,6 +187,6 @@ final class BootstrapCommandsTest extends KernelTestCase
 
     private function truncate(): void
     {
-        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
     }
 }

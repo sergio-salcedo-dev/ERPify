@@ -58,6 +58,9 @@ command** (an empty DSN makes the Sentry SDK a no-op):
 until ... || DATABASE_ERROR=$(SENTRY_DSN= php bin/console dbal:run-sql -q "SELECT 1" 2>&1); do
 ```
 
+The line in the entrypoint today also has `$AS_OWNER` before `php`: the `php` service waits as the database owner, since
+the application's role may not exist yet.
+
 This is surgical: it suppresses only the boot probe, leaving real runtime error
 reporting (HTTP requests, message handlers, genuine DB outages at runtime)
 completely untouched.

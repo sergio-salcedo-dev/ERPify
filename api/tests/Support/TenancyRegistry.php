@@ -100,8 +100,11 @@ final class TenancyRegistry
         $violations = [];
 
         foreach ($declarations as $key => $declaration) {
-            if (null !== $declaration->owedTo && !\in_array($declaration->owedTo, $storyIds, true)) {
-                $violations[] = \sprintf('%s: owed to %s, which is not a story.', $key, $declaration->owedTo);
+            \preg_match_all('/\buntil (mt-\d+)/', \implode("\n", $declaration->clauses), $named);
+            $owedTo = \array_filter([$declaration->owedTo, ...$named[1]], \is_string(...));
+
+            foreach (\array_diff($owedTo, $storyIds) as $story) {
+                $violations[] = \sprintf('%s: owed to %s, which is not a story.', $key, $story);
             }
         }
 

@@ -16,6 +16,7 @@ use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\State\HttpResponseContainer;
 use Erpify\Tests\Behat\Support\PostProcess\ArrayToolTrait;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -28,6 +29,9 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * off the response is also what makes the assertion mean something — it reconciles the row with the
  * response the caller holds, where selecting on a value the scenario itself supplied cannot fail on
  * that axis.
+ *
+ * The queries a scenario arranges and inspects with run as the owner of the database, so they see and may write what
+ * no request can. Only the one it expects to fail runs as the application.
  */
 class SqlQueryContext extends AbstractContext
 {
@@ -90,14 +94,7 @@ class SqlQueryContext extends AbstractContext
     #[When('I execute the SQL query :query on connection :name')]
     public function iExecuteTheSQLQuery(string $query, string $name = 'default'): void
     {
-        if (!isset($this->connections[$name])) {
-            $defaultConnection = $this->entityManager->getConnection();
-            $this->connections[$name] = new Connection(
-                $defaultConnection->getParams(),
-                $defaultConnection->getDriver(),
-                $defaultConnection->getConfiguration(),
-            );
-        }
+        $this->connections[$name] ??= OwnerConnection::openBeside($this->entityManager->getConnection());
 
         $this->result = $this->connections[$name]->executeQuery($this->resolveTokens($query));
         $this->lastSqlError = null;

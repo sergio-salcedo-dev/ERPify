@@ -33,7 +33,7 @@ use PHPUnit\Framework\Attributes\Test;
 #[CoversNothing]
 final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
 {
-    private const array ORDER = ['stop', 'pg_restore', 'run replay', 'run set-override', 'start'];
+    private const array ORDER = ['stop', 'pg_restore', 'run roles', 'run replay', 'run set-override', 'start'];
 
     protected function setUp(): void
     {
@@ -60,13 +60,50 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
 
         $this->assertSame(0, $result['exit'], $result['output']);
         $this->assertSame(
-            ['stop', 'pg_restore', 'run replay', 'run set-override', 'start'],
+            self::ORDER,
             \array_values(\array_intersect($this->kinds(), self::ORDER)),
         );
         $this->assertContains(
             'run --rm --no-deps -T php php bin/console documents:erasure:set-override ledger_lost',
             $this->calls(),
         );
+    }
+
+    /**
+     * The one-off container migrates the restored database and gives it its roles before it runs anything, so what
+     * stops it there is not the ledger's, and accepting the loss of a ledger that was never read would start the
+     * writers over it.
+     */
+    #[Test]
+    public function aSchemaOrARoleThatIsRefusedHoldsTheStackAndIsNotTheLedgers(): void
+    {
+        $result = $this->restore(['FAKE_ROLES_EXIT' => '1', 'ERASURE_LEDGER_OVERRIDE' => 'ledger_lost']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertSame(['stop', 'pg_restore', 'run roles'], \array_values(
+            \array_intersect($this->kinds(), self::ORDER),
+        ));
+        $this->assertStringContainsString('the schema or the database roles were refused', $result['output']);
+        $this->assertStringNotContainsString('ERASURE_LEDGER_OVERRIDE', $result['output']);
+        $this->assertStringNotContainsString('ledger could not', $result['output']);
+    }
+
+    /**
+     * The grants of the dump name roles this server may not have, and its owners likewise: one that is missing would
+     * roll the whole restore back.
+     */
+    #[Test]
+    public function neitherOwnersNorGrantsAreTakenFromTheDump(): void
+    {
+        $this->assertSame(0, $this->restore([])['exit']);
+        $restores = \array_values(\array_filter(
+            $this->calls(),
+            static fn (string $call): bool => \str_contains($call, 'pg_restore -U'),
+        ));
+
+        $this->assertCount(1, $restores);
+        $this->assertStringContainsString(' --no-owner ', $restores[0]);
+        $this->assertStringContainsString(' --no-privileges ', $restores[0]);
     }
 
     #[Test]
@@ -197,6 +234,7 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         foreach ($this->calls() as $call) {
             $kinds[] = match (true) {
                 \str_contains($call, 'pg_restore -U') => 'pg_restore',
+                \str_contains($call, 'database:roles:assert') => 'run roles',
                 \str_contains($call, 'replay-ledger') => 'run replay',
                 \str_contains($call, 'set-override') => 'run set-override',
                 \str_starts_with($call, 'stop ') => 'stop',

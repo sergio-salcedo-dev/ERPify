@@ -16,6 +16,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -116,7 +117,7 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
     public function testMicrosecondTiesArePaginatedWithoutLoss(): void
     {
         $connection = $this->connection();
-        $connection->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
 
         $writer = new DbalAuditLogWriter($connection);
         $writer->write($this->entry('TIE_LOW', new DateTimeImmutable('2026-03-01T09:00:00.100000+00:00')));
@@ -295,7 +296,7 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
     private function seedTimeline(): void
     {
         $connection = $this->connection();
-        $connection->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
 
         $writer = new DbalAuditLogWriter($connection);
         $base = new DateTimeImmutable('2026-03-01T12:00:00.000000+00:00');
@@ -317,7 +318,7 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
         // BEFORE the seed — whatever the rest of the suite happened to leave behind. The index-backed access
         // assertion then passes or fails on the previous test's data rather than on this one's, which is how a
         // deterministic claim about access paths turns into a run-order lottery.
-        $connection->executeStatement('ANALYZE audit_log');
+        OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 
     private function entry(string $action, DateTimeImmutable $occurredOn): AuditLogEntry

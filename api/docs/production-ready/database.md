@@ -20,6 +20,8 @@ override is provided:
 |---------------------|--------------------------|
 | `POSTGRES_USER`     | `erpify_user`            |
 | `POSTGRES_PASSWORD` | `erpify_password`        |
+| `DATABASE_APP_PASSWORD`   | `erpify_app_password`   |
+| `DATABASE_SWEEP_PASSWORD` | `erpify_sweep_password` |
 | `POSTGRES_DB`       | `erpify_db`              |
 | `POSTGRES_VERSION`  | `19` (see note below)    |
 | `POSTGRES_PORT`     | `15432` (host-side only) |
@@ -40,7 +42,8 @@ These values appear in:
 > Doctrine a version the server is not running; move the two together.
 
 The database is exposed on host port **15432** so you can connect from a local
-client (e.g. DBeaver, TablePlus, `psql`) without touching the container:
+client (e.g. DBeaver, TablePlus, `psql`) without touching the container. This is the owner, which sees every
+organization's rows; the application connects as `erpify_app`:
 
 ```console
 psql "postgresql://erpify_user:erpify_password@localhost:15432/erpify_db"
@@ -61,6 +64,8 @@ Set the following in `api/.env.prod.local` on the server (see [secrets.md](secre
 # api/.env.prod.local — on the server only, never committed to git
 POSTGRES_USER=erpify_prod
 POSTGRES_PASSWORD=<strong-random-password>
+DATABASE_APP_PASSWORD=<another>
+DATABASE_SWEEP_PASSWORD=<another>
 POSTGRES_DB=erpify_prod
 # serverVersion= for Doctrine only; the image tag is pinned in compose.yaml — keep the two in step
 POSTGRES_VERSION=19
@@ -70,7 +75,7 @@ POSTGRES_VERSION=19
 container from these values:
 
 ```text
-postgresql://erpify_prod:<password>@database:5432/erpify_prod?serverVersion=19&charset=utf8
+postgresql://erpify_app:<DATABASE_APP_PASSWORD>@database:5432/erpify_prod?serverVersion=19&charset=utf8
 ```
 
 Generate a safe password (alphanumeric only — avoids URL-encoding issues):
@@ -80,7 +85,7 @@ openssl rand -base64 24 | tr -d '+/='
 ```
 
 > [!CAUTION]
-> Do not use special characters (`@`, `#`, `/`, `?`) in `POSTGRES_PASSWORD`.
+> Do not use special characters (`@`, `#`, `/`, `?`) in any of the three passwords.
 > They would break URL parsing in `DATABASE_URL`.
 
 > [!IMPORTANT]
@@ -178,7 +183,8 @@ docker compose -f compose.yaml -f compose.prod.yaml exec -T database \
   pg_restore \
     --username="${POSTGRES_USER}" \
     --dbname="${POSTGRES_DB}" \
-    --clean \
+    --clean --if-exists \
+    --no-owner --no-privileges \
     < backup-<timestamp>.pgdump
 ```
 
@@ -210,10 +216,10 @@ at build time.
 ### Automatic migrations on startup
 
 `frankenphp/docker-entrypoint.sh` runs the following on every container start
-when `DATABASE_URL` is set:
+of the `php` service, as the owner of the database, with the roles provisioned before and after:
 
 ```bash
-php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
+bin/as-database-owner php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
 ```
 
 The `--all-or-nothing` flag wraps all pending migrations in a single
@@ -227,7 +233,7 @@ If you prefer to run migrations manually before bringing the new container up:
 ```console
 # 1. Run migrations against the live database
 docker compose -f compose.yaml -f compose.prod.yaml \
-  exec php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
+  exec php bin/as-database-owner php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
 
 # 2. Then restart the app
 docker compose -f compose.yaml -f compose.prod.yaml up --wait --detach
@@ -244,7 +250,7 @@ Migrations are generated in development and committed to git. The workflow is:
 
 ```console
 # In the dev container
-php bin/console doctrine:migrations:diff   # generates migrations/<year>/Version*.php
+bin/as-database-owner php bin/console doctrine:migrations:diff   # generates migrations/<year>/Version*.php
 ```
 
 Review the generated SQL, commit it, and the next production deploy will pick

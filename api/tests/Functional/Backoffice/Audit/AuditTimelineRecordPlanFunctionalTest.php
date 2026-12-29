@@ -14,6 +14,7 @@ use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -164,6 +165,6 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
             . "now() - interval '3 years' - (g * interval '1 day') "
             . 'FROM generate_series(1, ' . self::RECORD_ROWS . ') g',
         );
-        $connection->executeStatement('ANALYZE audit_log');
+        OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 }

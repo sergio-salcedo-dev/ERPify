@@ -14,6 +14,7 @@ use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -26,6 +27,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * is between transactions and neither sees the other's rows until it commits.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(DbalEventStore::class)]
 #[CoversClass(OrganizationDomainEvent::class)]
@@ -54,7 +57,9 @@ final class EventStoreOrganizationStreamFunctionalTest extends KernelTestCase
         if ($this->first->isTransactionActive()) {
             $this->first->rollBack();
         }
-        $this->first->executeStatement('DELETE FROM event_store WHERE aggregate_id = ?', [$this->bankId]);
+        OwnerConnection::beside($this->first)
+            ->executeStatement('DELETE FROM event_store WHERE aggregate_id = ?', [$this->bankId])
+        ;
         $this->first->close();
         $this->second->close();
         parent::tearDown();

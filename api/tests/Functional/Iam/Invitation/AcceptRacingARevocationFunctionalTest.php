@@ -26,6 +26,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -78,7 +79,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
         self::bootKernel();
 
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
-        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
 
         $this->service(OrganizationRepository::class)->save(Organization::provision(Uuid::generate(), 'ACME'));
         $this->acceptToken = $this->service(SendInvitation::class)
@@ -101,7 +102,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
         $this->outside = null;
 
         if (isset($this->connection)) {
-            $this->connection->executeStatement(self::TRUNCATE_SQL);
+            OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
         }
 
         parent::tearDown();

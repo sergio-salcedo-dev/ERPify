@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdmini
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -304,8 +305,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            // TRUNCATE is transactional in Postgres, so the rollback below undoes the seeded rows.
-            $this->connection->executeStatement(
+            OwnerConnection::beside($this->connection)->executeStatement(
                 'TRUNCATE identity_user, membership, organization RESTART IDENTITY CASCADE',
             );
             $testBody();

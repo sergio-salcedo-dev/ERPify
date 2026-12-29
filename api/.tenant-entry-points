@@ -45,6 +45,8 @@
 #     handler of a vendor bundle).
 
 # —— commands ——
+database:roles:provision                   => platform :: the roles every organization's rows are read through
+database:roles:assert                      => platform :: asks the server what the application connects as
 organization:provision                     => platform :: creates the organization
 organization:administrator:create          => tenant-bound :: unscoped until mt-11
 iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8

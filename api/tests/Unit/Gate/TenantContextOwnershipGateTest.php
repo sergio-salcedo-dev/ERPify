@@ -37,6 +37,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Organization/Organization/Infrastructure/Cli/CommandTenantListener.php' => true,
         'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSend.php' => false,
         'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSendTransaction.php' => false,
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/RefuseTenantlessDeliveryMiddleware.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php' => true,
@@ -49,6 +50,15 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php',
         'Shared/Tenancy/Infrastructure/Messenger/TenantStamp.php',
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php',
+    ];
+
+    /**
+     * The methods that may run a statement on the rows of an organization the unit of work does not act for. The
+     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it.
+     */
+    private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
+        'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
     ];
 
     #[Test]
@@ -84,6 +94,27 @@ final class TenantContextOwnershipGateTest extends TestCase
 
         $this->assertSame(self::NAMES_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
             . 'names, so a file that can stamp one can choose it.');
+    }
+
+    #[Test]
+    public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            // Each piece is one method: its name, its parameters and its body.
+            foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
+                if (1 === \preg_match('/\bactingFor\b/', $piece)) {
+                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
+                }
+            }
+        }
+
+        \ksort($found);
+
+        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
+            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
+            . 'rows whoever the unit of work acts for.');
     }
 
     /**

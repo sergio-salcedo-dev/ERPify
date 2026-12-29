@@ -10,6 +10,7 @@ use Behat\Step\When;
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * Asserts the permanent, append-only `event_store` (the log itself, not the transport outbox) via raw
@@ -62,7 +63,7 @@ final class EventStoreContext extends AbstractContext
     #[Given('the stored events are cleared')]
     public function theStoredEventsAreCleared(): void
     {
-        $this->connection->executeStatement('DELETE FROM event_store');
+        OwnerConnection::beside($this->connection)->executeStatement('DELETE FROM event_store');
     }
 
     #[Given('the :name projection is rebuilt')]

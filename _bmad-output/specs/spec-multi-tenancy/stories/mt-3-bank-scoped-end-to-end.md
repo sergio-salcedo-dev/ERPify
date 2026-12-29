@@ -2,7 +2,7 @@
 title: 'mt-3: Bank scoped end to end'
 type: 'feature'
 created: '2026-12-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c1008eaa'
 route: 'dispatch'
 context:

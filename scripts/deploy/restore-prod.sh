@@ -16,8 +16,9 @@
 # exit, so a failed restore never leaves the app headless — EXCEPT in recovery mode,
 # which keeps the writers and the scheduler stopped: when the erasure ledger could
 # not be replayed over the restored database (until it is readable, or the documented
-# override is set), when the image store was not put beside that database, when a run
-# was cut short inside pg_restore, and when the writers were already stopped before it.
+# override is set), when that database could not be migrated or given its roles, when
+# the image store was not put beside that database, when a run was cut short inside
+# pg_restore, and when the writers were already stopped before it.
 #
 # Images: the archive is read back against the dump, unpacked beside the live
 # store and verified there BEFORE anything is stopped, and takes the store's place
@@ -328,11 +329,15 @@ log_info "Restoring database from $db_file …"
 # The single quotes are load-bearing: $POSTGRES_USER and $POSTGRES_DB are the
 # container's environment, expanded by the shell inside it. Expanding them here
 # would pass the host's empty values.
+# The dump's grants name roles this server may not have, and one missing role would roll the whole restore back.
+# Neither they nor the owners are taken from it: the one-off php container below provisions the roles and their grants
+# before anything connects as them.
 hold_reason="the outcome of pg_restore is unknown"
 status=0
 # shellcheck disable=SC2016
 compose exec -T database sh -c '
-  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction && exit 0
+  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists \
+    --no-owner --no-privileges --single-transaction && exit 0
   status=$?; [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
@@ -361,6 +366,18 @@ log_success "Image store replaced: $(( $(images_count "$work_dir/expected") - $(
 if [[ -s "$work_dir/lost" ]]; then
   images_forget_rows "$work_dir/lost"
   log_warn "$(images_count "$work_dir/lost") image(s) could not be brought back: their row is deleted, and the logo or avatar shows as absent until it is uploaded again."
+fi
+
+# —— Schema and roles ——————————————————————————————————————————————————————————
+# The entrypoint of any one-off php container migrates the restored database and gives it its roles. It is done here
+# by a container of its own, because a refusal there says nothing of the ledger: accepting the loss of a ledger that
+# was never read would start the writers over a database they cannot use.
+hold_reason="the schema or the database roles were refused"
+log_info "Migrating the restored database and provisioning its roles …"
+if ! compose run --rm --no-deps -T php php bin/console database:roles:assert --no-interaction; then
+  log_error "RECOVERY MODE: the php container did not get as far as a migrated database with its roles (the reason is above)."
+  log_error "The stack stays stopped. Correct it and re-run this restore: it is repeatable (docs/deployment-guide.md § Database roles)."
+  exit 1
 fi
 hold_reason="the erasure ledger was not replayed over this database"
 

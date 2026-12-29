@@ -14,6 +14,7 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
@@ -269,6 +270,6 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
             'spread' => 364,
             'rows' => self::IN_WINDOW_ROWS,
         ], $integers);
-        $connection->executeStatement('ANALYZE audit_log');
+        OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 }

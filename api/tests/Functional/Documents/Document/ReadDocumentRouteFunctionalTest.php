@@ -14,6 +14,7 @@ use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\InactiveErasureLedgerOverride;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Unit\Documents\Document\Infrastructure\Http\RecordingTimeBudget;
 use Override;
@@ -266,7 +267,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
         $this->authenticateAdminClient($this->client);
         $id = $this->fileReadyDocument($plaintext);
         // The audit store refuses this one action, through the real writer: the insert itself fails.
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'ALTER TABLE audit_log ADD CONSTRAINT test_refuse_document_read '
             . "CHECK (action <> 'DOCUMENT_READ') NOT VALID",
         );
@@ -274,7 +275,9 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
         try {
             $this->get($id);
         } finally {
-            $this->connection()->executeStatement('ALTER TABLE audit_log DROP CONSTRAINT test_refuse_document_read');
+            OwnerConnection::beside($this->connection())
+                ->executeStatement('ALTER TABLE audit_log DROP CONSTRAINT test_refuse_document_read')
+            ;
         }
 
         $response = $this->client->getResponse();

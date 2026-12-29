@@ -18,6 +18,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Iam\Session\Fixtures\RivalBeforeLockSessionRepository;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -66,12 +67,12 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
     {
         $this->outside?->close();
         $this->outside = null;
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id = CAST(:u AS uuid) OR aggregate_id IN'
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:u AS uuid))',
             ['u' => $this->userId],
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid)',
             ['id' => $this->sessionId],
         );

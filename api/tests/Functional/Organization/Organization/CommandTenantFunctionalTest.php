@@ -12,6 +12,7 @@ use Erpify\Organization\Organization\Infrastructure\Cli\CommandTenantListener;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -27,6 +28,8 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  * dispatches: a real command that declares it, over real organizations.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(CommandTenantListener::class)]
 final class CommandTenantFunctionalTest extends KernelTestCase
@@ -50,12 +53,12 @@ final class CommandTenantFunctionalTest extends KernelTestCase
 
         $this->console = new ApplicationTester($application);
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
-        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
     }
 
     protected function tearDown(): void
     {
-        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        OwnerConnection::beside($this->connection)->executeStatement(self::TRUNCATE_SQL);
         parent::tearDown();
     }
 

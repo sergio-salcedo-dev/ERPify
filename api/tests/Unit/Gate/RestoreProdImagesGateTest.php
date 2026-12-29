@@ -40,7 +40,7 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $this->assertSame(['avatar bytes', 'logo bytes'], $this->volumeContents());
         $this->assertFileExists($this->storedLogo, 'the application finds it where it stored it');
         $this->assertSame(
-            ['stop', 'pg_restore', 'drop previews', 'image-script', 'replay', 'start'],
+            ['stop', 'pg_restore', 'drop previews', 'image-script', 'roles', 'replay', 'start'],
             $this->orderFromTheStop(),
         );
         $this->assertStringContainsString(
@@ -350,6 +350,7 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
                 \str_starts_with($call, 'start ') => 'start',
                 \str_contains($call, 'pg_restore -U') => 'pg_restore',
                 \str_contains($call, 'DELETE FROM image') => 'drop previews',
+                \str_contains($call, 'database:roles:assert') => 'roles',
                 \str_contains($call, 'replay-ledger') => 'replay',
                 'run image-script' === $call => 'image-script',
                 default => 'other',

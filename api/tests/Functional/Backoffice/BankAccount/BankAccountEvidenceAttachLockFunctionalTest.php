@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\BankAccount\Application\Command\AttachBankAccountEvidenceCommand;
 use Erpify\Backoffice\BankAccount\Application\Evidence\AttachBankAccountEvidence;
@@ -13,6 +12,7 @@ use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -155,8 +155,8 @@ final class BankAccountEvidenceAttachLockFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $params = $this->service(EntityManagerInterface::class)->getConnection()->getParams();
-            $this->outside = DriverManager::getConnection($params);
+            $application = $this->service(EntityManagerInterface::class)->getConnection();
+            $this->outside = OwnerConnection::openBeside($application);
         }
 
         return $this->outside;

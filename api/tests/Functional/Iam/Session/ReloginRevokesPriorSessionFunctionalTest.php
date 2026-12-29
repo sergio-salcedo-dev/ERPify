@@ -11,6 +11,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -84,8 +85,12 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
 
     protected function tearDown(): void
     {
-        $this->connection->executeStatement(\sprintf('DROP TRIGGER IF EXISTS %s ON iam_session', self::FAULT));
-        $this->connection->executeStatement(\sprintf('DROP FUNCTION IF EXISTS %s()', self::FAULT));
+        OwnerConnection::beside($this->connection)
+            ->executeStatement(\sprintf('DROP TRIGGER IF EXISTS %s ON iam_session', self::FAULT))
+        ;
+        OwnerConnection::beside($this->connection)
+            ->executeStatement(\sprintf('DROP FUNCTION IF EXISTS %s()', self::FAULT))
+        ;
 
         $this->forget($this->userId, $this->email);
         $this->forget($this->otherUserId, $this->otherEmail);
@@ -297,7 +302,7 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
             return;
         }
 
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid) OR aggregate_id IN'
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:id AS uuid))',
             ['id' => $userId],
@@ -315,11 +320,11 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
 
     private function refuseSessionInserts(): void
     {
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'CREATE FUNCTION ' . self::FAULT . '() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN'
             . ' RAISE EXCEPTION $msg$session insert refused by the test$msg$; END $body$',
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'CREATE TRIGGER ' . self::FAULT . ' BEFORE INSERT ON iam_session FOR EACH ROW'
             . " WHEN (NEW.user_id = '" . $this->userId . "'::uuid) EXECUTE FUNCTION " . self::FAULT . '()',
         );

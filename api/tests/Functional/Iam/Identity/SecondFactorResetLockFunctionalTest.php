@@ -29,6 +29,7 @@ use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -95,7 +96,7 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );

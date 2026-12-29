@@ -160,7 +160,13 @@ make composer.check.advisories        # api/composer.lock against known advisori
 | Validate schema              | `make db.validate`      |                                         |
 | Load fixtures                | `make db.load.fixtures` | Hautelook Alice + projection replay     |
 | **Destructive** — full reset | `make db.reset`         | Drop → migrate → fixtures. Dev/CI only. |
-| psql shell                   | `make db.shell`         |                                         |
+| psql shell                   | `make db.shell`         | As the owner: every organization's rows |
+| Database roles               | `make db.roles`         | Provision, then check the application's |
+
+`make sf` connects as `erpify_app`, which row-level security holds to one organization and which cannot change the schema; the
+targets above that migrate, load or drop run through `bin/as-database-owner`. A development volume created before the roles
+existed is provisioned at the next start of `php`; a worker whose private cache predates the change loops until
+`make docker.worker.cache.reset`.
 
 Migrations live in `api/migrations/2026/Version<timestamp>.php` (organised by year).
 
@@ -242,7 +248,7 @@ Cross-context communication goes through **Application services** or **domain ev
 ## Environment & secrets
 
 - Local env: `api/.env` (copy of `api/.env.example`). Never commit secrets.
-- Prod secrets: Symfony Secrets vault. Required: `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`.
+- Prod secrets: Symfony Secrets vault. Required: `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD`, `DATABASE_SWEEP_PASSWORD`.
 - CORS: `api/config/packages/nelmio_cors.php` — no wildcard `*` for credentialed origins.
 
 ## Critical rules to load before coding

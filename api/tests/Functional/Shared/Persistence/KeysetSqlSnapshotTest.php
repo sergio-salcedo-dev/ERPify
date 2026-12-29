@@ -31,6 +31,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -79,7 +81,12 @@ final class KeysetSqlSnapshotTest extends KernelTestCase
         $this->logger = new CapturingSqlLogger();
 
         $dbalConfig = new DbalConfiguration();
-        $dbalConfig->setMiddlewares([new LoggingMiddleware($this->logger)]);
+        $organization = self::getContainer()->get(RowSecurityOrganization::class);
+        $this->assertInstanceOf(RowSecurityOrganization::class, $organization);
+        $dbalConfig->setMiddlewares([
+            new RowSecurityMiddleware($organization),
+            new LoggingMiddleware($this->logger),
+        ]);
 
         // why: getParams() is @internal but is the documented way to clone a live connection's config
         // onto a parallel logging connection in a test — there is no public alternative.

@@ -62,6 +62,8 @@ final class ProdEnvTemplateGateTest extends TestCase
         'APP_SECRET',
         'AUDIT_KEK',
         'CADDY_MERCURE_JWT_SECRET',
+        'DATABASE_APP_PASSWORD',
+        'DATABASE_SWEEP_PASSWORD',
         'DOCUMENTS_IDEMPOTENCY_SECRET',
         'MAILER_DSN',
         'MAILER_SECURITY_FROM',

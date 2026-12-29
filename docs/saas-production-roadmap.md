@@ -249,7 +249,7 @@ from the same image built once.
 
 ## Phase H — Multi-tenant foundation (`organization_id`)
 
-**Status:** in progress — `Backoffice/Bank` is isolated in the code (rows, totals, events, cursors, notices); accounts, documents, images, the identity plane, `audit_log`, realtime and row-level security are pending (`_bmad-output/specs/spec-multi-tenancy/`).
+**Status:** in progress — `Backoffice/Bank` is isolated in the code (rows, totals, events, cursors, notices) and in the database, where row-level security holds the application's role to one organization; accounts, documents, images, the identity plane, `audit_log` and realtime are pending (`_bmad-output/specs/spec-multi-tenancy/`).
 
 **Goal:** every tenant-owned row is scoped to an organization, enforced at the
 query level, so two customers can never see each other's data.

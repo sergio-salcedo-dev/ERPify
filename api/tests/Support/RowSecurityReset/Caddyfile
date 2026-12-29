@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https off
+	frankenphp {
+		num_threads 2
+		worker {
+			file {$ROW_SECURITY_PROBE_ROOT}/worker.php
+			num 1
+		}
+	}
+}
+
+http://:{$ROW_SECURITY_PROBE_PORT} {
+	root * {$ROW_SECURITY_PROBE_ROOT}
+	rewrite * /worker.php
+	php_server
+}

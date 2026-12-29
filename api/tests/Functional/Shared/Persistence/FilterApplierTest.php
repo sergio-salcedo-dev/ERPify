@@ -420,7 +420,7 @@ final class FilterApplierTest extends KernelTestCase
 
     private function createBank(string $name, string $shortName): Bank
     {
-        $bank = Bank::create(Uuid::generate(), $this->seatOrganization(), $name, $shortName);
+        $bank = Bank::create(Uuid::generate(), $this->enterOrganization(), $name, $shortName);
         $this->entityManager->persist($bank);
         $this->entityManager->flush();
 

@@ -10,8 +10,10 @@ use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\ProjectionRunner;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -40,7 +42,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
         try {
             // Other tests leave events of organizations they have since removed.
-            $connection->executeStatement('DELETE FROM event_store');
+            OwnerConnection::beside($connection)->executeStatement('DELETE FROM event_store');
             $mine = $this->seatOrganization(Uuid::generate());
             $theirs = $this->seatOrganization(Uuid::generate());
             $deleted = Uuid::generate();
@@ -82,7 +84,11 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
      */
     private function totals(string ...$organizationIds): array
     {
-        return \array_map($this->service(BankCountReadModel::class)->total(...), \array_values($organizationIds));
+        return \array_map(function (string $organizationId): int {
+            $this->service(ScopedTenantContext::class)->enter($organizationId);
+
+            return $this->service(BankCountReadModel::class)->total($organizationId);
+        }, \array_values($organizationIds));
     }
 
     /**

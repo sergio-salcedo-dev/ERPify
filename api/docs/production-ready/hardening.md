@@ -21,6 +21,8 @@ relevant section of the production documentation for context.
 
 ## Database
 
+- [ ] `DATABASE_APP_PASSWORD` and `DATABASE_SWEEP_PASSWORD` are strong random values, different from each other and from
+  `POSTGRES_PASSWORD`
 - [ ] `POSTGRES_PASSWORD` is a strong random value — not the placeholder
   `!ChangeMe!`. See [database.md](database.md#credentials).
 - [ ] `POSTGRES_USER` and `POSTGRES_DB` are renamed from the dev defaults

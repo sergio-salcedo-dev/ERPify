@@ -13,6 +13,7 @@ use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -72,8 +73,9 @@ final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            // TRUNCATE is transactional in Postgres, so the rollback below undoes it.
-            $this->connection->executeStatement('TRUNCATE bank_account RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE bank_account RESTART IDENTITY CASCADE')
+            ;
             // The account's bank_id is a real foreign key, so the parent row has to exist for the
             // UNIQUE index to be the constraint under test rather than the FK.
             $this->connection->executeStatement(
