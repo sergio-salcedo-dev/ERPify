@@ -14,7 +14,7 @@ const PERSON: Omit<Me, "memberships" | "chooseOrganization" | "sessionTag"> = {
 };
 
 /** How the next switch is answered, when not as the server would. */
-export type SwitchFailure = "offline" | "gone" | "signed-out" | "lost-answer";
+export type SwitchFailure = "offline" | "gone" | "signed-out";
 
 /**
  * A server that knows one person of several organizations: which one the browser's session is in, and the banks of
@@ -133,11 +133,6 @@ export class OrganizationsApi {
     if (chosen !== this.active) this.session += 1;
     this.active = chosen;
     this.owesChoice = false;
-    if (failure === "lost-answer") {
-      // The old session is over and the cookie of the new one was in the answer.
-      this.signedIn = false;
-      return route.abort("connectionreset");
-    }
     await this.afterSwitch;
     return route.fulfill({ status: 204 });
   }

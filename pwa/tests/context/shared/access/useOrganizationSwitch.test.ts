@@ -18,6 +18,7 @@ import {
   SwitchPhase,
   useOrganizationSwitch,
 } from "@/context/shared/access/application/useOrganizationSwitch";
+import { pendingOrganizationSwitch } from "@/context/shared/access/application/pendingOrganizationSwitch";
 import {
   claimDeparture,
   currentDeparture,
@@ -69,6 +70,32 @@ describe("useOrganizationSwitch", () => {
     expect(hardNavigate).toHaveBeenCalledWith("/backoffice", expect.any(Function));
     expect(result.current).toMatchObject({ phase: SwitchPhase.SWITCHING, target: SOUTH });
     expect(currentDeparture()).toBe(DepartureReason.ORGANIZATION_SWITCH);
+  });
+
+  it.each([
+    ["agrees", (resolve: () => void) => resolve()],
+    [
+      "refuses",
+      (_: () => void, reject: (why: Error) => void) => reject(refused(404, "membership-not-found")),
+    ],
+  ])("lets whoever ends the session wait until the server %s", async (_what, answer) => {
+    let settle!: () => void;
+    switchOrganization.mockReturnValue(
+      new Promise<void>((resolve, reject) => (settle = () => answer(resolve, reject))),
+    );
+    const { result } = renderHook(() => useOrganizationSwitch("/backoffice"));
+    expect(pendingOrganizationSwitch()).toBeNull();
+
+    await act(async () => {
+      const switched = result.current.switchTo(SOUTH);
+      const waiting = pendingOrganizationSwitch();
+      expect(waiting).not.toBeNull();
+      settle();
+      await expect(waiting).resolves.toBeUndefined();
+      await switched;
+    });
+
+    expect(pendingOrganizationSwitch()).toBeNull();
   });
 
   it("asks once, however many times it is pressed", async () => {

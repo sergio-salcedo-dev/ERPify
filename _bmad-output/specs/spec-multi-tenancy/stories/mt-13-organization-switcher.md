@@ -58,26 +58,22 @@ By the director under the owner's delegation, 2026-12-29.
 | The name is always seen; a control only with several; one, two and fifty; two alike; 120 characters; phone width | `backOfficeLayoutOrganization.test.tsx`; `organization-switcher.spec.ts` ("fits …", "finds one of fifty") |
 | Pending, one at a time, a new document at the start | same two; `useOrganizationSwitch.test.ts` |
 | Every stream closes once the switch is asked for and before it is answered, stays closed on a page that waits, and opens again after a gap when the page stays | `useMercureRealtime.test.ts` |
-| 404, 401, no network, answer lost with the session, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts` |
+| 404, 401, no network, answer lost with the session, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts`; the lost answer in `organization-switcher-real-api.spec.ts` |
 | A 401 around the switch, in both orders, takes no tab to sign in | `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("401 before") |
 | Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
-| A draft survives a refused save, a 409 nobody clicked for and an open dialog | `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs") |
-| The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("The other tabs") |
-| The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher.spec.ts` ("A choice that is owed") |
+| A draft survives a refused save, a 409 nobody clicked for and an open dialog | `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts` |
+| The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |
+| The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher-real-api.spec.ts`, with the exact set of requests; `organization-switcher.spec.ts` ("A choice that is owed") |
 | Only a path inside the back office is gone on to | `chooseOrganization.test.tsx` |
 | Titles, catalogues, language, live regions, boundaries, generated types | the gates of `make pwa.quality` and `tests/*.test.ts` |
+
+`organization-switcher.spec.ts` plays the server, for what the live one cannot be made to do: no network, an organization
+gone, a late 401, fifty names. The other browser suite uses the people `make pwa.test.e2e` seeds.
 
 ## Found on the way
 
 - `<ProblemDisplay>` laid its footer out by the width of the window, so in a narrow card on a wide screen the error id was
   one character wide and the buttons left the card. It wraps by the room it has.
-
-## Owed before `done`
-
-- The browser test plays the server itself. One against the real contract waits for mt-12's seed of a person of two
-  organizations and of one whose choice is owed.
-- **Two tabs at once: the first wins.** The server refuses the second, whose session is over, and that tab loads the page of
-  the first without saying why. For the last to win, the switch has to join the routes `StalePageGuard` leaves out: mt-12's.
 
 ## Where the review layers ran
 

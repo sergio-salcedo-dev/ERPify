@@ -5,7 +5,8 @@ import { expectNoSidewaysScroll } from "../helpers/spanish-pages";
 
 /**
  * A person of several organizations, against a server played by the test: what a browser does with the document, its
- * focus and its other tabs is what the unit suite cannot see.
+ * focus and its other tabs is what the unit suite cannot see. Only what the live API cannot be made to do is here; the rest
+ * is in the real-API suite of the same name.
  */
 test.use({ storageState: { cookies: [], origins: [] }, viewport: VIEWPORT_DESKTOP });
 
@@ -111,20 +112,6 @@ test.describe("Organization switcher", () => {
     await expect(page.getByRole("button", { name: "Sur", exact: true })).toHaveCount(0);
   });
 
-  test("asks for the password again, and says why, when the answer was lost with the session", async ({
-    page,
-    context,
-  }) => {
-    const api = await serve(context, ["Norte", "Sur"]);
-    await openBanks(page, "Norte");
-    api.failure = "lost-answer";
-
-    await choose(page, "Sur");
-
-    await expect(page).toHaveURL(/\/login\?/);
-    await expect(page.getByTestId("login-form__access-unconfirmed")).toBeVisible();
-  });
-
   test("takes no tab to sign in for a request answered 401 before the switch is", async ({
     page,
     context,
@@ -193,24 +180,6 @@ test.describe("Organization switcher", () => {
     await expect(page).toHaveURL(/\/login\?next=/);
   });
 
-  test("asks before it discards a form somebody typed into", async ({ page, context }) => {
-    const api = await serve(context, ["Norte", "Sur"]);
-    await page.goto(`${BANKS}/new`);
-    const name = page.getByRole("textbox").first();
-    await name.fill("Banco sin guardar");
-
-    await choose(page, "Sur");
-    await expect(page.getByTestId("organization-switch__stay")).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(name).toHaveValue("Banco sin guardar");
-    expect(api.switches).toBe(0);
-
-    await choose(page, "Sur");
-    await page.getByTestId("organization-switch__discard").click();
-    await expect(page.getByTestId(TOPBAR)).toContainText("Sur");
-  });
-
   for (const width of [320, 390, 768]) {
     test(`fits ${width}px with names of any length, and shows them whole in the list`, async ({
       page,
@@ -253,42 +222,6 @@ test.describe("Organization switcher", () => {
 });
 
 test.describe("The other tabs", () => {
-  test("follow without a click", async ({ page, context }) => {
-    await serve(context, ["Norte", "Sur"]);
-    const other = await context.newPage();
-    await openBanks(page, "Norte");
-    await openBanks(other, "Norte");
-    await other.goto(`${BANKS}?actorId=0190`);
-    await expect(bankOf(other, "Norte")).toBeVisible();
-
-    await choose(page, "Sur");
-
-    await expect(bankOf(other, "Sur")).toBeVisible();
-    // The query may name a record of the organization that was left.
-    await expect(other).toHaveURL(/\/backoffice\/banks$/);
-    await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
-    await expect(other.getByText("Banco de Norte")).toHaveCount(0);
-  });
-
-  test("keep what was not saved in sight, and say why it can no longer be", async ({
-    page,
-    context,
-  }) => {
-    await serve(context, ["Norte", "Sur"]);
-    const other = await context.newPage();
-    await other.goto(`${BANKS}/new`);
-    const name = other.getByRole("textbox").first();
-    await name.fill("Banco sin guardar");
-    await openBanks(page, "Norte");
-
-    await choose(page, "Sur");
-
-    await expect(other.getByTestId("moved-session-notice")).toBeVisible();
-    await expect(name).toHaveValue("Banco sin guardar");
-    await other.getByTestId("moved-session-notice__reload").click();
-    await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
-  });
-
   test("keep it when somebody saves all the same, which the server refuses", async ({
     page,
     context,
@@ -396,34 +329,6 @@ test.describe("The other tabs", () => {
 });
 
 test.describe("A choice that is owed", () => {
-  test("is asked before anything of an organization is requested, and keeps the page wanted", async ({
-    page,
-    context,
-  }) => {
-    const asked: string[] = [];
-    page.on("request", (request) => {
-      const { pathname } = new URL(request.url());
-      if (pathname.startsWith("/api/v1/")) asked.push(pathname);
-    });
-    await serve(context, ["Norte", "Sur"], { owesChoice: true });
-
-    await page.goto(`${BANKS}?after=0190`);
-
-    await expect(page).toHaveURL(/\/choose-organization\?next=%2Fbackoffice%2Fbanks$/);
-    await expect(page).toHaveTitle(/Choose organization/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    await page.waitForLoadState("networkidle");
-    // Who the person is and how they read, which no organization owns.
-    expect([...new Set(asked)].sort((a, b) => (a < b ? -1 : 1))).toEqual([
-      "/api/v1/me",
-      "/api/v1/me/preferences",
-    ]);
-
-    await page.getByRole("button", { name: "Sur", exact: true }).click();
-    await expect(page).toHaveURL(/\/backoffice\/banks$/);
-    await expect(bankOf(page, "Sur")).toBeVisible();
-  });
-
   test("keeps a failure inside the card, on any screen", async ({ page, context }) => {
     const api = await serve(context, ["Norte", "Sur"], { owesChoice: true });
     await page.goto("/backoffice");

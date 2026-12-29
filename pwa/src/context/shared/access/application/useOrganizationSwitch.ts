@@ -13,6 +13,7 @@ import {
 import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import type { Membership } from "../domain/Identity";
 import type { SessionsRepository } from "../domain/SessionsRepository";
+import { whilePending } from "./pendingOrganizationSwitch";
 import { useSession } from "./useSession";
 
 export const SwitchPhase = {
@@ -65,7 +66,8 @@ export function useOrganizationSwitch(destination: string): OrganizationSwitch {
     setTarget(chosen);
     setPhase(SwitchPhase.SWITCHING);
     try {
-      await container.get<SessionsRepository>("SessionsRepository").switchOrganization(chosen);
+      const sessions = container.get<SessionsRepository>("SessionsRepository");
+      await whilePending(sessions.switchOrganization(chosen));
     } catch (error) {
       releaseDeparture();
       const refusal = problemOf(error);
