@@ -3740,8 +3740,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
-- [ ] **What row-level security does not hold (mt-4).** `bank` and `bank_count` are held by the database to the
-      organization of the connection. What stays outside it, by design or by what the platform allows:
+- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count` and the four Documents tables are held by the
+      database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3751,16 +3751,17 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password** for the sweeps later contexts need. Nothing opens that connection
-      today and a gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** The Documents sweeps, alarms and person-reference sources read every
+      organization's rows with it. Each only selects, which a test holds by making the connection read-only, and the
+      role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
-      duplicate-key error, which says the id exists. The server mints every bank id, so no client chooses one.
+      duplicate-key error, which says the id exists. The server mints every bank and document id, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
-      **Every table but those two** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
+      **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
       **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
-      **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
+      **What reopens it:** a holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
       **Accepted by:** the director, under the owner's delegation, 2026-12-28. **Pending the owner**, who has not accepted it.

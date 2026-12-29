@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; nothing uses it yet |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; the Documents sweeps list their queues with it and write as `erpify_app` |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -345,6 +345,32 @@ restored dump alike; on a development stack `make db.migrate` and `make db.roles
   With that done it signs in, lists, counts and creates, with either set of compose files.
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
+
+### The release that gives documents an organization
+
+`Version20261229015316` gives every document, series, custody row and upload to the only organization there is, and refuses
+to run when there are rows and not exactly one organization.
+
+**Deploying.** Stop the workers before it migrates (`docker compose stop messenger_worker scheduler_worker`) and let the
+deploy start them again. A worker of the previous image reads the migrated tables under a policy it does not name an
+organization for: it finds no document to scan, no upload to reap and no erased object to delete, and it reports nothing,
+because an empty queue is what it sees. Nothing is lost; the obligations wait for the new worker.
+
+**Rolling back**, both shapes:
+
+- **The whole release, compose files and image, to one that already has `erpify_app`; or the image alone:** run this
+  migration's `down()` first, with the workers stopped. Without it the previous image lists no document, answers 404 for
+  each and cannot record an upload, and its sweeps look idle.
+
+  ```bash
+  ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229015316" --down --no-interaction'
+  ```
+
+  It refuses once two organizations have documents.
+- **Further back**, past the release that introduced the roles, needs no more than that and the steps above.
+
+A restore replays the erasure ledger for every organization in one run and needs the sweep's password to do it:
+`documents:erasure:replay-ledger` exits non-zero without it, and `restore.prod` then leaves the writers stopped.
 
 ### Several `php` replicas starting at once
 
@@ -591,10 +617,10 @@ process, never the operator.
 - Images are immutable (digest-pinned). Redeploy the previous image tag.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
 - **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Four** shapes break under that, and they break different parts of the application:
-  - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, `bank.organization_id` today, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
+  - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, `bank.organization_id` and the four of Documents today, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
-  - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before it names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles).
+  - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before it names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229015316` does the same to documents, series, custody rows and uploads, and there the sweeps of the old worker go silent too; it needs its `down()` in both shapes, because the compose files before it already connect as `erpify_app`.
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
 
   ```sql

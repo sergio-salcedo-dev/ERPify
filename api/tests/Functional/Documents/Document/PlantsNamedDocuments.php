@@ -37,6 +37,7 @@ trait PlantsNamedDocuments
         ?string $name,
         DocumentState $state = DocumentState::Ready,
         int $ageSeconds = 0,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): array {
         $id = Uuid::generate();
         $scope = RandomUuid::v4()->toRfc4122();
@@ -47,7 +48,7 @@ trait PlantsNamedDocuments
             CommitUpload::filenameAssociatedData($scope),
         );
 
-        $this->plantSeries($id);
+        $this->plantSeries($id, $organizationId);
         $this->connection()->executeStatement(
             'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
             . 'filename_ciphertext, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
@@ -55,7 +56,7 @@ trait PlantsNamedDocuments
             . 'NOW(), NOW() - make_interval(secs => :age), NOW())',
             [
                 'id' => $id,
-                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'organization' => $organizationId,
                 'scope' => $scope,
                 'uploader' => Uuid::generate(),
                 'state' => $state->value,

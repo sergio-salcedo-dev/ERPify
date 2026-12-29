@@ -410,6 +410,18 @@ carries `organization_id` and every query names it. Decisions:
     predicate and find the policy on another organization, which is no rows and no error. Each method that calls it is
     listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
+
+    **A sweep lists on one connection and writes on the other.** Its queue is one `SELECT` on `sweep` that answers each
+    row with its organization; the write runs in `within()` for that organization, on the application's connection, and
+    checks the state again in its own `WHERE`. Order the queue by due time, not by organization, and let a run set aside
+    an organization whose items keep failing, or one company's broken rows stop everybody's (`SweepBudget`). The
+    `sweep` connection sets `row_security = off`, so a role the policies hold gets `42501` and not an empty queue. Test
+    it with nobody in context, rows of two organizations, and the connection made read-only
+    (`DocumentSweepsAcrossOrganizationsFunctionalTest`).
+
+    What a *request* must do to every organization (erase a person, count a cap of the installation) cannot use `sweep`:
+    that process has no credential for it. `EachOrganization::sum()` repeats the statement under each one's policy in the
+    caller's transaction.
 11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
     predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan:

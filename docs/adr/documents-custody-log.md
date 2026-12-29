@@ -1,6 +1,6 @@
 # ADR — Documents: snapshot plus append-only custody log, erasure seam and storage port
 
-> **Status:** accepted · **Date:** 2026-11-05 (D6: 2026-11-06, D8: 2026-11-12, D9: 2026-11-16, D10: 2026-11-17, D11: 2026-11-17, D12: 2026-11-19, D4: 2026-12-24) · **Scope:** `api/src/Documents/Document` (aggregate, custody log, storage port, erasure seam, upload intent) and `api/src/Shared/Privacy/Application/PersonReferenceErasure.php`.
+> **Status:** accepted · **Date:** 2026-11-05 (D6: 2026-11-06, D8: 2026-11-12, D9: 2026-11-16, D10: 2026-11-17, D11: 2026-11-17, D12: 2026-11-19, D4: 2026-12-24, D14: 2026-12-29) · **Scope:** `api/src/Documents/Document` (aggregate, custody log, storage port, erasure seam, upload intent) and `api/src/Shared/Privacy/Application/PersonReferenceErasure.php`.
 >
 > Builds on [`images-vs-documents-conservation-contract.md`](./images-vs-documents-conservation-contract.md) (why evidence is a separate context) and the Documents spec decisions of #268. The application is **not in production**; nothing here carries backward compatibility.
 
@@ -198,3 +198,23 @@ The consumer reads through `Application\Evidence\DescribeEvidenceDocuments`, nev
 No check can tell a genuine misfiling from that misuse, so the only closure is a link that never moves. The cost is a re-upload.
 
 **What Documents does not know**: that a document is someone's evidence. Its erasure route erases an ownership certificate of an active account without a warning, and the account then lists it as erased. Accepted while every evidence document is filed and erased by the same ADMIN audience; a consumer whose evidence must not be erased while it is referenced reopens this. **Discarded:** a reverse check from Documents into its consumers (it would make Documents import every consumer), and a cascade from the document to the link (an erasure would then delete the record that the account ever had that evidence).
+
+### D14 — Each document belongs to one organization; the sweeps list for all of them and write for one at a time
+
+`document`, `document_series`, `document_custody` and `upload_intent` carry `organization_id`, set at the insert and never changed, with the predicate in every statement and the row-level policy of [`tenancy-model.md`](tenancy-model.md) D14 and D15 behind it. Another organization's document, series or upload is absent: the same 404, 409 or 410 as an id nobody has.
+
+**A child takes the organization of its row, not of the caller.** A custody row copies it from the document the append has locked, and a new version from the unit of work that locked its predecessor under the same organization. The insert and what it records share a transaction and a connection, so the policy judges both. No statement on the custody log was added to the sanctioned one (D3).
+
+**A sweep lists on the `sweep` connection and writes on the application's.** The queues (due scans, lapsed leases, uploads to reap, promotions, objects and derivatives to release) are one list across organizations, read by a role that bypasses the policies and only selects. Each row listed names its organization, and what is done to it runs inside `OrganizationScope::within()` on the application's connection: the compare-and-set and its custody row are one transaction there, and the state is judged again by the compare-and-set and never taken from the list. The scanner's and the store's time stays outside a transaction, as before. **Discarded:** the whole sweep on the `sweep` connection (every write would escape the policies, and the entity manager is on the other one); a tick per organization (the batch would go round the organizations instead of by due time, and one with an empty queue costs as much as a full one).
+
+**A sweep that cannot see is an error, not an idle one.** The `sweep` connection sets `row_security = off`: for the role it is meant for that changes nothing, and for a role the policies hold PostgreSQL answers `42501` instead of fewer rows. A worker without the credential fails to connect.
+
+**One organization cannot hold back the rest.** Queues are ordered by due time or by id across organizations. After five failures in a row a run takes no more of *that* organization's items and goes on; after ten organizations set aside it stops, because the cause is then the store or the database. The `error` line names them.
+
+**What still reaches every organization on the application's connection.** The purge of an erased person (D4) and the global cap on live streams repeat their statement for each organization in ascending id, inside the caller's transaction (`EachOrganization`). They run in a request, whose process has no credential for the `sweep` connection. The per-person caps on uploads count within the organization, so a person in two companies has each company's allowance; the global cap bounds both.
+
+**Uploads.** A key is unique per organization, in the intent and in the document. A retry sent after switching organization is a first upload there, not a replay, and the `PUT` of an upload declared in the other organization answers 410 like one that never existed. `scope_id` stays unique in the installation, because it names a key of the one keystore, and `(document_id, seq)` because a document has one organization. Storage keys are unchanged: the scope is random and names nobody.
+
+**The erasure ledger stays one for the installation.** An entry names a scope and no organization; the replay finds the document, or the upload, that holds the scope and closes it in its organization. A scope no row holds has its key destroyed and its objects deleted under none. `restore.prod` therefore covers every organization in one run, before any writer starts.
+
+**The seam a consumer reads** (D13) answers for the organization in context, so another organization's document cannot be filed as evidence: 422, as for one that does not exist.

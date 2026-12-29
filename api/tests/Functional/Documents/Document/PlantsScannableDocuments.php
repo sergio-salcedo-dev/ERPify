@@ -11,8 +11,8 @@ use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -42,15 +42,16 @@ trait PlantsScannableDocuments
     }
 
     /**
-     * Files a sealed, promoted, due document and returns its id.
+     * Files a sealed, promoted, due document for the organization in context and returns its id.
      */
     private function fileScannableDocument(string $plaintext): string
     {
         $id = $this->fileUnpromotedDocument($plaintext);
-        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
+        $organizationId = $this->service(TenantContext::class)->organizationId();
+        $document = $this->service(DocumentRepository::class)->findById($organizationId, $id);
         $this->assertNotNull($document);
         $this->service(DocumentStorage::class)->promote($document->scopeId());
-        $this->assertTrue($this->service(DocumentRepository::class)->markPromoted(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertTrue($this->service(DocumentRepository::class)->markPromoted($organizationId, $id));
 
         return $id;
     }

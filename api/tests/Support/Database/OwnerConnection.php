@@ -73,6 +73,9 @@ final class OwnerConnection
         $owner->executeStatement(\sprintf('GRANT MAINTAIN ON %s TO %s', $table, $role));
 
         try {
+            // A transaction that has already read the table holds its lock and does not look at the grant again, and
+            // ANALYZE then skips the table with a warning nobody sees. A lock it does not hold makes it look.
+            $application->executeStatement(\sprintf('LOCK TABLE %s IN SHARE UPDATE EXCLUSIVE MODE', $table));
             $application->executeStatement('ANALYZE ' . $table);
         } finally {
             $owner->executeStatement(\sprintf('REVOKE MAINTAIN ON %s FROM %s', $table, $role));
