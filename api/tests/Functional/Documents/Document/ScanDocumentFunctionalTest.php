@@ -18,6 +18,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotReadable;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
 use Erpify\Documents\Document\Domain\Scanning\ReturnOutcome;
@@ -35,8 +36,11 @@ use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -83,6 +87,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         $this->emptyDocumentTables();
         $this->log = new TestHandler();
@@ -112,7 +117,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $this->assertSame(['received', 'scan_claimed', 'scan_ready'], $this->custodyEvents($id));
         $this->assertSame(200_000, FakeMalwareScanner::bytesSeen());
 
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $document->assertReadable();
     }
@@ -141,7 +146,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
 
         $this->assertSame('quarantined', $this->scanRow($id)['state']);
         $this->assertSame(['received', 'scan_claimed', 'scan_quarantined'], $this->custodyEvents($id));
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->expectException(DocumentNotReadable::class);
         $document->assertReadable();
@@ -253,9 +258,9 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
 
         foreach ($expected as $index => $seconds) {
             $this->makeDue($id);
-            $claim = $leases->claim($id);
+            $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
             $this->assertInstanceOf(ScanClaim::class, $claim);
-            $this->assertSame(ReturnOutcome::BackedOff, $leases->returnToReceived($id, $claim->epoch, false, false));
+            $this->assertSame(ReturnOutcome::BackedOff, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, false, false));
             $this->assertEqualsWithDelta(
                 $seconds,
                 $this->scanRow($id)['delay'],
@@ -288,7 +293,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aWorkerThatDiedIsTakenBackWhenItsLeaseLapsesAndCountedAsAnAttempt(): void
     {
         $id = $this->fileScannableDocument('claimed then lost');
-        $claim = $this->service(DocumentScanLeases::class)->claim($id);
+        $claim = $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
         $this->connection()->executeStatement(
             "UPDATE document SET scan_streaming_started_at = NOW(), lease_expires_at = NOW() - INTERVAL '1 second' "
@@ -308,7 +313,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aLeaseStillLiveIsNotTakenBack(): void
     {
         $id = $this->fileScannableDocument('claimed');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
 
         $this->assertSame(0, $this->expiry($this->scannerThatIsUp())->run());
         $this->assertSame('scanning', $this->scanRow($id)['state']);
@@ -318,7 +323,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aLapsedLeaseOfAWorkerWithoutStreamingAndAScannerDownIsAnOutageReturn(): void
     {
         $id = $this->fileScannableDocument('claimed then lost');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->connection()->executeStatement(
             "UPDATE document SET lease_expires_at = NOW() - INTERVAL '1 second' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
@@ -336,17 +341,17 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('claimed');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
 
         $this->assertSame(
             ReturnOutcome::Lost,
-            $leases->returnToReceived($id, $claim->epoch, false, true),
+            $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, false, true),
             'the lease is live, so the expiry form matches nothing',
         );
         $this->assertSame(
             ReturnOutcome::Lost,
-            $leases->returnToReceived($id, $claim->epoch + 1, false, false),
+            $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch + 1, false, false),
             'another epoch matches nothing',
         );
     }
@@ -395,7 +400,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aDestroyedKeyEndsTheScanAsTheExpectedPostErasureOutcome(): void
     {
         $id = $this->fileScannableDocument(\random_bytes(100_000));
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->service(TransactionManager::class)->transactional(
             fn () => $this->service(Keystore::class)->destroy(
@@ -433,7 +438,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     public function aMissingFinalObjectIsScanFailedWithAnAlarm(): void
     {
         $id = $this->fileScannableDocument('about to vanish');
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->service(DocumentStorage::class)->delete(StorageArea::Final, $document->scopeId());
 
@@ -448,16 +453,16 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('slow');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
         $this->connection()->executeStatement(
             "UPDATE document SET claimed_at = NOW() - INTERVAL '11 minutes' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
         );
 
-        $this->assertFalse($leases->settle($id, $claim->epoch, DocumentState::Ready));
-        $this->assertFalse($leases->heartbeat($id, $claim->epoch), 'a heartbeat cannot extend the deadline either');
-        $this->assertFalse($leases->markStreaming($id, $claim->epoch));
+        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, DocumentState::Ready));
+        $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch), 'a heartbeat cannot extend the deadline either');
+        $this->assertFalse($leases->markStreaming(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch));
         $this->assertSame('scanning', $this->scanRow($id)['state']);
         $this->assertSame(['received'], $this->custodyEvents($id));
     }
@@ -467,14 +472,14 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('slow');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
         $this->connection()->executeStatement(
             "UPDATE document SET claimed_at = NOW() - INTERVAL '599 seconds' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
         );
 
-        $this->assertTrue($leases->heartbeat($id, $claim->epoch));
+        $this->assertTrue($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch));
 
         $beyondDeadline = $this->connection()->fetchOne(
             'SELECT lease_expires_at > claimed_at + make_interval(secs => :deadline) FROM document '
@@ -496,16 +501,16 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $before = $this->withoutDelay($this->scanRow($id));
         $leases = $this->service(DocumentScanLeases::class);
 
-        $this->assertFalse($leases->settle($id, 1, DocumentState::Ready));
-        $this->assertFalse($leases->settle($id, 1, DocumentState::Quarantined));
-        $this->assertFalse($leases->settle($id, 1, DocumentState::ScanFailed));
-        $this->assertFalse($leases->heartbeat($id, 1));
-        $this->assertFalse($leases->markStreaming($id, 1));
-        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived($id, 1, false, false));
-        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived($id, 1, true, true));
-        $this->assertFalse($leases->failCapped($id));
-        $this->assertFalse($leases->reopen($id));
-        $this->assertNull($leases->claim($id));
+        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, 1, DocumentState::Ready));
+        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, 1, DocumentState::Quarantined));
+        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, 1, DocumentState::ScanFailed));
+        $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $id, 1));
+        $this->assertFalse($leases->markStreaming(FixedTenantContext::ORGANIZATION_ID, $id, 1));
+        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, false, false));
+        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, 1, true, true));
+        $this->assertFalse($leases->failCapped(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertFalse($leases->reopen(FixedTenantContext::ORGANIZATION_ID, $id));
+        $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->assertSame($before, $this->withoutDelay($this->scanRow($id)));
     }
 
@@ -515,8 +520,8 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $id = $this->fileUnpromotedDocument('not renamed yet');
         $leases = $this->service(DocumentScanLeases::class);
 
-        $this->assertNotContains($id, $leases->dueCandidates(100));
-        $this->assertNull($leases->claim($id));
+        $this->assertNotContains($id, \array_column($this->service(DocumentScanBacklog::class)->dueCandidates(100), 'id'));
+        $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->assertSame(0, $this->sweep()->run());
         $row = $this->scanRow($id);
         $this->assertSame([0, 0, 0], [$row['epoch'], $row['attempts'], $row['outage']]);
@@ -532,12 +537,14 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             ['id' => $id],
         );
         $leases = $this->service(DocumentScanLeases::class);
-        $this->assertNull($leases->claim($id), 'the claim predicate refuses a counter at its cap');
+        $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the claim predicate refuses a counter at its cap');
 
         $sweep = new SweepCappedDocuments(
             $leases,
+            $this->service(DocumentScanBacklog::class),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
 
@@ -558,12 +565,12 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $rival = new DbalDocumentScanLeases($holder);
 
         try {
-            $this->assertInstanceOf(ScanClaim::class, $rival->claim($id), 'the rival claims in an open transaction');
+            $this->assertInstanceOf(ScanClaim::class, $rival->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the rival claims in an open transaction');
 
-            $this->connection()->executeStatement("SET lock_timeout = '200ms'");
+            $this->application()->executeStatement("SET lock_timeout = '200ms'");
 
             try {
-                $leases->claim($id);
+                $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
                 $this->fail('the second claim must wait for the row the rival holds');
             } catch (Throwable $throwable) {
                 $this->assertStringContainsString(
@@ -571,11 +578,11 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
                     $throwable->getMessage() . $throwable->getPrevious()?->getMessage(),
                 );
             } finally {
-                $this->connection()->executeStatement('SET lock_timeout = 0');
+                $this->application()->executeStatement('SET lock_timeout = 0');
             }
 
             $holder->commit();
-            $this->assertNull($leases->claim($id), 'the loser finds the row no longer claimable');
+            $this->assertNull($leases->claim(FixedTenantContext::ORGANIZATION_ID, $id), 'the loser finds the row no longer claimable');
             $this->assertSame(1, $this->scanRow($id)['epoch']);
         } finally {
             if ($holder->isTransactionActive()) {
@@ -635,9 +642,10 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
         $scanner ??= new FakeMalwareScanner();
 
         return new ScanDueDocuments(
-            $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $scanner,
             $this->scanner($scanner),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
     }
@@ -654,6 +662,7 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
             $scanner ?? new FakeMalwareScanner(),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
             new Logger('observability', [$this->log]),
             $heartbeatEvery,
         );
@@ -663,9 +672,11 @@ final class ScanDocumentFunctionalTest extends KernelTestCase
     {
         return new ExpireScanLeases(
             $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $scanner,
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
     }

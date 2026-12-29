@@ -11,6 +11,7 @@ use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\OriginalFilename;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
 /**
@@ -46,12 +47,13 @@ trait PlantsVersionSeries
         }
 
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
-            . 'next_scan_at, created_at, updated_at) VALUES (:id, :scope, :series, CAST(:predecessor AS UUID), '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
+            . 'next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, CAST(:predecessor AS UUID), '
             . ':uploader, :state, :digest, 10, NOW(), '
             . "date_trunc('second', NOW() AT TIME ZONE 'UTC') - make_interval(secs => :age), NOW())",
             [
                 'id' => $id,
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
                 'scope' => RandomUuid::v4()->toRfc4122(),
                 'series' => $seriesId,
                 'predecessor' => $predecessorId,

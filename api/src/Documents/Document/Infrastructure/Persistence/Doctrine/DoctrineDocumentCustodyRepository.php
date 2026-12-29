@@ -110,8 +110,8 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
                 . 'SET actor_id = CAST(:marker AS UUID) '
                 . 'WHERE id IN ('
                 . 'SELECT id FROM document_custody WHERE actor_id = CAST(:subject_id AS UUID) '
-                . 'AND organization_id = :organization_id ORDER BY id FOR UPDATE'
-                . ') AND organization_id = :organization_id',
+                . 'AND document_custody.organization_id = :organization_id ORDER BY id FOR UPDATE'
+                . ') AND document_custody.organization_id = :organization_id',
                 [
                     'marker' => ErasedPersonMarker::UUID,
                     'subject_id' => $subjectId,

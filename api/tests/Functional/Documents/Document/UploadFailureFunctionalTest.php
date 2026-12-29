@@ -27,6 +27,7 @@ use Erpify\Documents\Document\Domain\Upload\RetentionReason;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Monolog\Handler\TestHandler;
@@ -66,6 +67,7 @@ final class UploadFailureFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void
@@ -145,6 +147,7 @@ final class UploadFailureFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $this->service(DocumentScanWakeUp::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
 
         $log = new TestHandler();
@@ -233,6 +236,7 @@ final class UploadFailureFunctionalTest extends KernelTestCase
             $storage ?? $this->service(DocumentStorage::class),
             $intents ?? $this->service(UploadIntentRepository::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
             $this->service(UploadTimeBudget::class),
             $logger ?? new NullLogger(),
             heartbeatIntervalSeconds: 0,

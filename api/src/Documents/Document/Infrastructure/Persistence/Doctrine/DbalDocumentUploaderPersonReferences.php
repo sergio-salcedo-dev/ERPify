@@ -11,6 +11,7 @@ use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * {@link PersonReferenceSource} over `document.uploader_id`: a `DISTINCT` read in bounded keyset pages, never a
@@ -24,8 +25,11 @@ final readonly class DbalDocumentUploaderPersonReferences implements PersonRefer
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $sweepConnection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
+    public function __construct(
+        #[Target('sweep')]
+        Connection $sweepConnection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
         $this->ids = new KeysetDistinctIds($sweepConnection, $pageSize);
     }
 

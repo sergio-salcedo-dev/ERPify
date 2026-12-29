@@ -14,6 +14,7 @@ use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Entity\DocumentCustody;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DocumentCustodyDocumentForeignKeySchemaListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,6 +48,7 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
     }
 
@@ -102,12 +104,12 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
             try {
                 $id = Uuid::generate();
                 $this->connection()->executeStatement(
-                    'INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, '
-                    . 'size_bytes, next_scan_at, created_at, updated_at) VALUES (:id, :scope, :series, '
+                    'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, '
+                    . 'size_bytes, next_scan_at, created_at, updated_at) VALUES (:id, :organization, :scope, :series, '
                     . "CAST(:predecessor AS UUID), :uploader, 'received', :digest, 10, NOW(), NOW(), NOW())",
                     [
                         'id' => $id,
-                        'scope' => Uuid::generate(),
+                        'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => Uuid::generate(),
                         'series' => 'series_id' === $column ? Uuid::generate() : $this->plantedSeries(),
                         'predecessor' => 'predecessor_id' === $column ? Uuid::generate() : null,
                         'uploader' => Uuid::generate(),
@@ -165,7 +167,7 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
 
         $document = $entityManager->getClassMetadata(Document::class);
 
-        foreach (['seriesId', 'predecessorId', 'scopeId', 'digest', 'sizeBytes'] as $field) {
+        foreach (['organizationId', 'seriesId', 'predecessorId', 'scopeId', 'digest', 'sizeBytes'] as $field) {
             $mapping = $document->fieldMappings[$field] ?? null;
             $this->assertTrue($mapping->notUpdatable ?? false, \sprintf('%s has no UPDATE path', $field));
         }
@@ -228,9 +230,9 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
         $documentId = $this->plantDocument(Uuid::generate());
 
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-            . "VALUES (:id, :document, 1, 'a_fact_a_later_story_writes', :actor, NOW())",
-            ['id' => Uuid::generate(), 'document' => $documentId, 'actor' => Uuid::generate()],
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+            . "VALUES (:id, :organization, :document, 1, 'a_fact_a_later_story_writes', :actor, NOW())",
+            ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId, 'actor' => Uuid::generate()],
         );
 
         $this->assertSame(1, $this->rowsIn('document_custody'));
@@ -241,14 +243,16 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
     {
         $scope = RandomUuid::v4()->toRfc4122();
         $insert = 'INSERT INTO document '
-            . '(id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, created_at, updated_at) '
-            . "VALUES (:id, :scope, :id, :uploader, 'received', :digest, 1, NOW(), NOW(), NOW())";
+            . '(id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, created_at, '
+            . 'updated_at) '
+            . "VALUES (:id, :organization, :scope, :id, :uploader, 'received', :digest, 1, NOW(), NOW(), NOW())";
         $first = Uuid::generate();
         $second = Uuid::generate();
         $this->plantSeries($first);
         $this->plantSeries($second);
         $this->connection()->executeStatement($insert, [
             'id' => $first,
+            'organization' => FixedTenantContext::ORGANIZATION_ID,
             'scope' => $scope,
             'uploader' => Uuid::generate(),
             'digest' => \hash('sha256', 'a'),
@@ -258,6 +262,7 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
 
         $this->connection()->executeStatement($insert, [
             'id' => $second,
+            'organization' => FixedTenantContext::ORGANIZATION_ID,
             'scope' => $scope,
             'uploader' => Uuid::generate(),
             'digest' => \hash('sha256', 'b'),

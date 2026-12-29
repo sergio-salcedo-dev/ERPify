@@ -49,6 +49,7 @@ final class UploadLockOrderFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void

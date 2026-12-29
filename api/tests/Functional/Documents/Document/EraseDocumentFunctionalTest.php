@@ -34,8 +34,10 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Domain\Exception\DekDestroyed;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -83,6 +85,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->log = new TestHandler();
         $this->logger = new Logger('test', [$this->log]);
         FakeErasureLedger::reset();
@@ -275,6 +278,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $failing,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         ));
 
         $this->expectOutcomeUnknown($faulty, $document['id']);
@@ -334,8 +338,8 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
         $this->erase($document['id']);
 
         $leases = $this->service(DocumentScanLeases::class);
-        $this->assertFalse($leases->settle($document['id'], 1, DocumentState::Ready));
-        $this->assertFalse($leases->heartbeat($document['id'], 1));
+        $this->assertFalse($leases->settle(FixedTenantContext::ORGANIZATION_ID, $document['id'], 1, DocumentState::Ready));
+        $this->assertFalse($leases->heartbeat(FixedTenantContext::ORGANIZATION_ID, $document['id'], 1));
         $this->assertSame('erased', $this->rowOf($document['id'])['state']);
     }
 
@@ -478,6 +482,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
             $custody ?? $this->service(AppendCustody::class),
             $keystore ?? $this->service(Keystore::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
 
         return new EraseDocument(
@@ -488,6 +493,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
             $this->service(DocumentSeriesRepository::class),
             $this->service(DocumentVersionSlots::class),
             $this->service(Clock::class),
+            $this->service(TenantContext::class),
         );
     }
 

@@ -47,7 +47,7 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
         $row = $this->connection->fetchAssociative(
             'WITH prior AS ('
             . 'SELECT id, first_claim_recorded FROM document WHERE id = CAST(:id AS UUID) '
-            . 'AND organization_id = :organization_id AND state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
+            . 'AND document.organization_id = :organization_id AND state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
             . 'AND scan_attempts < :max_attempts AND scan_outage_returns < :max_outage FOR UPDATE'
             . ') '
             . 'UPDATE document d SET state = :scanning, lease_epoch = d.lease_epoch + 1, claimed_at = NOW(), '

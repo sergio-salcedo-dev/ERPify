@@ -10,6 +10,9 @@ use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use PHPUnit\Framework\Attributes\After;
 use Symfony\Component\Uid\Uuid as RandomUuid;
@@ -24,6 +27,8 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
  */
 trait PlantsUploadIntents
 {
+    use SeatsAnOrganization;
+
     /** @var list<string> */
     private array $plantedIntentIds = [];
 
@@ -57,15 +62,17 @@ trait PlantsUploadIntents
         ?string $scopeId = null,
         ?string $documentId = null,
         ?string $predecessorId = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): PlantedIntent {
+        $this->seatOrganization($organizationId);
         $id = Uuid::generate();
         $scope = $scopeId ?? RandomUuid::v4()->toRfc4122();
 
         $this->intentConnection()->executeStatement(
-            'INSERT INTO upload_intent (id, actor_id, scope_id, document_id, predecessor_id, committed_at, state, '
+            'INSERT INTO upload_intent (id, organization_id, actor_id, scope_id, document_id, predecessor_id, committed_at, state, '
             . 'declared_size, '
             . 'declared_sha256, key_hash, retention_reason, legal_basis, created_at, ttl_expires_at, claimed_at, '
-            . 'lease_expires_at, upload_deadline_at) VALUES (:id, :actor, :scope, CAST(:document AS UUID), '
+            . 'lease_expires_at, upload_deadline_at) VALUES (:id, :organization, :actor, :scope, CAST(:document AS UUID), '
             . 'CAST(:predecessor AS UUID), '
             . 'CASE WHEN CAST(:document AS UUID) IS NULL THEN NULL ELSE NOW() END, :state, 10, :sha, :key, '
             . "'technical-file', 'contract', NOW(), NOW() + INTERVAL '1 day', "
@@ -74,6 +81,7 @@ trait PlantsUploadIntents
             . "CASE WHEN :claimed THEN NOW() + INTERVAL '10 minutes' ELSE NULL END)",
             [
                 'id' => $id,
+                'organization' => $organizationId,
                 'actor' => $actorId,
                 'scope' => $scope,
                 'document' => $documentId,
@@ -122,7 +130,13 @@ trait PlantsUploadIntents
         return null === Dig::value($row, 'destroyed_at') ? 'live' : Dig::string($row, 'destroy_reason');
     }
 
+    /** Sees and writes every organization's rows; {@see intentApplication()} is the application's own session. */
     private function intentConnection(): Connection
+    {
+        return OwnerConnection::beside($this->intentApplication());
+    }
+
+    private function intentApplication(): Connection
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);

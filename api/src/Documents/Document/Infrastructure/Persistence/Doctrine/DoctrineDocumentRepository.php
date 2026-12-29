@@ -110,8 +110,8 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
                 . 'SET uploader_id = CAST(:marker AS UUID), idempotency_key_hash = NULL '
                 . 'WHERE id IN ('
                 . 'SELECT id FROM document WHERE uploader_id = CAST(:subject_id AS UUID) '
-                . 'AND organization_id = :organization_id ORDER BY id FOR UPDATE'
-                . ') AND organization_id = :organization_id',
+                . 'AND document.organization_id = :organization_id ORDER BY id FOR UPDATE'
+                . ') AND document.organization_id = :organization_id',
                 [
                     'marker' => ErasedPersonMarker::UUID,
                     'subject_id' => $subjectId,

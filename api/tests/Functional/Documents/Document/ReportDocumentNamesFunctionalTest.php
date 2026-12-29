@@ -38,6 +38,7 @@ final class ReportDocumentNamesFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->log = new TestHandler();
         $this->emptyDocumentTables();
     }

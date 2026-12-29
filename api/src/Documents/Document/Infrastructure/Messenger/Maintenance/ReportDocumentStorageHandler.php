@@ -14,6 +14,7 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -41,6 +42,7 @@ final readonly class ReportDocumentStorageHandler
     private const int SCAN_LIMIT = 10_000;
 
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
         private DocumentStorage $storage,
         #[Autowire(service: 'monolog.logger.observability')]

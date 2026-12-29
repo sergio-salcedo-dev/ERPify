@@ -15,6 +15,8 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
 /**
@@ -73,18 +75,18 @@ final class DocumentsCustodyContext extends AbstractContext implements Context
         $scope = RandomUuid::v4()->toRfc4122();
         $this->scopes[$id] = $scope;
 
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW()) ON CONFLICT DO NOTHING',
-            ['id' => $id],
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
             . 'filename_ciphertext, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . 'VALUES (:id, :scope, :id, :uploader, :state, :digest, 5, :ciphertext, :retention, :basis, NOW(), '
+            . 'VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, :ciphertext, :retention, :basis, NOW(), '
             . 'NOW() - make_interval(secs => :age), NOW())',
             [
                 'id' => $id,
-                'scope' => $scope,
+                'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => $scope,
                 'uploader' => Uuid::generate(),
                 'state' => $state,
                 'digest' => \hash('sha256', $id),
@@ -116,11 +118,12 @@ final class DocumentsCustodyContext extends AbstractContext implements Context
     public function theDocumentHasCustodyRows(string $id, int $count): void
     {
         for ($seq = 1; $seq <= $count; ++$seq) {
-            $this->entityManager->getConnection()->executeStatement(
-                'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-                . 'VALUES (:id, :document, :seq, :event, :actor, NOW() + make_interval(secs => :seq))',
+            OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+                'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+                . 'VALUES (:id, :organization, :document, :seq, :event, :actor, NOW() + make_interval(secs => :seq))',
                 [
                     'id' => Uuid::generate(),
+                    'organization' => FixedTenantContext::ORGANIZATION_ID,
                     'document' => $id,
                     'seq' => $seq,
                     'event' => 1 === $seq ? CustodyEvent::Received->value : CustodyEvent::ScanClaimed->value,
@@ -136,7 +139,7 @@ final class DocumentsCustodyContext extends AbstractContext implements Context
     #[Given('/^the people named by the custody rows of document "([^"]*)" have been erased$/')]
     public function thePeopleNamedByTheCustodyRowsHaveBeenErased(string $id): void
     {
-        $this->entityManager->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
             'UPDATE document_custody SET actor_id = CAST(:marker AS UUID) '
             . 'WHERE document_id = CAST(:id AS UUID) AND actor_id IS NOT NULL',
             ['marker' => ErasedPersonMarker::UUID, 'id' => $id],

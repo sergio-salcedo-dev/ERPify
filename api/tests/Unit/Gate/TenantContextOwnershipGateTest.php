@@ -51,6 +51,15 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document whose object it deleted',
+        'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document whose derivatives it releases',
+        'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the document or the upload intent that holds the scope of a ledger entry',
+        'Documents/Document/Application/Scanning/ExpireScanLeases.php' => 'the document whose lease lapsed',
+        'Documents/Document/Application/Scanning/ScanDueDocuments.php' => 'the document that is due',
+        'Documents/Document/Application/Scanning/SweepCappedDocuments.php' => 'the document that spent its attempts',
+        'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
+        'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
+        'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];
@@ -64,10 +73,15 @@ final class TenantContextOwnershipGateTest extends TestCase
 
     /**
      * The methods that may run a statement on the rows of an organization the unit of work does not act for. The
-     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it.
+     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it. A class
+     * that holds `EachOrganization` is listed by its constructor as well as by the methods that use it.
      */
     private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
         'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentCustodyRepository.php' => ['__construct', 'anonymiseActor'],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentRepository.php' => ['__construct', 'anonymiseUploader'],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineUploadIntentRepository.php' => ['__construct', 'countLiveStreaming', 'anonymiseActor'],
+        'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
     ];
 
@@ -132,7 +146,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         foreach ($this->code() as $file => $code) {
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match('/\bactingFor\b/', $piece)) {
+                if (1 === \preg_match('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/', $piece)) {
                     $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
                 }
             }

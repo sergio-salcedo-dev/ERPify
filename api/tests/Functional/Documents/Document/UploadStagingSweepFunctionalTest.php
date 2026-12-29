@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Erpify\Documents\Document\Application\Upload\SweepStagedOrphans;
-use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
-use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -41,6 +40,7 @@ final class UploadStagingSweepFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->log = new TestHandler();
     }
 
@@ -70,8 +70,7 @@ final class UploadStagingSweepFunctionalTest extends KernelTestCase
 
         $deleted = (new SweepStagedOrphans(
             $storage,
-            $this->service(DocumentRepository::class),
-            $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
             $this->logger(),
         ))->sweep(2);
 
@@ -127,8 +126,7 @@ final class UploadStagingSweepFunctionalTest extends KernelTestCase
     {
         return (new SweepStagedOrphans(
             $storage,
-            $this->service(DocumentRepository::class),
-            $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
             new Logger('observability', [$this->log]),
         ))->sweep($limit);
     }

@@ -46,7 +46,7 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
 
         $row = $this->connection->fetchAssociative(
             'SELECT closed_at IS NULL AS open FROM document_series '
-            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id FOR UPDATE',
+            . 'WHERE id = CAST(:id AS UUID) AND document_series.organization_id = :organization_id FOR UPDATE',
             ['id' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
 

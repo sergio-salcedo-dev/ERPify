@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments;
 use Erpify\Documents\Document\Application\Listing\DocumentNameOpener;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Projection\DocumentListRow;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
  * The Documents seam as the BankAccount use cases meet it in a unit test: the real {@see DescribeEvidenceDocuments}
@@ -69,6 +70,7 @@ final class EvidenceDocumentsDouble
             $this->listing,
             new DocumentNameOpener(new NameOpeningRefusingEncryptor()),
             new FixedErasureLedgerOverride($this->overrideActive),
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
         );
     }
 

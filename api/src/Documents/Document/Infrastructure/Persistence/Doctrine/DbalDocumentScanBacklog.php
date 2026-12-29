@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Scanning\ScanLease;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * The scan's candidate lists, on the sweep connection because each is one queue across every organization. `SELECT`
@@ -30,6 +31,7 @@ final readonly class DbalDocumentScanBacklog implements DocumentScanBacklog
     ];
 
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
     ) {
     }

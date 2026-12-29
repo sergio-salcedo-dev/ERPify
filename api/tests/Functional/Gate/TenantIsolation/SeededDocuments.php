@@ -25,6 +25,7 @@ use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Psr\Container\ContainerInterface;
 use RuntimeException;
@@ -98,6 +99,7 @@ final readonly class SeededDocuments
         $intents = $this->service(UploadIntentRepository::class);
         $intents->insertUnlessKeyTaken(UploadIntent::declare(
             $id,
+            $this->service(TenantContext::class)->organizationId(),
             $actorId,
             $scope,
             \strlen(TenantRouteRequests::UPLOADED),
@@ -152,7 +154,7 @@ final readonly class SeededDocuments
             ),
         );
         $storage->promote($scope);
-        $this->service(DocumentRepository::class)->markPromoted($document->documentId());
+        $this->service(DocumentRepository::class)->markPromoted($this->service(TenantContext::class)->organizationId(), $document->documentId());
         $this->service(Connection::class)->executeStatement(
             'UPDATE document SET state = :state WHERE id = CAST(:id AS uuid)',
             ['state' => $state->value, 'id' => $document->documentId()],

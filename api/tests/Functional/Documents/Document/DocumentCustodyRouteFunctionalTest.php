@@ -11,6 +11,7 @@ use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentCustodyRepository;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Support\Dig;
 use Override;
@@ -53,6 +54,7 @@ final class DocumentCustodyRouteFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
         $this->deleteAuditRows();
     }
@@ -405,9 +407,9 @@ final class DocumentCustodyRouteFunctionalTest extends WebTestCase
     private function plantTrailRow(string $documentId, int $seq): void
     {
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-            . "VALUES (:id, :document, :seq, 'received', :actor, NOW())",
-            ['id' => Uuid::generate(), 'document' => $documentId, 'seq' => $seq, 'actor' => Uuid::generate()],
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+            . "VALUES (:id, :organization, :document, :seq, 'received', :actor, NOW())",
+            ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId, 'seq' => $seq, 'actor' => Uuid::generate()],
         );
     }
 

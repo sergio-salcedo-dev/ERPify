@@ -21,34 +21,34 @@ final readonly class SlowClosingVersionSlots implements DocumentVersionSlots
     }
 
     #[Override]
-    public function lockSeries(string $seriesId): bool
+    public function lockSeries(string $organizationId, string $seriesId): bool
     {
-        return $this->slots->lockSeries($seriesId);
+        return $this->slots->lockSeries($organizationId, $seriesId);
     }
 
     #[Override]
-    public function closeSeries(string $seriesId): bool
+    public function closeSeries(string $organizationId, string $seriesId): bool
     {
         PassingTime::by($this->seconds);
 
-        return $this->slots->closeSeries($seriesId);
+        return $this->slots->closeSeries($organizationId, $seriesId);
     }
 
     #[Override]
-    public function reopenSeries(string $seriesId): void
+    public function reopenSeries(string $organizationId, string $seriesId): void
     {
-        $this->slots->reopenSeries($seriesId);
+        $this->slots->reopenSeries($organizationId, $seriesId);
     }
 
     #[Override]
-    public function isSlotHeld(string $predecessorId, ?string $exceptId = null): bool
+    public function isSlotHeld(string $organizationId, string $predecessorId, ?string $exceptId = null): bool
     {
-        return $this->slots->isSlotHeld($predecessorId, $exceptId);
+        return $this->slots->isSlotHeld($organizationId, $predecessorId, $exceptId);
     }
 
     #[Override]
-    public function isSeriesClosed(string $seriesId): bool
+    public function isSeriesClosed(string $organizationId, string $seriesId): bool
     {
-        return $this->slots->isSeriesClosed($seriesId);
+        return $this->slots->isSeriesClosed($organizationId, $seriesId);
     }
 }

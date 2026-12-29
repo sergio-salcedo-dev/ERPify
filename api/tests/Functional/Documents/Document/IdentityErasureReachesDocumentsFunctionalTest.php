@@ -62,6 +62,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
         $this->subjectId = Uuid::generate();
     }

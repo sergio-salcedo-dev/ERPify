@@ -25,6 +25,7 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
@@ -68,6 +69,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
@@ -107,6 +109,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
         $this->assertStatus(Response::HTTP_OK, 'readable once the verdict is clean');
         $this->assertSame($drawing, $this->client->getInternalResponse()->getContent(), 'byte-identical');
 
+        $this->enterOrganization();
         $derivative = $this->materialiser()->materialise($documentId, $this->png())->toString();
         $this->derivatives[] = $derivative;
         $this->assertNotSame(
@@ -232,7 +235,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
                 $this->service(EventBus::class),
                 new NullLogger(),
             ),
-            new DbalDocumentOriginGuard($this->connection()),
+            new DbalDocumentOriginGuard($this->application(), $this->service(TenantContext::class)),
         );
     }
 

@@ -9,6 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Domain\CustodyEvent;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -26,7 +28,18 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
  */
 trait PlantsDocumentRows
 {
+    use SeatsAnOrganization;
+
+    /**
+     * Sees and writes the rows of every organization, whichever one the application acts for. What the application's
+     * own session has to be asked — a lock it waits for, a transaction it has open — is asked of {@see application()}.
+     */
     private function connection(): Connection
+    {
+        return OwnerConnection::beside($this->application());
+    }
+
+    private function application(): Connection
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -36,7 +49,7 @@ trait PlantsDocumentRows
 
     private function emptyDocumentTables(): void
     {
-        OwnerConnection::beside($this->connection())->executeStatement(
+        $this->connection()->executeStatement(
             'TRUNCATE bank_account_evidence, document_custody, document, document_series',
         );
     }
@@ -45,16 +58,18 @@ trait PlantsDocumentRows
         string $uploaderId,
         DocumentState $state = DocumentState::Received,
         ?string $idempotencyKeyHash = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): string {
         $id = Uuid::generate();
 
-        $this->plantSeries($id);
+        $this->plantSeries($id, $organizationId);
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
             . 'idempotency_key_hash, next_scan_at, created_at, updated_at) '
-            . 'VALUES (:id, :scope, :id, NULL, :uploader, :state, :digest, 10, :hash, NOW(), NOW(), NOW())',
+            . 'VALUES (:id, :organization, :scope, :id, NULL, :uploader, :state, :digest, 10, :hash, NOW(), NOW(), NOW())',
             [
                 'id' => $id,
+                'organization' => $organizationId,
                 'scope' => RandomUuid::v4()->toRfc4122(),
                 'uploader' => $uploaderId,
                 'state' => $state->value,
@@ -70,23 +85,32 @@ trait PlantsDocumentRows
      * The series row a planted first version references: `document.series_id` has a foreign key to it, and the
      * repository inserts it with every first version it files.
      */
-    private function plantSeries(string $seriesId): void
-    {
+    private function plantSeries(
+        string $seriesId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): void {
+        $this->seatOrganization($organizationId);
         $this->connection()->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW()) ON CONFLICT DO NOTHING',
-            ['id' => $seriesId],
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) '
+            . 'ON CONFLICT DO NOTHING',
+            ['id' => $seriesId, 'organization' => $organizationId],
         );
     }
 
-    private function plantCustody(string $documentId, int $seq, string $actorId): string
-    {
+    private function plantCustody(
+        string $documentId,
+        int $seq,
+        string $actorId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): string {
         $id = Uuid::generate();
 
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-            . 'VALUES (:id, :document, :seq, :event, :actor, NOW())',
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+            . 'VALUES (:id, :organization, :document, :seq, :event, :actor, NOW())',
             [
                 'id' => $id,
+                'organization' => $organizationId,
                 'document' => $documentId,
                 'seq' => $seq,
                 'event' => CustodyEvent::Received->value,

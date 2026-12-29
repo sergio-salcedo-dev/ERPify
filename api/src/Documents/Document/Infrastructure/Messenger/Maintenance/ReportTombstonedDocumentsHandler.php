@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -30,6 +31,7 @@ final readonly class ReportTombstonedDocumentsHandler
     private const int SCAN_LIMIT = 1_000;
 
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,

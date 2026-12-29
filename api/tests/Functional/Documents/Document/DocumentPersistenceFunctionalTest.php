@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,8 +26,11 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -75,6 +77,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
     }
 
@@ -121,11 +124,17 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
     public function aFailureAfterBothInsertsLeavesNeitherRow(): void
     {
         $document = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                Uuid::generate(),
+            ),
             new OriginalContent(self::DIGEST, 10),
         );
         $first = DocumentCustody::record(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             (string) $document->getId(),
             1,
             CustodyEvent::Received,
@@ -214,6 +223,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $probing,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
         $useCase->append($documentId, CustodyEvent::Received, Uuid::generate());
 
@@ -242,6 +252,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $probing,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
 
         $appended = $useCase->append($documentId, CustodyEvent::Received, $actor);
@@ -263,6 +274,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $probing,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
 
         try {
@@ -290,6 +302,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $probing,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
 
         try {
@@ -324,7 +337,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
         );
 
         $state = $this->service(TransactionManager::class)->transactional(
-            fn (): DocumentState => $this->service(DocumentRepository::class)->lockForUpdate($documentId)->state(),
+            fn (): DocumentState => $this->service(DocumentRepository::class)->lockForUpdate(FixedTenantContext::ORGANIZATION_ID, $documentId)->state(),
         );
 
         $this->assertSame(DocumentState::Ready, $state);
@@ -382,6 +395,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
         return new ReceiveDocument(
             $this->service(DocumentRepository::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
     }
 
@@ -391,6 +405,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
             $this->service(DocumentRepository::class),
             $this->service(DocumentCustodyRepository::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
         );
     }
 
@@ -437,9 +452,9 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
         try {
             $probe->executeStatement("SET LOCAL lock_timeout = '150ms'");
             $probe->executeStatement(
-                'INSERT INTO document_custody (id, document_id, seq, event, actor_id, created_at) '
-                . "VALUES (:id, :document, 99, 'received', :actor, NOW())",
-                ['id' => Uuid::generate(), 'document' => $documentId, 'actor' => Uuid::generate()],
+                'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, created_at) '
+                . "VALUES (:id, :organization, :document, 99, 'received', :actor, NOW())",
+                ['id' => Uuid::generate(), 'organization' => FixedTenantContext::ORGANIZATION_ID, 'document' => $documentId, 'actor' => Uuid::generate()],
             );
 
             return false;
@@ -458,7 +473,7 @@ final class DocumentPersistenceFunctionalTest extends KernelTestCase
     {
         if (!$this->outside instanceof Connection) {
             $entityManager = $this->service(EntityManagerInterface::class);
-            $this->outside = DriverManager::getConnection($entityManager->getConnection()->getParams());
+            $this->outside = OwnerConnection::openBeside($entityManager->getConnection());
         }
 
         return $this->outside;

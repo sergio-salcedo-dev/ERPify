@@ -14,6 +14,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\PruneCommittedIntentsHandler;
@@ -29,7 +30,10 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocume
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUploadIntentRepository;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -74,6 +78,7 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->log = new TestHandler();
     }
 
@@ -169,9 +174,9 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
             8,
         );
 
-        $this->assertTrue($promotions->markPromoted($document->documentId()), 'the first claim wins');
-        $this->assertFalse($promotions->markPromoted($document->documentId()), 'a second claim finds it promoted');
-        $this->assertFalse($promotions->markPromoted(Uuid::generate()), 'an absent row is never claimed');
+        $this->assertTrue($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()), 'the first claim wins');
+        $this->assertFalse($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, $document->documentId()), 'a second claim finds it promoted');
+        $this->assertFalse($promotions->markPromoted(FixedTenantContext::ORGANIZATION_ID, Uuid::generate()), 'an absent row is never claimed');
     }
 
     public function testOneIntentThatCannotBeReapedDoesNotStopTheBatch(): void
@@ -182,10 +187,13 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         (new ReapUploadIntents(
             $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
             $this->service(DocumentRepository::class),
             $this->service(Keystore::class),
             $storage,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->reap(10_000);
 
@@ -205,9 +213,18 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         (new RollForwardPromotions(
             $documents,
-            new PromoteDocument($storage, $documents, $wakeUp, $this->service(TransactionManager::class)),
+            $this->service(UploadBacklog::class),
+            new PromoteDocument(
+                $storage,
+                $documents,
+                $wakeUp,
+                $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
+            ),
             $wakeUp,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
 
@@ -234,10 +251,13 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         $reaped = (new ReapUploadIntents(
             $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
             $this->service(DocumentRepository::class),
             $this->service(Keystore::class),
             $storage,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->reap(1);
 
@@ -266,9 +286,18 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         $promoted = (new RollForwardPromotions(
             $documents,
-            new PromoteDocument($storage, $documents, $wakeUp, $this->service(TransactionManager::class)),
+            $this->service(UploadBacklog::class),
+            new PromoteDocument(
+                $storage,
+                $documents,
+                $wakeUp,
+                $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
+            ),
             $wakeUp,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 1);
 
@@ -300,16 +329,19 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         $reaped = (new ReapUploadIntents(
             $this->service(UploadIntentRepository::class),
+            $this->service(UploadBacklog::class),
             $this->service(DocumentRepository::class),
             $this->service(Keystore::class),
             (new ScriptedDocumentStorage($this->storage()))->failEveryDelete(),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->reap(100);
 
         $this->assertSame(0, $reaped);
         $this->assertSame(5, $this->logged('could not be reaped'));
-        $this->assertSame(1, $this->logged('stopped after consecutive failures'));
+        $this->assertSame(1, $this->logged('set organizations aside after consecutive failures'));
 
         foreach ($planted as $intent) {
             $this->assertNotFalse($this->rowOf($intent), 'what was not reaped stays for the next tick');
@@ -326,15 +358,24 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 
         $promoted = (new RollForwardPromotions(
             $documents,
-            new PromoteDocument($storage, $documents, $wakeUp, $this->service(TransactionManager::class)),
+            $this->service(UploadBacklog::class),
+            new PromoteDocument(
+                $storage,
+                $documents,
+                $wakeUp,
+                $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
+            ),
             $wakeUp,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $this->logger(),
         ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 100);
 
         $this->assertSame(0, $promoted);
         $this->assertSame(5, $this->logged('could not be rolled forward'));
-        $this->assertSame(1, $this->logged('stopped after consecutive failures'));
+        $this->assertSame(1, $this->logged('set organizations aside after consecutive failures'));
 
         foreach ($received as [$documentId]) {
             $this->assertNull($this->promotedAtOf($documentId));

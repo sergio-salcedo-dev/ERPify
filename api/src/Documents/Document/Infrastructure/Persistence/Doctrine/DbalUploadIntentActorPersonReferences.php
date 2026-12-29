@@ -11,6 +11,7 @@ use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * {@link PersonReferenceSource} over `upload_intent.actor_id`, excluding the marker an erasure writes for the
@@ -21,8 +22,11 @@ final readonly class DbalUploadIntentActorPersonReferences implements PersonRefe
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $sweepConnection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
+    public function __construct(
+        #[Target('sweep')]
+        Connection $sweepConnection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
         $this->ids = new KeysetDistinctIds($sweepConnection, $pageSize);
     }
 

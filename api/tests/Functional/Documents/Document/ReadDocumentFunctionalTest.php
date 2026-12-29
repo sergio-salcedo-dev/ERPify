@@ -26,7 +26,9 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\ErrorContract\Domain\Exception\ClientError;
 use Erpify\Shared\ErrorContract\Domain\Exception\Gone;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -66,6 +68,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
         $this->deleteReadRows();
         $this->log = new TestHandler();
@@ -229,7 +232,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
     public function anErasureBetweenTheSnapshotAndTheOpenAnswersGoneWithNoAlarm(): void
     {
         $id = $this->fileReadyDocument(\random_bytes(50_000));
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $scope = $document->scopeId();
 
@@ -275,7 +278,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
     public function aMissingObjectAnswersTheIntegrityFailure(): void
     {
         $id = $this->fileReadyDocument('some evidence');
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->service(DocumentStorage::class)->delete(StorageArea::Final, $document->scopeId());
 
@@ -500,6 +503,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
             $storage ?? $this->service(DocumentStorage::class),
             $encryptor ?? $this->service(StreamEnvelopeEncryptor::class),
             $audit ?? $this->service(AuditLogger::class),
+            $this->service(TenantContext::class),
             new Logger('observability', [$this->log]),
         );
     }
@@ -517,7 +521,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
     private function destroyTheKeyOf(string $id): void
     {
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->service(TransactionManager::class)->transactional(
             fn () => $this->service(Keystore::class)->destroy(
@@ -532,7 +536,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
      */
     private function resealTheFinalObject(string $id, string $plaintext): void
     {
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $scope = $document->scopeId();
         $storage = $this->service(DocumentStorage::class);

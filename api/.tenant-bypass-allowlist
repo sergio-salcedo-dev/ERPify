@@ -43,5 +43,39 @@
 # Nor anything about a table still owed to a story, about SQL outside `api/src`, or, when a file declares two classes
 # with a method of the same name, which of the two a line exempts.
 
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentNamesHandler.php::sweep connection => reads only: an alarm over the keys of every organization's document names
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentNamesHandler.php::nextBatch => the alarm counts every organization
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentScansHandler.php::sweep connection => reads only: an alarm over one scan queue for every organization
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentScansHandler.php::__invoke => the alarm counts every organization
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentScansHandler.php::class body => the alarm counts every organization
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentStorageHandler.php::sweep connection => reads only: compares one object store with every organization's documents
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentStorageHandler.php::alarmOnFinalObjectsWithoutRow => asks whether a stored object belongs to anybody
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentStorageHandler.php::alarmOnRowsWithoutObject => the alarm counts every organization
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportTombstonedDocumentsHandler.php::sweep connection => reads only: compares the installation's keystore with every organization's documents
+Documents/Document/Infrastructure/Messenger/Maintenance/ReportTombstonedDocumentsHandler.php::__invoke => the alarm counts every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDerivativeReleaseBacklog.php::sweep connection => reads only: the image store is one for every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDerivativeReleaseBacklog.php::awaitingConfirmation => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDerivativeReleaseBacklog.php::awaitingDerivativeRelease => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDerivativeReleaseBacklog.php::derivativesOverdue => the alarm counts every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDerivativeReleaseBacklog.php::statesOf => asks which document an image of the shared store derives from
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentCustodyActorPersonReferences.php::sweep connection => reads only: which people any organization's custody log still names
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentErasureBacklog.php::sweep connection => reads only: the ledger and the object store are one for every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentErasureBacklog.php::awaitingObjectDeletion => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentErasureBacklog.php::objectsOverdue => the alarm counts every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentErasureBacklog.php::ownerOfScope => answers whose a scope of the ledger is, so there is none to name yet
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::sweep connection => reads only: one scan queue for every organization, oldest due first
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::cappedCandidates => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::dueCandidates => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::expiredLeases => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentUploaderPersonReferences.php::sweep connection => reads only: which people any organization's documents still name
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalErasureProgress.php::sweep connection => reads only: compares the installation's ledger with every organization's documents
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalErasureProgress.php::notErasedAmong => a ledger entry names a scope and no organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalErasureProgress.php::unfinished => a ledger entry names a scope and no organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::sweep connection => reads only: the staging area is one for every organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::accountsForScope => asks whether a staged object belongs to anybody
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::awaitingPromotion => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::committedBefore => lists rows to be deleted for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::reapCandidates => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadIntentActorPersonReferences.php::sweep connection => reads only: which people any organization's uploads still name
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::deleteAllForUser => the erasure of a person ends their membership wherever it is
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet

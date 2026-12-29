@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Application\Listing\NameSource;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -47,6 +48,7 @@ final readonly class ReportDocumentNamesHandler
     private const string START = '00000000-0000-0000-0000-000000000000';
 
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
         private DocumentNameOpener $nameOpener,
         #[Autowire(service: 'monolog.logger.observability')]

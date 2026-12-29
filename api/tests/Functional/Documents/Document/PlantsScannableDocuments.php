@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -46,10 +47,10 @@ trait PlantsScannableDocuments
     private function fileScannableDocument(string $plaintext): string
     {
         $id = $this->fileUnpromotedDocument($plaintext);
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertNotNull($document);
         $this->service(DocumentStorage::class)->promote($document->scopeId());
-        $this->assertTrue($this->service(DocumentRepository::class)->markPromoted($id));
+        $this->assertTrue($this->service(DocumentRepository::class)->markPromoted(FixedTenantContext::ORGANIZATION_ID, $id));
 
         return $id;
     }
@@ -152,9 +153,8 @@ trait PlantsScannableDocuments
      */
     private function flipAByteOfTheFinalObject(string $documentId, ?int $fromTheEnd = null): void
     {
-        $document = $this->service(DocumentRepository::class)->findById($documentId);
-        $this->assertNotNull($document);
-        $scope = $document->scopeId();
+        $scope = $this->connection()->fetchOne('SELECT scope_id FROM document WHERE id = CAST(:id AS UUID)', ['id' => $documentId]);
+        $this->assertIsString($scope);
         $root = self::getContainer()->getParameter('erpify.documents.storage_root');
         $this->assertIsString($root);
         $shard = \substr($scope, -4, 2) . '/' . \substr($scope, -2);

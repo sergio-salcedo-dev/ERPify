@@ -211,9 +211,9 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
 
         return (int) $this->connection->executeStatement(
             'DELETE FROM upload_intent WHERE id IN ('
-            . 'SELECT id FROM upload_intent WHERE organization_id = :organization_id AND id IN (:ids) '
+            . 'SELECT id FROM upload_intent WHERE id IN (:ids) AND upload_intent.organization_id = :organization_id '
             . 'AND state = :committed AND committed_at < :cutoff ORDER BY id FOR UPDATE SKIP LOCKED'
-            . ') AND organization_id = :organization_id',
+            . ') AND upload_intent.organization_id = :organization_id',
             [
                 'organization_id' => $organizationId,
                 'ids' => $ids,
@@ -232,7 +232,7 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
 
         $this->connection->fetchOne(
             'SELECT id FROM upload_intent '
-            . 'WHERE scope_id = CAST(:scope_id AS UUID) AND organization_id = :organization_id FOR UPDATE',
+            . 'WHERE scope_id = CAST(:scope_id AS UUID) AND upload_intent.organization_id = :organization_id FOR UPDATE',
             ['scope_id' => \strtolower($scopeId), 'organization_id' => $organizationId],
         );
     }
@@ -252,8 +252,8 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
                 . 'state = CASE WHEN state IN (:declared, :streaming) THEN :expired ELSE state END '
                 . 'WHERE id IN ('
                 . 'SELECT id FROM upload_intent WHERE actor_id = CAST(:subject_id AS UUID) '
-                . 'AND organization_id = :organization_id ORDER BY id FOR UPDATE'
-                . ') AND organization_id = :organization_id',
+                . 'AND upload_intent.organization_id = :organization_id ORDER BY id FOR UPDATE'
+                . ') AND upload_intent.organization_id = :organization_id',
                 [
                     'marker' => ErasedPersonMarker::UUID,
                     'organization_id' => $organizationId,

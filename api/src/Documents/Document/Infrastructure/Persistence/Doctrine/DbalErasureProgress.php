@@ -12,6 +12,7 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * {@see ErasureProgress} over `document` and `dek_keystore`: reads only, in bounded batches so a long ledger is never
@@ -24,6 +25,7 @@ final readonly class DbalErasureProgress implements ErasureProgress
     private const int BATCH = 500;
 
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
     ) {
     }

@@ -85,6 +85,7 @@ final class UploadMatrixFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         $this->authenticateClient($this->client);
         $this->forgetIntentsOf(self::FUNCTIONAL_USER_EMAIL);
     }
@@ -479,6 +480,7 @@ final class UploadMatrixFunctionalTest extends WebTestCase
 
         $scope = $this->stringOf('SELECT scope_id FROM upload_intent WHERE id = :id', ['id' => $upload]);
         $this->streamLive($upload);
+        $this->enterOrganization();
         $this->service(ExpireUpload::class)->expire($upload, $scope);
     }
 

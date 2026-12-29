@@ -39,6 +39,7 @@ final class UploadIntentErasureFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     public function testEveryIntentOfThePersonIsAnonymisedAndOnlyTheLiveOnesExpire(): void

@@ -14,6 +14,7 @@ use Erpify\Documents\Document\Domain\Erasure\ScopeOwner;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * The erasure's candidate lists, on the sweep connection because the ledger, the store and the alarms belong to the
@@ -24,6 +25,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final readonly class DbalDocumentErasureBacklog implements DocumentErasureBacklog
 {
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
     ) {
     }

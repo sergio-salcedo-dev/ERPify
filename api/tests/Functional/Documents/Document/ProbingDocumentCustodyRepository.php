@@ -75,9 +75,9 @@ final class ProbingDocumentCustodyRepository implements DocumentCustodyRepositor
     }
 
     #[Override]
-    public function trailAfter(string $documentId, int $afterSeq, int $limit): array
+    public function trailAfter(string $organizationId, string $documentId, int $afterSeq, int $limit): array
     {
-        return $this->inner->trailAfter($documentId, $afterSeq, $limit);
+        return $this->inner->trailAfter($organizationId, $documentId, $afterSeq, $limit);
     }
 
     #[Override]

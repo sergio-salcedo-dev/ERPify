@@ -74,7 +74,7 @@ final class InMemoryDocumentCustodyRepository implements DocumentCustodyReposito
     }
 
     #[Override]
-    public function trailAfter(string $documentId, int $afterSeq, int $limit): array
+    public function trailAfter(string $organizationId, string $documentId, int $afterSeq, int $limit): array
     {
         $this->calls[] = 'trail-after';
 

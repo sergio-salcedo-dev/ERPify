@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Domain\Erasure\DerivativeReleaseBacklog;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * The derivative sweeps' reads, on the sweep connection because an image store shared by every organization is compared
@@ -23,6 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final readonly class DbalDerivativeReleaseBacklog implements DerivativeReleaseBacklog
 {
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
     ) {
     }

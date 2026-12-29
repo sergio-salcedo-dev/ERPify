@@ -31,9 +31,9 @@ final class DocumentRepositoryThatFailsToReRead implements DocumentRepository
     }
 
     #[Override]
-    public function lockForUpdate(string $id): Document
+    public function lockForUpdate(string $organizationId, string $id): Document
     {
-        return $this->inner->lockForUpdate($id);
+        return $this->inner->lockForUpdate($organizationId, $id);
     }
 
     #[Override]
@@ -43,42 +43,30 @@ final class DocumentRepositoryThatFailsToReRead implements DocumentRepository
     }
 
     #[Override]
-    public function findById(string $id): ?Document
+    public function findById(string $organizationId, string $id): ?Document
     {
         if (++$this->lookups > 1) {
             throw new RuntimeException('the database went away');
         }
 
-        return $this->inner->findById($id);
+        return $this->inner->findById($organizationId, $id);
     }
 
     #[Override]
-    public function findByIdempotencyKeyHash(string $keyHash): ?Document
+    public function findByIdempotencyKeyHash(string $organizationId, string $keyHash): ?Document
     {
-        return $this->inner->findByIdempotencyKeyHash($keyHash);
+        return $this->inner->findByIdempotencyKeyHash($organizationId, $keyHash);
     }
 
     #[Override]
-    public function existsForScope(string $scopeId): bool
+    public function existsForScope(string $organizationId, string $scopeId): bool
     {
-        return $this->inner->existsForScope($scopeId);
+        return $this->inner->existsForScope($organizationId, $scopeId);
     }
 
     #[Override]
-    public function findIdByScope(string $scopeId): ?string
+    public function markPromoted(string $organizationId, string $id): bool
     {
-        return $this->inner->findIdByScope($scopeId);
-    }
-
-    #[Override]
-    public function markPromoted(string $id): bool
-    {
-        return $this->inner->markPromoted($id);
-    }
-
-    #[Override]
-    public function awaitingPromotion(int $olderThanSeconds, int $limit, ?string $afterId = null): array
-    {
-        return $this->inner->awaitingPromotion($olderThanSeconds, $limit, $afterId);
+        return $this->inner->markPromoted($organizationId, $id);
     }
 }

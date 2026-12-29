@@ -29,13 +29,13 @@ final class InMemoryDocumentListing implements DocumentListingRepository
     }
 
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
         throw new LogicException('The evidence seam never searches.');
     }
 
     #[Override]
-    public function find(string $id): ?DocumentListRow
+    public function find(string $organizationId, string $id): ?DocumentListRow
     {
         throw new LogicException('The evidence seam reads in batches.');
     }
@@ -44,7 +44,7 @@ final class InMemoryDocumentListing implements DocumentListingRepository
      * @return DocumentListRow[]
      */
     #[Override]
-    public function findMany(array $ids): array
+    public function findMany(string $organizationId, array $ids): array
     {
         ++$this->findManyCalls;
 

@@ -20,6 +20,7 @@ use Erpify\Documents\Document\Application\Upload\SweepBudget;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Entity\LedgerOverrideRecord;
+use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
 use Erpify\Documents\Document\Domain\Erasure\ErasedObject;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
@@ -49,8 +50,11 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -117,6 +121,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
         OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE erasure_ledger_override');
@@ -266,7 +271,13 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $this->putObject($document['scope'], StorageArea::Final);
         $failing = (new ScriptedDocumentStorage($this->storage()))->failEveryDelete();
 
-        $done = (new DeleteErasedObjects($this->service(DocumentErasures::class), $failing, $this->logger))->run(10);
+        $done = (new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $failing,
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        ))->run(10);
 
         $this->assertSame(0, $done);
         $this->assertTrue($this->storage()->has(StorageArea::Final, $document['scope']), 'the object is still there');
@@ -279,12 +290,12 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
     {
         $document = $this->plantErasedDocument(erasedSecondsAgo: ErasureLimits::OBJECT_ALARM_SECONDS + 60);
         $erasures = $this->service(DocumentErasures::class);
-        $erasures->markObjectDeleted($document['id']);
+        $erasures->markObjectDeleted(FixedTenantContext::ORGANIZATION_ID, $document['id']);
 
-        $this->assertTrue($erasures->reopenObjectDeletion($document['id']));
+        $this->assertTrue($erasures->reopenObjectDeletion(FixedTenantContext::ORGANIZATION_ID, $document['id']));
         $this->assertSame(
             [],
-            $erasures->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10),
+            $this->service(DocumentErasureBacklog::class)->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10),
             'a restore does not make an old erasure overdue at once',
         );
 
@@ -293,7 +304,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
             . 'WHERE id = CAST(:id AS UUID)',
             ['id' => $document['id'], 'age' => ErasureLimits::OBJECT_ALARM_SECONDS + 60],
         );
-        $this->assertSame([$document['id']], $erasures->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10));
+        $this->assertSame([$document['id']], $this->service(DocumentErasureBacklog::class)->objectsOverdue(ErasureLimits::OBJECT_ALARM_SECONDS, 10));
     }
 
     #[Test]
@@ -303,7 +314,13 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $this->putObject($document['scope'], StorageArea::Final);
         $failing = (new ScriptedDocumentStorage($this->storage()))->failEveryDelete();
 
-        (new DeleteErasedObjects($this->service(DocumentErasures::class), $failing, $this->logger))->run(10);
+        (new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $failing,
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        ))->run(10);
 
         $this->assertFalse($this->log->hasRecordThatContains('older than the bound', Level::Error));
     }
@@ -557,7 +574,13 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $storage = new ScriptedDocumentStorage($this->storage());
         $storage->failDeleteFor($firstStuck['scope'])->failDeleteFor($secondStuck['scope']);
 
-        $done = (new DeleteErasedObjects($this->service(DocumentErasures::class), $storage, $this->logger))->run(2);
+        $done = (new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $storage,
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        ))->run(2);
 
         $this->assertSame(1, $done, 'the row behind the two stuck ones was reached through the cursor');
         $this->assertSame(
@@ -575,7 +598,13 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $this->putObject($document['scope'], StorageArea::Final);
         $retaining = new RetainingDocumentStorage($this->storage());
 
-        $done = (new DeleteErasedObjects($this->service(DocumentErasures::class), $retaining, $this->logger))->run(10);
+        $done = (new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $retaining,
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        ))->run(10);
 
         $this->assertSame(0, $done);
         $this->assertNull($this->connection()->fetchOne(
@@ -592,10 +621,16 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         }
 
         $failing = (new ScriptedDocumentStorage($this->storage()))->failEveryDelete();
-        $done = (new DeleteErasedObjects($this->service(DocumentErasures::class), $failing, $this->logger))->run(50);
+        $done = (new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $failing,
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        ))->run(50);
 
         $this->assertSame(0, $done);
-        $this->assertTrue($this->log->hasRecordThatContains('stopped after consecutive failures', Level::Error));
+        $this->assertTrue($this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error));
         $this->assertCount(
             SweepBudget::MAX_CONSECUTIVE_FAILURES,
             \array_filter(
@@ -629,6 +664,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $handler = new CompleteInterruptedErasuresHandler(
             $this->service(ErasureLedger::class),
             $this->service(ErasureProgress::class),
+            $this->service(DocumentErasureBacklog::class),
             $this->faultingReplay(),
             $this->service(ErasureOverrideSwitch::class),
             $this->logger,
@@ -641,7 +677,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
             static fn (LogRecord $record): bool => \str_contains($record->message, 'could not be completed'),
         );
         $this->assertCount(SweepBudget::MAX_CONSECUTIVE_FAILURES, $failures, 'the scopes behind it were not tried');
-        $this->assertTrue($this->log->hasRecordThatContains('stopped after consecutive failures', Level::Error));
+        $this->assertTrue($this->log->hasRecordThatContains('set organizations aside after consecutive failures', Level::Error));
         $this->assertSame(0, $this->rowsWhere("state = 'erased'"), 'a fault rolled each erasure back');
     }
 
@@ -722,9 +758,11 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
                 $this->service(AppendCustody::class),
                 new DestroyFaultingKeystore($this->service(Keystore::class)),
                 $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
             ),
-            $this->service(DocumentRepository::class),
+            $this->service(DocumentErasureBacklog::class),
             $this->storage(),
+            $this->service(OrganizationScope::class),
         );
     }
 
@@ -738,6 +776,7 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         return new CompleteInterruptedErasuresHandler(
             $this->service(ErasureLedger::class),
             $this->service(ErasureProgress::class),
+            $this->service(DocumentErasureBacklog::class),
             $this->service(ReplayErasure::class),
             $this->service(ErasureOverrideSwitch::class),
             $this->logger,
@@ -751,7 +790,13 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
 
     private function objectSweep(): DeleteErasedObjects
     {
-        return new DeleteErasedObjects($this->service(DocumentErasures::class), $this->storage(), $this->logger);
+        return new DeleteErasedObjects(
+            $this->service(DocumentErasures::class),
+            $this->service(DocumentErasureBacklog::class),
+            $this->storage(),
+            $this->service(OrganizationScope::class),
+            $this->logger,
+        );
     }
 
     private function command(string $name): CommandTester
@@ -778,10 +823,11 @@ final class ErasureSweepsFunctionalTest extends KernelTestCase
         $document = $this->plantNamedDocument(null, DocumentState::Erased);
         $this->scopes[] = $document['scope'];
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, reason, created_at) '
-            . 'VALUES (:id, :document, 1, :event, :actor, :reason, NOW() - make_interval(secs => :age))',
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, reason, created_at) '
+            . 'VALUES (:id, :organization, :document, 1, :event, :actor, :reason, NOW() - make_interval(secs => :age))',
             [
                 'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
                 'document' => $document['id'],
                 'event' => 'erased',
                 'actor' => Uuid::generate(),

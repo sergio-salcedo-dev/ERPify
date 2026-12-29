@@ -16,6 +16,8 @@ use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * Evidence ingest steps: closing the switch for one scenario, filing a document in a given state, and observing
@@ -56,17 +58,17 @@ final class DocumentsIngestContext extends AbstractContext implements Context
     {
         $scope = Uuid::generate();
 
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW()) ON CONFLICT DO NOTHING',
-            ['id' => $id],
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
             . 'created_at, updated_at) '
-            . 'VALUES (:id, :scope, :id, :uploader, :state, :digest, 5, NOW(), NOW(), NOW())',
+            . 'VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, NOW(), NOW(), NOW())',
             [
                 'id' => $id,
-                'scope' => $scope,
+                'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => $scope,
                 'uploader' => Uuid::generate(),
                 'state' => $state,
                 'digest' => \hash('sha256', $id),
@@ -85,7 +87,7 @@ final class DocumentsIngestContext extends AbstractContext implements Context
     public function noExpiredUploadHasAStagedObjectLeft(): void
     {
         /** @var list<string> $scopes */
-        $scopes = $this->entityManager->getConnection()->fetchFirstColumn(
+        $scopes = OwnerConnection::beside($this->entityManager->getConnection())->fetchFirstColumn(
             "SELECT scope_id FROM upload_intent WHERE state = 'expired'",
         );
 
@@ -100,7 +102,7 @@ final class DocumentsIngestContext extends AbstractContext implements Context
     public function theUploadReaperRuns(): void
     {
         /** @var list<array{id: string, scope_id: string}> $rows */
-        $rows = $this->entityManager->getConnection()->fetchAllAssociative('SELECT id, scope_id FROM upload_intent');
+        $rows = OwnerConnection::beside($this->entityManager->getConnection())->fetchAllAssociative('SELECT id, scope_id FROM upload_intent');
         $this->beforeReaping = \array_column($rows, 'scope_id', 'id');
 
         $this->reaper->reap(500);
@@ -109,7 +111,7 @@ final class DocumentsIngestContext extends AbstractContext implements Context
     #[Then('the scope of every reaped upload is tombstoned as an aborted upload')]
     public function theScopeOfEveryReapedUploadIsTombstonedAsAnAbortedUpload(): void
     {
-        $connection = $this->entityManager->getConnection();
+        $connection = OwnerConnection::beside($this->entityManager->getConnection());
         $reaped = 0;
 
         foreach ($this->beforeReaping as $intent => $scope) {

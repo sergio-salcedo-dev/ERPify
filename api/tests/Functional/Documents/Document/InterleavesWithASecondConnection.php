@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Documents\Document;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Throwable;
 
 /**
@@ -24,7 +25,7 @@ trait InterleavesWithASecondConnection
      */
     private function waits(callable $operation): bool
     {
-        $this->intentConnection()->executeStatement("SET lock_timeout = '200ms'");
+        $this->intentApplication()->executeStatement("SET lock_timeout = '200ms'");
 
         try {
             $operation();
@@ -44,7 +45,7 @@ trait InterleavesWithASecondConnection
 
             throw $throwable;
         } finally {
-            $this->intentConnection()->executeStatement('SET lock_timeout = 0');
+            $this->intentApplication()->executeStatement('SET lock_timeout = 0');
         }
     }
 
@@ -52,14 +53,14 @@ trait InterleavesWithASecondConnection
     {
         $id = Uuid::generate();
         $connection->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW()) ON CONFLICT DO NOTHING',
-            ['id' => $id],
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) ON CONFLICT DO NOTHING',
+            ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         $connection->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, next_scan_at, '
             . 'created_at, updated_at) '
-            . "VALUES (:id, :scope, :id, :uploader, 'received', :digest, 10, NOW(), NOW(), NOW())",
-            ['id' => $id, 'scope' => $scopeId, 'uploader' => Uuid::generate(), 'digest' => \hash('sha256', $id)],
+            . "VALUES (:id, :organization, :scope, :id, :uploader, 'received', :digest, 10, NOW(), NOW(), NOW())",
+            ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => $scopeId, 'uploader' => Uuid::generate(), 'digest' => \hash('sha256', $id)],
         );
 
         return $id;
@@ -78,6 +79,6 @@ trait InterleavesWithASecondConnection
 
         $this->holder?->close();
         $this->holder = null;
-        $this->intentConnection()->executeStatement('SET lock_timeout = 0');
+        $this->intentApplication()->executeStatement('SET lock_timeout = 0');
     }
 }

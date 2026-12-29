@@ -15,13 +15,17 @@ use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
 use Erpify\Documents\Document\Application\Scanning\WriteCallbackStream;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\ScanClaim;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentScanLeases;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use LogicException;
 use Monolog\Handler\TestHandler;
@@ -61,6 +65,7 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         $this->emptyDocumentTables();
         $this->log = new TestHandler();
@@ -99,9 +104,10 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
         $second = $this->fileScannableDocument('second');
         $leases = $this->faulting('markStreaming');
         $sweep = new ScanDueDocuments(
-            $leases,
+            $this->service(DocumentScanBacklog::class),
             new FakeMalwareScanner(),
             $this->scanDocumentOver($leases),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
 
@@ -154,13 +160,15 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     public function theExpirySweepLogsALeaseItCouldNotTakeBackAndLeavesTheRowForTheNextTick(): void
     {
         $id = $this->fileScannableDocument('lapsed during an outage of the database');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id));
         $this->lapseTheLease($id);
         $expiry = new ExpireScanLeases(
             $this->faulting('returnToReceived'),
+            $this->service(DocumentScanBacklog::class),
             new ProbeOnlyScanner(true),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
 
@@ -181,8 +189,10 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
         );
         $sweep = new SweepCappedDocuments(
             $this->faulting('failCapped'),
+            $this->service(DocumentScanBacklog::class),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
 
@@ -197,20 +207,26 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('no such verdict');
         $leases = $this->service(DocumentScanLeases::class);
-        $this->assertInstanceOf(ScanClaim::class, $leases->claim($id));
+        $this->assertInstanceOf(ScanClaim::class, $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id));
 
         $this->expectException(InvalidArgumentException::class);
 
-        $leases->settle($id, 1, DocumentState::Erased);
+        $leases->settle(FixedTenantContext::ORGANIZATION_ID, $id, 1, DocumentState::Erased);
     }
 
     #[Test]
     public function aSessionWhoseHeartbeatFaultsStopsTheWaitAndKeepsTheFaultForTheCaller(): void
     {
         $id = $this->fileScannableDocument('waiting');
-        $claim = $this->service(DocumentScanLeases::class)->claim($id);
+        $claim = $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $session = new ScanSession($this->faulting('heartbeat'), $id, $claim->epoch, 0);
+        $session = new ScanSession(
+            $this->faulting('heartbeat'),
+            FixedTenantContext::ORGANIZATION_ID,
+            $id,
+            $claim->epoch,
+            0,
+        );
 
         $this->assertFalse($session->keepAlive());
 
@@ -222,9 +238,14 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     public function aSessionWhoseMarkFaultsRefusesTheWriteAndKeepsTheFault(): void
     {
         $id = $this->fileScannableDocument('streaming');
-        $claim = $this->service(DocumentScanLeases::class)->claim($id);
+        $claim = $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $session = new ScanSession($this->faulting('markStreaming'), $id, $claim->epoch);
+        $session = new ScanSession(
+            $this->faulting('markStreaming'),
+            FixedTenantContext::ORGANIZATION_ID,
+            $id,
+            $claim->epoch,
+        );
         $sink = $this->acceptingSink();
 
         $this->assertFalse($session->accept($sink, 'a'));
@@ -238,9 +259,14 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     public function aSessionWhoseClaimWasSupersededIsLostAtTheFirstWriteAndStaysLost(): void
     {
         $id = $this->fileScannableDocument('superseded');
-        $claim = $this->service(DocumentScanLeases::class)->claim($id);
+        $claim = $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $session = new ScanSession($this->service(DocumentScanLeases::class), $id, $claim->epoch + 1);
+        $session = new ScanSession(
+            $this->service(DocumentScanLeases::class),
+            FixedTenantContext::ORGANIZATION_ID,
+            $id,
+            $claim->epoch + 1,
+        );
         $sink = $this->acceptingSink();
 
         $this->assertFalse($session->accept($sink, 'a'));
@@ -255,9 +281,9 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('taken over');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $session = new ScanSession($leases, $id, $claim->epoch, 0);
+        $session = new ScanSession($leases, FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, 0);
         $sink = $this->acceptingSink();
 
         $this->assertTrue($session->accept($sink, 'a'));
@@ -277,9 +303,9 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('refused');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $session = new ScanSession($leases, $id, $claim->epoch);
+        $session = new ScanSession($leases, FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch);
         $sink = WriteCallbackStream::open(static fn (): bool => false);
 
         $this->assertFalse($session->accept($sink, 'a'));
@@ -317,6 +343,7 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
             new FakeMalwareScanner(),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
             new Logger('observability', [$this->log]),
         );
     }

@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * The upload sweeps' reads, on the sweep connection because the staging area is one for every organization: an object
@@ -22,6 +23,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final readonly class DbalUploadBacklog implements UploadBacklog
 {
     public function __construct(
+        #[Target('sweep')]
         private Connection $sweepConnection,
     ) {
     }

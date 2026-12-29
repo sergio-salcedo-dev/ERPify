@@ -46,7 +46,7 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     {
         $keyHash = $intent->keyHash();
 
-        if (null !== $keyHash && $this->findByKeyHash($keyHash) instanceof UploadIntent) {
+        if (null !== $keyHash && $this->findByKeyHash($intent->organizationId(), $keyHash) instanceof UploadIntent) {
             return false;
         }
 
@@ -56,10 +56,10 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function findByKeyHash(string $keyHash): ?UploadIntent
+    public function findByKeyHash(string $organizationId, string $keyHash): ?UploadIntent
     {
         foreach ($this->intents as $intent) {
-            if ($intent->keyHash() === $keyHash) {
+            if ($intent->organizationId() === $organizationId && $intent->keyHash() === $keyHash) {
                 return $intent;
             }
         }
@@ -68,9 +68,11 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function lockForUpdate(string $id): ?UploadIntent
+    public function lockForUpdate(string $organizationId, string $id): ?UploadIntent
     {
-        return $this->intents[$id] ?? null;
+        $intent = $this->intents[$id] ?? null;
+
+        return $intent?->organizationId() === $organizationId ? $intent : null;
     }
 
     #[Override]
@@ -96,7 +98,7 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function countLiveStreamingFor(string $actorId, DateTimeImmutable $now): int
+    public function countLiveStreamingFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
     {
         return 0;
     }
@@ -108,39 +110,21 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function countLiveDeclaredFor(string $actorId, DateTimeImmutable $now): int
+    public function countLiveDeclaredFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
     {
         return 0;
     }
 
     #[Override]
-    public function reapCandidates(int $limit, ?string $afterId = null): array
-    {
-        $ids = \array_map(strval(...), \array_keys($this->intents));
-        \sort($ids);
-
-        return \array_slice(\array_values(\array_filter(
-            $ids,
-            static fn (string $id): bool => null === $afterId || \strcmp($id, $afterId) > 0,
-        )), 0, $limit);
-    }
-
-    #[Override]
-    public function deleteCommittedBefore(DateTimeImmutable $cutoff, int $limit): int
+    public function deleteCommittedAmong(string $organizationId, array $ids, DateTimeImmutable $cutoff): int
     {
         return 0;
     }
 
     #[Override]
-    public function lockByScope(string $scopeId): void
+    public function lockByScope(string $organizationId, string $scopeId): void
     {
         $this->journal?->append('lock-intent-by-scope');
-    }
-
-    #[Override]
-    public function hasLiveIntentForScope(string $scopeId): bool
-    {
-        return false;
     }
 
     #[Override]

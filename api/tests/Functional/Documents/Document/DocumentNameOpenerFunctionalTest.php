@@ -36,6 +36,7 @@ final class DocumentNameOpenerFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
     }
 

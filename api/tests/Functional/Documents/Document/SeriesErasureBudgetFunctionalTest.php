@@ -17,6 +17,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Erasure\SlowClosingVersionSlots;
@@ -50,6 +51,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
@@ -169,6 +171,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
             $this->service(DocumentSeriesRepository::class),
             new SlowClosingVersionSlots($this->service(DocumentVersionSlots::class), $seconds),
             $this->service(Clock::class),
+            $this->service(TenantContext::class),
         );
     }
 
