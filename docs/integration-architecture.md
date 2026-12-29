@@ -74,7 +74,12 @@ deliberate future deployment feature (`SameSite=None` cookie + hub CORS with
 credentials), not a config tweak.
 
 The `authorize` answer names the topics to open, already in the session's organization; the PWA composes none itself. An answer without
-them, which an API one release behind gives, leaves the page on its reads: no stream, a line in telemetry, another try later.
+them, which an API one release behind gives, is said in telemetry every time. A page with no stream stays on its reads and asks again later;
+one that is renewing its cookie keeps the stream it has.
+
+The hub admits no stream without a cookie, except in development, where hot reload needs it. `EventSource` never retries a refusal, so the PWA
+authorizes and opens the stream again itself: at once the first time, then no sooner than 30 seconds after the last. Whenever a stream opens
+after a gap the page refetches, once the stream is open, so nothing published in between is lost.
 
 ## Authentication / authorization flow
 

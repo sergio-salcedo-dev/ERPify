@@ -177,7 +177,10 @@ The hub knows nothing of organizations and asks this application nothing: it han
 - **One cookie for every feed the caller may read.** A browser holds one, and an open stream shows it again when it reconnects: a cookie for each feed would take the other's topics away. *Discarded:* reading the old cookie to add to it, which carries a grant past the authorization that gave it.
 - **The API tells the client its topics.** *Discarded:* giving the client the organization to compose them with, which is two places that know the shape.
 
-What an organization receives is asked of a real hub by `RealtimeIsolationAtTheHubTest`. A cookie already issued goes on working for up to 15 minutes after the right to it ends (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
+- **No stream without a cookie**, except in development, where hot reload publishes in public. An anonymous stream could receive nothing of an organization, but it let anybody write into the hub's log, and it left a page whose cookie was late on a stream that said nothing and raised no error. A refusal is an error the page acts on. *Discarded:* keeping anonymous streams because only private updates are published, which leaves one mistaken update enough to reach everybody.
+- **A limit of streams for one cookie and in all, and none for one address.** *Discarded:* the last, since an office shares one address.
+
+What an organization receives is asked of a real hub by `RealtimeIsolationAtTheHubTest`. The answer that ends or changes a session takes the cookie with it; one held by a browser that asks nothing more goes on working for up to 15 minutes (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
 ## Consequences
 

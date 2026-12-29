@@ -34,7 +34,7 @@ Defaults for local files live in [`api/.env`](../api/.env) and [`api/.env.exampl
 Each realtime-enabled aggregate names its topics and has an authorize endpoint. A topic always carries its organization, because the hub knows nothing of organizations: [`RealtimeTopic`](../api/src/Shared/Realtime/Domain/RealtimeTopic.php) is the only way to spell one. Using banks as the example (bank accounts mirror it):
 
 1. On a write, Symfony publishes a domain event to the aggregate topic (e.g. `urn:erpify:org:<organization id>:backoffice:banks`), private and for the organization the event names, with the publisher JWT.
-2. The PWA calls the resource's `GET .../realtime/authorize` endpoint (`credentials: "include"`), which answers the topics of that feed in the session's organization and sets the `mercureAuthorization` subscriber cookie. The browser holds one such cookie, so it names the topics of every feed the caller may read, whichever endpoint issued it.
+2. The PWA calls the resource's `GET .../realtime/authorize` endpoint (`credentials: "same-origin"`), which answers the topics of that feed in the session's organization and sets the `mercureAuthorization` subscriber cookie. The browser holds one such cookie, so it names the topics of every feed the caller may read, whichever endpoint issued it.
 3. With the topics it was answered, the PWA opens `EventSource(MERCURE_PUBLIC_URL + ?topic=..., { withCredentials: true })` — the browser adapter is `BrowserMercureSubscriber` in the PWA.
 4. The hub streams the event to the subscribers whose cookie names the topic, whatever they asked for.
 
@@ -67,4 +67,4 @@ The PWA and the hub are same-origin behind FrankenPHP, so no Mercure-specific CO
 
 ## Security note
 
-The default Caddyfile enables **anonymous** Mercure subscribers for simpler local development. Tighten this for production (JWT-only subscribers); see the production doc and [Symfony authorization](https://symfony.com/doc/current/mercure.html#authorization).
+The Caddyfile admits no subscriber without a cookie. `compose.dev.yaml` adds `anonymous`, because the page FrankenPHP's hot reload refreshes holds none; `RealtimeOwnershipGateTest` keeps it out of every other stack.

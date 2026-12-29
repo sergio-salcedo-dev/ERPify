@@ -201,8 +201,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
   the active membership; `POST /api/v1/sessions/switch-organization` mints a new session row and is classified
   in `api/.credential-proof-policy`.
 - Sign-in with several memberships resolves deterministically (last used, else a chooser).
-- Switching organization ends the realtime cookie of the one left (`RealtimeSubscription::end()`), and so does removing a membership
-  in the browser that asks for it. An open stream of the organization left ends within 15 minutes unless the client closes it:
+- Switching organization ends the realtime cookie of the one left. `RealtimeCookieListener` does it when the session id changes, and
+  so for a request refused because its membership ended; an act that keeps the session id calls `RealtimeSubscription::end()` itself. An open stream of the organization left ends within 15 minutes unless the client closes it:
   mt-13 closes it.
 - User administration is split into membership acts and identity acts as specified under the checkpoint;
   `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.

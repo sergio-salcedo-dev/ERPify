@@ -33,7 +33,11 @@ persistence or of an aggregate boundary came up. No migration.
 5. The Mercure subscription API is off. Nothing used it.
 6. The routes answer 200 with their topics, by name, `{id}` left for the client to fill in. Discarded: a topic for each record asked for, which costs a request on
    every page; the organization's id in `/me` for the client to compose with, which is two places that know the shape.
-7. Sign-in and a refused session clear the cookie, as sign-out does.
+7. One listener, `RealtimeCookieListener`, takes the cookie away with any answer that changes or ends the session the browser came with.
+   Discarded: a call in each controller and gate, where the next one forgets it.
+8. The hub admits no stream without a cookie outside development, and holds 1000 streams in all and 50 for one cookie. The client authorizes and
+   opens again a stream the hub refuses. Discarded: anonymous streams, harmless only while every update is private; a limit for one address.
+9. An authorize route hands its own feed to `RealtimeSubscription`, which answers its topics: a feed the cookie does not name cannot be written.
 
 ## The ten questions
 
@@ -47,15 +51,16 @@ persistence or of an aggregate boundary came up. No migration.
    | A's topics; A's and B's together; `*`; `{+x}`; `urn:erpify:org:{o}:…` | A's |
    | B's topics; `%7B…%7D`; B's twice encoded; A's in upper case; the topics without organization | nothing |
    | no `topic` | 400 |
-   | B's topics or `*`, with no cookie | nothing |
+   | B's topics or `*`, with no cookie | 401 |
 
    The one other `*` was the application's own token, which decision 4 narrows. A token that publishes outside an organization gets 403.
 3. **History.** The hub keeps its last 10000 updates and replays them through the same check: `earliest` with A's cookie returns A's, and
-   nothing with none. Another organization's traffic can push an update out of the window; the client refetches on every reopen. The
+   401 with none. Another organization's traffic can push an update out of the window; the client refetches on every reopen. The
    subscription API answered 403 to A's cookie and 401 to nobody; it is off, and answers 404.
 4. **What the cookie outlives.** It lives 900 s, and so does its token. An open stream ends at the token's expiry or at the hub's write limit (600 s),
-   whichever is first, so nothing is received later than 15 minutes after the last authorization. Closed here: sign-in and a refused session clear it.
-   Left, in §7: a role or a membership removed, and a session revoked from another browser, for up to those 15 minutes. mt-12's switch: its acceptance.
+   whichever is first, so nothing is received later than 15 minutes after the last authorization. Closed here: a sign-in, a sign-out, a
+   sign-in withheld at the second step, and the first request of a session revoked, or of an identity whose roles, status, password or address changed, or erased.
+   Left, in §7: a browser that asks nothing more, or a cookie kept on purpose, for up to those 15 minutes, the retained history included. mt-12's switch: its acceptance.
 5. **Two routes, one cookie: a real defect.** The second replaced the first's topics, and a stream that reconnected went silent without an error. Decision 3.
 6. **Publisher.** The organization is the event's; the payload's count and logo are read inside `OrganizationScope::within()` for it. An event that names none
    never reaches the handler: the bus sends it to `failed` and says why (mt-4).
@@ -63,7 +68,8 @@ persistence or of an aggregate boundary came up. No migration.
    the stream reopens (at most every 10 minutes); it never throws. A new page against an old API finds no topics: it says so in telemetry, opens no stream and
    asks again after the re-arm delay. A page open for days re-authorizes on each reconnect, and reopens its stream when the topics changed.
 8. **Rolling deploy.** The previous worker publishes on the old topics, privately. No new cookie names them, and nobody without a cookie receives a private update.
-   An old cookie dies in 15 minutes, and there is one organization until mt-11.
+   An old cookie dies in 15 minutes, and there is one organization until mt-11. An open page of the previous release is live again once reloaded
+   (`docs/deployment-guide.md`); accepted by the director, there is no live deployment.
 9. **Everything else that publishes.** Only the two handlers. FrankenPHP's hot reload has a topic of its own, public, in dev alone. `RealtimeOwnershipGateTest` refuses the
    Mercure library, `mercure_publish()` and a literal `urn:erpify:` outside `Shared/Realtime`.
 10. **The hub's log** now holds an organization's id beside the record's. It names a company. §7 and `CLAUDE.md` say so.
@@ -79,7 +85,9 @@ persistence or of an aggregate boundary came up. No migration.
 | A receives nothing when B's bank changes, at the hub | `RealtimeIsolationAtTheHubTest`: the real login, route, worker and hub |
 | the application's token reaches organizations alone | `MercureHubProtocolFunctionalTest`, the hub test |
 | the next topic cannot leave its organization out | the type, `RealtimeOwnershipGateTest` |
-| sign-in and a refused session clear the cookie | `RealtimeCookieEndsWithTheSessionFunctionalTest` |
+| the cookie ends with the session | `RealtimeCookieEndsWithTheSessionFunctionalTest`, `RealtimeCookieListenerTest` |
+| no stream without a cookie, in production | the hub test, `RealtimeOwnershipGateTest` over the merged compose files |
+| a refused, late or replaced stream comes back, and refetches once open | `useMercureRealtime.test.ts`, `BrowserMercureSubscriber.test.ts` |
 | the client uses what the API returns, and survives an answer without topics | `useMercureRealtime.test.ts`, `bankRealtime.test.ts`, `bankAccountRealtime.test.ts` |
 | `make pwa.quality` green | Verification |
 
@@ -97,8 +105,10 @@ persistence or of an aggregate boundary came up. No migration.
 | the event's organization, for another | the hub test, the handler's |
 | `within()` around the payload | `RefreshRealtimeCountsItsOrganizationFunctionalTest` |
 | the refusal to publish on a template | `MercureRealtimePublisherTest` |
-| the clearing at sign-in, at sign-out, at a refused session; or limited to a refused session | `RealtimeCookieEndsWithTheSessionFunctionalTest`, each |
-| the subscription API off | the hub test |
+| each of the three methods of the cookie's listener | `RealtimeCookieEndsWithTheSessionFunctionalTest`, `RealtimeCookieListenerTest` |
+| the subscription API off; anonymous streams back; compatibility 7 for 8 | the hub test, each |
+| the refetch on open, the pause, the retry after a transient failure, the report of no topics, the closed source told apart, the id with no place, the lower case of the id in both pages | the client's unit tests, each |
+| an update of the previous release's contract at the mocked route (204) | the Playwright shard, in CI |
 | the library or a literal topic outside `Shared/Realtime` | `RealtimeOwnershipGateTest` |
 
 The listener of a refused session was first registered after the error responder, which ends the event, and did nothing: its test
@@ -113,8 +123,7 @@ deploy: the old worker's publish is reproduced at the hub, the old image was not
 
 - Up to 15 minutes of updates after a right ends in another browser: `PRODUCTION_SECURITY_CHECKLIST.md` §7, pending the owner's acceptance.
 - The hub logs an organization's id: §7, the existing entry.
-- A stream that reconnects before its new cookie arrives is anonymous, and silent until it closes (at most 10 minutes), when the page
-  refetches. It was so before; sign-in and a password change now clear the cookie, so a second tab can meet it once more.
+- One signed-in person can use up the hub's 1000 streams with many cookies. It costs others their live updates, never data.
 
 ## Verification
 
@@ -133,4 +142,5 @@ Not run locally: Playwright, the production image.
 
 ## Where the review layers ran
 
-Pending: blind, edge case, acceptance and the adversarial pass run outside this branch, over the open pull request.
+Blind, edge case, acceptance and the adversarial pass ran over pull request #1475 at `e6201320`, outside this branch. None found a way for one
+organization to hear another. Their 17 findings are applied in the same pull request.

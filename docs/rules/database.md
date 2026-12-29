@@ -373,6 +373,8 @@ carries `organization_id` and every query names it. Decisions:
    context: a delivery or a rebuild has no request behind it. A use case that publishes for several aggregates does it in
    ascending aggregate id: the append locks each stream until the transaction ends, and two of them taking the same
    streams in opposite orders deadlock.
+   **Realtime:** name the topics as `RealtimeTopic`s, publish with `RealtimePublisher` for the event's organization, and tag a
+   `RealtimeFeed` with the permission that reads them: the authorize route passes its feed to `RealtimeSubscription`.
 7. **Read models** carry the organization in their key, with its foreign key like any other owned table, and answer zero,
    not an error, for one with no row. The log outlives the organization, so whatever deletes one has to leave a rebuild
    able to run.
