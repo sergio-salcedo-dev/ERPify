@@ -38,8 +38,9 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
     }
 
     /**
-     * Only a row read from here is saved, so it is already managed and the write is the flush alone. A row that is not managed (cleared, detached by {@see remove()}, or never read)
-     * would be flushed as nothing, losing its backoff in silence, so it is refused instead of persisted as new.
+     * Only a row read from here is saved, so it is already managed and the write is the flush alone. A row that is not
+     * managed (cleared, detached by {@see remove()}, or never read) would be flushed as nothing, losing its backoff in
+     * silence, so it is refused instead of persisted as new.
      */
     #[Override]
     public function save(OwedAdministratorAlert $alert): void

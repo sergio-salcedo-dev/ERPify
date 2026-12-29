@@ -31,7 +31,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * be told, and when its subject is erased.
  *
  * No `updated_at`: the instants the row holds say when what moves in it did. No domain event, for the reason
- * {@see TotpFactor} records none: an event would put a person's id into `event_store` for no reader. No foreign key to `identity_user`, like every person reference in this schema.
+ * {@see TotpFactor} records none: an event would put a person's id into `event_store` for no reader. No foreign key to
+ * `identity_user`, like every person reference in this schema.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the accessors of one snapshot
  */
@@ -130,8 +131,8 @@ final class OwedAdministratorAlert
     }
 
     /**
-     * Adds lockouts to an alert that has reached nobody yet, so an outage of days is one mail and not one for each wait.
-     * It has been owed since the first of them, so {@see $createdAt} stays.
+     * Adds lockouts to an alert that has reached nobody yet, so an outage of days is one mail and not one for each
+     * wait. It has been owed since the first of them, so {@see $createdAt} stays.
      */
     public function fold(OwedLockouts $lockouts): void
     {

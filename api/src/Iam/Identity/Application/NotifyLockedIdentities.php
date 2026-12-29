@@ -39,7 +39,7 @@ use SensitiveParameter;
  * orchestration and its audit projection are separate concerns with separate failure shapes, and folding both
  * into one class pushed it past the object-coupling threshold.
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the read model, the row, the mail and its evidence, under one budget
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep of one notice and its evidence
  */
 final readonly class NotifyLockedIdentities
 {
@@ -108,9 +108,9 @@ final readonly class NotifyLockedIdentities
      * **A GDPR erasure racing this method writes no row naming its subject.** An erasure deleting this identity
      * while the mail is in flight leaves no row to stamp. What keeps the notice's audit row from then naming the
      * erased subject is not here but in {@see RecordLockoutNoticeAuditBestEffort}, which writes under the subject's
-     * `identity_user` row lock and finds the row gone. The mail itself may still have gone out in that span — to the address of a person being
-     * erased, about a lock on their account — which is a notification, not a record, and leaves nothing behind in
-     * this application.
+     * `identity_user` row lock and finds the row gone. The mail itself may still have gone out in that span — to the
+     * address of a person being erased, about a lock on their account — which is a notification, not a record, and
+     * leaves nothing behind in this application.
      */
     private function notifyOwner(
         string $userId,
