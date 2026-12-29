@@ -91,7 +91,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - A DBAL middleware sets the organization on the connection from `TenantContext` and clears it with the
   context.
 - Policy on `bank` and `bank_count` with forced row security. G5 presence, efficacy and reset are green; the
-  reset test runs through the running Caddy on a single worker.
+  reset test runs through a FrankenPHP of its own, one worker in `prod` mode: the development stack closes the connection
+  between requests and would be green for the wrong reason.
 - Platform sweeps use a second, named connection on a bypass role; every service holding it is listed in
   `api/.tenant-bypass-allowlist` and nothing reachable from a controller is.
 - `make db.test.prepare`, `make db.test.reset` and `FixturesContext` work under the split.
@@ -107,7 +108,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   cannot name a bank, nor evidence a document, of another organization (G3 probe 4).
 - `bank-account:gdpr:erase-subject` takes `--organization`; the encryption scope is unchanged.
 - G3 owes this story no clause any more (the account routes, less what mt-3 settled, the evidence's document, mt-6's,
-  and the realtime authorization, mt-10's); policies added; plan test for the trigram and keyset indexes.
+  and the realtime authorization, mt-10's); policies added; plan test for the trigram and keyset indexes as the runtime role, because the
+  trigram operators are not leakproof and the policy is applied before them. An account goes on checking that its bank is the
+  organization's own before it is written: the foreign key alone sees every bank.
 
 ### mt-6. Documents
 
@@ -143,6 +146,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   an invitation of B, and every row the acceptance writes is B's.
 - The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
   administrator alerts go to the administrators of the locked person's organization.
+- `membership` gains its policy and loses `no policy until mt-8` in G1. A sign-in reads it before it knows the organization,
+  so that read has to be answered first: by the sweep's role it cannot be, since the server process has no credential for it.
 - `iam_session` and `iam_invitation` gain the foreign key to `organization` and an index led by it, and lose their
   `unscoped until mt-8` suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
   revoke declare `--organization`. The two organization routes read

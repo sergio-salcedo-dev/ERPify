@@ -380,7 +380,29 @@ carries `organization_id` and every query names it. Decisions:
    up inside the sign-in's transaction, so **one such row stops every sign-in**.
    `EventStoreOrganizationConstraintFunctionalTest` asks for one per aggregate type of an `OrganizationDomainEvent`. The
    column goes in `MigrationColumnDefaults::OWNER_COLUMNS`.
-9. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
+9. **Policy.** The same migration, after the column is filled, holds the table to the organization of the connection:
+
+   ```sql
+   ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;
+   ALTER TABLE <table> FORCE ROW LEVEL SECURITY;
+   CREATE POLICY <table>_organization ON <table>
+     USING (organization_id = (SELECT current_organization()))
+     WITH CHECK (organization_id = (SELECT current_organization()));
+   ```
+
+   Exactly this and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
+   subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
+   `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
+   `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
+10. **Work with no request behind it** (a projector, a rebuild, a handler that serves several organizations) wraps what it
+    does for each in `RowSecurityOrganization::actingFor($organizationId, …)`. Only a sweep that must reach every
+    organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
+11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
+    runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
+    predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan:
+    `ILIKE` and the trigram operators are not leakproof, so the policy is applied before them and an index that is not led
+    by the organization may stop being used.
+12. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
    `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
 
 `make php.lint.tenancy` asks each source of a query, joined tables included, for a comparison of **its own** column with a

@@ -68,7 +68,7 @@ api/src/
     ├── Infrastructure/ { Http, Persistence, Serializer }         # kernel adapters/helpers
     ├── Clock/          { Domain, Infrastructure }                # time port + Symfony/native adapters
     ├── Correlation/    { Application, Infrastructure }           # correlation id of the unit of work: port + request/delivery/process adapter, Messenger stamp, log processor
-    ├── Tenancy/        { Application, Infrastructure }           # organization of the unit of work: throwing port + one-slot adapter, --organization option, Messenger stamp and refusal, log processor (adr/tenancy-model.md)
+    ├── Tenancy/        { Application, Infrastructure }           # organization of the unit of work: throwing port + one-slot adapter, --organization option, Messenger stamp and refusal, log processor, DBAL middleware that keeps the organization on the connection for row-level security (adr/tenancy-model.md)
     ├── Event/          { Domain, Application, Infrastructure }   # event backbone: DomainEvent, EventBus, event store, projections
     ├── Images/         { Domain, Application, Infrastructure }   # canonicalization pipeline + byte storage (Flysystem) + Image row (a dependent one carries its origin and, for a page, `origin_part`) + the authenticated read route GET /api/v1/images/{imageId}, which never serves a dependent image; deletion is requested by the consumer, never decided here — adr/image-deletion-signal-transport.md
     ├── Mailer/         { Application, Infrastructure }           # every mail: notification port, security notices and link mails, wording from translations/mail+intl-icu.<locale>.yaml, the one message boundary

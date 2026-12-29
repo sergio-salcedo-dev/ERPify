@@ -66,6 +66,7 @@ make php.stan                       # PHPStan only — REQUIRED on every PHP fil
 make composer.update                # Safe dependency update (within composer.json ranges).
 make composer.upgrade               # Force-upgrade direct deps to latest (bumps constraints across majors).
 make db.migrate                     # Run pending Doctrine migrations.
+make db.roles                       # Provision the runtime and sweep database roles, then check what the application connects as.
 make db.diff                        # Generate migration from entity/schema diff.
 make db.status                      # Migration status.
 make db.validate                    # Validate ORM mapping against the database.
@@ -408,7 +409,8 @@ Behat is **preferred** over PHPUnit functional tests for HTTP behaviour. Do not 
 ## Known limitations / gotchas
 
 - **Always run `make` from the repo root.** Compose, target paths, and `IN_CONTAINER` detection assume it. Bare `docker compose up -d` skips composer install on cold checkouts and the `pwa.install.if-missing` guard.
-- **Prod boot requires secrets** — `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`. The prod overlay fails non-obviously if any are missing.
+- **Prod boot requires secrets** — `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD`, `DATABASE_SWEEP_PASSWORD`. The prod overlay fails non-obviously if any are missing.
+- **`make sf` is held to one organization.** It connects as `erpify_app`, so a `dbal:run-sql` over `bank` answers no rows, and a schema change is refused; `make db.shell` and `bin/as-database-owner php bin/console …` connect as the owner. A worker that loops after pulling a change to the database configuration has a stale private cache: `make docker.worker.cache.reset`.
 - **First boot is slow.** FrankenPHP's healthcheck has a 120s `start_period` because the entrypoint runs composer install (cold), waits for the DB, runs migrations, then starts the worker. Don't kill it early.
 - **Port collisions on `:80` / `:443` / `:8000`** surface as a non-obvious Compose error. Free the port or override `HTTP_PORT` / `HTTPS_PORT`.
 - **One stack per worktree, not one stack total.** `make/config.mk` derives `COMPOSE_PROJECT_NAME` from the checkout: the primary checkout keeps `erpify`; a linked worktree under `.claude/worktrees/` gets `erpify-<dir-slug>`. So each worktree's containers/networks/volumes are isolated and several stacks can run at once. Linked-worktree stacks publish host ports **ephemerally** (random free ports, not the fixed `80/443/15432/8025`) so they never collide — they are meant for `make php.*` / `make pwa.quality` / Behat (which exec into the container or use the internal network), not for browsing the UI. Browse from the primary checkout, run `make docker.info` to see a checkout's resolved project + ports, or opt a worktree run into a fixed, non-colliding port on demand — every `*_PORT` is `?=`, so a value you pass wins over the ephemeral `0`: `HTTPS_PORT=8443 make docker.up` (from inside the worktree; pick any free port ≠ main's `443`), then open `https://localhost:8443`. `HTTPS_PORT` also feeds `DEFAULT_URI` / `MERCURE_PUBLIC_URL`, so internal URLs stay consistent; set additional `*_PORT` vars (`HTTP_PORT`, `MAILPIT_UI_PORT`, `POSTGRES_PORT`, …) the same way for those surfaces. Per-worktree deterministic port offsets were deliberately **declined** — reach for this override, not new tooling. CI is unaffected (it runs in the primary checkout → `erpify`, fixed ports).

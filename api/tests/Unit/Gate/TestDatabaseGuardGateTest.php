@@ -156,7 +156,10 @@ final class TestDatabaseGuardGateTest extends TestCase
 
     private function configDeclaring(string $suffix): string
     {
-        return $this->writeConfig(\sprintf("doctrine:\n    dbal:\n        connections:\n            default:\n                dbname_suffix: %s\n", $suffix));
+        return $this->writeConfig(\sprintf(
+            "doctrine:\n    dbal:\n        connections:\n            default:\n                dbname_suffix: %s\n",
+            $suffix,
+        ));
     }
 
     private function configWithoutSuffix(): string

@@ -20,6 +20,8 @@ cp .env.prod.example .env.prod.local
 # Edit .env.prod.local — replace every CHANGE_ME value:
 #   APP_SECRET=$(openssl rand -hex 16)
 #   POSTGRES_PASSWORD=$(openssl rand -hex 24)   # hex: it goes raw into DATABASE_URL
+#   DATABASE_APP_PASSWORD=$(openssl rand -hex 24)     # a different one for each database role
+#   DATABASE_SWEEP_PASSWORD=$(openssl rand -hex 24)
 #   CADDY_MERCURE_JWT_SECRET=$(openssl rand -base64 48)
 #   AUDIT_KEK=$(openssl rand -base64 24)        # exactly 32 bytes; -hex 32 / -base64 32 are wrong
 #   DOCUMENTS_IDEMPOTENCY_SECRET=$(openssl rand -base64 48)   # its own secret, not APP_SECRET
@@ -264,6 +266,6 @@ laptop-side half of it while this stack is up.
 | Browser warns on the cert                        | Import the internal CA root (step 4); restart the browser.                                                                                                         |
 | Chrome/Chromium still says `ERR_CERT_AUTHORITY_INVALID` after `update-ca-certificates` | On Linux they use the NSS store, not the system bundle. Add the CA to `~/.pki/nssdb` with `certutil` (step 4, "Chrome / Chromium / Edge"). |
 | `erpify.local` won't resolve                     | Add the `/etc/hosts` line (step 2).                                                                                                                                |
-| php boot-loops, logs `Malformed parameter "url"` | `POSTGRES_PASSWORD` has a URL-unsafe char (`/`,`+`,`=`). Regenerate with `openssl rand -hex 24`, then `make deploy.local.down` and `docker volume rm erpify-prodlocal_database_data` so it re-inits with the new password (that volume is the rehearsal's alone — never remove `erpify_database_data`, which is dev's). |
+| php boot-loops, logs `Malformed parameter "url"` | `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD` or `DATABASE_SWEEP_PASSWORD` has a URL-unsafe char (`/`,`+`,`=`). Regenerate with `openssl rand -hex 24`, then `make deploy.local.down` and `docker volume rm erpify-prodlocal_database_data` so it re-inits with the new password (that volume is the rehearsal's alone — never remove `erpify_database_data`, which is dev's). |
 | Health stays non-200                             | `make ENV=prod docker.logs` — check `php` / `messenger_worker`.                                                                                                    |
 | A service won't boot after hardening             | It may need one more capability; add it deliberately and note why in `PRODUCTION_SECURITY_CHECKLIST.md`.                                                           |

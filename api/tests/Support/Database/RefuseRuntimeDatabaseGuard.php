@@ -123,8 +123,8 @@ final class RefuseRuntimeDatabaseGuard
 
         if (!\is_string($suffix)) {
             throw new RuntimeException(\sprintf(
-                'No `doctrine.dbal.connections.default.dbname_suffix` in %s. Without it every APP_ENV=test process resolves the '
-                . 'runtime database, and this suite would truncate it.',
+                'No `doctrine.dbal.connections.default.dbname_suffix` in %s. Without it every APP_ENV=test process '
+                . 'resolves the runtime database, and this suite would truncate it.',
                 $testDoctrineConfig,
             ));
         }

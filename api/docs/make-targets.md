@@ -27,11 +27,12 @@ All targets are ENV-aware (`ENV=dev|ci|staging|prod`) and default to `IN_CONTAIN
 ## Database (Doctrine)
 
 -   `make db.migrate` — run pending migrations.
+-   `make db.roles` — provision the runtime and sweep database roles, then check what the application connects as.
 -   `make db.diff` — generate a migration from entity/schema diff (**review before committing**).
 -   `make db.status`, `make db.validate` (ORM mapping ↔ DB).
 -   `make db.load.fixtures` — purge + load Hautelook Alice fixtures, then replay every projection over the seeded event log (`event:projection:rebuild --all`).
 -   `make db.reset` — drop → migrate → fixtures (**destructive**).
--   `make db.shell` — interactive psql.
+-   `make db.shell` — interactive psql, as the owner of the database.
 
 ## Messenger
 

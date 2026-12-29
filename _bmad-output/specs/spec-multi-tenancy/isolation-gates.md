@@ -115,16 +115,25 @@ iam:invitation:create                      => tenant-bound :: --organization :: 
 
 ## G5. Database enforcement (mt-4)
 
-- **Presence:** `pg_policies` holds a policy for every `tenant-owned` table of G1 and each has row security
-  forced; the runtime role answers `rolsuper = false` and `rolbypassrls = false` (asked of the server, since a
-  role declared in compose and a role connected are different claims).
-- **Efficacy:** through the runtime connection, `SELECT … FROM <table>` with no predicate returns only the
-  context's organization, returns zero rows with no context, and an `INSERT` stamping another organization is
-  refused. Run for every tenant-owned table from one data provider fed by G1.
-- **Reset:** two consecutive requests through the running Caddy on one worker, the second with no session,
-  prove the setting of the first is gone; the same for two consecutive messages on the worker.
-- **Blind:** the bypass connection, a database-side writer, and a policy whose expression is wrong in a way
-  the two seeded organizations do not exercise.
+As built, all three in `make php.lint.tenancy`:
+
+- **Presence** (`TenancyTablePolicyGateTest`, with G1's rules): every `tenant-owned` table G1 does not owe has row security
+  forced and exactly one policy, permissive, for every command, whose `USING` and `WITH CHECK` are the recipe's expression.
+  A line may owe the policy alone: `no policy until mt-<n>: <reason>`. The role is asked of the server at every boot
+  (`database:roles:assert`) and in `RowSecurityEfficacyGateTest`, since a role declared in compose and a role connected are
+  different claims.
+- **Efficacy** (`RowSecurityEfficacyGateTest`, provider fed by G1): through the runtime connection, a `SELECT` with no
+  predicate returns only the context's organization and no rows with none, and an `INSERT` or an `UPDATE` that stamps another
+  organization is refused.
+- **Reset, requests** (`RowSecurityResetGateTest`): two consecutive requests through a FrankenPHP the test starts, one worker
+  in `prod` mode with a persistent connection, the second with nobody signed in. Not the development stack's Caddy, which was
+  the plan: there a listener closes the connection at every request, so a green would say nothing. The test asserts that both
+  requests used the same backend and that the idle connection still held the first organization.
+- **Reset, messages**: `TenantStampPropagationFunctionalTest`, consecutive messages on one worker.
+- **Holders** (`DatabaseRoleHoldersGateTest`): who names the `sweep` connection, the driver's native handle, the setting or the
+  owner's URL in `api/src`, and that the server process drops both credentials.
+- **Blind:** the sweep connection, a database-side writer, an SQL injection that sets the organization itself, and a policy
+  whose expression is wrong in a way two organizations do not exercise.
 
 ## What no gate here proves
 

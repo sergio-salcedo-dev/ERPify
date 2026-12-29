@@ -80,6 +80,7 @@ spec:
         - name: migrate
           image: ghcr.io/your-org/erpify-app-php-prod:latest
           command:
+            - bin/as-database-owner
             - php
             - bin/console
             - doctrine:migrations:migrate
@@ -107,8 +108,14 @@ set `DATABASE_URL` directly in `.env.prod.local` (or as a K8s Secret) to point
 at the managed endpoint:
 
 ```dotenv
-DATABASE_URL="postgresql://erpify_prod:<password>@<managed-host>:5432/erpify_prod?serverVersion=19&charset=utf8"
+DATABASE_URL="postgresql://erpify_app:<password>@<managed-host>:5432/erpify_prod?serverVersion=19&charset=utf8"
+DATABASE_SWEEP_URL="postgresql://erpify_sweep:<password>@<managed-host>:5432/erpify_prod?serverVersion=19&charset=utf8"
+# the php service only
+DATABASE_OWNER_URL="postgresql://<owner>:<password>@<managed-host>:5432/erpify_prod?serverVersion=19&charset=utf8"
 ```
+
+The owner has to be able to create a role with `BYPASSRLS` and to read `pg_authid`, which many managed services do not
+allow; [deployment-guide.md](../../../docs/deployment-guide.md) (*Database roles*) says what is and is not supported.
 
 Managed databases handle backups, replication, automated failover, and security
 patching — removing significant operational burden.

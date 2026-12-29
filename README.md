@@ -41,7 +41,7 @@ The root `Makefile` is the canonical interface — it includes the modules in `m
 | `make docker.down.clean-volumes`                 | Stop stack and **remove volumes** (destructive)                                                                                             |
 | `make docker.logs`                               | Follow Compose logs (all services)                                                                                                          |
 | `make php.bash` / `make php.sh`                  | Shell into the **`php`** container (`make php.exec cmd='…'` for one-off commands)                                                           |
-| `ENV=prod make docker.up.wait`                   | Prod overlay (**`compose.yaml` + `compose.prod.yaml`**). Requires **`APP_SECRET`**, **`CADDY_MERCURE_JWT_SECRET`**, **`POSTGRES_PASSWORD`** |
+| `ENV=prod make docker.up.wait`                   | Prod overlay (**`compose.yaml` + `compose.prod.yaml`**). Requires **`APP_SECRET`**, **`CADDY_MERCURE_JWT_SECRET`** and the three database passwords (**`POSTGRES_PASSWORD`**, **`DATABASE_APP_PASSWORD`**, **`DATABASE_SWEEP_PASSWORD`**) |
 | `make pwa.dev`                                   | Next dev server (Turbopack) on host **:80** (needs `pwa/.env.local`)                                                                        |
 | `make app.quality` / `make app.test` / `make ci` | All linters / all tests / full CI (PHP + PWA)                                                                                               |
 

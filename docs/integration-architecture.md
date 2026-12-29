@@ -95,7 +95,7 @@ See [`adr/event-driven-architecture.md`](./adr/event-driven-architecture.md) for
 
 - Both parts speak the same HTTP origin (default flow) — avoids CORS, enables cookie auth.
 - Mercure JWT secret (`CADDY_MERCURE_JWT_SECRET`) is shared between FrankenPHP/Caddy (verification) and Symfony publishers (signing).
-- Postgres credentials (`POSTGRES_PASSWORD`) shared by API and, if used, fixtures tooling.
+- Postgres has three roles: the owner (`POSTGRES_USER`, migrations and fixtures), `erpify_app` (the API and the workers, held to one organization) and `erpify_sweep` (platform sweeps). See [`deployment-guide.md`](./deployment-guide.md) § Database roles.
 
 ## Prod deployment notes
 

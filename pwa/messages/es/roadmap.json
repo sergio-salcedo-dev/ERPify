@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Resolución del contexto de tenant",
-          "note": "La organización en contexto, los registros de tablas, rutas y puntos de entrada y el banco de pruebas con dos organizaciones están entregados, y los bancos están aislados por organización en el código; el resto de los datos y la seguridad a nivel de fila en la base de datos están pendientes (consulta docs/saas-production-roadmap.md, Fase H)"
+          "note": "La organización en contexto, los registros de tablas, rutas y puntos de entrada y el banco de pruebas con dos organizaciones están entregados, y los bancos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; el resto de los datos está pendiente (consulta docs/saas-production-roadmap.md, Fase H)"
         },
         "rbac": {
           "name": "Motor RBAC (roles y permisos)",
