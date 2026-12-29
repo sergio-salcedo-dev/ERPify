@@ -77,7 +77,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
 
         $everything = \sprintf('SELECT organization_id, COUNT(*) FROM %s GROUP BY organization_id', $table);
 
-        $this->assertSame([], $this->connection->fetchAllKeyValue($everything), 'with nobody in context');
+        $this->assertNobodyIsAnswered($table, $everything);
 
         foreach ([$this->mine->id, $this->theirs->id] as $organizationId) {
             $this->service(ScopedTenantContext::class)->enter($organizationId);
@@ -127,10 +127,32 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         }
     }
 
-    private function assertRefused(string $statement, mixed $value): void
+    private function assertNobodyIsAnswered(string $table, string $everything): void
+    {
+        if (!$this->refusesNobody($table)) {
+            $this->assertSame([], $this->connection->fetchAllKeyValue($everything), 'with nobody in context');
+
+            return;
+        }
+
+        $this->assertRefused($everything);
+        $this->assertRefused(\sprintf('UPDATE %s SET organization_id = organization_id', $table));
+        $this->assertRefused(\sprintf('DELETE FROM %s', $table));
+    }
+
+    /** Asked of the server, because it is the policy that says whether nobody is answered with nothing or refused. */
+    private function refusesNobody(string $table): bool
+    {
+        return true === $this->connection->fetchOne(
+            "SELECT bool_and(qual LIKE '%required_organization()%') FROM pg_policies WHERE tablename = ?",
+            [$table],
+        );
+    }
+
+    private function assertRefused(string $statement, mixed ...$values): void
     {
         try {
-            $this->connection->executeStatement($statement, [$value]);
+            $this->connection->executeStatement($statement, \array_values($values));
         } catch (DriverException $driverException) {
             $this->assertSame('42501', $driverException->getSQLState(), $driverException->getMessage());
 

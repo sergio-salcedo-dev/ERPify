@@ -15,6 +15,7 @@ use Doctrine\ORM\Query;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
+use Erpify\Documents\Document\Domain\Upload\LiveStreams;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -174,27 +175,41 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
         $this->advisoryLock(self::DECLARE_ACTOR_LOCK . \strtolower($actorId));
     }
 
+    /**
+     * One statement for each organization, about half a millisecond each, while every other claim waits.
+     */
     #[Override]
-    public function countLiveStreamingFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
+    public function liveStreams(string $organizationId, string $actorId, DateTimeImmutable $now): LiveStreams
     {
-        return $this->count(
-            $organizationId,
-            'state = :state AND actor_id = CAST(:actor_id AS UUID) '
-            . 'AND lease_expires_at > :now AND upload_deadline_at > :now',
-            ['state' => UploadIntentState::Streaming->value, 'actor_id' => \strtolower($actorId), 'now' => $now],
-        );
-    }
+        $ofPerson = 0;
+        $ofOrganization = 0;
 
-    #[Override]
-    public function countLiveStreaming(DateTimeImmutable $now): int
-    {
-        return $this->eachOrganization->sum(
-            fn (string $organizationId): int => $this->count(
-                $organizationId,
-                'state = :state AND lease_expires_at > :now AND upload_deadline_at > :now',
-                ['state' => UploadIntentState::Streaming->value, 'now' => $now],
-            ),
+        $ofInstallation = $this->eachOrganization->sum(
+            function (string $each) use ($organizationId, $actorId, $now, &$ofPerson, &$ofOrganization): int {
+                /** @var array{streams: int|numeric-string, own: int|numeric-string} $counted */
+                $counted = $this->connection->fetchAssociative(
+                    'SELECT COUNT(*) AS streams, COUNT(*) FILTER (WHERE actor_id = CAST(:actor_id AS UUID)) AS own '
+                    . 'FROM upload_intent WHERE organization_id = :organization_id AND state = :state '
+                    . 'AND lease_expires_at > :now AND upload_deadline_at > :now',
+                    [
+                        'actor_id' => \strtolower($actorId),
+                        'organization_id' => $each,
+                        'state' => UploadIntentState::Streaming->value,
+                        'now' => $now,
+                    ],
+                    ['now' => Types::DATETIMETZ_IMMUTABLE],
+                );
+                $ofPerson += (int) $counted['own'];
+
+                if ($each === $organizationId) {
+                    $ofOrganization = (int) $counted['streams'];
+                }
+
+                return (int) $counted['streams'];
+            },
         );
+
+        return new LiveStreams($ofPerson, $ofOrganization, $ofInstallation);
     }
 
     #[Override]

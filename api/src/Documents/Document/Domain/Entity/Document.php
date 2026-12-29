@@ -55,17 +55,22 @@ use InvalidArgumentException;
 #[ORM\Table(name: 'document')]
 #[ORM\UniqueConstraint(name: self::SCOPE_ID_CONSTRAINT, columns: ['scope_id'])]
 #[ORM\UniqueConstraint(name: self::IDEMPOTENCY_KEY_CONSTRAINT, columns: ['organization_id', 'idempotency_key_hash'])]
+// What the composite keys of a version and of a custody row reference: both must be of this document's organization.
+#[ORM\UniqueConstraint(name: 'uniq_document_organization_id', columns: ['organization_id', 'id'])]
+#[ORM\Index(name: 'idx_document_organization_series', columns: ['organization_id', 'series_id'])]
+#[ORM\Index(name: 'idx_document_organization_predecessor', columns: ['organization_id', 'predecessor_id'])]
 #[ORM\Index(name: 'idx_document_uploader_id', columns: ['uploader_id'])]
 // The listing's default order and its keyset cursor, inside one organization: `(created_at, id)` is the pair the sort
 // and the tie-break use. Without it the page is a parallel scan of the table plus a top-N sort (30 ms over 200k rows,
 // linear in the table).
 #[ORM\Index(name: 'idx_document_organization_created_at_id', columns: ['organization_id', 'created_at', 'id'])]
-// The scan sweep's candidate list: only promoted `Received` rows are ever due, and they are few next to the table.
+// The scan sweep's candidate list: only promoted `Received` rows are ever due. Led by the organization because the
+// sweep takes the oldest of each one, however long the backlog of another is.
 // The predicate is spelled as PostgreSQL prints it back (`pg_get_expr`), because the schema comparison matches it as
 // text: the migration writes the plain form and the database stores this one.
 #[ORM\Index(
-    name: 'idx_document_scan_due',
-    columns: ['next_scan_at'],
+    name: 'idx_document_organization_scan_due',
+    columns: ['organization_id', 'next_scan_at', 'id'],
     options: ['where' => "(((state)::text = 'received'::text) AND (promoted_at IS NOT NULL))"],
 )]
 // The object-deletion sweep's candidate list: only `Erased` rows whose sealed object is not yet confirmed deleted.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -80,8 +81,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         GROUP BY c.relname
         HAVING COUNT(*) = 1 AND bool_and(
             p.polpermissive AND p.polcmd = '*' AND p.polroles = '{0}'
-            AND pg_get_expr(p.polqual, p.polrelid) = :expression
-            AND pg_get_expr(p.polwithcheck, p.polrelid) = :expression
+            AND pg_get_expr(p.polqual, p.polrelid) IN (:expressions)
+            AND pg_get_expr(p.polwithcheck, p.polrelid) = pg_get_expr(p.polqual, p.polrelid)
         )
         SQL;
 
@@ -104,7 +105,11 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         ORDER BY 1
         SQL;
 
-    private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+    /** What a policy may compare with: the second answers with an error, not with nothing, to who names no organization. */
+    private const array EXPRESSIONS = [
+        '(organization_id = ( SELECT current_organization() AS current_organization))',
+        '(organization_id = ( SELECT required_organization() AS required_organization))',
+    ];
 
     private EntityManagerInterface $entityManager;
 
@@ -239,7 +244,11 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
-        $held = $this->connection->fetchFirstColumn(self::HELD_TO_ORGANIZATION, ['expression' => self::EXPRESSION]);
+        $held = $this->connection->fetchFirstColumn(
+            self::HELD_TO_ORGANIZATION,
+            ['expressions' => self::EXPRESSIONS],
+            ['expressions' => ArrayParameterType::STRING],
+        );
         $entities = $this->organizationFixedByEntity();
         $facts = [];
 

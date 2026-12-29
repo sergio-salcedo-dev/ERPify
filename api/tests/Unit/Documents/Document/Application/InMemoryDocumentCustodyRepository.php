@@ -80,7 +80,9 @@ final class InMemoryDocumentCustodyRepository implements DocumentCustodyReposito
 
         $rows = \array_filter(
             $this->rows,
-            static fn (DocumentCustody $row): bool => $row->documentId() === $documentId && $row->seq() > $afterSeq,
+            static fn (DocumentCustody $row): bool => $row->organizationId() === $organizationId
+                && $row->documentId() === $documentId
+                && $row->seq() > $afterSeq,
         );
         \usort($rows, static fn (DocumentCustody $a, DocumentCustody $b): int => $a->seq() <=> $b->seq());
 

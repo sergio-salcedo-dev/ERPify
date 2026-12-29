@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Documents\Document;
 use DateTimeImmutable;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
+use Erpify\Documents\Document\Domain\Upload\LiveStreams;
 use Override;
 use RuntimeException;
 
@@ -71,15 +72,9 @@ final readonly class FaultingLockIntentRepository implements UploadIntentReposit
     }
 
     #[Override]
-    public function countLiveStreamingFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
+    public function liveStreams(string $organizationId, string $actorId, DateTimeImmutable $now): LiveStreams
     {
-        return $this->inner->countLiveStreamingFor($organizationId, $actorId, $now);
-    }
-
-    #[Override]
-    public function countLiveStreaming(DateTimeImmutable $now): int
-    {
-        return $this->inner->countLiveStreaming($now);
+        return $this->inner->liveStreams($organizationId, $actorId, $now);
     }
 
     #[Override]

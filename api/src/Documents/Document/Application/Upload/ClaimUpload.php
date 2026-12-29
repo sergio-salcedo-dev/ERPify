@@ -17,7 +17,6 @@ use Erpify\Documents\Document\Domain\Exception\UploadInProgress;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
-use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
@@ -108,12 +107,7 @@ final readonly class ClaimUpload
 
         $this->intents->lockClaimSlots($intent->actorId());
 
-        $streaming = $this->intents->countLiveStreamingFor($intent->organizationId(), $intent->actorId(), $now);
-
-        if (
-            $streaming >= UploadLimits::MAX_STREAMING_PER_ACTOR
-            || $this->intents->countLiveStreaming($now) >= UploadLimits::MAX_STREAMING_GLOBAL
-        ) {
+        if (!$this->intents->liveStreams($intent->organizationId(), $intent->actorId(), $now)->haveRoom()) {
             throw UploadCapacityExhausted::create();
         }
 

@@ -3382,8 +3382,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       `messenger_messages` insert, rolls the mark back: the object has moved to `final` and the row stays
       unpromoted until a roll-forward tick retries it, which the scan keyed on `promoted_at` waits for. The delay is
       the roll-forward age plus the one-minute tick, and each failing row is logged by its id; the writer logs a
-      warning with the document's id. The sweep stops after five failures in a row and never examines more than ten
-      times its limit per tick, so an outage cannot hold the single-replica scheduler. **Recorded — a consequence of
+      warning with the document's id. The sweep leaves an organization out after five failures in a row and stops
+      after ten organizations left out, so an outage of the transport or the store costs a tick at most fifty failed
+      items, each with its `error` line, and never more than twenty-five times its limit examined: it cannot hold the
+      single-replica scheduler. **Recorded — a consequence of
       the transactional-publish guard (#872); revisit if the scan stops keying on `promoted_at`.**
 - [x] **Rotating `APP_SECRET` no longer unmatches the stored idempotency keys — closed 2026-11-27.** The key
       hashes on upload intents and documents are HMAC-SHA256 under `DOCUMENTS_IDEMPOTENCY_SECRET`

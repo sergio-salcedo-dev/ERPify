@@ -20,6 +20,7 @@ use Erpify\Documents\Document\Application\Evidence\EvidenceDocument;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Exception\DocumentGone;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\EvidenceDocumentsDouble;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountEvidenceRepository;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountRepository;
@@ -63,14 +64,25 @@ final class AttachBankAccountEvidenceTest extends TestCase
 
     public function testAttachesAReadyDocumentFiledUnderItsKindsTerms(): void
     {
-        $attached = $this->attach((new EvidenceDocumentsDouble())->withDocument(self::DOCUMENT));
+        $documents = (new EvidenceDocumentsDouble())->withDocument(self::DOCUMENT);
+        $attached = $this->attach($documents);
 
+        $this->assertSame([FixedTenantContext::ORGANIZATION_ID], $documents->askedFor());
         $this->assertCount(1, $this->evidence->links);
         $this->assertSame($attached->link, $this->evidence->links[0]);
         $this->assertSame(\strtolower(BankAccountMother::DEFAULT_ID), $attached->link->bankAccountId());
         $this->assertSame(self::DOCUMENT, $attached->link->documentId());
         $this->assertSame('ready', $attached->document?->state);
         $this->assertSame(1, $this->transactions->opened);
+    }
+
+    public function testADocumentOfAnotherOrganizationIsAbsent(): void
+    {
+        $theirs = FixedTenantContext::OTHER_ORGANIZATION_ID;
+        $documents = (new EvidenceDocumentsDouble())->withDocument(self::DOCUMENT);
+
+        $this->assertSame([], $documents->seam($theirs)->describe([self::DOCUMENT]));
+        $this->assertSame([$theirs], $documents->askedFor());
     }
 
     public function testADocumentStillBeingScannedCanBeAttached(): void
@@ -204,7 +216,7 @@ final class AttachBankAccountEvidenceTest extends TestCase
         }
 
         $this->assertTrue($refused, 'An unknown account answers 404.');
-        $this->assertSame(0, $documents->findManyCalls());
+        $this->assertSame([], $documents->askedFor());
     }
 
     public function testAnswersGoneWhileTheErasureLedgerOverrideIsSet(): void

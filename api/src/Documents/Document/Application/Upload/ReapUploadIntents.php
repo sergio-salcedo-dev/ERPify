@@ -70,12 +70,12 @@ final readonly class ReapUploadIntents
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->backlog->reapCandidates($limit, $after, $budget->setAside());
+            $page = $this->backlog->reapCandidates($limit, $after, $budget->leftOut());
 
             foreach ($page as $candidate) {
                 $after = $candidate->id;
 
-                if ($budget->hasSetAside($candidate->organizationId)) {
+                if ($budget->leavesOut($candidate->organizationId)) {
                     continue;
                 }
 

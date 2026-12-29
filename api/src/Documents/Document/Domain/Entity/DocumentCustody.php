@@ -42,7 +42,7 @@ use InvalidArgumentException;
 #[ORM\Table(name: 'document_custody')]
 #[ORM\UniqueConstraint(name: self::SEQUENCE_CONSTRAINT, columns: ['document_id', 'seq'])]
 #[ORM\Index(name: 'idx_document_custody_actor_id', columns: ['actor_id'])]
-#[ORM\Index(name: 'idx_document_custody_organization_id', columns: ['organization_id'])]
+#[ORM\Index(name: 'idx_document_custody_organization_document', columns: ['organization_id', 'document_id'])]
 final readonly class DocumentCustody
 {
     /**

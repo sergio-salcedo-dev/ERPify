@@ -201,8 +201,11 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
         $now = $intents->now();
 
         $this->within(self::MINE, function () use ($intents, $actor, $now): void {
-            $this->assertSame(1, $intents->countLiveStreamingFor(self::MINE, $actor, $now));
-            $this->assertSame(2, $intents->countLiveStreaming($now));
+            $streams = $intents->liveStreams(self::MINE, $actor, $now);
+            $this->assertSame(
+                [2, 1, 2],
+                [$streams->ofPerson, $streams->ofOrganization, $streams->ofInstallation],
+            );
         });
     }
 

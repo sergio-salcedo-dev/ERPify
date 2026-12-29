@@ -54,12 +54,12 @@ final readonly class DeleteErasedObjects
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->backlog->awaitingObjectDeletion($limit, $after, $budget->setAside());
+            $page = $this->backlog->awaitingObjectDeletion($limit, $after, $budget->leftOut());
 
             foreach ($page as $erased) {
                 $after = $erased->documentId;
 
-                if ($budget->hasSetAside($erased->organizationId)) {
+                if ($budget->leavesOut($erased->organizationId)) {
                     continue;
                 }
 

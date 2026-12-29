@@ -8,6 +8,8 @@ use ArrayObject;
 use DateTimeImmutable;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
+use Erpify\Documents\Document\Domain\Upload\LiveStreams;
+use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Override;
 
 /**
@@ -98,21 +100,32 @@ final class InMemoryUploadIntentRepository implements UploadIntentRepository
     }
 
     #[Override]
-    public function countLiveStreamingFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
+    public function liveStreams(string $organizationId, string $actorId, DateTimeImmutable $now): LiveStreams
     {
-        return 0;
-    }
+        $live = \array_filter(
+            $this->intents,
+            static fn (UploadIntent $intent): bool => UploadIntentState::Streaming === $intent->effectiveState($now),
+        );
 
-    #[Override]
-    public function countLiveStreaming(DateTimeImmutable $now): int
-    {
-        return 0;
+        return new LiveStreams(
+            \count(\array_filter($live, static fn (UploadIntent $intent): bool => $intent->actorId() === $actorId)),
+            \count(\array_filter(
+                $live,
+                static fn (UploadIntent $intent): bool => $intent->organizationId() === $organizationId,
+            )),
+            \count($live),
+        );
     }
 
     #[Override]
     public function countLiveDeclaredFor(string $organizationId, string $actorId, DateTimeImmutable $now): int
     {
-        return 0;
+        return \count(\array_filter(
+            $this->intents,
+            static fn (UploadIntent $intent): bool => $intent->organizationId() === $organizationId
+                && $intent->actorId() === $actorId
+                && UploadIntentState::Declared === $intent->effectiveState($now),
+        ));
     }
 
     #[Override]

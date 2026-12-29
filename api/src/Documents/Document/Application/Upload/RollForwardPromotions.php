@@ -55,12 +55,12 @@ final readonly class RollForwardPromotions
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $this->backlog->awaitingPromotion($olderThanSeconds, $limit, $after, $budget->setAside());
+            $page = $this->backlog->awaitingPromotion($olderThanSeconds, $limit, $after, $budget->leftOut());
 
             foreach ($page as $candidate) {
                 $after = $candidate->id;
 
-                if ($budget->hasSetAside($candidate->organizationId)) {
+                if ($budget->leavesOut($candidate->organizationId)) {
                     continue;
                 }
 

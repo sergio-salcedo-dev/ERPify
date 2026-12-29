@@ -42,9 +42,11 @@ interface UploadBacklog
     /**
      * `Committed` intents committed before `$cutoff`, oldest first.
      *
+     * @param list<string> $exceptOrganizations organizations this run has set aside
+     *
      * @return list<OwnedRow>
      */
-    public function committedBefore(DateTimeImmutable $cutoff, int $limit): array;
+    public function committedBefore(DateTimeImmutable $cutoff, int $limit, array $exceptOrganizations = []): array;
 
     /** Whether a document, or an intent in `Declared` or `Streaming`, of any organization holds the scope. */
     public function accountsForScope(string $scopeId): bool;

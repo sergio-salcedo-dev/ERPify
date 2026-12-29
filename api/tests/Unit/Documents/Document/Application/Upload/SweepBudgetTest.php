@@ -40,7 +40,7 @@ final class SweepBudgetTest extends TestCase
         $budget = new SweepBudget(1);
 
         for ($item = 1; $item < SweepBudget::EXAMINED_PER_LIMIT; ++$item) {
-            $budget->passed('a');
+            $budget->passed('organization ' . $item);
         }
 
         $this->assertFalse($budget->exhausted());
@@ -50,15 +50,35 @@ final class SweepBudgetTest extends TestCase
     }
 
     #[Test]
+    public function anOrganizationWhoseItemsAreAllLeftAsTheyAreHasItsShareOfTheRunAndNoMore(): void
+    {
+        $budget = new SweepBudget(1);
+
+        for ($item = 1; $item < SweepBudget::EXAMINED_PER_ORGANIZATION; ++$item) {
+            $budget->passed('stuck');
+        }
+
+        $this->assertFalse($budget->leavesOut('stuck'));
+        $budget->passed('stuck');
+
+        $this->assertTrue($budget->leavesOut('stuck'));
+        $this->assertSame(['stuck'], $budget->leftOut());
+        $this->assertSame([], $budget->setAside(), 'nothing of it failed, so nothing is reported');
+        $this->assertFalse($budget->leavesOut('next'));
+        $this->assertFalse($budget->exhausted());
+    }
+
+    #[Test]
     public function failuresInARowSetAsideTheirOwnOrganizationAndTheRunGoesOn(): void
     {
         $budget = new SweepBudget(100);
         $this->failUntilSetAside($budget, 'broken');
         $budget->failed('healthy');
 
-        $this->assertTrue($budget->hasSetAside('broken'));
-        $this->assertFalse($budget->hasSetAside('healthy'));
+        $this->assertTrue($budget->leavesOut('broken'));
+        $this->assertFalse($budget->leavesOut('healthy'));
         $this->assertSame(['broken'], $budget->setAside());
+        $this->assertSame(['broken'], $budget->leftOut());
         $this->assertFalse($budget->exhausted());
     }
 
@@ -74,7 +94,7 @@ final class SweepBudgetTest extends TestCase
 
             'finished' === $ending ? $budget->finished('a') : $budget->passed('a');
             $budget->failed('a');
-            $this->assertFalse($budget->hasSetAside('a'), $ending);
+            $this->assertFalse($budget->leavesOut('a'), $ending);
             $budget->passed('a');
         }
     }

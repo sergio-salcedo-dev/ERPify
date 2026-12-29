@@ -76,14 +76,17 @@ final readonly class DbalUploadBacklog implements UploadBacklog
     }
 
     #[Override]
-    public function committedBefore(DateTimeImmutable $cutoff, int $limit): array
+    public function committedBefore(DateTimeImmutable $cutoff, int $limit, array $exceptOrganizations = []): array
     {
+        $page = new SweepPage(null, $exceptOrganizations);
+
         /** @var list<array{organization_id: string, id: string}> $rows */
         $rows = $this->sweepConnection->fetchAllAssociative(
-            'SELECT organization_id, id FROM upload_intent WHERE state = :committed AND committed_at < :cutoff '
-            . 'ORDER BY committed_at, id LIMIT :limit',
-            ['committed' => UploadIntentState::Committed->value, 'cutoff' => $cutoff, 'limit' => $limit],
-            ['cutoff' => Types::DATETIMETZ_IMMUTABLE, 'limit' => Types::INTEGER],
+            'SELECT organization_id, id FROM upload_intent WHERE state = :committed AND committed_at < :cutoff'
+            . $page->clause . ' ORDER BY committed_at, id LIMIT :limit',
+            ['committed' => UploadIntentState::Committed->value, 'cutoff' => $cutoff, 'limit' => $limit]
+                + $page->parameters,
+            ['cutoff' => Types::DATETIMETZ_IMMUTABLE, 'limit' => Types::INTEGER] + $page->types,
         );
 
         return OwnedRows::of($rows);

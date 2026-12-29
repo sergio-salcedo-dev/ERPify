@@ -66,7 +66,7 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
     {
         $constraint = $this->connection()->fetchAssociative(
             'SELECT confdeltype, confupdtype, confrelid::regclass::text AS referenced FROM pg_constraint '
-            . "WHERE conname = 'fk_document_custody_document'",
+            . "WHERE conname = 'fk_document_custody_organization_document'",
         );
 
         $this->assertIsArray($constraint, 'the foreign key is physically present');
@@ -78,7 +78,10 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
     #[Test]
     public function theSeriesAndPredecessorForeignKeysExistAndHaveNeitherAnUpdateNorADeleteCascade(): void
     {
-        $keys = ['fk_document_series' => 'document_series', 'fk_document_predecessor' => 'document'];
+        $keys = [
+            'fk_document_organization_series' => 'document_series',
+            'fk_document_organization_predecessor' => 'document',
+        ];
 
         foreach ($keys as $name => $table) {
             $constraint = $this->connection()->fetchAssociative(
@@ -122,6 +125,43 @@ final class DocumentSchemaFunctionalTest extends KernelTestCase
                 $this->fail('An orphan ' . $column . ' is refused.');
             } catch (ForeignKeyConstraintViolationException) {
                 $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    /**
+     * Sent as the owner, past every policy, which is how the server checks a foreign key: the id is right and only the
+     * organization is not.
+     */
+    #[Test]
+    public function aDocumentAndACustodyRowNameOnlyRowsOfTheirOwnOrganization(): void
+    {
+        $theirs = FixedTenantContext::OTHER_ORGANIZATION_ID;
+        $mine = $this->plantDocument(Uuid::generate());
+        $other = $this->plantDocument(Uuid::generate(), organizationId: $theirs);
+        $refused = [
+            'fk_document_organization_series' => fn (): int|string => $this->connection()->executeStatement(
+                'UPDATE document SET series_id = :other WHERE id = :id',
+                ['other' => $other, 'id' => $mine],
+            ),
+            'fk_document_organization_predecessor' => fn (): int|string => $this->connection()->executeStatement(
+                'UPDATE document SET predecessor_id = :other WHERE id = :id',
+                ['other' => $other, 'id' => $mine],
+            ),
+            'fk_document_custody_organization_document' => fn (): string => $this->plantCustody(
+                $mine,
+                1,
+                Uuid::generate(),
+                $theirs,
+            ),
+        ];
+
+        foreach ($refused as $key => $write) {
+            try {
+                $write();
+                $this->fail($key . ' lets a row of another organization in.');
+            } catch (ForeignKeyConstraintViolationException $violation) {
+                $this->assertStringContainsString('"' . $key . '"', $violation->getMessage());
             }
         }
     }

@@ -18,6 +18,7 @@ use Erpify\Documents\Document\Application\Upload\PruneCommittedIntents;
 use Erpify\Documents\Document\Application\Upload\ReapUploadIntents;
 use Erpify\Documents\Document\Application\Upload\RollForwardPromotions;
 use Erpify\Documents\Document\Application\Upload\SweepBudget;
+use Erpify\Documents\Document\Application\Upload\SweepStagedOrphans;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
@@ -45,6 +46,8 @@ use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ScanDueDocume
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ScanDueDocumentsMessage;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsHandler;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsMessage;
+use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepStagedOrphansHandler;
+use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepStagedOrphansMessage;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDerivativeReleaseBacklog;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentErasureBacklog;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentScanBacklog;
@@ -95,6 +98,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(SweepBudget::class)]
 #[CoversClass(SweepCappedDocuments::class)]
 #[CoversClass(SweepPage::class)]
+#[CoversClass(SweepStagedOrphans::class)]
 final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCase
 {
     use PlantsScannableDocuments;
@@ -201,6 +205,41 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
     }
 
     #[Test]
+    public function theStagingSweepDeletesTheObjectNoOrganizationAccountsForAndNoOther(): void
+    {
+        $documents = $this->forEachOrganization(fn (): string => $this->fileUnpromotedDocument('staged'));
+        $intents = $this->forEachOrganization(function (string $organizationId): string {
+            $scope = $this->plantIntent(
+                Uuid::generate(),
+                UploadIntentState::Declared,
+                claimed: false,
+                organizationId: $organizationId,
+            )->scopeId;
+            $this->stageBytesOf($scope);
+
+            return $scope;
+        });
+        $orphan = Uuid::generate();
+        $this->stageBytesOf($orphan);
+        $accountedFor = [...\array_map($this->scopeOf(...), \array_values($documents)), ...\array_values($intents)];
+
+        foreach ([$orphan, ...$accountedFor] as $scope) {
+            $this->ageTheStagedObjectOf($scope);
+        }
+
+        $this->tick(
+            static fn (self $test) => $test->service(SweepStagedOrphansHandler::class)(new SweepStagedOrphansMessage()),
+        );
+
+        $storage = $this->service(DocumentStorage::class);
+        $this->assertFalse($storage->has(StorageArea::Staging, $orphan), 'nobody accounts for it');
+
+        foreach ($accountedFor as $scope) {
+            $this->assertTrue($storage->has(StorageArea::Staging, $scope), 'a row of one of the two does');
+        }
+    }
+
+    #[Test]
     public function theErasureSweepsAndTheLedgerServeBothOrganizationsAndOnlyReadOnTheSweepConnection(): void
     {
         $interrupted = $this->forEachOrganization(function (string $organizationId): string {
@@ -282,11 +321,6 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
     {
         $application = $this->application();
         $configuration = clone $application->getConfiguration();
-        $configuration->setMiddlewares([]);
-        $filtered = DriverManager::getConnection($application->getParams(), $configuration);
-        $this->assertSame([], $list($filtered), 'without the setting, the policies leave the queue looking empty');
-        $filtered->close();
-
         $configuration->setMiddlewares([new RefuseFilteredReadsMiddleware()]);
         $refusing = DriverManager::getConnection($application->getParams(), $configuration);
 
@@ -297,6 +331,11 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
             $previous = $dbalException->getPrevious();
             $this->assertInstanceOf(DriverException::class, $previous);
             $this->assertSame('42501', $previous->getSQLState());
+            $this->assertStringContainsString(
+                'query would be affected by row-level security policy',
+                $previous->getMessage(),
+                'the setting of the connection refuses it before any policy is asked',
+            );
         } finally {
             $refusing->close();
         }
@@ -334,6 +373,29 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         $this->assertSame([$first, $second, $third], $ids($backlog->awaitingObjectDeletion(10)));
         $this->assertSame([$second, $third], $ids($backlog->awaitingObjectDeletion(10, $first)));
         $this->assertSame([$first, $third], $ids($backlog->awaitingObjectDeletion(10, null, [self::THEIRS])));
+    }
+
+    private function stageBytesOf(string $scope): void
+    {
+        $this->scannableScopes[] = $scope;
+        $this->service(DocumentStorage::class)->stageWith($scope, static function ($sink): void {
+            \fwrite($sink, 'sealed');
+        });
+    }
+
+    private function ageTheStagedObjectOf(string $scope): void
+    {
+        $root = $this->stringOf(self::getContainer()->getParameter('erpify.documents.storage_root'));
+        $path = \sprintf(
+            '%s/%s/%s/%s/%s',
+            $root,
+            StorageArea::Staging->value,
+            \substr($scope, -4, 2),
+            \substr($scope, -2),
+            $scope,
+        );
+        $this->assertTrue(\touch($path, \time() - UploadLimits::STAGING_ORPHAN_AGE_SECONDS - 60));
+        \clearstatcache();
     }
 
     private function plantErased(string $organizationId): string

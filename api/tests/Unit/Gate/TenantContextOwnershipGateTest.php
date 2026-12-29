@@ -88,7 +88,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         ],
         'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineUploadIntentRepository.php' => [
             '__construct',
-            'countLiveStreaming',
+            'liveStreams',
             'anonymiseActor',
         ],
         'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],

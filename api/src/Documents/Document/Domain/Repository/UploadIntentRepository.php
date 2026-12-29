@@ -6,6 +6,7 @@ namespace Erpify\Documents\Document\Domain\Repository;
 
 use DateTimeImmutable;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
+use Erpify\Documents\Document\Domain\Upload\LiveStreams;
 
 /**
  * Port for the upload-intent record ({@see UploadIntent}). Every method that writes or locks assumes the
@@ -49,11 +50,8 @@ interface UploadIntentRepository
     /** Serialises the declares of one actor for the rest of the transaction, so its live-intent cap holds. */
     public function lockDeclareSlot(string $actorId): void;
 
-    /** `Streaming` intents whose lease and deadline are both live, for one actor in one organization. */
-    public function countLiveStreamingFor(string $organizationId, string $actorId, DateTimeImmutable $now): int;
-
-    /** `Streaming` intents whose lease and deadline are both live, across every actor and every organization: the installation has one disk. */
-    public function countLiveStreaming(DateTimeImmutable $now): int;
+    /** The `Streaming` intents with a live lease and deadline, as an upload of the actor in the organization meets them. */
+    public function liveStreams(string $organizationId, string $actorId, DateTimeImmutable $now): LiveStreams;
 
     /** `Declared` intents whose TTL has not passed, for one actor in one organization. */
     public function countLiveDeclaredFor(string $organizationId, string $actorId, DateTimeImmutable $now): int;

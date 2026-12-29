@@ -6,7 +6,8 @@
 # Idempotent: re-running converges the stack. Steps:
 #   1. preflight  — docker present, secrets complete (make prod.env.check),
 #                   /etc/hosts resolves SERVER_NAME (warn, non-fatal)
-#   2. up         — make docker.up.wait ENV=prod  (build + health gate)
+#   2. up         — make docker.up.wait ENV=prod  (build, workers stopped,
+#                   `php` migrates as it starts, workers back + health gate)
 #   3. migrate    — make db.migrate ENV=prod       (unless --skip-migrations)
 #   4. smoke      — curl -k https://$SERVER_NAME/api/v1/health  (expects 200)
 #   5. trust      — export the internal CA root and (Linux, no sudo) add it to

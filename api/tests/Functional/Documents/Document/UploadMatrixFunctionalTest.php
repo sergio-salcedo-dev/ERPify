@@ -27,6 +27,7 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Dig;
@@ -365,7 +366,13 @@ final class UploadMatrixFunctionalTest extends WebTestCase
     public function aClaimOverTheGlobalStreamingCapIsRateLimitedWithoutRetryAfter(): void
     {
         for ($i = 0; $i < UploadLimits::MAX_STREAMING_GLOBAL; ++$i) {
-            $this->plantIntent(Uuid::generate(), UploadIntentState::Streaming);
+            $this->plantIntent(
+                Uuid::generate(),
+                UploadIntentState::Streaming,
+                organizationId: 0 === $i % 2
+                    ? FixedTenantContext::ORGANIZATION_ID
+                    : FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
         }
 
         $this->assertSame(
@@ -376,6 +383,52 @@ final class UploadMatrixFunctionalTest extends WebTestCase
             ),
             'the caller streams nothing, so its own cap is not what refuses',
         );
+
+        $this->assertClaimIsRefusedForCapacity();
+    }
+
+    #[Test]
+    public function aClaimOverTheStreamingCapOfItsOrganizationIsRefusedWithTheSameAnswer(): void
+    {
+        for ($i = 0; $i < UploadLimits::MAX_STREAMING_PER_ORGANIZATION; ++$i) {
+            $this->plantIntent(Uuid::generate(), UploadIntentState::Streaming);
+        }
+
+        $this->assertLessThan(UploadLimits::MAX_STREAMING_GLOBAL, $this->liveStreamingCount());
+
+        $this->assertClaimIsRefusedForCapacity();
+    }
+
+    #[Test]
+    public function anOrganizationThatHasEverySlotItMayTakeLeavesOneForTheNext(): void
+    {
+        for ($i = 0; $i < UploadLimits::MAX_STREAMING_PER_ORGANIZATION; ++$i) {
+            $this->plantIntent(
+                Uuid::generate(),
+                UploadIntentState::Streaming,
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+        }
+
+        $upload = $this->declare(10, null);
+        $this->scopes[] = $this->stringOf('SELECT scope_id FROM upload_intent WHERE id = :id', ['id' => $upload]);
+        $this->put($upload, '0123456789', 'a.txt');
+
+        $this->assertSame(Response::HTTP_CREATED, $this->client->getResponse()->getStatusCode(), $this->body());
+    }
+
+    #[Test]
+    public function aPersonsStreamsInAnotherOrganizationCountAgainstTheirOwnCap(): void
+    {
+        $actor = $this->actorIdOf(self::FUNCTIONAL_USER_EMAIL);
+
+        for ($i = 0; $i < UploadLimits::MAX_STREAMING_PER_ACTOR; ++$i) {
+            $this->plantIntent(
+                $actor,
+                UploadIntentState::Streaming,
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+        }
 
         $this->assertClaimIsRefusedForCapacity();
     }

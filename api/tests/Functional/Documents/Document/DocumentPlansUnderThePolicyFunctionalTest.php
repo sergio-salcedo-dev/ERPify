@@ -146,7 +146,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
                 $test->logged,
             ))->versionsOf($organization, $id, null, 25),
             'series_id',
-            'idx_d8698a765278319c',
+            'idx_document_organization_series',
             null,
         ];
         yield 'a custody trail' => [
@@ -172,7 +172,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function theQueueOfDueScansIsReadInDueOrderFromItsIndexAcrossOrganizations(): void
+    public function theTurnsOfTheDueScansAreReadFromTheIndexOfEachOrganization(): void
     {
         $sweep = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $sweep);
@@ -196,8 +196,8 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
             $queue->close();
         }
 
-        $this->assertStringContainsString('"Index Name": "idx_document_scan_due"', $plan);
-        $this->assertStringNotContainsString('"Node Type": "Seq Scan"', $plan);
+        $this->assertStringContainsString('"Index Name": "idx_document_organization_scan_due"', $plan);
+        $this->assertDoesNotMatchRegularExpression('/"Seq Scan"[^}]*"Relation Name": "document"/', $plan);
     }
 
     /**

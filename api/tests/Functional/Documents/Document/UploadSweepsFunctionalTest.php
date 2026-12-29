@@ -243,11 +243,14 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The same for the roll-forward, whose other candidates are cleared the same way.
+     * The same for the roll-forward, whose other candidates are marked promoted.
      */
     public function testTheRollForwardPagesPastFailingDocumentsToSpendItsLimitOnSuccesses(): void
     {
-        $this->service(RollForwardPromotions::class)->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
+        // Another test's document with no object left is looked at and left on every run, ahead of these three.
+        $this->intentConnection()->executeStatement(
+            'UPDATE document SET promoted_at = NOW() WHERE promoted_at IS NULL',
+        );
         $first = $this->receivedWithStagedObject();
         $second = $this->receivedWithStagedObject();
         $healthy = $this->receivedWithStagedObject();

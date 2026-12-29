@@ -54,21 +54,21 @@ final readonly class ReleaseErasedDerivatives
     {
         $released = $this->sweep(
             $limit,
-            fn (?string $after, array $setAside): array => $this->backlog->awaitingDerivativeRelease(
+            fn (?string $after, array $leftOut): array => $this->backlog->awaitingDerivativeRelease(
                 ErasureLimits::DERIVATIVE_REREQUEST_SECONDS,
                 $limit,
                 $after,
-                $setAside,
+                $leftOut,
             ),
             $this->releaseOne(...),
         );
         $confirmed = $this->sweep(
             $limit,
-            fn (?string $after, array $setAside): array => $this->backlog->awaitingConfirmation(
+            fn (?string $after, array $leftOut): array => $this->backlog->awaitingConfirmation(
                 ErasureLimits::DERIVATIVE_REREQUEST_SECONDS,
                 $limit,
                 $after,
-                $setAside,
+                $leftOut,
             ),
             $this->confirmOne(...),
         );
@@ -88,12 +88,12 @@ final readonly class ReleaseErasedDerivatives
         $after = null;
 
         while (!$budget->exhausted()) {
-            $page = $nextPage($after, $budget->setAside());
+            $page = $nextPage($after, $budget->leftOut());
 
             foreach ($page as $erased) {
                 $after = $erased->id;
 
-                if ($budget->hasSetAside($erased->organizationId)) {
+                if ($budget->leavesOut($erased->organizationId)) {
                     continue;
                 }
 

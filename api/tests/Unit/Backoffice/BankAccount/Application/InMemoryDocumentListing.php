@@ -19,12 +19,14 @@ use Override;
  */
 final class InMemoryDocumentListing implements DocumentListingRepository
 {
-    public int $findManyCalls = 0;
+    /** @var list<string> the organization of each batch asked for, in order */
+    public array $askedFor = [];
 
     /**
-     * @param array<string, DocumentListRow> $rows keyed by lower-case id
+     * @param array<string, DocumentListRow> $rows           keyed by lower-case id
+     * @param string                         $organizationId whose rows they are; any other finds none
      */
-    public function __construct(private readonly array $rows)
+    public function __construct(private readonly array $rows, private readonly string $organizationId)
     {
     }
 
@@ -46,7 +48,11 @@ final class InMemoryDocumentListing implements DocumentListingRepository
     #[Override]
     public function findMany(string $organizationId, array $ids): array
     {
-        ++$this->findManyCalls;
+        $this->askedFor[] = $organizationId;
+
+        if ($organizationId !== $this->organizationId) {
+            return [];
+        }
 
         $found = [];
 

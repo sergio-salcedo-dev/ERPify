@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Erpify\Documents\Document\Domain\DocumentState;
@@ -15,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
- * The scan's candidate lists, on the sweep connection because each is one queue across every organization. `SELECT`
+ * The scan's candidate lists, on the sweep connection because each is a list across every organization. `SELECT`
  * only: the transition of a listed row is {@see DbalDocumentScanLeases}'s, on the application's connection and for the
  * row's organization.
  */
@@ -39,32 +40,48 @@ final readonly class DbalDocumentScanBacklog implements DocumentScanBacklog
     ) {
     }
 
+    /**
+     * One read per organization of its own index range, so the cost follows how many organizations there are and not
+     * how long one's backlog is.
+     */
     #[Override]
-    public function dueCandidates(int $limit): array
+    public function dueCandidates(int $limit, array $exceptOrganizations = [], array $exceptDocuments = []): array
     {
+        $organizations = [] === $exceptOrganizations ? '' : ' WHERE o.id NOT IN (:left_out)';
+        $documents = [] === $exceptDocuments ? '' : ' AND id NOT IN (:tried)';
+
         /** @var list<array{organization_id: string, id: string}> $rows */
         $rows = $this->sweepConnection->fetchAllAssociative(
-            'SELECT organization_id, id FROM document '
-            . 'WHERE state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
-            . 'AND scan_attempts < :max_attempts AND scan_outage_returns < :max_outage '
-            . 'ORDER BY next_scan_at, id LIMIT :limit',
-            ['received' => DocumentState::Received->value, 'limit' => $limit] + self::CAPS,
-            self::TYPES,
+            'SELECT organization_id, id FROM ('
+            . 'SELECT oldest.organization_id, oldest.id, oldest.next_scan_at, ROW_NUMBER() OVER ('
+            . 'PARTITION BY oldest.organization_id ORDER BY oldest.next_scan_at, oldest.id) AS turn '
+            . 'FROM organization o CROSS JOIN LATERAL ('
+            . 'SELECT organization_id, id, next_scan_at FROM document '
+            . 'WHERE document.organization_id = o.id '
+            . 'AND state = :received AND promoted_at IS NOT NULL AND next_scan_at <= NOW() '
+            . 'AND scan_attempts < :max_attempts AND scan_outage_returns < :max_outage' . $documents
+            . ' ORDER BY next_scan_at, id LIMIT :limit) oldest' . $organizations
+            . ') due ORDER BY turn, next_scan_at, id LIMIT :limit',
+            ['received' => DocumentState::Received->value, 'limit' => $limit] + self::CAPS
+                + ([] === $exceptOrganizations ? [] : ['left_out' => $exceptOrganizations])
+                + ([] === $exceptDocuments ? [] : ['tried' => $exceptDocuments]),
+            self::TYPES + ['left_out' => ArrayParameterType::STRING, 'tried' => ArrayParameterType::STRING],
         );
 
         return OwnedRows::of($rows);
     }
 
     #[Override]
-    public function expiredLeases(int $limit): array
+    public function expiredLeases(int $limit, ?string $afterId = null, array $exceptOrganizations = []): array
     {
+        $page = new SweepPage($afterId, $exceptOrganizations);
+
         /** @var list<array{organization_id: string, id: string, lease_epoch: int|numeric-string}> $rows */
         $rows = $this->sweepConnection->fetchAllAssociative(
             'SELECT organization_id, id, lease_epoch FROM document '
-            . 'WHERE state = :scanning AND lease_expires_at < NOW() '
-            . 'ORDER BY lease_expires_at, id LIMIT :limit',
-            ['scanning' => DocumentState::Scanning->value, 'limit' => $limit],
-            ['limit' => Types::INTEGER],
+            . 'WHERE state = :scanning AND lease_expires_at < NOW()' . $page->clause . ' ORDER BY id LIMIT :limit',
+            ['scanning' => DocumentState::Scanning->value, 'limit' => $limit] + $page->parameters,
+            ['limit' => Types::INTEGER] + $page->types,
         );
 
         return \array_map(
@@ -78,14 +95,17 @@ final readonly class DbalDocumentScanBacklog implements DocumentScanBacklog
     }
 
     #[Override]
-    public function cappedCandidates(int $limit): array
+    public function cappedCandidates(int $limit, ?string $afterId = null, array $exceptOrganizations = []): array
     {
+        $page = new SweepPage($afterId, $exceptOrganizations);
+
         /** @var list<array{organization_id: string, id: string}> $rows */
         $rows = $this->sweepConnection->fetchAllAssociative(
             'SELECT organization_id, id FROM document WHERE state = :received '
-            . 'AND (scan_attempts >= :max_attempts OR scan_outage_returns >= :max_outage) ORDER BY id LIMIT :limit',
-            ['received' => DocumentState::Received->value, 'limit' => $limit] + self::CAPS,
-            self::TYPES,
+            . 'AND (scan_attempts >= :max_attempts OR scan_outage_returns >= :max_outage)'
+            . $page->clause . ' ORDER BY id LIMIT :limit',
+            ['received' => DocumentState::Received->value, 'limit' => $limit] + self::CAPS + $page->parameters,
+            self::TYPES + $page->types,
         );
 
         return OwnedRows::of($rows);

@@ -76,8 +76,8 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     public function markStreaming(string $organizationId, string $documentId, int $epoch): bool
     {
         return $this->changed(
-            'UPDATE document SET scan_streaming_started_at = NOW() WHERE id = CAST(:id AS UUID) '
-            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            'UPDATE document SET scan_streaming_started_at = NOW() WHERE organization_id = :organization_id '
+            . 'AND id = CAST(:id AS UUID) ' . self::ON_LIVE_CLAIM,
             $organizationId,
             $documentId,
             $epoch,
@@ -89,8 +89,8 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
     {
         return $this->changed(
             'UPDATE document SET lease_expires_at = LEAST(NOW() + make_interval(secs => :lease), '
-            . 'claimed_at + make_interval(secs => :deadline)) WHERE id = CAST(:id AS UUID) '
-            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            . 'claimed_at + make_interval(secs => :deadline)) WHERE organization_id = :organization_id '
+            . 'AND id = CAST(:id AS UUID) ' . self::ON_LIVE_CLAIM,
             $organizationId,
             $documentId,
             $epoch,
@@ -107,8 +107,8 @@ final readonly class DbalDocumentScanLeases implements DocumentScanLeases
 
         return $this->changed(
             'UPDATE document SET state = :verdict, scan_streaming_started_at = NULL, claimed_at = NULL, '
-            . 'lease_expires_at = NULL WHERE id = CAST(:id AS UUID) '
-            . 'AND organization_id = :organization_id ' . self::ON_LIVE_CLAIM,
+            . 'lease_expires_at = NULL WHERE organization_id = :organization_id AND id = CAST(:id AS UUID) '
+            . self::ON_LIVE_CLAIM,
             $organizationId,
             $documentId,
             $epoch,

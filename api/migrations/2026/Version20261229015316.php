@@ -11,6 +11,15 @@ use Override;
 /**
  * Gives the documents, their series, their custody rows and the upload intents to the only organization there is, and
  * holds each table to the organization of the connection.
+ *
+ * The keys from a document to its series and its predecessor, and from a custody row to its document, cover the
+ * organization as well: a foreign key is checked past every policy, so one on the id alone would accept another
+ * organization's row.
+ *
+ * On these four a connection that names no organization is refused with an error, and not answered with no rows as on
+ * the other tables: a sweep deletes the staged object or the preview of a document it does not find, so "no row" read by
+ * whoever cannot see the row would be a deletion. The error comes from `required_organization()`, evaluated when a
+ * statement first needs the organization. One that meets no row may therefore answer empty, which is then the truth.
  */
 final class Version20261229015316 extends AbstractMigration
 {
@@ -54,8 +63,40 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('CREATE UNIQUE INDEX uniq_document_organization_idempotency_key_hash ON document (organization_id, idempotency_key_hash)');
         $this->addSql('CREATE INDEX idx_document_organization_created_at_id ON document (organization_id, created_at, id)');
         $this->addSql('CREATE UNIQUE INDEX uniq_upload_intent_organization_key_hash ON upload_intent (organization_id, key_hash)');
-        $this->addSql('CREATE INDEX idx_document_custody_organization_id ON document_custody (organization_id)');
-        $this->addSql('CREATE INDEX idx_document_series_organization_id ON document_series (organization_id)');
+
+        $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_series');
+        $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_predecessor');
+        $this->addSql('ALTER TABLE document_custody DROP CONSTRAINT fk_document_custody_document');
+        $this->addSql('DROP INDEX idx_d8698a765278319c');
+        $this->addSql('DROP INDEX idx_d8698a7668c90015');
+        $this->addSql('DROP INDEX idx_e95ef55ac33f7837');
+        $this->addSql('CREATE UNIQUE INDEX uniq_document_series_organization_id ON document_series (organization_id, id)');
+        $this->addSql('CREATE UNIQUE INDEX uniq_document_organization_id ON document (organization_id, id)');
+        $this->addSql('CREATE INDEX idx_document_organization_series ON document (organization_id, series_id)');
+        $this->addSql('CREATE INDEX idx_document_organization_predecessor ON document (organization_id, predecessor_id)');
+        $this->addSql('CREATE INDEX idx_document_custody_organization_document ON document_custody (organization_id, document_id)');
+        $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_organization_series FOREIGN KEY (organization_id, series_id) REFERENCES document_series (organization_id, id)');
+        $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_organization_predecessor FOREIGN KEY (organization_id, predecessor_id) REFERENCES document (organization_id, id)');
+        $this->addSql('ALTER TABLE document_custody ADD CONSTRAINT fk_document_custody_organization_document FOREIGN KEY (organization_id, document_id) REFERENCES document (organization_id, id)');
+
+        $this->addSql('DROP INDEX idx_document_scan_due');
+        $this->addSql("CREATE INDEX idx_document_organization_scan_due ON document (organization_id, next_scan_at, id) WHERE state = 'received' AND promoted_at IS NOT NULL");
+
+        $this->addSql(<<<'SQL'
+            CREATE FUNCTION required_organization() RETURNS uuid
+            LANGUAGE plpgsql STABLE PARALLEL SAFE
+            AS $$
+            DECLARE
+                organization uuid := current_organization();
+            BEGIN
+                IF organization IS NULL THEN
+                    RAISE insufficient_privilege USING MESSAGE = 'this connection acts for no organization';
+                END IF;
+
+                RETURN organization;
+            END
+            $$
+            SQL);
 
         foreach (self::TABLES as $table) {
             $this->addSql(\sprintf('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', $table));
@@ -63,8 +104,8 @@ final class Version20261229015316 extends AbstractMigration
             // The subquery is evaluated once per statement; the bare call would be once per row.
             $this->addSql(\sprintf(
                 'CREATE POLICY %1$s_organization ON %1$s '
-                . 'USING (organization_id = (SELECT current_organization())) '
-                . 'WITH CHECK (organization_id = (SELECT current_organization()))',
+                . 'USING (organization_id = (SELECT required_organization())) '
+                . 'WITH CHECK (organization_id = (SELECT required_organization()))',
                 $table,
             ));
         }
@@ -84,11 +125,20 @@ final class Version20261229015316 extends AbstractMigration
             $this->addSql(\sprintf('ALTER TABLE %s DISABLE ROW LEVEL SECURITY', $table));
         }
 
+        $this->addSql('DROP FUNCTION required_organization()');
+
         $this->addSql('DROP INDEX uniq_document_organization_idempotency_key_hash');
         $this->addSql('DROP INDEX idx_document_organization_created_at_id');
         $this->addSql('DROP INDEX uniq_upload_intent_organization_key_hash');
-        $this->addSql('DROP INDEX idx_document_custody_organization_id');
-        $this->addSql('DROP INDEX idx_document_series_organization_id');
+        $this->addSql('ALTER TABLE document_custody DROP CONSTRAINT fk_document_custody_organization_document');
+        $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_organization_predecessor');
+        $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_organization_series');
+        $this->addSql('DROP INDEX idx_document_organization_scan_due');
+        $this->addSql('DROP INDEX idx_document_custody_organization_document');
+        $this->addSql('DROP INDEX idx_document_organization_predecessor');
+        $this->addSql('DROP INDEX idx_document_organization_series');
+        $this->addSql('DROP INDEX uniq_document_organization_id');
+        $this->addSql('DROP INDEX uniq_document_series_organization_id');
         $this->addSql('ALTER TABLE document_custody DROP CONSTRAINT fk_document_custody_organization');
         $this->addSql('ALTER TABLE upload_intent DROP CONSTRAINT fk_upload_intent_organization');
         $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_organization');
@@ -100,6 +150,13 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('CREATE UNIQUE INDEX uniq_document_idempotency_key_hash ON document (idempotency_key_hash)');
         $this->addSql('CREATE INDEX idx_document_created_at_id ON document (created_at, id)');
         $this->addSql('CREATE UNIQUE INDEX uniq_upload_intent_key_hash ON upload_intent (key_hash)');
+        $this->addSql('CREATE INDEX idx_d8698a765278319c ON document (series_id)');
+        $this->addSql('CREATE INDEX idx_d8698a7668c90015 ON document (predecessor_id)');
+        $this->addSql('CREATE INDEX idx_e95ef55ac33f7837 ON document_custody (document_id)');
+        $this->addSql("CREATE INDEX idx_document_scan_due ON document (next_scan_at) WHERE state = 'received' AND promoted_at IS NOT NULL");
+        $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_series FOREIGN KEY (series_id) REFERENCES document_series (id)');
+        $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_predecessor FOREIGN KEY (predecessor_id) REFERENCES document (id)');
+        $this->addSql('ALTER TABLE document_custody ADD CONSTRAINT fk_document_custody_document FOREIGN KEY (document_id) REFERENCES document (id)');
     }
 
     /** Whether there are rows and not exactly one organization to give them to. */

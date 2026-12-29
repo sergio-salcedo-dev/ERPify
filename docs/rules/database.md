@@ -390,7 +390,12 @@ carries `organization_id` and every query names it. Decisions:
      WITH CHECK (organization_id = (SELECT current_organization()));
    ```
 
-   Exactly this and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
+   With no organization on the connection that answers no rows. When a caller *acts* on an absence, above all by deleting
+   what no row accounts for, write `required_organization()` in both places instead: a row that is there is then `42501`
+   and not "no such row". That protects against the workers of the previous image too, which run over the migrated schema
+   until a deploy stops them and cannot be patched.
+
+   One of these two and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
    `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
    `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
@@ -416,7 +421,8 @@ carries `organization_id` and every query names it. Decisions:
     checks the state again in its own `WHERE`. Order the queue by due time, not by organization, and let a run set aside
     an organization whose items keep failing, or one company's broken rows stop everybody's (`SweepBudget`). The
     `sweep` connection sets `row_security = off`, so a role the policies hold gets `42501` and not an empty queue. Test
-    it with nobody in context, rows of two organizations, and the connection made read-only
+    it with nobody in context, a full queue of one organization ahead of another's single row
+    (`DocumentSweepFairnessFunctionalTest`), rows of two organizations, and the connection made read-only
     (`DocumentSweepsAcrossOrganizationsFunctionalTest`).
 
     What a *request* must do to every organization (erase a person, count a cap of the installation) cannot use `sweep`:

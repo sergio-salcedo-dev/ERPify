@@ -47,8 +47,11 @@ final readonly class CompleteInterruptedErasuresHandler
 {
     private const int PER_TICK = 100;
 
-    /** Counts apart the failures of scopes no row of any organization holds. */
+    /** Counts apart the failures of scopes no row of any organization holds, which are left out like any other's. */
     private const string NO_ORGANIZATION = 'none';
+
+    /** Counts apart the scopes whose owner could not be read: that is the database, so enough of them end the run. */
+    private const string UNKNOWN_OWNER = 'unknown';
 
     public function __construct(
         private ErasureLedger $ledger,
@@ -109,17 +112,19 @@ final readonly class CompleteInterruptedErasuresHandler
         $budget = new SweepBudget(self::PER_TICK);
 
         foreach ($unfinished as $scopeId) {
-            if ($budget->exhausted()) {
+            if ($budget->exhausted() || $budget->leavesOut(self::UNKNOWN_OWNER)) {
                 break;
             }
 
-            $organizationId = $this->backlog->ownerOfScope($scopeId)->organizationId ?? self::NO_ORGANIZATION;
-
-            if ($budget->hasSetAside($organizationId)) {
-                continue;
-            }
+            $organizationId = self::UNKNOWN_OWNER;
 
             try {
+                $organizationId = $this->backlog->ownerOfScope($scopeId)->organizationId ?? self::NO_ORGANIZATION;
+
+                if ($budget->leavesOut($organizationId)) {
+                    continue;
+                }
+
                 $this->replayErasure->replay($scopeId, ErasureSystemReason::LedgerCompletion);
                 $budget->finished($organizationId);
             } catch (Throwable $throwable) {
@@ -131,9 +136,15 @@ final readonly class CompleteInterruptedErasuresHandler
             }
         }
 
-        if ([] !== $budget->setAside()) {
+        $setAside = $budget->setAside();
+
+        if ([] !== $setAside) {
             $this->logger->error('The erasure completion sweep set organizations aside after consecutive failures.', [
-                'organizationIds' => $budget->setAside(),
+                'organizationIds' => \array_values(
+                    \array_diff($setAside, [self::NO_ORGANIZATION, self::UNKNOWN_OWNER]),
+                ),
+                'scopesWithoutOrganization' => \in_array(self::NO_ORGANIZATION, $setAside, true),
+                'ownersUnreadable' => \in_array(self::UNKNOWN_OWNER, $setAside, true),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
             ]);
         }

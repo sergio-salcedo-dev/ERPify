@@ -7,8 +7,11 @@ namespace Erpify\Tests\Functional\Documents\Document;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
+use Erpify\Documents\Document\Domain\Scanning\ReturnOutcome;
+use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentDerivativeReleases;
@@ -42,6 +45,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one public method for each group of statements
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one test over every adapter of the context
  */
 #[CoversClass(DbalDocumentDerivativeReleases::class)]
@@ -185,6 +189,39 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
     }
 
     #[Test]
+    public function aScanIsGivenBackAndEndedAtItsCapInItsOwnOrganizationAlone(): void
+    {
+        $id = $this->plantDocument(Uuid::generate(), organizationId: self::THEIRS);
+        $this->assertTrue($this->documents()->markPromoted(self::THEIRS, $id));
+        $this->unheld->executeStatement("UPDATE document SET next_scan_at = NOW() - INTERVAL '1 minute'");
+        $leases = new DbalDocumentScanLeases($this->unheld);
+        $epoch = $leases->claim(self::THEIRS, $id)->epoch ?? $this->fail('its own organization claims it');
+
+        $this->assertSame(ReturnOutcome::Lost, $leases->returnToReceived(self::MINE, $id, $epoch, false, false));
+        $this->assertSame(
+            ReturnOutcome::BackedOff,
+            $leases->returnToReceived(self::THEIRS, $id, $epoch, false, false),
+        );
+
+        $this->unheld->executeStatement('UPDATE document SET scan_attempts = ' . ScanPolicy::MAX_ATTEMPTS);
+        $this->assertFalse($leases->failCapped(self::MINE, $id));
+        $this->assertTrue($leases->failCapped(self::THEIRS, $id));
+    }
+
+    #[Test]
+    public function aDerivativeIsAdmittedInTheOrganizationOfItsDocumentAlone(): void
+    {
+        $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
+        $admits = fn (string $organization): bool => (new DbalDocumentOriginGuard(
+            $this->unheld,
+            new FixedTenantContext($organization),
+        ))->admits(DocumentDerivativeOrigin::of($id));
+
+        $this->assertFalse($admits(self::MINE));
+        $this->assertTrue($admits(self::THEIRS));
+    }
+
+    #[Test]
     public function aSeriesIsLockedClosedAndReopenedInItsOwnOrganizationAlone(): void
     {
         $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
@@ -205,6 +242,79 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
         );
         $this->assertFalse($slots->isSeriesClosed(self::MINE, $id));
         $this->assertTrue($slots->isSeriesClosed(self::THEIRS, $id));
+    }
+
+    /**
+     * Closing and reopening own their transaction, so these two run outside the one the others share.
+     */
+    #[Test]
+    public function aSeriesIsClosedAndReopenedByAnErasureOfItsOwnOrganizationAlone(): void
+    {
+        $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
+        $this->unheld->commit();
+        $slots = new DbalDocumentVersionSlots($this->unheld);
+
+        $this->assertFalse($slots->closeSeries(self::MINE, $id));
+        $this->assertTrue($slots->closeSeries(self::THEIRS, $id));
+        $slots->reopenSeries(self::MINE, $id);
+        $this->assertTrue($slots->isSeriesClosed(self::THEIRS, $id));
+        $slots->reopenSeries(self::THEIRS, $id);
+        $this->assertFalse($slots->isSeriesClosed(self::THEIRS, $id));
+    }
+
+    /**
+     * The walk down a chain names the organization twice, where it starts and at each step, and the foreign key keeps a
+     * chain in one organization: to tell the second apart, the key is dropped for the length of the transaction.
+     */
+    #[Test]
+    public function aSlotIsHeldByTheVersionsOfItsOwnOrganizationAlone(): void
+    {
+        $first = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
+        $second = $this->plantDocument(Uuid::generate(), DocumentState::Erased, organizationId: self::THEIRS);
+        $third = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
+        $follow = fn (string $id, string $predecessor): int => (int) $this->unheld->executeStatement(
+            'UPDATE document SET predecessor_id = :predecessor WHERE id = :id',
+            ['id' => $id, 'predecessor' => $predecessor],
+        );
+        $this->unheld->executeStatement('ALTER TABLE document DROP CONSTRAINT fk_document_organization_predecessor');
+        $this->assertSame(1, $follow($second, $first));
+        $this->assertSame(1, $follow($third, $second));
+        $slots = new DbalDocumentVersionSlots($this->unheld);
+
+        $this->assertFalse($slots->isSlotHeld(self::MINE, $first), 'where the walk starts');
+        $this->assertTrue($slots->isSlotHeld(self::THEIRS, $first));
+
+        $this->plantSeries($third, self::MINE);
+        $this->unheld->executeStatement('ALTER TABLE document DROP CONSTRAINT fk_document_organization_series');
+        $this->unheld->executeStatement(
+            'UPDATE document SET organization_id = :mine WHERE id = :id',
+            ['mine' => self::MINE, 'id' => $third],
+        );
+        $this->assertFalse($slots->isSlotHeld(self::THEIRS, $first), 'and at each step');
+    }
+
+    /**
+     * The statement answers nothing, so what tells is the lock: a second session that skips locked rows still sees the
+     * intent after the other organization asked, and no longer after its own did.
+     */
+    #[Test]
+    public function theIntentOfAScopeIsLockedInItsOwnOrganizationAlone(): void
+    {
+        $intent = $this->plantIntent(Uuid::generate(), UploadIntentState::Declared, organizationId: self::THEIRS);
+        $intents = new DoctrineUploadIntentRepository(
+            $this->entityManager,
+            $this->unheld,
+            $this->service(EachOrganization::class),
+        );
+        $free = fn (): bool => false !== $this->connection()->fetchOne(
+            'SELECT id FROM upload_intent WHERE id = :id FOR UPDATE SKIP LOCKED',
+            ['id' => $intent->id],
+        );
+
+        $intents->lockByScope(self::MINE, $intent->scopeId);
+        $this->assertTrue($free());
+        $intents->lockByScope(self::THEIRS, $intent->scopeId);
+        $this->assertFalse($free());
     }
 
     #[Test]
@@ -257,9 +367,11 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
         $this->assertSame($declared->id, $intents->findByKeyHash(self::THEIRS, $hash)?->id());
         $this->assertNull($intents->lockForUpdate(self::MINE, $declared->id));
         $this->assertSame($declared->id, $intents->lockForUpdate(self::THEIRS, $declared->id)?->id());
-        $this->assertSame([0, 1], $this->bothCounts(
-            static fn (string $organization): int => $intents->countLiveStreamingFor($organization, $actor, $now),
-        ));
+        $mine = $intents->liveStreams(self::MINE, $actor, $now);
+        $theirs = $intents->liveStreams(self::THEIRS, $actor, $now);
+        $this->assertSame([0, 1], [$mine->ofOrganization, $theirs->ofOrganization]);
+        $this->assertSame([1, 1], [$mine->ofPerson, $theirs->ofPerson], "a person's streams are counted wherever");
+        $this->assertSame([1, 1], [$mine->ofInstallation, $theirs->ofInstallation]);
         $this->assertSame([0, 1], $this->bothCounts(
             static fn (string $organization): int => $intents->countLiveDeclaredFor($organization, $actor, $now),
         ));

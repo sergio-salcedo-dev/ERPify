@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Application\Scanning;
 
+use Erpify\Documents\Document\Application\Upload\SweepBudget;
 use Erpify\Documents\Document\Domain\OwnedRow;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
@@ -25,6 +26,9 @@ use Throwable;
  *
  * A document whose scan raises an unexpected fault is logged by id and passed over, so one poisoned row never stops
  * the batch; its lease lapses and the expiry sweep takes it back.
+ *
+ * Organizations take turns, so a backlog of thousands delays another organization's document by its own turn and not by
+ * the backlog.
  */
 final readonly class ScanDueDocuments
 {
@@ -52,21 +56,45 @@ final readonly class ScanDueDocuments
         }
 
         $health = new ScannerHealth($this->scanner);
+        $budget = new SweepBudget($limit);
         $started = \hrtime(true);
-        $decided = 0;
+        $mayStart = static fn (): bool => !$budget->exhausted()
+            && !$health->knownDown()
+            && (\hrtime(true) - $started) / 1_000_000_000 < self::START_BUDGET_SECONDS;
+        $tried = [];
 
-        foreach ($this->backlog->dueCandidates($limit) as $due) {
-            if ($health->knownDown() || (\hrtime(true) - $started) / 1_000_000_000 >= self::START_BUDGET_SECONDS) {
-                break;
+        do {
+            $page = $this->backlog->dueCandidates($limit, $budget->leftOut(), $tried);
+
+            foreach ($page as $due) {
+                if (!$mayStart()) {
+                    break;
+                }
+
+                if (!$budget->leavesOut($due->organizationId)) {
+                    $this->scanWithin($budget, $due, $health);
+                    $tried[] = $due->id;
+                }
             }
+        } while (\count($page) >= $limit && $mayStart());
 
-            $decided += $this->scanOne($due, $health) ? 1 : 0;
-        }
+        $this->reportSetAside($budget);
 
-        return $decided;
+        return $budget->finishedCount();
     }
 
-    private function scanOne(OwnedRow $due, ScannerHealth $health): bool
+    private function reportSetAside(SweepBudget $budget): void
+    {
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The scan sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
+                'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
+                'decided' => $budget->finishedCount(),
+            ]);
+        }
+    }
+
+    private function scanWithin(SweepBudget $budget, OwnedRow $due, ScannerHealth $health): void
     {
         try {
             $result = $this->organizations->within(
@@ -78,10 +106,13 @@ final readonly class ScanDueDocuments
                 'documentId' => $due->id,
                 'exceptionClass' => $throwable::class,
             ]);
+            $budget->failed($due->organizationId);
 
-            return false;
+            return;
         }
 
-        return \in_array($result, [ScanResult::Ready, ScanResult::Quarantined, ScanResult::Failed], true);
+        \in_array($result, [ScanResult::Ready, ScanResult::Quarantined, ScanResult::Failed], true)
+            ? $budget->finished($due->organizationId)
+            : $budget->passed($due->organizationId);
     }
 }

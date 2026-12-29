@@ -37,6 +37,7 @@ use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageReposi
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -470,6 +471,31 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $expected = [\strtolower($absent), $confirmed['id']];
         \sort($expected);
         $this->assertSame($expected, $ids);
+    }
+
+    /**
+     * As the scheduler runs it: with nobody in context, over the previews of two organizations.
+     */
+    #[Test]
+    public function theOrphanSweepReleasesThePreviewNoOrganizationAccountsForAndNoOther(): void
+    {
+        $organizations = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
+        $kept = \array_map(
+            fn (string $organizationId): string => $this->plantDerivativeOf(
+                $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: $organizationId),
+            ),
+            $organizations,
+        );
+        $orphan = $this->plantDerivativeOf(Uuid::generate());
+        $this->service(ScopedTenantContext::class)->enter(null);
+
+        $this->assertSame(1, $this->orphanSweep()->run(1));
+
+        $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $orphan));
+
+        foreach ($kept as $imageId) {
+            $this->assertSame(0, ImageReleaseRig::queuedFor($this->outside, $imageId), 'a Ready document keeps it');
+        }
     }
 
     #[Test]

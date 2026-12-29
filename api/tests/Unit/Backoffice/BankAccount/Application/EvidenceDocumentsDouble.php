@@ -62,23 +62,26 @@ final class EvidenceDocumentsDouble
         return $this;
     }
 
-    public function seam(): DescribeEvidenceDocuments
+    /**
+     * @param string $organizationId the one the caller acts for; the documents are always of the default one
+     */
+    public function seam(string $organizationId = FixedTenantContext::ORGANIZATION_ID): DescribeEvidenceDocuments
     {
-        $this->listing = new InMemoryDocumentListing($this->rows);
+        $this->listing = new InMemoryDocumentListing($this->rows, FixedTenantContext::ORGANIZATION_ID);
 
         return new DescribeEvidenceDocuments(
             $this->listing,
             new DocumentNameOpener(new NameOpeningRefusingEncryptor()),
             new FixedErasureLedgerOverride($this->overrideActive),
-            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+            new FixedTenantContext($organizationId),
         );
     }
 
     /**
-     * How many times the seam asked for rows since {@see seam()} last built it.
+     * @return list<string> the organization of each batch of rows the seam asked for since {@see seam()} last built it
      */
-    public function findManyCalls(): int
+    public function askedFor(): array
     {
-        return $this->listing instanceof InMemoryDocumentListing ? $this->listing->findManyCalls : 0;
+        return $this->listing instanceof InMemoryDocumentListing ? $this->listing->askedFor : [];
     }
 }
