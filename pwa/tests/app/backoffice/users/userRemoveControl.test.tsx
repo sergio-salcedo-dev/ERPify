@@ -106,14 +106,14 @@ describe("UserRemoveControl", () => {
     [
       Locale.EN,
       [
-        "stays as it is",
+        "If they work in another organization, what they have there and their sign-in stay as they are.",
         "If they work in no other organization, their account is erased and cannot be recovered.",
       ],
     ],
     [
       Locale.ES,
       [
-        "sigue igual",
+        "Si trabaja en otra organización, lo que tiene allí y su inicio de sesión siguen igual.",
         "Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar.",
       ],
     ],

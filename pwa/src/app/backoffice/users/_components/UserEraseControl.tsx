@@ -37,6 +37,9 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         confirm: t("erase.confirm"),
         done: t("erase.done"),
         failed: t("erase.failed"),
+        unknown: t("erase.unknown"),
+        unknownDetail: t("erase.unknownDetail"),
+        back: t("back"),
       }}
       user={user}
       run={(id, proof) =>

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
+import { isUnansweredProblem } from "@/context/shared/http-client/domain/isUnansweredProblem";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import {
   checkImageFile,
@@ -59,11 +59,6 @@ interface Failure {
   readonly attempt: Attempt;
 }
 
-/** The two outcomes where the request may or may not have reached the server. */
-function outcomeIsUnknown(problem: ProblemDetails): boolean {
-  return problem.type === NETWORK_ERROR || problem.type === REQUEST_TIMEOUT;
-}
-
 /** The failure as the field words it. */
 function useFailureWords(failure: Failure | null): SurfaceWords | undefined {
   const t = useSurfaceTranslations("components");
@@ -71,7 +66,7 @@ function useFailureWords(failure: Failure | null): SurfaceWords | undefined {
   if (failure === null) return undefined;
 
   const { problem, attempt } = failure;
-  const unknown = outcomeIsUnknown(problem);
+  const unknown = isUnansweredProblem(problem);
   if (attempt.kind === "remove") {
     return {
       title: copy.problem(problem, ImageAction.REMOVE),

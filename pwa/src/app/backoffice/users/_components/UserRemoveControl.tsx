@@ -41,6 +41,9 @@ export function UserRemoveControl({ user }: Readonly<UserRemoveControlProps>) {
         confirm: t("remove.confirm"),
         done: t("remove.done"),
         failed: t("remove.failed"),
+        unknown: t("remove.unknown"),
+        unknownDetail: t("remove.unknownDetail"),
+        back: t("back"),
       }}
       user={user}
       run={(id, proof) =>

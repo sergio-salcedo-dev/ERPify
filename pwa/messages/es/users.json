@@ -146,7 +146,7 @@
     "action": "Quitar de la organización a este usuario",
     "actionHint": "Quitar a {email} de la organización",
     "question": "Quitar a esta persona de la organización",
-    "consequence": "{email} pierde ahora el acceso a esta organización, y sus registros conservan lo que hizo sin decir que fue esta persona. Lo que tenga en otra organización sigue igual, y también su inicio de sesión. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar. Esta acción no se puede deshacer.",
+    "consequence": "{email} pierde ahora el acceso a esta organización, y sus registros conservan lo que hizo sin decir que fue esta persona. Si trabaja en otra organización, lo que tiene allí y su inicio de sesión siguen igual. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar. Esta acción no se puede deshacer.",
     "type": "Escribe {email} para confirmar.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar y no quitar a nadie",
@@ -157,7 +157,9 @@
     "proofBody": "Introduce tu contraseña para quitar a {email} de la organización. Esta acción no se puede deshacer.",
     "confirm": "Quitar de la organización",
     "done": "Usuario quitado de la organización",
-    "failed": "No se ha podido quitar al usuario: consulta los detalles del error"
+    "failed": "No se ha podido quitar al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha quitado de la organización",
+    "unknownDetail": "No ha llegado ninguna respuesta, y puede que ya no esté en la organización. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha quitado."
   },
   "erase": {
     "title": "Suprimir (RGPD)",
@@ -177,7 +179,9 @@
     "proofBody": "Introduce tu contraseña para suprimir a {email} de forma permanente. Esta acción no se puede deshacer.",
     "confirm": "Suprimir de forma permanente",
     "done": "Usuario suprimido",
-    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error"
+    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha suprimido",
+    "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido."
   },
   "roles": {
     "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",

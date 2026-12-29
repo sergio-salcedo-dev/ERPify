@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
 import { MutationError, SlottedMessage } from "@/components/erpify";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   Dialog,
   DialogClose,
@@ -21,6 +23,7 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isUnansweredProblem } from "@/context/shared/http-client/domain/isUnansweredProblem";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -55,6 +58,9 @@ export interface IrreversibleUserActWords {
   confirm: string;
   done: string;
   failed: string;
+  unknown: string;
+  unknownDetail: string;
+  back: string;
 }
 
 interface IrreversibleUserActControlProps {
@@ -72,7 +78,8 @@ interface IrreversibleUserActControlProps {
  * not one: retyping the email proves the operator read WHO goes, and the {@link CurrentPasswordDialog} that follows
  * proves the session is theirs, so a borrowed one cannot do it. On success it redirects to the list (the detail is
  * now a 404); on a mapped `HttpError` the dialogs close and the problem surfaces in the persistent
- * {@link MutationError}, never inline, except a wrong password, which stays on its field for another try.
+ * {@link MutationError}, never inline, except a wrong password, which stays on its field for another try. When no
+ * answer arrived the act may have been done, so it is not called a failure and the list is offered to look in.
  *
  * On the operator's own identity it offers no trigger: the API refuses both acts aimed at oneself, so the section
  * says another administrator performs it.
@@ -92,6 +99,7 @@ export function IrreversibleUserActControl({
 
   const { session } = useSession();
 
+  const outcomeUnknown = problem !== null && isUnansweredProblem(problem);
   const confirmed = confirmText === user.email;
 
   function onOpenChange(next: boolean): void {
@@ -126,7 +134,7 @@ export function IrreversibleUserActControl({
       if (isRefusedPasswordProof(err)) throw err;
       setConfirmText("");
       setProblem(err.problem);
-      toastNotifier.error(words.failed);
+      toastNotifier.error(isUnansweredProblem(err.problem) ? words.unknown : words.failed);
     }
   };
 
@@ -163,6 +171,20 @@ export function IrreversibleUserActControl({
         {problem ? (
           <MutationError
             problem={problem}
+            words={
+              outcomeUnknown ? { title: words.unknown, detail: words.unknownDetail } : undefined
+            }
+            action={
+              outcomeUnknown ? (
+                <Link
+                  href={safeHref(userRoutes.list)}
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                  data-testid={`${testId}__back`}
+                >
+                  {words.back}
+                </Link>
+              ) : undefined
+            }
             onDismiss={() => setProblem(null)}
             testId={`${testId}__error`}
           />
