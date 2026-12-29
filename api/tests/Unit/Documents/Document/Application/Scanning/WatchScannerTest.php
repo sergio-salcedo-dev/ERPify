@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Documents\Document\Application\Scanning;
 
 use DateTimeImmutable;
 use Erpify\Documents\Document\Application\Scanning\WatchScanner;
+use Erpify\Documents\Document\Domain\Scanning\ScannerCondition;
 use Erpify\Documents\Document\Domain\Scanning\StandingCondition;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -15,6 +16,7 @@ use Erpify\Tests\Functional\Shared\Persistence\Fixtures\RecordingLogger;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -23,6 +25,8 @@ use PHPUnit\Framework\TestCase;
  * its own interval, and once when it ends.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per thing a run of passes can find
  */
 #[CoversClass(WatchScanner::class)]
 #[CoversClass(StandingCondition::class)]
@@ -168,6 +172,96 @@ final class WatchScannerTest extends TestCase
 
         $this->assertSame([self::STALE], $this->messages());
         $this->assertNull($this->record(0)['context']['publishedAt'] ?? null);
+    }
+
+    #[Test]
+    public function anOutageBeforeAStopDoesNotCountTheStop(): void
+    {
+        $this->silentPasses(2);
+        $this->now = $this->now->modify('+2 hours');
+
+        $this->silentPasses(5);
+        $this->assertSame([], $this->messages(), 'nobody watched the scanner while the workers were stopped');
+
+        $this->silentPasses(1);
+        $this->assertSame([self::DOWN], $this->messages());
+    }
+
+    #[Test]
+    public function aReportedOutageAStopInterruptedIsStillSaidToEnd(): void
+    {
+        $this->silentPasses(6);
+        $this->now = $this->now->modify('+2 hours');
+
+        $this->answeredPasses(2);
+
+        $this->assertSame([self::DOWN, self::BACK], $this->messages());
+    }
+
+    #[Test]
+    public function anOutageAcrossAQuickRestartIsReportedOnTime(): void
+    {
+        $this->silentPasses(2);
+        $this->now = $this->now->modify('+2 minutes');
+        $this->silentPasses(1);
+        $this->assertSame([], $this->messages());
+
+        $this->silentPasses(1);
+
+        $this->assertSame([self::DOWN], $this->messages());
+    }
+
+    #[Test]
+    public function twoIsolatedAnswersWithoutAnAgeAreNoCondition(): void
+    {
+        FakeMalwareScanner::publishSignatures(null);
+
+        $this->answeredPasses(1);
+        $this->now = $this->now->modify('+10 minutes');
+        $this->answeredPasses(1);
+
+        $this->assertSame([], $this->messages());
+    }
+
+    #[Test]
+    #[DataProvider('provideAnInstantStillToComeBeginsTheConditionNowCases')]
+    public function anInstantStillToComeBeginsTheConditionNow(string $since, string $seenAt, ?string $reportedAt): void
+    {
+        $this->conditions->keep(ScannerCondition::Silent, StandingCondition::restore(
+            $this->now->modify($since),
+            $this->now->modify($seenAt),
+            null === $reportedAt ? null : $this->now->modify($reportedAt),
+        ));
+
+        $this->silentPasses(5);
+        $this->assertSame([], $this->messages());
+        $this->silentPasses(1);
+
+        $this->assertSame([self::DOWN], $this->messages());
+    }
+
+    /** @return iterable<string, array{string, string, string|null}> */
+    public static function provideAnInstantStillToComeBeginsTheConditionNowCases(): iterable
+    {
+        yield 'its beginning' => ['+1 day', '-1 minute', null];
+
+        yield 'the last pass that saw it' => ['-1 hour', '+1 day', null];
+
+        yield 'its last report' => ['-1 hour', '-1 minute', '+1 day'];
+    }
+
+    #[Test]
+    public function signaturesDatedFurtherAheadThanADayAreOfAnUnknownAge(): void
+    {
+        $ahead = ScanPolicy::SIGNATURES_MAX_AHEAD_SECONDS;
+        FakeMalwareScanner::publishSignatures($this->now->modify('+' . $ahead . ' seconds'));
+        $this->answeredPasses(10);
+        $this->assertSame([], $this->messages());
+
+        FakeMalwareScanner::publishSignatures($this->now->modify('+' . (2 * $ahead) . ' seconds'));
+        $this->answeredPasses(6);
+
+        $this->assertSame([self::STALE], $this->messages());
     }
 
     private function silentPasses(int $count): void

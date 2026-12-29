@@ -9,6 +9,7 @@ use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Application\AdministratorNotice;
 use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
+use Erpify\Tests\Double\Mailer\InMemoryAdministratorMailboxes;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankUpdatedDomainEventMother;

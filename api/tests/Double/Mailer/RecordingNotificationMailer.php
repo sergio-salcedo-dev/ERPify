@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
+namespace Erpify\Tests\Double\Mailer;
 
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;

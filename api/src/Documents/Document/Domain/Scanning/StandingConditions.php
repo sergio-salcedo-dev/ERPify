@@ -6,7 +6,8 @@ namespace Erpify\Documents\Document\Domain\Scanning;
 
 /**
  * The scanner's conditions as one pass leaves them for the next, which another process may run after this one is gone.
- * Two passes at once may each report a condition: the cost is a repeated line.
+ *
+ * A store that refuses a write never fails the pass: it says so and answers what was kept for as long as it can.
  */
 interface StandingConditions
 {

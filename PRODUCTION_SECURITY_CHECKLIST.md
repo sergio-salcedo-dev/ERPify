@@ -2995,9 +2995,12 @@ mitigated state. Accepting one means recording who accepted it and against which
 - [ ] **The Documents scan has five operational blind spots, narrowed and not closed.**
       **(1) Outage detection:** an outage is reported about five minutes after the first failed probe while a
       document waits, then hourly, and its end is said (`WatchScanner`, ADR `documents-custody-log.md` D8). Left: a
-      scanner that answers now and then restarts that clock, so a flapping one can stay under it, and a sweep that
-      does not run reports nothing. The stuck-document bound (10 hours) and the outage-return alarm (5 returns) are
-      behind both. **(2) Signature freshness:** signatures older than three days, or of an age clamd does not tell,
+      scanner that answers now and then restarts that clock, so a flapping one can stay under it; so does a stop of
+      the workers longer than four minutes; and a sweep that does not run reports nothing. **A scanner that answers
+      its probe and never completes a scan raises no outage at all**: the probe is what is watched. The outage-return
+      alarm (5 returns), `ScanFailed` and the stuck-document bound (10 hours) are behind all four, and are the only
+      ones behind the last. While PostgreSQL refuses the alarms' own state, each worker process keeps it and says so,
+      and a new process starts the clock again. **(2) Signature freshness:** signatures older than three days, or of an age clamd does not tell,
       are reported daily. Left: **scans still count meanwhile**, so a file only newer signatures would catch becomes
       `Ready`, and nothing scans it again when they arrive. **(3) A poison archive that kills clamd mid-stream** is
       accounted as outage returns (cap 10, about
@@ -3264,8 +3267,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       must be hidden from the actor who uploaded it.
       (iv) **An administrator is told by one mail, and by nothing else.** Every active administrator of the
       organization is mailed when a version is filed (ADR D12). Left: no screen shows a series or marks a new
-      version, so a mail lost, filtered or refused for one of them leaves only the custody row and the access-log
-      row; and nothing groups the mails, so whoever may file can send one per version and per administrator, up
+      version (the evidence list of a bank account shows the documents of that account, not that one is new), so a
+      mail lost, filtered or refused for one of them leaves only the custody row and the access-log row; the link to
+      the preview is offered by the end of the file's name, so a PDF filed under another name is mailed without it; and nothing groups the mails, so whoever may file can send one per version and per administrator, up
       to the declare budget of (iii). The filing never waits for anybody to look. **Accepted by: nobody yet; it is the
       owner's to accept. Reopen if** a consumer relies on the head of a series without reviewing it.
       **Four — the series page names uploaders.** `GET /api/v1/documents/series/{seriesId}`

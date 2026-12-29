@@ -71,11 +71,9 @@ final class ScannerWatchFunctionalTest extends KernelTestCase
         $before = $this->accounting($id);
         FakeMalwareScanner::goDown();
 
-        $this->sweep()->run();
+        // Each pass in a container of its own: nothing in memory or on its disk remembers the one before it.
+        $this->passesUntilAConditionIsReported();
         $this->assertSame([], $this->reports());
-
-        // Another container, minutes later: nothing in memory or on its disk remembers the first pass.
-        $this->restartAfter(ScanPolicy::CONDITION_REPORTED_AFTER_SECONDS);
         $this->sweep()->run();
         $this->sweep()->run();
 
@@ -99,9 +97,7 @@ final class ScannerWatchFunctionalTest extends KernelTestCase
             ->sub(new DateInterval('PT' . (ScanPolicy::SIGNATURES_MAX_AGE_SECONDS + 1) . 'S'))
         ;
         FakeMalwareScanner::publishSignatures($stale);
-        $this->sweep()->run();
-        $this->restartAfter(ScanPolicy::CONDITION_REPORTED_AFTER_SECONDS);
-        FakeMalwareScanner::publishSignatures($stale);
+        $this->passesUntilAConditionIsReported();
         $id = $this->fileScannableDocument('clean');
 
         $this->assertSame(1, $this->sweep()->run());
@@ -149,6 +145,15 @@ final class ScannerWatchFunctionalTest extends KernelTestCase
         $this->emptyDocumentTables();
         $this->forgetConditions();
         $this->log = new TestHandler();
+    }
+
+    /** The passes of the minutes a condition stands before it is reported; the next one is the one that reports it. */
+    private function passesUntilAConditionIsReported(): void
+    {
+        for ($second = 0; $second < ScanPolicy::CONDITION_REPORTED_AFTER_SECONDS; $second += 60) {
+            $this->sweep()->run();
+            $this->restartAfter(60);
+        }
     }
 
     private function restartAfter(int $seconds): void

@@ -29,9 +29,8 @@ final readonly class SendAdministratorNotice
         // why: Messenger delivery is at-least-once, and an email is not idempotent — a
         // redelivery after a successful send would mail the recipients twice. Claim the
         // (id, handler) pair first; a notice that failed for everybody releases the claim so the
-        // transport's retry can attempt it again. Residual: if send() dispatched the mail
-        // and then threw, the release re-opens the claim and the retry re-sends — accepted,
-        // because for a notification mail guaranteed delivery beats exactly-once.
+        // transport's retry can attempt it again: for a notification, a mail repeated is
+        // better than a mail lost.
         if (!$this->domainEventHandlerDeduplicator->claim($notice->id, $notice->handler)) {
             return;
         }

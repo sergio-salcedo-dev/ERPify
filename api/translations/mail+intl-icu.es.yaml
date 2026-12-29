@@ -96,7 +96,7 @@ document_version:
     subject: '[ERPify] Nueva versión de un documento'
     document: 'Documento'
     follows: 'Nueva versión de'
-    preview: 'Vista previa, cuando se haya analizado'
+    preview: 'Vista previa, cuando el análisis lo dé por limpio'
 
 bank:
     created: { subject: '[ERPify] Banco creado' }
