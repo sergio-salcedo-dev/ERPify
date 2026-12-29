@@ -52,11 +52,16 @@ final readonly class GiveAccountToOrganization
             }
 
             $this->grantMembership->grantIn($this->tenant->organizationId(), $userId);
-            $this->auditLogger->log(
-                self::MEMBERSHIP_GRANTED_ACTION,
-                AuditLevel::SECURITY,
-                AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-            );
+            $this->recordGrant($userId);
         });
+    }
+
+    private function recordGrant(string $userId): void
+    {
+        $this->auditLogger->log(
+            self::MEMBERSHIP_GRANTED_ACTION,
+            AuditLevel::SECURITY,
+            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
+        );
     }
 }
