@@ -2793,8 +2793,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       `RealtimeCookieListener` takes it away with any answer that changes or ends the session the browser came
       with: a sign-in, a sign-out, a sign-in withheld at the second step, and the first request of a session that
       was revoked, whose identity changed its status, password or address or was erased, or whose person is suspended in
-      or gone from the organization. A role taken away ends no session: the cookie goes with the next answer once it names a
-      feed the caller may no longer read (`NarrowedRealtimeCookieListener`). Each is
+      or gone from the organization. A change of roles ends every session too, best-effort: if that
+      revoke fails, the cookie goes with the next answer once it names a feed the caller may no longer read
+      (`NarrowedRealtimeCookieListener`). Each is
       best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
       **Residual:** revoking *other* sessions, a suspension, a deactivation, a role taken away or a membership
@@ -3830,11 +3831,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       this is the difference of store work every uniform 401 here already carries.
       **A suspended person's password can be reset and their attempts are counted.** The password is theirs and the
       suspension is not, so the reset succeeds and opens no session, and enough attempts lock the account and mail its owner.
-      **Suspending, reinstating or deactivating somebody leaves no row in the trail that names them.** `USER_ROLES_CHANGED`
-      exists for a change of roles; a change of status is in the event log alone, as it was.
+      The answer to that reset says that the access is suspended, to somebody who has just proven the mailbox.
       **What reopens it:** a second organization; a new act on the whole account that does not ask `AccountActPolicy`.
-      **Accepted by:** nobody yet. The first was decided by the director under the owner's delegation, 2026-12-29, and is
-      pending the owner; the others are stated by the change that found them.
+      **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
+      the 409 and the one bit it tells are the director's, under the owner's delegation, and the owner was not asked about
+      them. The others are stated by the change that found them.
 
 ## 8. Deploy & verify
 

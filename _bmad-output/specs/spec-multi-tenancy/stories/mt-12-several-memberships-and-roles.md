@@ -21,12 +21,12 @@ the plan of the second, which nothing below has built. The story ends with the s
 
 ### Answers to the open questions
 
-By the director under the owner's delegation, 2026-12-29.
+By the director under the owner's delegation, 2026-12-29, except where the table says the owner's.
 
 | | Answer | What it adds |
 | --- | --- | --- |
 | 1 | a person exists here from acceptance | second pull request. It ends D17's clause about withdrawn people: from then on nobody keeps seeing somebody they withdrew |
-| 2 | acts on the whole account only while it is the person's sole organization; the operator's commands outside | **pending the owner**; one class, `AccountActPolicy` |
+| 2 | acts on the whole account only while it is the person's sole organization; the operator's commands outside | **the owner's, 2026-12-29**: each organization manages only its own access, without being able to lock or reset the whole account. The class (`AccountActPolicy`), the 409 and the one bit it reveals are the director's; the owner was not asked about them |
 | 3 | another organization's pending invitation survives an administrator's erasure | **pending the owner** |
 | 4 | `membershipId` in the body and in the guard fits the SPEC's rule | the reading is in the memlog |
 | 5, 6, 7 | yes to the three | |
@@ -51,13 +51,16 @@ By the director under the owner's delegation, 2026-12-29.
   database with it, the reverse, the same dump twice, and a truncated and an unreadable one, which change nothing and exit 75.
 - **c. The organization's row, `FOR NO KEY UPDATE`.** Only `ProvisionOrganization` writes that table, by insert. A foreign key
   takes `KEY SHARE`, which does not conflict. `erpify_app` has the `UPDATE` the lock needs. Two processes prove the three:
-  two acts on the last two administrators, in both orders, and somebody joining while the lock is held.
+  two acts on the last two administrators, in both orders, a demotion against a suspension among them; somebody joining while
+  the lock is held; and an act of somebody who loses `ADMIN` while it waits, which is then refused. **Whoever acts is asked
+  again under the lock** (`AdministrationLock`), for a change of roles, a suspension, a reinstatement, a deactivation and an
+  invitation that carries `ADMIN`: admission weighed them before it, and nothing else would notice. `system` is not asked.
 - **h. The guard's header** will carry a value of the session that denotes nobody, not the membership's id: the access log keeps
   headers in clear, and a redaction would be one more list to keep. It belongs to the second pull request.
 
 ### Where it departs from the plan
 
-- **The view came first**, with the register that needs it to filter and sort by role and status. The columns of the
+- **The view came first**, with the register that needs it to filter and sort by status, and to show the roles. The columns of the
   membership keep defaults (`[]`, `ACTIVE`): a writer that does not know them creates a member who can do nothing, instead of failing.
 - **A suspended person's right password answers the uniform 401**, not `account-suspended` "as today": today it is a 401, by a
   decision that closed the oracle on the password (D4 and D12 of the lifecycle ADR). `SuspendedMemberLoginRefusalListener`
@@ -68,10 +71,17 @@ By the director under the owner's delegation, 2026-12-29.
 - **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
 - **The event log refuses an event of a membership that names no organization**, by a constraint
   (`event_store_membership_has_organization`). mt-18 replaces the constraints of that kind and has to drop it with the others.
-- **A role taken away used to end the session, and with it the realtime cookie.** It ends no session now, so the cookie would
-  have named the feeds of the lost role for up to 15 minutes. The browser's session remembers what the cookie was given for,
-  and `NarrowedRealtimeCookieListener` takes it away in the first answer after one of those permissions is gone. A suspension
-  or a membership that ends still gives the browser another session, which clears it.
+- **A change of roles still ends every session of the person**, although the next request would already read the new roles:
+  it is the safer of the two, and the director's decision. The revoke is best-effort, so one that fails leaves a live session
+  whose realtime cookie names the feeds of a lost role for up to 15 minutes. That is what `NarrowedRealtimeCookieListener`
+  is for: the browser's session remembers what the cookie was given for, and the first answer after one of those permissions
+  is gone takes it away.
+- **A suspended person who replaces their password is told that it changed and that no session was opened** (200
+  `access-suspended`, where a 204 signs them in), and the page says whom to ask. A reset is the ordinary case; accepting an
+  invitation and changing a password reach it only when the suspension lands while the request is in flight. Confirming a
+  second factor has the same window, and answers its recovery codes: the next request is a 401.
+- **The dates of the register are the membership's**, "Updated" included: a deactivation, an unlock or a new password no longer
+  move it. The account's date would say when something of theirs changed in another organization.
 - Suspending or reinstating somebody whose account is not in service answers 409 `invalid-identity-transition`, and an act on a
   person who is no longer a member 409 `not-a-member`.
 
@@ -80,6 +90,20 @@ By the director under the owner's delegation, 2026-12-29.
 - From mt-7: one person's avatar is read from each of the two organizations they belong to, and a logo the browser keeps for an
   hour is looked at across a switch.
 - From mt-10: a switch that keeps the session id calls `RealtimeSubscription::end()` itself.
+
+### What the review of the first leaves to the second
+
+- **Belonging and `AccountActPolicy` are asked again under the lock** for an unlock, a second-factor reset, a deactivation and
+  an erasure: today the controller asks before it, and one membership per person is what makes that enough.
+- `ResetSecondFactor` reads whether the person is an administrator before the policy answers, which would tell that they
+  administer another organization. The policy goes first.
+- A deactivation looks for another administrator in this organization alone, and `system` skips the policy: the operator's
+  deactivation of somebody who is the last administrator elsewhere has to be refused.
+- `RevokeAllSessions` reaches every organization of the person. A change of roles or a suspension has to end only the sessions
+  of the organization where it happened.
+- `DeliverOwedAdministratorAlerts` puts off the first alert of a batch when one fails, not the one that failed.
+- The seed of the browser suite (`make/pwa.mk`) inserts memberships `ON CONFLICT (user_id)`, a unique that goes.
+- A refusal of `AccountActPolicy` leaves an audit row in the trail of the organization that tried.
 
 ## Intent
 
@@ -118,7 +142,8 @@ Two migrations, one for each pull request (see **Two pull requests**).
 
 **First, the authority of roles.**
 
-- `membership`: `roles JSON NOT NULL` without a default, `status VARCHAR NOT NULL` without one: a writer that does not know them must fail.
+- ~~`membership`: `roles JSON NOT NULL` without a default, `status VARCHAR NOT NULL` without one: a writer that does not know them must fail.~~
+  Superseded: both have defaults that grant nothing (*Where it departs from the plan*).
 - Roles copied from the identity of each membership. `identity_user.roles` is **dropped in the same migration**.
 - An identity `SUSPENDED` becomes `ACTIVE` with its membership `SUSPENDED`. `DEACTIVATED` stays on the identity.
 - `identity_owed_administrator_alert`: `organization_id` nullable (section 5).
@@ -132,7 +157,8 @@ Two migrations, one for each pull request (see **Two pull requests**).
   `(organization_id, address) WHERE status = 'SENT'`; `provisions_identity` dropped.
 - Pending rows take address and roles from their identity and membership; that membership is deleted. The identity row stays, holds no
   credential, and is the one acceptance activates.
-- A read-only view `organization_people`, `security_invoker`, for the register (section 7).
+- ~~A read-only view `organization_people`, `security_invoker`, for the register (section 7).~~ Superseded: it came with the first migration, over
+  members and withdrawn people; this one adds the pending invitations to it.
 - `down()` refuses with more than one organization or a pending invitation without an identity of its own ("revoke it first"). Otherwise it restores the
   membership of each pending identity, and `provisions_identity` true, as `Version20261229015900` set it.
 
@@ -140,8 +166,8 @@ Two migrations, one for each pull request (see **Two pull requests**).
 would go on answering with a role somebody lost, which is the window that must not exist. Dropped, the previous image cannot
 read an identity at all, so every request and sign-in on it fails, and nobody is an administrator by mistake. The same holds for suspension: an old
 image that saw `ACTIVE` could otherwise let a suspended person in. The cost is a short outage between the migration and the new
-`php`, which already exists for `Version20261229015900`. Workers stop first; `docs/deployment-guide.md` § Rollback gets both lines. Test: the
-previous image's own statements over the migrated schema, all refused.
+`php`, which already exists for `Version20261229015900`. Workers stop first; `docs/deployment-guide.md` § Rollback gets both lines. The image itself
+was not run over the new schema: its `SELECT` of an identity names `roles`, and PostgreSQL answers that the column does not exist.
 
 **Where the roles are read today, and what each becomes**
 
@@ -160,7 +186,7 @@ previous image's own statements over the migrated schema, all refused.
 | `DbalStoredIdentityIntegrity` and its command | the same check over `membership.roles` |
 | e2e seeds in `make/pwa.mk`, fixtures, Behat and functional seeds | insert the membership's columns |
 
-A gate refuses `roles` in `User` and in SQL over `identity_user`, so the second source cannot return.
+~~A gate refuses `roles` in `User` and in SQL over `identity_user`, so the second source cannot return.~~ Superseded: the column does not exist.
 
 ## 2. Whose status
 
@@ -177,7 +203,8 @@ when something of theirs changed in another organization.
 
 ### Acts on the account: one policy class
 
-*Director's, pending the owner.* `AccountActPolicy::ensureSoleOrganization($userId)`, in `Iam/Identity/Application`: allowed only when the person's only
+*The rule is the owner's (2026-12-29): each organization manages only its own access, without being able to lock or reset the whole account. How it is
+refused is the director's.* `AccountActPolicy::ensureSoleOrganization($userId)`, in `Iam/Identity/Application`: allowed only when the person's only
 membership, in any status, is of the organization in context. Asked under the identity's lock, and every insert of a
 membership takes that lock, so the answer holds until the commit.
 
@@ -250,8 +277,8 @@ organizations go ascending.
 
 | Act | Takes |
 | --- | --- |
-| roles, suspend | organization, identity, membership, sessions of that organization |
-| reinstate | identity, membership |
+| roles, suspend | organization, identity, membership, sessions (of that organization, from the second pull request) |
+| reinstate, an invitation with `ADMIN` | organization, identity, membership |
 | deactivate, erase | (erase: invitations) organization, identity, policy, sessions |
 | unlock, second-factor reset | identity, policy (and factor, sessions) |
 | accept | invitation, identity, membership |
@@ -396,7 +423,7 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 | Criterion | Test |
 | --- | --- |
 | roles copied and restored; `up`, `down`, `up`; each refusal of `down()` | a migration test for each |
-| the previous image is refused over the new schema | its statements, recorded |
+| the previous image cannot read an identity over the new schema | its `SELECT` names a column that is gone; the image was not run |
 | a demotion, suspension and removal act on the next request, with the session alive | `ActiveMembershipFunctionalTest` |
 | no permission without a bound membership | `PermissionVoterTest` |
 | roles of the active membership in each organization | the third seed of G3 |
@@ -406,7 +433,8 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 | last used, chooser, only active ones | `SignInWithSeveralMembershipsFunctionalTest` |
 | nothing lists memberships before the second factor | the same |
 | a stale tab is refused, and reloads | functional, Vitest and one e2e |
-| two last administrators of one organization, both orders | two processes |
+| two last administrators of one organization, both orders; a demotion against a suspension; whoever acts loses `ADMIN` while waiting | `AdministratorsOfTwoOrganizationsRaceFunctionalTest`, two processes |
+| a suspended person's new password is saved, and they read why they are not signed in | `password_reset.feature`, `resetWithoutAccess.test.tsx` |
 | administrator of A and B: demoted in A, B is untouched | `ChangeMembershipRolesFunctionalTest` |
 | an act on the account against an acceptance elsewhere | two processes, both orders |
 | the refusal names no organization and is audited | `AccountActPolicyFunctionalTest` |
@@ -430,7 +458,7 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 
 1. **A person exists from acceptance, not from the invitation.** Recommended: yes. The rest of the plan assumes it. With a no, sections 1 (second migration), 6 and 7 are
    rewritten over the fallback column of the table.
-2. **An administrator's act on the account of somebody who also belongs elsewhere** (the owner's). Recommended and built: refused, with the one bit it reveals. Confirm that the
+2. **An administrator's act on the account of somebody who also belongs elsewhere** (the owner's; answered 2026-12-29, see the table above). Recommended and built: refused, with the one bit it reveals. Confirm that the
    operator's commands stay outside the rule.
 3. **Another organization's pending invitation survives an administrator's erasure** (the owner's: whose data it is). Recommended: yes, until it ends by itself.
 4. **`membershipId` in the switch's body and in the guard's header.** Recommended: it is the person's own row, compared and never trusted. If the SPEC's rule is
@@ -453,6 +481,14 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 | the lock of the organization's row | the race of the last two administrators |
 | the renewal of the realtime cookie after a role is lost (seen before it was written) | `RealtimeCookieEndsWithTheSessionFunctionalTest` |
 | the views dropped before a restore (run against PostgreSQL) | the restore of a dump older than the view |
+| the second question to whoever acts, or asked before the lock and not after | the races where they lose `ADMIN` meanwhile |
+| the lock call of the administrator directory | 12 of the 14 races |
+| in `down()`, the lockout given back; the reset of who is no administrator | `goingBackOwesTheAlertsInFlightAgain…` |
+| the refusal of a role the policies filter; the comparison after the copy | one migration test each |
+| `hold()` refusing when it locked nothing | `DoctrineOrganizationRepositoryTest` |
+| the question to `AccountActPolicy` in the erasure | `FulfilIdentityErasureTest` |
+| the predicate on the organization in `DoctrineOrganizationPeople`, `DoctrineUserSearchRepository` or `DoctrineOrganizationMemberSearchRepository` | with the runtime role freed of the policies, 3, 4 and 5 tests; with the policies on, none: each is enough alone |
+| either predicate of `DoctrineMembershipRepository` | its test, with the policies on and off |
 
 ## Verification of the first pull request
 
