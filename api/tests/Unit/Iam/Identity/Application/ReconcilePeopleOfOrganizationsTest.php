@@ -22,6 +22,8 @@ use RuntimeException;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(ReconcilePeopleOfOrganizations::class)]
 #[CoversClass(StrayPersonReferences::class)]

@@ -29,6 +29,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * @internal
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same
  */
 #[CoversClass(DoctrineInvitationRepository::class)]
 final class DoctrineInvitationRepositoryTest extends KernelTestCase

@@ -71,6 +71,7 @@ use RuntimeException;
  * @internal
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") the three ports the one table answers
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") the same
  */
 final class InMemorySessionRepository implements OrganizationSessions, RetiredSessions, SessionRepository
 {

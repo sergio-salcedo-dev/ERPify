@@ -40,7 +40,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  *
  * **Why no `AND` narrowing by `resource_erased`/`actor_erased`.** Excluding already-anonymised rows would
  * make the two callers' lock sets diverge, which is the same defect in a new place: the set has to be a
- * function of the subject and the reach alone. Idempotency stays where it already is, in the anonymisers' own predicates.
+ * function of the subject and the reach alone. Idempotency stays where it already is, in the anonymisers' own
+ * predicates.
  *
  * What it does NOT cover: rows another transaction commits between this lock and the anonymisers' UPDATEs.
  * Under `READ COMMITTED` those are visible to the UPDATE and were never locked here, and they CAN still form a

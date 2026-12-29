@@ -27,7 +27,7 @@ final readonly class StatementDeadlineMiddleware implements Middleware
     public function wrap(Driver $driver): Driver
     {
         return new class ($driver, $this->deadline) extends AbstractDriverMiddleware {
-            public function __construct(Driver $driver, private readonly StatementDeadline $deadline)
+            public function __construct(Driver $driver, private readonly StatementDeadline $statementDeadline)
             {
                 parent::__construct($driver);
             }
@@ -35,7 +35,7 @@ final readonly class StatementDeadlineMiddleware implements Middleware
             #[Override]
             public function connect(#[SensitiveParameter] array $params): Connection
             {
-                return new StatementDeadlineConnection(parent::connect($params), $this->deadline);
+                return new StatementDeadlineConnection(parent::connect($params), $this->statementDeadline);
             }
         };
     }

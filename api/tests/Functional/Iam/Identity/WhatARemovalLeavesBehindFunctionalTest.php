@@ -58,6 +58,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one case for each thing a removal can leave behind
  */
 #[CoversClass(LeaveOrganization::class)]
 #[CoversClass(ResweepErasedSubjects::class)]

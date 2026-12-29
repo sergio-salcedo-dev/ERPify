@@ -62,6 +62,7 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one case for each thing the act keeps, ends or refuses
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same
  */
 #[CoversClass(RemoveFromOrganization::class)]
 #[CoversClass(UserRemoveController::class)]
@@ -121,7 +122,7 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
         $this->join($this->person, self::SECOND, Role::ADMIN);
         $this->plantSecondFactor($this->person);
         $before = $this->rowsOutside(self::FIRST);
-        $this->assertCount(1, $before['identity_totp_factor']);
+        $this->assertCount(1, $before['identity_totp_factor'] ?? []);
         $this->assertNotSame([], $this->tablesNaming($this->person, self::FIRST));
 
         $this->remove($this->person);
@@ -388,12 +389,7 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
         self::getContainer()->set(ErasureResweepRepository::class, $failing);
         $before = $this->rowsOutside(null);
 
-        if ($asTheOperator) {
-            $this->assertFailsAsTheOperator();
-        } else {
-            $this->remove($this->person);
-            self::assertResponseStatusCodeSame(500);
-        }
+        $asTheOperator ? $this->assertFailsAsTheOperator() : $this->assertFailsOverTheRoute();
 
         $this->assertSame($before, $this->rowsOutside(null));
     }
@@ -431,6 +427,12 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(204);
         $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
+    }
+
+    private function assertFailsOverTheRoute(): void
+    {
+        $this->remove($this->person);
+        self::assertResponseStatusCodeSame(500);
     }
 
     private function assertFailsAsTheOperator(): void

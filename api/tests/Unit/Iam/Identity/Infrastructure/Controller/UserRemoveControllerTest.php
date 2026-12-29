@@ -112,7 +112,7 @@ final class UserRemoveControllerTest extends TestCase
         }
 
         $this->assertSame([30], $this->timeLimit->armed());
-        $this->assertGreaterThan(RemovalLimits::WHOLE_MILLISECONDS, 1_000 * $this->timeLimit->armed()[0]);
+        $this->assertGreaterThan(RemovalLimits::WHOLE_MILLISECONDS, 1_000 * \array_sum($this->timeLimit->armed()));
     }
 
     private function caller(): SecurityUser

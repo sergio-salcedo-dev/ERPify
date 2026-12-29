@@ -127,4 +127,5 @@ Shared/Audit/Infrastructure/Persistence/DbalCorrelatedErasureEntries.php::eventR
 Shared/Audit/Infrastructure/Persistence/DbalAuditLogPruner.php::sweep connection => deletes and clears expired rows of every organization and of none, by level and age
 Shared/Audit/Infrastructure/Persistence/DbalSubjectErasureReconciler.php::sweep connection => compares every destroyed key with the evidence of its destruction, whoever wrote it
 Shared/Audit/Infrastructure/Persistence/DbalPersonResourceReferences.php::sweep connection => lists every person the trail still names, for the reconciler of erased people
+Shared/Audit/Infrastructure/Persistence/DbalPeopleNamedByOrganization.php::sweep connection => reads only: whom the trail of each organization names, on both axes, for the reconciler of people it no longer has
 Shared/Audit/Infrastructure/Persistence/DbalCorrelatedErasureEntries.php::sweep connection => counts the rows an erasure left correlated, in every organization and in none

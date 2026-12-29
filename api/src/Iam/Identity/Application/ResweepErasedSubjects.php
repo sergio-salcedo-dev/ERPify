@@ -54,7 +54,8 @@ use Throwable;
  * read before it, so nothing after the failure depends on the manager that failed. The failures are raised
  * together once the others are done ({@see ErasureResweepIncomplete}), which is what keeps the tick visible at
  * `critical`; a failing subject keeps its row, is retried on the next tick, and is reported once it outlives its
- * window ({@see ReconcileErasedSubjectReferences}, or {@see ReconcilePeopleOfOrganizations} for one organization's). The lock order is the erasure's — invitations, then audit rows, then
+ * window ({@see ReconcileErasedSubjectReferences}, or {@see ReconcilePeopleOfOrganizations} for one
+ * organization's). The lock order is the erasure's — invitations, then audit rows, then
  * sessions, then the business log, then the Documents rows, for the reason {@see FulfilIdentityErasure} purges
  * sessions first — with `identity_user` absent because the row is gone.
  *

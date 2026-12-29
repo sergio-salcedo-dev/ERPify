@@ -42,6 +42,8 @@ use RuntimeException;
  * for it would let this test pass against a verdict shape the production one cannot produce.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(ReconcilePersonReferencesHandler::class)]
 final class ReconcilePersonReferencesHandlerTest extends TestCase
@@ -155,13 +157,12 @@ final class ReconcilePersonReferencesHandlerTest extends TestCase
 
         $this->assertStringNotContainsString(self::GONE_ID, $said);
         $this->assertStringContainsString('in organizations that no longer have the person', $said);
-        $this->assertCount(1, $contexts);
-        $this->assertSame(2, $contexts[0]['total']);
+        $this->assertSame([2], \array_column($contexts, 'total'));
         $this->assertSame(
-            [$organization => ['audit_log.resource_id' => 1]],
-            $contexts[0]['divergentByOrganization'],
+            [[$organization => ['audit_log.resource_id' => 1]]],
+            \array_column($contexts, 'divergentByOrganization'),
         );
-        $this->assertSame([$organization => 1], $contexts[0]['overdueResweepsByOrganization']);
+        $this->assertSame([[$organization => 1]], \array_column($contexts, 'overdueResweepsByOrganization'));
     }
 
     #[Test]

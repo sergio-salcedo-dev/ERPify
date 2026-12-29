@@ -75,7 +75,7 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
 
     private string $administrator;
 
-    private string $session;
+    private string $session = '';
 
     #[Override]
     protected function setUp(): void

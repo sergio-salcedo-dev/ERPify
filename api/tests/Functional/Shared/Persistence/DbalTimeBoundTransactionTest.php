@@ -40,7 +40,8 @@ final class DbalTimeBoundTransactionTest extends KernelTestCase
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
-    private const string BOUNDS = "SELECT current_setting('lock_timeout') || ' ' || current_setting('statement_timeout')";
+    private const string BOUNDS = "SELECT current_setting('lock_timeout') || ' ' "
+        . "|| current_setting('statement_timeout')";
 
     private Connection $connection;
 
@@ -111,11 +112,13 @@ final class DbalTimeBoundTransactionTest extends KernelTestCase
     #[Test]
     public function nothingIsSentOnceTheTimeIsOver(): void
     {
-        foreach ([
+        $statements = [
             fn (): mixed => $this->connection->fetchOne('SELECT 1'),
             fn (): mixed => $this->connection->executeStatement('SELECT 1'),
             fn (): mixed => $this->connection->fetchOne('SELECT CAST(? AS INT)', [1]),
-        ] as $statement) {
+        ];
+
+        foreach ($statements as $statement) {
             try {
                 $this->transaction->run(new TimeBound(50, null, 1), static function () use ($statement): void {
                     \usleep(2_000);
