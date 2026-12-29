@@ -25,6 +25,8 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 
 const authorizeCall = vi.fn();
 
+const ANSWER = { data: { collection: "urn:test:topic" } };
+
 /** The two refusals no retry can recover from, each named for its real-world cause. */
 const TERMINAL_CASES: ReadonlyArray<[string, number]> = [
   ["a revoked permission", HttpStatus.FORBIDDEN],
@@ -44,7 +46,7 @@ function refusal(status: number): HttpError {
 function renderFeed(): void {
   renderHook(() =>
     useMercureRealtime<unknown>({
-      topics: ["urn:test:topic"],
+      topics: [{ name: "collection" }],
       authorizePath: "/api/v1/test/realtime/authorize",
       parse: () => null,
       onEvent: () => {},
@@ -70,7 +72,7 @@ async function renderOpenFeed(): Promise<{ onError: () => void; close: ReturnTyp
 }
 
 beforeEach(() => {
-  authorizeCall.mockResolvedValue(undefined);
+  authorizeCall.mockResolvedValue(ANSWER);
   vi.mocked(container.get).mockImplementation(() => ({ get: authorizeCall }));
 });
 
@@ -242,7 +244,7 @@ describe("useMercureRealtime", () => {
 
     const { unmount } = renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null,
         onEvent: () => {},
@@ -286,7 +288,7 @@ describe("useMercureRealtime", () => {
 
     renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null, // never recognises the payload
         onEvent,
@@ -311,7 +313,7 @@ describe("useMercureRealtime", () => {
 
     renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null,
         onEvent: () => {},
@@ -324,6 +326,97 @@ describe("useMercureRealtime", () => {
     onReconnect?.();
 
     expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the stream again on the topics the API answers now, and reconciles", async () => {
+    const close = vi.fn();
+    const opened: (readonly string[])[] = [];
+    let onError: (() => void) | undefined;
+    vi.spyOn(mercureSubscriber, "subscribe").mockImplementation((topics, _message, opts) => {
+      opened.push(topics);
+      onError = opts?.onError;
+      return { close };
+    });
+    const reconnect = vi.fn();
+    renderHook(() =>
+      useMercureRealtime<unknown>({
+        topics: [{ name: "collection" }],
+        authorizePath: "/api/v1/test/realtime/authorize",
+        parse: () => null,
+        onEvent: () => {},
+        onReconnect: reconnect,
+        scope: "realtime:test",
+      }),
+    );
+    await waitFor(() => expect(opened).toHaveLength(1));
+
+    // The same topics leave the stream alone.
+    onError?.();
+    await waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(close).not.toHaveBeenCalled();
+
+    authorizeCall.mockResolvedValue({ data: { collection: "urn:other:topic" } });
+    await waitFor(() => {
+      onError?.();
+      expect(opened).toEqual([["urn:test:topic"], ["urn:other:topic"]]);
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the stream when a re-authorize answers no topics", async () => {
+    const { onError, close } = await renderOpenFeed();
+
+    authorizeCall.mockResolvedValue(undefined);
+    onError();
+
+    await waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(2));
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  describe("an API that answers no topics", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("opens no stream, says so, and asks again until there are some, then reconciles", async () => {
+      const warn = vi.spyOn(telemetry, "warn").mockImplementation(() => {});
+      const subscribe = vi
+        .spyOn(mercureSubscriber, "subscribe")
+        .mockReturnValue({ close: () => {} });
+      const reconnect = vi.fn();
+      authorizeCall.mockResolvedValue(undefined);
+
+      renderHook(() =>
+        useMercureRealtime<unknown>({
+          topics: [{ name: "collection" }],
+          authorizePath: "/api/v1/test/realtime/authorize",
+          parse: () => null,
+          onEvent: () => {},
+          onReconnect: reconnect,
+          scope: "realtime:test",
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith("realtime answered no topics", {
+          scope: "realtime:test",
+        }),
+      );
+
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS);
+      await vi.waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(2));
+      expect(subscribe).not.toHaveBeenCalled();
+
+      authorizeCall.mockResolvedValue(ANSWER);
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS);
+      await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+      expect(reconnect).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("re-arm after a terminal denial", () => {
@@ -348,7 +441,7 @@ describe("useMercureRealtime", () => {
         });
       const { unmount } = renderHook(() =>
         useMercureRealtime<unknown>({
-          topics: ["urn:test:topic"],
+          topics: [{ name: "collection" }],
           authorizePath: "/api/v1/test/realtime/authorize",
           parse: () => null,
           onEvent: () => {},
@@ -360,7 +453,7 @@ describe("useMercureRealtime", () => {
       (onError as () => void)();
       await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
       // Fake timers are installed by the caller before this point.
-      authorizeCall.mockResolvedValue(undefined);
+      authorizeCall.mockResolvedValue(ANSWER);
 
       return { subscribe, close, onError: onError as () => void, unmount };
     }

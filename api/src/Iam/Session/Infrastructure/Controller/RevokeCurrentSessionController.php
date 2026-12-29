@@ -7,11 +7,11 @@ namespace Erpify\Iam\Session\Infrastructure\Controller;
 use Erpify\Iam\Session\Application\CurrentSessionReference;
 use Erpify\Iam\Session\Application\RevokeSession;
 use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Routing\Attribute\Route;
 use Throwable;
 
@@ -29,7 +29,7 @@ use Throwable;
  *
  * The response also expires the Mercure subscriber cookie the realtime authorize endpoints set: it is a JWT the hub
  * accepts without consulting the session, so it would otherwise keep delivering private updates on this browser
- * until it expires. Clearing is best-effort too — a hub whose public host cannot be resolved must not fail a logout.
+ * until it expires. Clearing it never fails a logout either.
  */
 #[Route('/sessions/revoke-current', name: 'iam_revoke_current_session', methods: ['POST'])]
 final readonly class RevokeCurrentSessionController
@@ -37,7 +37,7 @@ final readonly class RevokeCurrentSessionController
     public function __construct(
         private CurrentSessionReference $currentSession,
         private RevokeSession $revokeSession,
-        private Authorization $mercureAuthorization,
+        private RealtimeSubscription $realtimeSubscription,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -53,21 +53,9 @@ final readonly class RevokeCurrentSessionController
 
         $request->getSession()->invalidate();
 
-        $response = new Response(status: Response::HTTP_NO_CONTENT);
-        $this->clearMercureCookie($request, $response);
+        $this->realtimeSubscription->end($request);
 
-        return $response;
-    }
-
-    private function clearMercureCookie(Request $request, Response $response): void
-    {
-        try {
-            $response->headers->setCookie($this->mercureAuthorization->createClearCookie($request));
-        } catch (Throwable $throwable) {
-            $this->logger->warning('Sign-out could not clear the Mercure subscriber cookie; it expires on its own.', [
-                'exception' => $throwable,
-            ]);
-        }
+        return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
     private function revokeCurrentSession(SessionId $currentSessionId): void

@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Iam\Session;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
+use Erpify\Iam\Session\Infrastructure\Security\RealtimeCookieListener;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Cookie;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * The browser loses the hub's cookie each time it stops acting for whoever the cookie was issued to.
+ *
+ * @internal
+ */
+#[CoversClass(RealtimeCookieListener::class)]
+#[CoversClass(RevokeCurrentSessionController::class)]
+final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
+{
+    use ResolvesContainerServices;
+    use SeedsAnOrganizationMember;
+
+    private const string PASSWORD = 'the-password-of-a-realtime-subscriber';
+
+    private KernelBrowser $client;
+
+    private Connection $connection;
+
+    private string $userId;
+
+    private string $email;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $this->userId = Uuid::generate();
+        $this->email = \sprintf('realtime-%s@erpify.test', \str_replace('-', '', $this->userId));
+        $this->seedAnOrganizationMember($this->userId, $this->email, self::PASSWORD);
+    }
+
+    protected function tearDown(): void
+    {
+        $id = ['id' => $this->userId];
+        $owner = OwnerConnection::beside($this->connection);
+        $owner->executeStatement(
+            'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid) OR aggregate_id IN'
+            . ' (SELECT id FROM iam_session WHERE user_id = CAST(:id AS uuid))',
+            $id,
+        );
+        $owner->executeStatement('DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)', $id);
+        $this->connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', $id);
+        $this->forgetTheOrganizationMember($this->userId, $this->email);
+
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function signingInTakesAwayTheOneOfWhoeverWasThereBefore(): void
+    {
+        $this->signIn();
+
+        $this->assertTakenAway();
+    }
+
+    #[Test]
+    public function signingOutTakesItAway(): void
+    {
+        $this->signIn();
+        $this->request(Request::METHOD_POST, '/api/v1/sessions/revoke-current');
+        self::assertResponseIsSuccessful();
+
+        $this->assertTakenAway();
+    }
+
+    #[Test]
+    public function aSessionRevokedElsewhereTakesItAwayOnTheNextRequestAndALiveOneDoesNot(): void
+    {
+        $this->signIn();
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseIsSuccessful();
+        $this->assertNotInstanceOf(Cookie::class, $this->realtimeCookie());
+        $this->request(Request::METHOD_GET, '/api/v1/no-such-route');
+        self::assertResponseStatusCodeSame(404);
+        $this->assertNotInstanceOf(Cookie::class, $this->realtimeCookie());
+
+        $this->connection->executeStatement(
+            "UPDATE iam_session SET status = 'REVOKED' WHERE user_id = CAST(:id AS uuid)",
+            ['id' => $this->userId],
+        );
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseStatusCodeSame(401);
+
+        $this->assertTakenAway();
+    }
+
+    private function assertTakenAway(): void
+    {
+        $cookie = $this->realtimeCookie();
+        $this->assertInstanceOf(Cookie::class, $cookie);
+        $this->assertTrue($cookie->isCleared());
+    }
+
+    private function realtimeCookie(): ?Cookie
+    {
+        return \array_find(
+            $this->client->getResponse()->headers->getCookies(),
+            static fn (Cookie $cookie): bool => 'mercureAuthorization' === $cookie->getName(),
+        );
+    }
+
+    private function signIn(): void
+    {
+        $this->request(Request::METHOD_POST, '/api/v1/backoffice/login', [
+            'email' => $this->email,
+            'password' => self::PASSWORD,
+        ]);
+        self::assertResponseIsSuccessful();
+    }
+
+    /** @param array<string, string>|null $body */
+    private function request(string $method, string $path, ?array $body = null): void
+    {
+        $this->service(EntityManagerInterface::class)->clear();
+        $this->client->request($method, $path, server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_ORIGIN' => 'http://localhost',
+        ], content: null === $body ? null : \json_encode($body, JSON_THROW_ON_ERROR));
+    }
+}

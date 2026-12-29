@@ -9,7 +9,7 @@ For HTTP routing (single public entry, `/api` vs `/.well-known/mercure`), see [l
 | Term | Meaning |
 |------|---------|
 | **Hub** | Server that holds subscriber connections and broadcasts events. Here: Caddy `mercure { }` in [`api/frankenphp/Caddyfile`](../api/frankenphp/Caddyfile). |
-| **Topic** | IRI identifying a channel; publishers and subscribers use the same string (e.g. `urn:erpify:backoffice:banks`). |
+| **Topic** | IRI identifying a channel; publishers and subscribers use the same string (e.g. `urn:erpify:org:<organization id>:backoffice:banks`). |
 | **Publisher JWT** | Symfony signs this with `MERCURE_JWT_SECRET` so the hub accepts `POST` publishes from the app. |
 | **Subscriber JWT** | Cookie `mercureAuthorization` minted by a per-resource *realtime authorize* endpoint via `Authorization::setCookie()`, so the hub allows a private subscription. |
 | **SSE** | Browser `EventSource` long-lived GET to the hub URL with a `topic` query parameter. |
@@ -27,16 +27,16 @@ Defaults for local files live in [`api/.env`](../api/.env) and [`api/.env.exampl
 ## Symfony configuration
 
 - Bundle: `symfony/mercure-bundle` ([`api/config/packages/mercure.yaml`](../api/config/packages/mercure.yaml)).
-- Extra JWT claim `subscribe: '*'` is merged from [`api/config/packages/mercure_subscribe.yaml`](../api/config/packages/mercure_subscribe.yaml) so the subscriber cookies from `Authorization::setCookie()` work alongside the Flex recipe's `publish: '*'`.
+- The application's own token publishes on `urn:erpify:org:{organization}:{+topic}` and subscribes to nothing; the hub answers 403 to anything else.
 
 ## Real-time flow
 
-Each realtime-enabled aggregate owns its topic and its authorize endpoint; there is no global demo channel. Using banks as the example (bank accounts mirror it):
+Each realtime-enabled aggregate names its topics and has an authorize endpoint. A topic always carries its organization, because the hub knows nothing of organizations: [`RealtimeTopic`](../api/src/Shared/Realtime/Domain/RealtimeTopic.php) is the only way to spell one. Using banks as the example (bank accounts mirror it):
 
-1. On a write, Symfony publishes a domain event to the aggregate topic (e.g. `urn:erpify:backoffice:banks`) with the publisher JWT.
-2. The PWA calls the resource's `GET .../realtime/authorize` endpoint (`credentials: "include"`), which sets the `mercureAuthorization` subscriber cookie for that topic.
-3. The PWA opens `EventSource(MERCURE_PUBLIC_URL + ?topic=..., { withCredentials: true })` — the browser adapter is `BrowserMercureSubscriber` in the PWA.
-4. The hub streams the event to every subscriber of the topic.
+1. On a write, Symfony publishes a domain event to the aggregate topic (e.g. `urn:erpify:org:<organization id>:backoffice:banks`), private and for the organization the event names, with the publisher JWT.
+2. The PWA calls the resource's `GET .../realtime/authorize` endpoint (`credentials: "include"`), which answers the topics of that feed in the session's organization and sets the `mercureAuthorization` subscriber cookie. The browser holds one such cookie, so it names the topics of every feed the caller may read, whichever endpoint issued it.
+3. With the topics it was answered, the PWA opens `EventSource(MERCURE_PUBLIC_URL + ?topic=..., { withCredentials: true })` — the browser adapter is `BrowserMercureSubscriber` in the PWA.
+4. The hub streams the event to the subscribers whose cookie names the topic, whatever they asked for.
 
 The controller/adapter wiring lives with each module (`Backoffice/Bank`, `Backoffice/BankAccount`); see [`../docs/architecture-api.md`](../docs/architecture-api.md).
 

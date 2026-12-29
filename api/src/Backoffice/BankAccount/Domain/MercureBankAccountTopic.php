@@ -4,32 +4,39 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Domain;
 
+use Erpify\Shared\Realtime\Domain\RealtimeTopic;
+
 /**
- * Stable Mercure topic IRIs for back-office bank-account real-time updates (not tied to hostname).
- * The global collection topic carries list-level changes (created/updated/deleted) across every bank
- * for the standalone accounts hub; the per-bank collection topic addresses one bank's nested list by
- * `bankId`; the per-account topic carries a single account's detail changes.
+ * The realtime topics of the bank accounts of an organization: every account, for the accounts page; those of one
+ * bank, for its nested list; and one account.
  */
 final class MercureBankAccountTopic
 {
-    /** Global list-level changes across all banks' accounts: created, updated, deleted. */
-    public const string COLLECTION = 'urn:erpify:backoffice:bankaccounts';
-
-    /** URI-template (RFC 6570) covering every per-bank accounts topic — used for subscriber authorization. */
-    public const string COLLECTION_TEMPLATE = 'urn:erpify:backoffice:bank:{bankId}:accounts';
-
-    /** URI-template (RFC 6570) covering every per-account topic — used for subscriber authorization. */
-    public const string DETAIL_TEMPLATE = 'urn:erpify:backoffice:bankaccount:{id}';
-
-    /** Concrete per-bank accounts collection topic. */
-    public static function forBank(string $bankId): string
+    /** List-level changes over every bank: created, updated, deleted. */
+    public static function collection(): RealtimeTopic
     {
-        return \sprintf('urn:erpify:backoffice:bank:%s:accounts', $bankId);
+        return RealtimeTopic::named('backoffice:bankaccounts');
     }
 
-    /** Concrete per-account topic for a single aggregate. */
-    public static function forAccount(string $accountId): string
+    /** The accounts of any one bank. */
+    public static function bankCollection(): RealtimeTopic
     {
-        return \sprintf('urn:erpify:backoffice:bankaccount:%s', $accountId);
+        return RealtimeTopic::named('backoffice:bank:{bankId}:accounts');
+    }
+
+    /** Any one account. */
+    public static function detail(): RealtimeTopic
+    {
+        return RealtimeTopic::named('backoffice:bankaccount:{id}');
+    }
+
+    public static function forBank(string $bankId): RealtimeTopic
+    {
+        return self::bankCollection()->of($bankId);
+    }
+
+    public static function forAccount(string $accountId): RealtimeTopic
+    {
+        return self::detail()->of($accountId);
     }
 }

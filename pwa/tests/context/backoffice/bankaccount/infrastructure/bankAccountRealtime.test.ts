@@ -3,20 +3,35 @@ import {
   bankAccountTopics,
   parseBankAccountRealtimeEvent,
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import { addressesOf } from "@/context/shared/real-time/domain/RealtimeTopic";
 
 const ID = "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5c";
 const BANK_ID = "11111111-1111-7111-8111-111111111111";
 
-describe("bankAccountTopics", () => {
-  it("exposes the global collection topic matching the API MercureBankAccountTopic::COLLECTION", () => {
-    expect(bankAccountTopics.collectionAll).toBe("urn:erpify:backoffice:bankaccounts");
-  });
+const ORGANIZATION = "urn:erpify:org:0190eeee-0000-7000-8000-000000000001";
 
-  it("keeps the per-bank collection and detail topics unchanged", () => {
-    expect(bankAccountTopics.collection(BANK_ID)).toBe(
-      `urn:erpify:backoffice:bank:${BANK_ID}:accounts`,
-    );
-    expect(bankAccountTopics.detail(ID)).toBe(`urn:erpify:backoffice:bankaccount:${ID}`);
+const ANSWER: ApiResponseBody<"backoffice_bank_account_realtime_authorize", 200> = {
+  data: {
+    collection: `${ORGANIZATION}:backoffice:bankaccounts`,
+    bankCollection: `${ORGANIZATION}:backoffice:bank:{bankId}:accounts`,
+    detail: `${ORGANIZATION}:backoffice:bankaccount:{id}`,
+  },
+};
+
+describe("bankAccountTopics", () => {
+  it("names the topics the authorize route answers, each with its record's id", () => {
+    expect(
+      addressesOf(ANSWER, [
+        bankAccountTopics.collectionAll,
+        bankAccountTopics.collection(BANK_ID),
+        bankAccountTopics.detail(ID),
+      ]),
+    ).toEqual([
+      `${ORGANIZATION}:backoffice:bankaccounts`,
+      `${ORGANIZATION}:backoffice:bank:${BANK_ID}:accounts`,
+      `${ORGANIZATION}:backoffice:bankaccount:${ID}`,
+    ]);
   });
 });
 

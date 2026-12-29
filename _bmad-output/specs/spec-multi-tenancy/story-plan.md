@@ -171,7 +171,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-10. Realtime
 
 - Both realtime authorize routes lose their mark in G3. Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
-  only; the publisher reads the organization from the event.
+  only; the publisher reads the organization from the event. `Shared/Realtime` owns the topic, the publisher and the cookie.
 - Test: a subscriber of A receives nothing when B's bank changes (hub-level, not a mock).
 - PWA subscriptions use the topic the API returns; `make pwa.quality` green.
 
@@ -195,6 +195,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   the active membership; `POST /api/v1/sessions/switch-organization` mints a new session row and is classified
   in `api/.credential-proof-policy`.
 - Sign-in with several memberships resolves deterministically (last used, else a chooser).
+- Switching organization ends the realtime cookie of the one left (`RealtimeSubscription::end()`), and so does removing a membership
+  in the browser that asks for it. An open stream of the organization left ends within 15 minutes unless the client closes it:
+  mt-13 closes it.
 - User administration is split into membership acts and identity acts as specified under the checkpoint;
   `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.
 - G3 gains a third seed: one person in both organizations. What inviting somebody another organization knows may write
@@ -203,7 +206,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-13. PWA switcher
 
 - `/me` lists the person's organizations and the active one; the switcher appears only with more than one;
-  switching reloads data and realtime subscriptions; route titles, the copy-language gate and the generated
+  switching reloads data, closes every open stream and authorizes again before opening another; route titles, the copy-language gate and the generated
   API types stay green.
 
 ### mt-14. Removal from one organization

@@ -34,7 +34,11 @@ import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { bankRoutes } from "../_lib/bankRoutes";
 import { DeleteBankButton } from "../_components/DeleteBankButton";
-import { bankTopics, useBankRealtime } from "@/context/backoffice/bank/infrastructure/bankRealtime";
+import {
+  bankTopics,
+  useBankRealtime,
+  type BankTopic,
+} from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
 import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
 
@@ -43,10 +47,10 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "banks-detail__back-to-list";
 
-// Validate the route id as a UUID before it flows into the Mercure topic IRI
+// Validate the route id as a UUID before it flows into the realtime topic
 // (defense in depth): a malformed id never opens a junk subscription, and the
 // detail fetch already rejects it with a 400/404.
-function detailTopics(id: string): string[] {
+function detailTopics(id: string): BankTopic[] {
   return id && isUuid(id) ? [bankTopics.detail(id)] : [];
 }
 

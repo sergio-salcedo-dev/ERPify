@@ -9,10 +9,9 @@ use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountDeletedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountStatusChangedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountUpdatedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
+use Erpify\Shared\Realtime\Application\RealtimePublisher;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
-use JsonException;
-use Symfony\Component\Mercure\HubInterface;
-use Symfony\Component\Mercure\Update;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -29,63 +28,51 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class RefreshRealtimeOnBankAccountChanged
 {
     public function __construct(
-        private HubInterface $hub,
+        private RealtimePublisher $publisher,
     ) {
     }
 
-    /**
-     * @throws JsonException
-     */
     #[AsMessageHandler]
     public function onBankAccountCreated(BankAccountCreatedDomainEvent $event): void
     {
-        $this->publish('bank_account.created', $event->aggregateId(), $event->bankId());
+        $this->publish('bank_account.created', $event, $event->bankId());
     }
 
-    /**
-     * @throws JsonException
-     */
     #[AsMessageHandler]
     public function onBankAccountUpdated(BankAccountUpdatedDomainEvent $event): void
     {
-        $this->publish('bank_account.updated', $event->aggregateId(), $event->bankId());
+        $this->publish('bank_account.updated', $event, $event->bankId());
     }
 
-    /**
-     * @throws JsonException
-     */
     #[AsMessageHandler]
     public function onBankAccountDeleted(BankAccountDeletedDomainEvent $event): void
     {
-        $this->publish('bank_account.deleted', $event->aggregateId(), $event->bankId());
+        $this->publish('bank_account.deleted', $event, $event->bankId());
     }
 
     /**
      * A lifecycle transition signals the same "refetch" to the UI as a descriptive edit, so it reuses
      * the `bank_account.updated` realtime type — the precise from/to fact lives in the event store, not
      * the broadcast.
-     *
-     * @throws JsonException
      */
     #[AsMessageHandler]
     public function onBankAccountStatusChanged(BankAccountStatusChangedDomainEvent $event): void
     {
-        $this->publish('bank_account.updated', $event->aggregateId(), $event->bankId());
+        $this->publish('bank_account.updated', $event, $event->bankId());
     }
 
-    /**
-     * @throws JsonException
-     */
-    private function publish(string $type, string $accountId, string $bankId): void
+    private function publish(string $type, OrganizationDomainEvent $event, string $bankId): void
     {
-        $this->hub->publish(new Update(
+        $accountId = $event->aggregateId();
+
+        $this->publisher->publish(
+            $event->organizationId(),
             [
-                MercureBankAccountTopic::COLLECTION,
+                MercureBankAccountTopic::collection(),
                 MercureBankAccountTopic::forBank($bankId),
                 MercureBankAccountTopic::forAccount($accountId),
             ],
-            \json_encode(['type' => $type, 'id' => $accountId, 'bankId' => $bankId], JSON_THROW_ON_ERROR),
-            true,
-        ));
+            ['type' => $type, 'id' => $accountId, 'bankId' => $bankId],
+        );
     }
 }

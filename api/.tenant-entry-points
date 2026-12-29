@@ -73,9 +73,9 @@ event:transport:assert-transactional       => platform :: checks the deployment'
 messenger:failed:status                    => platform :: reports the failure queue
 
 # —— handlers of a published message ——
-Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged => tenant-bound :: stamp :: unscoped until mt-10
+Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged => tenant-bound :: stamp
 Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged => tenant-bound :: stamp
-Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged => tenant-bound :: stamp :: unscoped until mt-10
+Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged => tenant-bound :: stamp
 Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentHandler => platform :: a wake-up hint naming a document; the row it leases carries the obligation
 Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent => platform :: folds the log, whose rows carry their organization
 Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested => platform :: releases the one image the message names

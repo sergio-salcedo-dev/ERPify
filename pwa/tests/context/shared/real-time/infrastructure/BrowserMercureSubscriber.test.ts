@@ -177,7 +177,7 @@ describe("BrowserMercureSubscriber", () => {
 
       renderHook(() =>
         useMercureRealtime<unknown>({
-          topics: ["urn:erpify:test"],
+          topics: [{ name: "collection" }],
           authorizePath: "/api/v1/test/realtime/authorize",
           parse: () => null,
           onEvent: () => {},

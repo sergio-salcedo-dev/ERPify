@@ -3,16 +3,19 @@
 import { Bank, type BankPrimitives } from "@/context/backoffice/bank/domain/Bank";
 import { realtimeScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { RealtimeTopic } from "@/context/shared/real-time/domain/RealtimeTopic";
 import { useMercureRealtime } from "@/context/shared/real-time/infrastructure/useMercureRealtime";
 
-/**
- * Mercure topic IRIs for back-office banks. MUST stay in lock-step with the API
- * `Erpify\Backoffice\Bank\Domain\MercureBankTopic`.
- */
+export type BankTopic = RealtimeTopic<
+  keyof ApiResponseBody<"backoffice_bank_realtime_authorize", 200>["data"]
+>;
+
+/** The realtime topics of the banks, by the names the authorize route answers them under. */
 export const bankTopics = {
-  collection: "urn:erpify:backoffice:banks",
-  detail: (id: string): string => `urn:erpify:backoffice:bank:${id}`,
-} as const;
+  collection: { name: "collection" } satisfies BankTopic,
+  detail: (id: string): BankTopic => ({ name: "detail", id }),
+};
 
 export type BankRealtimeEvent =
   | { kind: "created"; bank: Bank }
@@ -102,7 +105,10 @@ export function parseBankRealtimeEvent(data: unknown): BankRealtimeEvent | null 
  * {@link useMercureRealtime} hook; this wrapper only owns the bank-specific
  * topic parse + handler mapping.
  */
-export function useBankRealtime(topics: readonly string[], handlers: BankRealtimeHandlers): void {
+export function useBankRealtime(
+  topics: readonly BankTopic[],
+  handlers: BankRealtimeHandlers,
+): void {
   useMercureRealtime<BankRealtimeEvent>({
     topics,
     authorizePath: API_ENDPOINTS.BACKOFFICE.BANKS.REALTIME_AUTHORIZE,

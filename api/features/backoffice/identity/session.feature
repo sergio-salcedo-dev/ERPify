@@ -130,7 +130,8 @@ Feature: Server-side session registry and admission gate
   # `Set-Cookie` at all, while `bank/access_control.feature` pins the ABSENCE of one on its own denial, so an
   # analogy drawn from there would write the opposite assertion and be wrong. The flags come with it — a
   # regenerated session cookie that lost `httponly` or `samesite` would be a worse defect than the duplicate
-  # query the invalidation exists to save.
+  # query the invalidation exists to save. Beside it goes the realtime hub's cookie, which the hub would otherwise go
+  # on accepting without asking this application.
   Scenario: A revoked session is inert on its next request, and the refusal re-mints the cookie
     # Earlier scenarios in this feature revoke the shared registry session; reload so this one starts ACTIVE.
     Given I reload the fixtures
@@ -141,8 +142,8 @@ Feature: Server-side session registry and admission gate
     Then the response status code should be 401
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "session-expired"
-    And the header "Set-Cookie" should contain "httponly"
-    And the header "Set-Cookie" should contain "samesite=lax"
+    And the header "Set-Cookie" should match "/^(?!mercure)\w+=\S+;.* httponly; samesite=lax$/mi"
+    And the header "Set-Cookie" should match "/^mercureAuthorization=deleted;/m"
 
   # The refusal drops the session but does NOT de-authenticate: the token survives in storage and
   # `ContextListener` re-serialises it into the regenerated session on the way out, so the caller stays

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
 
 use Erpify\Backoffice\Bank\Application\BankAccountCountEnricher;
-use Erpify\Backoffice\Bank\Domain\MercureBankTopic;
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountCounter;
+use Erpify\Shared\Realtime\Infrastructure\MercureRealtimePublisher;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Unit\Backoffice\Bank\Application\InMemoryBankLogoReader;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
@@ -33,6 +35,8 @@ use Symfony\Component\Mercure\Update;
 final class RefreshRealtimeOnBankChangedTest extends TestCase
 {
     private const string BANK_ID = BankMother::DEFAULT_ID;
+
+    private const string PREFIX = 'urn:erpify:org:' . FixedTenantContext::ORGANIZATION_ID;
 
     private const string CREATED_AT = '2026-01-01T00:00:00+00:00';
 
@@ -62,7 +66,7 @@ final class RefreshRealtimeOnBankChangedTest extends TestCase
         ));
 
         $update = $this->capturedUpdate();
-        $this->assertSame([MercureBankTopic::COLLECTION], $update->getTopics());
+        $this->assertSame([self::PREFIX . ':backoffice:banks'], $update->getTopics());
         $this->assertTrue($update->isPrivate());
         $this->assertSame([
             'type' => 'bank.created',
@@ -92,7 +96,7 @@ final class RefreshRealtimeOnBankChangedTest extends TestCase
 
         $update = $this->capturedUpdate();
         $this->assertSame(
-            [MercureBankTopic::COLLECTION, MercureBankTopic::forBank(self::BANK_ID)],
+            [self::PREFIX . ':backoffice:banks', self::PREFIX . ':backoffice:bank:' . self::BANK_ID],
             $update->getTopics(),
         );
         $this->assertTrue($update->isPrivate());
@@ -161,7 +165,7 @@ final class RefreshRealtimeOnBankChangedTest extends TestCase
 
         $update = $this->capturedUpdate();
         $this->assertSame(
-            [MercureBankTopic::COLLECTION, MercureBankTopic::forBank(self::BANK_ID)],
+            [self::PREFIX . ':backoffice:banks', self::PREFIX . ':backoffice:bank:' . self::BANK_ID],
             $update->getTopics(),
         );
         $this->assertTrue($update->isPrivate());
@@ -193,7 +197,8 @@ final class RefreshRealtimeOnBankChangedTest extends TestCase
         $accountCounts->method('countsByBankIds')->willReturn([self::BANK_ID => 3]);
 
         $handler = new RefreshRealtimeOnBankChanged(
-            $hub,
+            new MercureRealtimePublisher($hub),
+            new RecordingOrganizationScope(),
             new BankAccountCountEnricher($accountCounts),
             $this->logos,
         );
@@ -227,7 +232,8 @@ final class RefreshRealtimeOnBankChangedTest extends TestCase
         );
 
         return new RefreshRealtimeOnBankChanged(
-            $hub,
+            new MercureRealtimePublisher($hub),
+            new RecordingOrganizationScope(),
             new BankAccountCountEnricher($accountCounts),
             $this->logos,
         );

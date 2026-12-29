@@ -93,7 +93,8 @@ Proves behaviour, route by route, and covers a new route by construction.
 - **After every write that succeeds,** each new row of a table with an `organization_id` carries the caller's.
 - **Per-route probe** only where a route has no id and no collection (an export, a counter): the registry line
   names the assertion, and both organizations ask.
-- **Blind:** the registry's header lists it. Mails and realtime get their own assertions in mt-3, mt-8 and mt-10;
+- **Blind:** the registry's header lists it. Mails get their own assertions in mt-3 and mt-8, realtime in
+  `RealtimeIsolationAtTheHubTest`, which reads the streams of a real hub;
   commands and handlers are G4's.
 
 ## G4. Entry-point registry: `api/.tenant-entry-points` (`make php.lint.tenancy`)

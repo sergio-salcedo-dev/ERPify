@@ -144,6 +144,16 @@ The stop of D13 did not come: under one FrankenPHP worker with a persistent conn
 - **It fails closed.** Every PHP process that starts through the entrypoint asks the server what it is connected as and refuses to boot when a policy would not hold it. The process that answers requests is started without the other two credentials.
 - **`membership` has no policy yet.** A sign-in reads it to learn which organization it is for, so a policy today would refuse every sign-in; mt-8 owes it.
 
+### D19 — A realtime topic names its organization, and one cookie names every feed
+
+The hub knows nothing of organizations and asks this application nothing: it hands a private update to whoever holds a cookie that names its topic. The topic is therefore all there is.
+
+- **A topic cannot be spelled without its organization.** `RealtimeTopic` becomes a string only through `inOrganization()`, and `RealtimePublisher` takes one organization, the event's, for all the topics of an update. The application's own token publishes on `urn:erpify:org:{organization}:{+topic}` alone, so the hub refuses the rest. *Discarded:* a gate over the spelling of literals, which reads what a type can refuse.
+- **One cookie for every feed the caller may read.** A browser holds one, and an open stream shows it again when it reconnects: a cookie for each feed would take the other's topics away. *Discarded:* reading the old cookie to add to it, which carries a grant past the authorization that gave it.
+- **The API tells the client its topics.** *Discarded:* giving the client the organization to compose them with, which is two places that know the shape.
+
+What an organization receives is asked of a real hub by `RealtimeIsolationAtTheHubTest`. A cookie already issued goes on working for up to 15 minutes after the right to it ends (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
+
 ## Consequences
 
 - The application's own role can no longer change the schema or truncate: a command that does runs through `bin/as-database-owner`.

@@ -51,6 +51,7 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Backoffice/Bank/Infrastructure/Messenger/RefreshRealtimeOnBankChanged.php' => 'the event being told',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',

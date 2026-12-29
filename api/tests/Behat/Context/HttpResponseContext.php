@@ -204,16 +204,15 @@ class HttpResponseContext extends AbstractContext
     }
 
     /**
-     * Check that the response header `name` match the given `regex`.
+     * Check that the response header `name` match the given `regex`, each value of a repeated one on its own line.
      */
     #[Then('the header :name should match :regex')]
     public function theHeaderShouldMatch(string $name, string $regex): void
     {
         $response = $this->getLastResponse();
 
-        $actual = $response->headers->get($name);
-
-        self::assertNotNull($actual);
+        self::assertTrue($response->headers->has($name), \sprintf(self::HEADER_NOT_NULL_MESSAGE, $name));
+        $actual = \implode("\n", $response->headers->all($name));
         self::assertMatchesRegularExpression(
             $regex,
             $actual,

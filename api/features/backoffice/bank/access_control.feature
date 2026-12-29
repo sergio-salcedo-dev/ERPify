@@ -82,7 +82,7 @@ Feature: Restrict the bank routes to the bank permission
 
   # The subscriber cookie is minted behind bank.read — the same permission that gates the data the stream
   # refreshes — so a caller refused here is equally refused the collection. Refusing with 403 rather than a
-  # cookie-less 204 keeps the denial auditable. The absent Set-Cookie is the load-bearing half: a refusal
+  # cookie-less success keeps the denial auditable. The absent Set-Cookie is the load-bearing half: a refusal
   # that still minted a cookie would hand the hub a subscription the permission gate meant to deny.
   Scenario: A role-less authenticated user is refused a realtime-authorize request with 403
     Given I am logged in as a user without the audit-reader role

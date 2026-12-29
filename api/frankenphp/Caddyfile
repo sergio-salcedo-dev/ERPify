@@ -117,10 +117,9 @@
 		# fail loudly — this mode also takes a 1.0 token whose `aud` names the hub — so whether publish and
 		# subscribe survive it depends on the `aud` the bundle mints (PRODUCTION_SECURITY_CHECKLIST.md §7).
 		protocol_version_compatibility 8
-		# Allow anonymous subscribers (double-check that it's what you want)
+		# A stream opened with no cookie is admitted and receives public updates only. In dev FrankenPHP's hot
+		# reload publishes those; the application publishes private ones alone (Shared/Realtime).
 		anonymous
-		# Enable the subscription API (double-check that it's what you want)
-		subscriptions
 		# Extra directives
 		{$MERCURE_EXTRA_DIRECTIVES}
 	}

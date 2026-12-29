@@ -12,12 +12,14 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
-use Erpify\Tests\Double\Mercure\LegacyProtocolAuthorization;
+use Erpify\Tests\Double\Realtime\RealtimeSubscriptionBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * "Sign out this device" must be durable: a store outage on the revoke must not leave the cookie live and the
@@ -59,20 +61,11 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         $request = Request::create('/api/v1/sessions/revoke-current', Request::METHOD_POST);
         $request->setSession($this->createStub(SessionInterface::class));
 
-        $response = ($this->controller($store))($request);
+        ($this->controller($store))($request);
 
-        $cookies = [];
-
-        foreach ($response->headers->getCookies() as $cookie) {
-            if ('mercureAuthorization' === $cookie->getName()) {
-                $cookies[] = $cookie;
-            }
-        }
-
-        $this->assertCount(1, $cookies);
-        $this->assertNull($cookies[0]->getValue());
-        $this->assertTrue($cookies[0]->isCleared(), 'the cookie must be expired so the browser drops it');
-        $this->assertSame('/.well-known/mercure', $cookies[0]->getPath());
+        $cookie = RealtimeSubscriptionBuilder::cookieOf($request, $this->createStub(HttpKernelInterface::class));
+        $this->assertInstanceOf(Cookie::class, $cookie);
+        $this->assertTrue($cookie->isCleared(), 'the cookie must be expired so the browser drops it');
     }
 
     private function controller(SessionRepository $store): RevokeCurrentSessionController
@@ -90,7 +83,7 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         return new RevokeCurrentSessionController(
             $currentSession,
             $revokeSession,
-            LegacyProtocolAuthorization::create(),
+            RealtimeSubscriptionBuilder::build(),
             new NullLogger(),
         );
     }

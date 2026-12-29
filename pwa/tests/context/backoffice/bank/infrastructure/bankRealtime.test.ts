@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
-import { parseBankRealtimeEvent } from "@/context/backoffice/bank/infrastructure/bankRealtime";
+import {
+  bankTopics,
+  parseBankRealtimeEvent,
+} from "@/context/backoffice/bank/infrastructure/bankRealtime";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import { addressesOf } from "@/context/shared/real-time/domain/RealtimeTopic";
 
 const primitives = {
   id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
@@ -10,6 +15,19 @@ const primitives = {
   updatedAt: "2026-01-02T00:00:00+00:00",
   accountCount: 0,
 };
+
+describe("bankTopics", () => {
+  it("names the topics the authorize route answers, the detail with the bank's id", () => {
+    const answer: ApiResponseBody<"backoffice_bank_realtime_authorize", 200> = {
+      data: { collection: "urn:o:banks", detail: "urn:o:bank:{id}" },
+    };
+
+    expect(addressesOf(answer, [bankTopics.collection, bankTopics.detail(primitives.id)])).toEqual([
+      "urn:o:banks",
+      `urn:o:bank:${primitives.id}`,
+    ]);
+  });
+});
 
 describe("parseBankRealtimeEvent", () => {
   it("parses a created event into a Bank", () => {
