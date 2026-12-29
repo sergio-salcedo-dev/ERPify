@@ -19,9 +19,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Invites a new member: creates the `INVITED` identity, its membership and the `SENT` invitation atomically,
- * and sends the email. A thin adapter over {@see SendInvitation}; the management HTTP surface (deferred to the
- * member-lifecycle slice) will wrap the very same use case.
+ * Invites somebody to an organization: writes the `SENT` invitation and sends the email. A thin adapter over
+ * {@see SendInvitation}, as the management HTTP surface is.
  *
  * **The raw accept token is printed only when it is needed or asked for**, because stdout is not a private
  * channel: it survives in scrollback, in shell history and in the logs of whatever ran the command, and the
@@ -32,7 +31,7 @@ use Throwable;
  */
 #[AsCommand(
     name: 'iam:invitation:create',
-    description: 'Invite a member (creates the identity + membership + invitation and emails the accept link)',
+    description: 'Invite somebody to join an organization, by email',
 )]
 final class CreateInvitationCommand extends Command
 {

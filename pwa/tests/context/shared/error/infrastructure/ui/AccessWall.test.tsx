@@ -18,6 +18,12 @@ describe("AccessWall", () => {
       signInName: "Sign in",
     },
     {
+      variant: AccessWallVariant.ALREADY_MEMBER,
+      status: "Member",
+      testId: "access-wall--already-member",
+      signInName: "Sign in",
+    },
+    {
       variant: AccessWallVariant.INVALID_LINK,
       status: "Invalid link",
       testId: "access-wall--invalid-link",

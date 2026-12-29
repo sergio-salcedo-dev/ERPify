@@ -44,7 +44,7 @@ make sf c='identity:second-factor:reset <email>'                 # reset a lost 
 
 Prefer omitting the password so it is read from a hidden prompt — passing it as an argument leaves it visible in the process list.
 
-There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which provisions their identity + membership and emails an accept link:
+There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which emails an accept link and creates nobody until it is accepted:
 
 ```bash
 make sf c='iam:invitation:create <email> [ROLE ...]'             # default role: VIEWER

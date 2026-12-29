@@ -25,6 +25,7 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { SecondStepCodeForm } from "./SecondStepCodeForm";
+import { UnconfirmedSession } from "./UnconfirmedSession";
 
 /** The credential the second step repeats. Held in this component's state only, and dropped on leaving the step. */
 interface PendingCredentials {
@@ -210,22 +211,14 @@ export function LoginForm({
 
   if (sessionUnconfirmed) {
     return (
-      <div className="space-y-4" data-testid="login-form__unconfirmed">
-        <h1 className="text-foreground text-xl font-semibold">{t("login.unconfirmed.title")}</h1>
-        <p role="alert" className="text-warning-strong text-sm">
-          {t("login.unconfirmed.body")}
-        </p>
-        <Button
-          type="button"
-          className="w-full"
-          onClick={() => void enter()}
-          aria-label={t("login.unconfirmed.continueLabel")}
-          title={t("login.unconfirmed.continueLabel")}
-          data-testid="login-form__continue"
-        >
-          {t("login.unconfirmed.continue")}
-        </Button>
-      </div>
+      <UnconfirmedSession
+        testIdPrefix="login-form"
+        title={t("login.unconfirmed.title")}
+        body={t("login.unconfirmed.body")}
+        continueText={t("login.unconfirmed.continue")}
+        continueLabel={t("login.unconfirmed.continueLabel")}
+        onContinue={() => void enter()}
+      />
     );
   }
 

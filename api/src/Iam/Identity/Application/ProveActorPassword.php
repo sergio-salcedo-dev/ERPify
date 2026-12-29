@@ -14,7 +14,8 @@ use SensitiveParameter;
 /**
  * Makes the ACTING identity re-prove its own current password before it exercises administrative authority
  * over somebody else — handing out the administrator role, or changing the roles or the status of another
- * identity.
+ * identity. It also serves whoever joins an organization with the account they already have: there the account is the
+ * one the invited address belongs to, and nobody needs to be signed in.
  *
  * **Why these acts re-prove, when they create no credential of the caller's.** A stolen administrator session
  * can plant a second administrator, or suspend or demote the real owner, and neither act is undone by evicting
@@ -55,11 +56,13 @@ final readonly class ProveActorPassword
      * @throws InvalidCurrentPassword  when it is not, or when the acting identity has no readable credential
      * @throws InvalidSecondFactorCode when the acting identity holds an enabled factor and the code is missing or
      *                                 refused (403)
+     *
+     * @return SecondStep what the identity's second step concluded, for a caller that signs a device in afterwards
      */
-    public function ensure(string $actorId, Closure $verify, #[SensitiveParameter] ?string $code = null): void
+    public function ensure(string $actorId, Closure $verify, #[SensitiveParameter] ?string $code = null): SecondStep
     {
         $actor = $this->users->findById($actorId) ?? throw new InvalidCurrentPassword();
 
-        $this->proveCurrentPassword->ensure($actor, $verify, $code);
+        return $this->proveCurrentPassword->ensure($actor, $verify, $code);
     }
 }

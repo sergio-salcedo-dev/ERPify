@@ -35,7 +35,7 @@ interface RevokeInvitationButtonProps {
   onError: (problem: ProblemDetails) => void;
   /**
    * Where focus goes after a successful revocation, because the control that opened the dialog does not
-   * survive it — the row's status changes and the menu is gated on the old one. Only on success: a cancel
+   * survive it: a revoked invitation leaves the register, and its row with it. Only on success: a cancel
    * still returns to its trigger, and a failure belongs to the `<MutationError>` that takes focus itself.
    */
   focusOnRevoked: RefObject<HTMLElement | null>;
@@ -44,9 +44,9 @@ interface RevokeInvitationButtonProps {
 /**
  * Confirmation for withdrawing a pending invitation, following the destructive-action contract of
  * `<DeleteResourceButton>` without reusing it: that primitive speaks deletion in its title, its confirm label
- * and its failure toast, and a revocation deletes nobody — it retires a live accept token and moves the
- * identity to the terminal REVOKED state, where it stays visible in the register. Copy that says otherwise on
- * an irreversible control is the defect, so the shape is shared and the words are its own.
+ * and its failure toast, and a revocation deletes nobody: it retires a live accept token, and there was no account
+ * behind it. Copy that says otherwise on an irreversible control is the defect, so the shape is shared and the words
+ * are its own.
  */
 export function RevokeInvitationButton({
   userId,

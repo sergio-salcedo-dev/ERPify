@@ -10,7 +10,6 @@ use DateInterval;
 use Erpify\Iam\Identity\Application\ErasureResweepIncomplete;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -162,7 +161,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             new RecordingPersonReferenceErasure(),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
+            SubjectInvitations::purgeOver(),
         );
         $resweep->resweep();
 
@@ -461,7 +460,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             $transactions ?? new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             $documents ?? new RecordingPersonReferenceErasure(),
-            new PurgeUserInvitations($invitations ?? new InMemoryInvitationRepository()),
+            SubjectInvitations::purgeOver($invitations),
         );
     }
 

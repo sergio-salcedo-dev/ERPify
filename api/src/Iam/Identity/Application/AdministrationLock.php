@@ -28,7 +28,9 @@ final readonly class AdministrationLock
     }
 
     /**
-     * Call it inside the act's transaction and before any other lock: the organization's row comes first for everybody.
+     * Call it inside the act's transaction and before the lock of any other row: the organization's comes first for
+     * everybody. An act that also holds an address ({@see IdentityAddressLock}) holds it before this, as everybody who
+     * takes both does.
      *
      * @throws AdministrationNoLongerHeld when the acting person no longer administers the organization in context (403)
      */

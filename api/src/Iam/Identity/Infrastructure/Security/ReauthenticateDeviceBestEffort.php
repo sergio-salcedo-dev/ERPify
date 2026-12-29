@@ -58,9 +58,10 @@ final readonly class ReauthenticateDeviceBestEffort
         #[SensitiveParameter]
         string $emailIdentifier,
         SecondStep $secondStep,
+        ?string $organizationId = null,
     ): ReauthenticationOutcome {
         try {
-            $this->reauthenticateDevice->reauthenticate($emailIdentifier, $secondStep);
+            $this->reauthenticateDevice->reauthenticate($emailIdentifier, $secondStep, $organizationId);
 
             return ReauthenticationOutcome::SignedIn;
         } catch (AccountSuspended) {

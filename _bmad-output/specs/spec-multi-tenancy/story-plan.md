@@ -223,6 +223,9 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 
 ### mt-12. Several memberships, roles per membership
 
+**Built.** The story file records where it departs from this list: an invitation carries the address and the roles, so
+`iam_invitation.provisions_identity` is gone and its three cases cannot occur, and no `until mt-12` mark is left.
+
 - `membership` unique on `(user_id, organization_id)`; `Membership` is the role authority; the session names
   the active membership; `POST /api/v1/sessions/switch-organization` mints a new session row and is classified
   in `api/.credential-proof-policy`.

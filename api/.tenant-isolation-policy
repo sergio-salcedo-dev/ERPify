@@ -119,7 +119,7 @@ iam_invitation_accept                      => anonymous
 # —— the organization ——
 # The rows are the caller's own; what the list owes is a cursor another organization cannot use.
 organization_get                           => tenant-scoped :: method theOrganizationReadIsTheCallersOwn
-organization_member_search                 => tenant-scoped :: collection administrator,colleague,member,invitee by joinedAt :: count :: cursor
+organization_member_search                 => tenant-scoped :: collection administrator,colleague,member by joinedAt :: count :: cursor
 
 # —— banks ——
 backoffice_bank_search                     => tenant-scoped :: collection bank,emptyBank by name,shortName,createdAt,updatedAt :: count :: cursor :: filter id=bank
@@ -160,17 +160,17 @@ documents_version_declare                  => tenant-scoped :: path id=document,
 shared_image_get                           => tenant-scoped :: path imageId=logo,avatar
 
 # —— users and invitations ——
-backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee,withdrawn by email,status,createdAt,updatedAt :: count :: cursor
-backoffice_user_get                        => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee by email,status,createdAt,updatedAt :: count :: cursor
+backoffice_user_get                        => tenant-scoped :: path id=member,invitee
 backoffice_user_avatar_get                 => tenant-scoped :: path id=member,colleague
-backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee,withdrawn
-backoffice_user_change_status              => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee
+backoffice_user_change_status              => tenant-scoped :: path id=member,invitee
 backoffice_user_unlock                     => tenant-scoped :: path id=member
-backoffice_user_erase                      => tenant-scoped :: path id=member,withdrawn
+backoffice_user_erase                      => tenant-scoped :: path id=member,invitee
 backoffice_user_reset_second_factor        => tenant-scoped :: path id=member,colleague
 backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee,member
 backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee,member
-backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12 :: method anInvitationOfAPersonKnownElsewhereIsListed until mt-12
+backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: method anInvitationOfAPersonKnownElsewhereCanBeAccepted :: method anInvitationOfAPersonKnownElsewhereIsListed
 
 # —— audit ——
 backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn :: cursor :: filter actorId=administrator :: filter resourceId=bank :: filter correlationId=correlation

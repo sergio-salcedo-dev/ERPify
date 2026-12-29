@@ -57,6 +57,9 @@ final readonly class TwoOrganizations
 
     public const string ELSEWHERE = 'elsewhereMembership';
 
+    /** Somebody invited: a row of the register that is no account yet. */
+    public const string INVITEE = 'invitee';
+
     /** Who belongs to both, with every role in the first and to read in the second. */
     public const string PERSON = 'person';
 
@@ -184,8 +187,7 @@ final readonly class TwoOrganizations
     }
 
     /**
-     * Two administrators, a member with an avatar and an enabled second factor, somebody invited and somebody whose
-     * invitation was withdrawn.
+     * Two administrators, a member with an avatar and an enabled second factor, and an address invited.
      *
      * @return array{administrator: string, colleague: string, ...<string, string>}
      */
@@ -196,7 +198,6 @@ final readonly class TwoOrganizations
         $administrator = $this->user('administrator-' . $token, avatar: $portrait);
         $colleague = $this->user('colleague-' . $token);
         $member = $this->user('member-' . $token, avatar: $image);
-        $invitee = $this->user('invitee-' . $token, 'INVITED');
         $factorScope = $this->enableSecondFactor($member);
 
         $invitation = Uuid::generate();
@@ -204,13 +205,13 @@ final readonly class TwoOrganizations
             'administratorMembership' => $this->membership($administrator, $organizationId, ...Role::cases()),
             'colleagueMembership' => $this->membership($colleague, $organizationId, ...Role::cases()),
             'memberMembership' => $this->membership($member, $organizationId, Role::VIEWER),
-            'inviteeMembership' => $this->membership($invitee, $organizationId, Role::VIEWER),
         ];
         $invited = Invitation::create(
             $invitation,
             $organizationId,
-            $invitee,
+            $this->email('invitee-' . $token),
             SingleUseToken::fromHash(\hash('sha256', $token), SystemClock::now()->modify('+1 day')),
+            Role::VIEWER,
         );
         $invited->markSent();
         $this->keep($invited);
@@ -230,9 +231,8 @@ final readonly class TwoOrganizations
             'factorScope' => $factorScope,
             'member' => $member,
             'memberEmail' => $this->email('member-' . $token),
-            'invitee' => $invitee,
+            self::INVITEE => $invited->invitedUserId(),
             'invitation' => $invitation,
-            'withdrawn' => $this->withdrawn($organizationId, $token),
             'avatar' => $image,
             ...$memberships,
         ];
@@ -266,25 +266,6 @@ final readonly class TwoOrganizations
         }
 
         return $organization->with(['elsewhere' => $id, self::ELSEWHERE => $membership]);
-    }
-
-    /**
-     * Somebody whose invitation was withdrawn before they accepted it: a member of nothing.
-     */
-    private function withdrawn(string $organizationId, string $token): string
-    {
-        $userId = $this->user('withdrawn-' . $token, 'REVOKED');
-        $invitation = Invitation::create(
-            Uuid::generate(),
-            $organizationId,
-            $userId,
-            SingleUseToken::fromHash(\hash('sha256', 'withdrawn' . $token), SystemClock::now()->modify('+1 day')),
-        );
-        $invitation->markSent();
-        $invitation->revoke();
-        $this->keep($invitation);
-
-        return $userId;
     }
 
     private function user(string $name, string $status = 'ACTIVE', ?string $avatar = null): string

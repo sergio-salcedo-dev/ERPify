@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -14,7 +13,6 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasu
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\PasswordResetTokenMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\RecoverySecretMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
@@ -142,7 +140,7 @@ final class FulfilIdentityErasureCredentialArtefactTest extends TestCase
             new InMemoryActiveAdministratorDirectory([self::ACTING_ADMIN_ID => true]),
             new PurgeUserSessions(new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
+            SubjectInvitations::erasureOver(new InMemoryUserRepository()),
             $audit,
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),

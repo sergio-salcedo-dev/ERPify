@@ -40,14 +40,21 @@ final readonly class AccountActs
         return self::over(new InMemoryMembershipRepository(), new ListedOrganizationPeople());
     }
 
+    /** Whoever erases or resets from the console. */
+    public static function ofTheOperator(): AccountActPolicy
+    {
+        return self::over(new InMemoryMembershipRepository(), actor: ActorContext::system());
+    }
+
     private static function over(
         InMemoryMembershipRepository $memberships,
         ?OrganizationPeople $people = null,
+        ?ActorContext $actor = null,
     ): AccountActPolicy {
         return new AccountActPolicy(
             $people ?? new EverybodyIsOfTheOrganization(),
             new OrganizationMembers($memberships, new FixedTenantContext()),
-            new FixedActorContextFactory(ActorContext::forUser(Uuid::generate())),
+            new FixedActorContextFactory($actor ?? ActorContext::forUser(Uuid::generate())),
         );
     }
 }

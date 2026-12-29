@@ -114,7 +114,7 @@ final readonly class ForeignIdProbe
     ): Generator {
         $theirRow = $theirs->value($resource);
         Assert::assertTrue(
-            $foreign->rows->hadRowOf($theirRow, $this->namedBy($probe, $theirRow)),
+            $foreign->rows->hadRowOf($theirRow, $this->namedBy($probe, $resource, $theirRow)),
             \sprintf('%s: no row of %s was there to be compared.', $route, $resource),
         );
 
@@ -136,11 +136,16 @@ final readonly class ForeignIdProbe
     }
 
     /**
-     * An id names its own row, and a row that refers to it is no substitute; a filter may name any column.
+     * An id names its own row, and a row that refers to it is no substitute; a filter may name any column. Somebody
+     * invited is the exception: their invitation is all there is, and it names them under a column of its own.
      */
-    private function namedBy(TenantRouteProbe $probe, string $named): string
+    private function namedBy(TenantRouteProbe $probe, string $resource, string $named): string
     {
-        return TenantRouteProbe::FILTER !== $probe->kind && Uuid::isValid($named) ? 'id' : '\w+';
+        if (TenantRouteProbe::FILTER === $probe->kind || !Uuid::isValid($named)) {
+            return '\w+';
+        }
+
+        return TwoOrganizations::INVITEE === $resource ? 'invited_user_id' : 'id';
     }
 
     /**

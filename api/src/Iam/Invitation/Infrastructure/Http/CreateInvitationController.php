@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use LogicException;
@@ -22,8 +23,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * `POST /api/v1/backoffice/invitations` — the management alta of the invitation flow: an ADMIN invites a new
- * member by email with roles, and {@see SendInvitation} provisions the `INVITED` identity, its membership and
- * the `SENT` invitation atomically, then emails the accept link post-commit. The controller is the thin adapter
+ * member by email with roles, and {@see SendInvitation} writes the `SENT` invitation, then emails the accept link
+ * post-commit. The controller is the thin adapter
  * the use case's docblock always anticipated (the CLI `iam:invitation:create` is the other one) — it maps the
  * validated wire strings to the {@see Role} enum and wraps the same call, adding nothing the CLI lacks (OCP).
  *
@@ -31,9 +32,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * wraps {@see SendInvitation} inside its own context with no cross-context import — a controller under
  * `Iam/Identity/` would introduce a new `Identity -> Invitation` seam and invert the dependency graph.
  *
- * The `201` body is intentionally empty: returning the invited identity would re-introduce that same seam
- * through the response, and {@see SendInvitation::invite} yields the plaintext accept token — a secret that
- * never leaves the email. The console refreshes the register to show the new `INVITED` row.
+ * The `201` body is intentionally empty: {@see SendInvitation::invite} yields the plaintext accept token — a secret
+ * that never leaves the email — and nothing in the answer may tell an address with an account from one without. The
+ * console refreshes the register to show the new `INVITED` row.
  *
  * Authorization is the controller-level `users.invite` gate over the custom `PermissionVoter`: putting the check
  * inside {@see SendInvitation} would couple the CLI, which invokes the same use case with no session. The literal
@@ -49,11 +50,15 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * could otherwise invite an address it controls with `ADMIN`, and evicting that session would not reach the
  * administrator it planted. The proof is reserved for the payload shape that hands the role out — the payload
  * alone decides it, so there is no read of any row between the decision and the act. Inviting a member who is
- * not an administrator stays free: it provisions an identity that cannot sign in until the mailbox holder
- * accepts. The budget is the per-identity one the credential routes share
- * ({@see CurrentPasswordProofThrottle}), spent after the permission checks so a refused caller spends nothing,
- * and the password travels in the body. See {@see ProveActorPassword} for why the proof is a collaborator here
- * and not a step inside {@see SendInvitation}.
+ * not an administrator needs no proof: nobody joins until the mailbox holder accepts. The budget is the per-identity
+ * one the credential routes share ({@see CurrentPasswordProofThrottle}), spent after the permission checks so a
+ * refused caller spends nothing, and the password travels in the body. See {@see ProveActorPassword} for why the proof
+ * is a collaborator here and not a step inside {@see SendInvitation}.
+ *
+ * Every invitation, whatever its roles, spends the budget of its address ({@see InvitationCreateThrottle}), after the
+ * checks above.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the proof of whoever invites and the budget of the address
  */
 #[Route('/invitations', name: self::ROUTE_NAME, methods: ['POST'])]
 #[IsGranted('users.invite')]
@@ -69,6 +74,7 @@ final readonly class CreateInvitationController
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
         private AuthorizationCheckerInterface $authorizationChecker,
+        private InvitationCreateThrottle $throttle,
     ) {
     }
 
@@ -100,6 +106,7 @@ final readonly class CreateInvitationController
             );
         }
 
+        $this->throttle->ensureWithinBudget($request->email);
         $this->sendInvitation->invite($request->email, ...$roles);
 
         return new Response(status: Response::HTTP_CREATED);

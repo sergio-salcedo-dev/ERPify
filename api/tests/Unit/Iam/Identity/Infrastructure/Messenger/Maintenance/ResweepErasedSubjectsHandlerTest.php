@@ -9,7 +9,6 @@ use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsMessage;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -19,7 +18,7 @@ use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\SubjectInvitations;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditActorAnonymiser;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -91,7 +90,7 @@ final class ResweepErasedSubjectsHandlerTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             new RecordingPersonReferenceErasure(),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
+            SubjectInvitations::purgeOver(),
         ));
     }
 }

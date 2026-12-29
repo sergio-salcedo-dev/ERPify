@@ -10,9 +10,8 @@ import { clickUntilVisible } from "../helpers/click-until-visible";
  *
  * Its own invitee is minted per run (unique email) and located by filtering on it — never an exact row count,
  * since the dev DB accumulates identities across runs. The outcome asserted is the one the API leaves behind:
- * the revocation withdraws the identity in the same transaction, so the row survives at REVOKED, its badge
- * flips, and the action retires itself because it is gated on the INVITED status. The 404/403/401 matrix is
- * owned by the Behat suite.
+ * nobody waits for that invitation any more, so the register has no row for the address. The 404/403/401 matrix
+ * is owned by the Behat suite.
  */
 // The dev-mode stack compiles each route on its first hit, so the first assertion on a freshly-visited route
 // absorbs that cold compile before the default per-assertion budget applies.
@@ -21,7 +20,7 @@ const COLD_ROUTE_TIMEOUT_MS = 30_000;
 test.describe("BackOffice - Revoke a user invitation (real API)", () => {
   test.use({ viewport: VIEWPORT_DESKTOP });
 
-  test("an admin revokes a pending invitation and the row is withdrawn", async ({
+  test("an admin revokes a pending invitation and the row leaves the register", async ({
     page,
   }, testInfo) => {
     const email = `revoke-e2e-${testInfo.parallelIndex}-${Date.now()}@erpify.test`;
@@ -81,10 +80,6 @@ test.describe("BackOffice - Revoke a user invitation (real API)", () => {
     await expect(page.getByTestId("user-revoke-invitation__dialog")).toHaveCount(0);
     await expect(page.getByTestId("users-list__invitation-error")).toHaveCount(0);
 
-    // The identity is withdrawn, not removed: the silent re-read keeps the row and flips its badge…
-    await expect(row).toBeVisible();
-    await expect(statusBadge).toHaveText("Revoked");
-    // …and the action is gone with it, since the menu only exists for an INVITED row.
-    await expect(row.locator('[data-testid^="users-table__actions-"]')).toHaveCount(0);
+    await expect(row).toHaveCount(0);
   });
 });

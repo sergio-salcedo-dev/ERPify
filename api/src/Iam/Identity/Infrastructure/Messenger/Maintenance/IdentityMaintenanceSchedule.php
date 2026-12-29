@@ -13,17 +13,16 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Identity-owned maintenance schedule, carrying nine recurring jobs: a reconciliation of the places that hold
+ * Identity-owned maintenance schedule, carrying ten recurring jobs: a reconciliation of the places that hold
  * a person's id against the identities still alive, the sweep that tells the owner of a locked identity that
  * it is locked, the sweep that alerts the other active administrators when an administrator was locked out, the sweep
  * that sends the notices an enabled second factor's row owes its owner (a locked second step,
  * refusals an accepted code cleared, a recovery code used), the delivery of the alerts the other administrators are
  * owed in rows of their own (a second step that locked, an administrator's factor reset), the hourly alarm on one
- * owed for a day, an inspection of the
- * identity rows the authentication path reads without complaint, the retention sweep over the session registry, and
- * the re-sweep of recently erased subjects. It gets its own `scheduler_identity_maintenance` transport —
- * wired into the `scheduler_worker` (prod) and folded into the `messenger_worker` (dev) `messenger:consume`
- * commands.
+ * owed for a day, an inspection of the identity rows the authentication path reads without complaint, the retention
+ * sweep over the session registry, the sweep that ends the invitations nobody accepted in time, and the re-sweep of
+ * recently erased subjects. It gets its own `scheduler_identity_maintenance` transport — wired into the
+ * `scheduler_worker` (prod) and folded into the `messenger_worker` (dev) `messenger:consume` commands.
  *
  * Each tick joins this schedule rather than minting one of its own, and the boundary argument below is what
  * decides it: a separate provider per job would buy a transport to wire, a pairing for the compose gate to
@@ -35,10 +34,10 @@ use Symfony\Contracts\Cache\CacheInterface;
  * {@see \Erpify\Iam\Identity\Application\MailSweepBudget} and leaves what it did not reach owed.
  *
  * A schedule of its own rather than more messages on the audit one, and the reason is a boundary rather
- * than the framework's one-provider-per-name rule: all but the session prune are `Iam/Identity`'s — it is the
- * context that can say whether an id still names a live person, the one that owns the lockout and the second
- * factor, and the one that knows what a readable identity row looks like — and hanging them off `Shared/Audit`'s
- * schedule would make a shared capability the owner of an identity concern.
+ * than the framework's one-provider-per-name rule: all but the session prune and the invitation sweep are
+ * `Iam/Identity`'s — it is the context that can say whether an id still names a live person, the one that owns the
+ * lockout and the second factor, and the one that knows what a readable identity row looks like — and hanging them off
+ * `Shared/Audit`'s schedule would make a shared capability the owner of an identity concern.
  *
  * **The session prune is the exception to that ownership argument, and it is argued rather than assumed.**
  * The sweep belongs to `Iam/Session`, so on ownership alone it would earn a provider of its own. What decides
@@ -49,7 +48,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * only collaborator is a published use case this context already consumes three times over. Joining here
  * mints no transport at all. The cost of joining is that no gate sees the tick — `php.lint.schedule-consumption`
  * is satisfied by the transport that already exists — so its unit test's assertion is the only thing that
- * fails when the tick is dropped, and that is where the guarantee lives.
+ * fails when the tick is dropped, and that is where the guarantee lives. The invitation sweep is `Iam/Invitation`'s and
+ * joins on the same argument.
  *
  * **The periods are set by what each check observes, not by symmetry.** The reconciliation looks for a
  * missed erasure, which is durable rather than transient: a shorter period would re-ask a question whose
@@ -103,6 +103,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * `NotifySecondStepNoticesMessage`, `DeliverOwedAdministratorAlertsMessage` and `ResweepErasedSubjectsMessage` are
  * the members of this schedule the defect
  * spares, their five-minute period being far shorter than any deploy.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one message for each recurring job
  */
 #[AsSchedule('identity_maintenance')]
 final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInterface
@@ -110,10 +112,13 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
     /**
      * The one cadence two members share on purpose: the reconciliation and the stored-identity inspection
      * both observe state that stays wrong until an operator repairs it, so they are re-asked at the same
-     * pace and move together. The session prune happens to tick daily as well, for an unrelated reason, and
-     * spells its own period so that retuning these two never retunes it.
+     * pace and move together. The sweeps of ended access tick daily as well, for an unrelated reason, and
+     * have a period of their own so that retuning these two never retunes them.
      */
     private const string DURABLE_STATE_PERIOD = '1 day';
+
+    /** The pace of the sweeps that clear access that has ended: retired sessions and expired invitations. */
+    private const string ENDED_ACCESS_PERIOD = '1 day';
 
     /**
      * The pace the notice sweeps share on purpose: each reports a state change that is news only while it
@@ -140,7 +145,8 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new DeliverOwedAdministratorAlertsMessage()))
             ->add(RecurringMessage::every('1 hour', new ReportOverdueNoticesMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
-            ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
+            ->add(RecurringMessage::every(self::ENDED_ACCESS_PERIOD, new PruneRetiredSessionsMessage()))
+            ->add(RecurringMessage::every(self::ENDED_ACCESS_PERIOD, new EndExpiredInvitationsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))
         ;
     }

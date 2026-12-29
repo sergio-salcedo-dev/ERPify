@@ -562,6 +562,47 @@ ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migra
 A page that was open during the deployment sends no `X-Session-Tag`. It goes on working for whoever belongs to one
 organization, and is loaded again on its first write for anybody else.
 
+### The release whose invitations carry the address
+
+`Version20261229170000` gives `iam_invitation` the address and the roles, takes `provisions_identity` away, and removes the
+membership of everybody who has not accepted. **Links already sent go on working**, with the roles they offered. What it
+ends: a pending invitation whose person was withdrawn or is in service already, and, of two pending for one person in one
+organization, the older one. Identities left at `INVITED` or `REVOKED` stay in their table and no
+organization sees them: `identity:membership:missing` lists them, and so exits 1 until none is left. The
+operator erases one with `identity:gdpr:erase-subject <userId>`. It leaves out those whose address has a pending invitation: they may still
+accept it, so wait for those, and run it again a month later.
+
+**A link sent to somebody who already had an account carries no roles**, because the previous version never wrote which ones it offered.
+Withdraw each and invite again, or whoever accepts it can do nothing. As the owner (`ENV=prod make db.shell`), before anybody accepts:
+
+```sql
+SELECT id, organization_id FROM iam_invitation WHERE status = 'SENT' AND roles::text = '[]';
+```
+
+Stop the previous image first. On the migrated schema:
+
+- inviting, accepting, sending again and withdrawing answer 500, and so does `iam:invitation:revoke`; everything else goes on;
+- **erase nobody with it.** It deletes the account and reports success with no invitation, and a pending one to that address stays,
+  address included. It was run and seen. The repair, on this release, is `identity:gdpr:erase-subject --by-address`, which asks for the address of
+  the person and ends what is left in every organization. There is no account left to find the address by, so take
+  it from the request to erase.
+
+`down()` refuses with more than one organization, and while an invitation is pending for an address with no identity
+waiting for it, which is every one sent by this release. Withdraw those first, **with this release and not with the previous one**, and invite
+again afterwards. As the owner, which ones and of which organization:
+
+```sql
+SELECT i.id, i.organization_id FROM iam_invitation i
+WHERE i.status IN ('CREATED', 'SENT')
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.email = i.address AND u.status = 'INVITED');
+```
+
+Then, for each, `ENV=prod make sf c='iam:invitation:revoke <id> --organization=<organization_id>'`. The `down()` goes before that of `Version20261229130000`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170000" --down --no-interaction'
+```
+
 ### The release that waits for a late commit
 
 It has no migration. Until it, an event whose transaction committed after a later one had been projected was never projected, so a
@@ -1025,10 +1066,7 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: several memberships for one person
-    (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
+    Coming back from a later release, the order is newest first: the address of an invitation
+    (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
     event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
-  - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
-    creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
-    default would turn each invitation of that writer into a 500.

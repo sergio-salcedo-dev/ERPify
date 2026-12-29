@@ -15,6 +15,9 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\GrantMissingMembershipCommand;
 use Erpify\Iam\Identity\Infrastructure\Cli\ListAccountsOfNoOrganizationCommand;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAccountsOfNoOrganization;
+use Erpify\Iam\Invitation\Application\RevokeInvitation;
+use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
@@ -74,32 +77,48 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
 
     #[Test]
     #[DataProvider('provideAnAccountNoOrganizationHasIsListedCases')]
-    public function anAccountNoOrganizationHasIsListed(string $status, bool $listed): void
+    public function anAccountNoOrganizationHasIsListed(string $status): void
     {
         $this->seatMember($this->account(), self::ORGANIZATION);
         $this->seatMember($this->account(), self::ANOTHER);
         $lost = $this->account($status);
 
         $this->assertSame(
-            $listed ? [$lost => IdentityStatus::from($status)] : [],
+            [$lost => IdentityStatus::from($status)],
             $this->service(AccountsOfNoOrganization::class)->all(),
         );
 
         $console = $this->console();
         $exit = $console->run(['command' => 'identity:membership:missing']);
 
-        $this->assertSame($listed ? Command::FAILURE : Command::SUCCESS, $exit, $console->getDisplay());
-        $this->assertSame($listed, \str_contains($console->getDisplay(), $lost));
+        $this->assertSame(Command::FAILURE, $exit, $console->getDisplay());
+        $this->assertStringContainsString($lost, $console->getDisplay());
         $this->assertStringNotContainsString('@erpify.test', $console->getDisplay());
     }
 
-    /** @return iterable<string, array{string, bool}> */
+    /** @return iterable<string, array{string}> */
     public static function provideAnAccountNoOrganizationHasIsListedCases(): iterable
     {
-        yield 'active' => ['ACTIVE', true];
-        yield 'invited' => ['INVITED', true];
-        yield 'deactivated' => ['DEACTIVATED', true];
-        yield 'withdrawn, which keeps no membership by design' => ['REVOKED', false];
+        yield 'active' => ['ACTIVE'];
+        yield 'invited, by a version that created it then' => ['INVITED'];
+        yield 'deactivated' => ['DEACTIVATED'];
+        yield 'withdrawn' => ['REVOKED'];
+    }
+
+    /** Nothing is to be decided about whoever has still to answer, and it is again once the invitation ends. */
+    #[Test]
+    public function oneWhoseAddressHasAPendingInvitationIsNotListedUntilItEnds(): void
+    {
+        $waiting = $this->account('INVITED');
+        $this->enterOrganization(self::ANOTHER);
+        $invitation = $this->service(SendInvitation::class)->invite($waiting . '@erpify.test', Role::VIEWER);
+
+        $this->assertSame([], $this->service(AccountsOfNoOrganization::class)->all());
+        $this->assertSame(Command::SUCCESS, $this->console()->run(['command' => 'identity:membership:missing']));
+
+        $this->enterOrganization(self::ANOTHER);
+        $this->service(RevokeInvitation::class)->revoke(\explode('.', $invitation->acceptToken)[0]);
+        $this->assertSame([$waiting], \array_keys($this->service(AccountsOfNoOrganization::class)->all()));
     }
 
     #[Test]

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\RecordRefusedAccountProof;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes;
 use Erpify\Shared\Audit\Infrastructure\Http\RequestBoundarySecurityAudit;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -22,6 +24,10 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * (the three `/me` ones, and the administrative and erasure routes that share their budget) is invisible to the
  * trail. The listener matches on the throwable rather than on a route, so a further such
  * route is covered the day it exists, and the route itself travels in the row's metadata.
+ *
+ * **A route of {@see PreIdentityRoutes} is not its to record.** Whoever is signed in there is not who the password was
+ * asked of, so what it knows would accuse the wrong person: the use case knows the account and records it
+ * ({@see RecordRefusedAccountProof}).
  *
  * The row is deliberately RESOURCE-LESS. The only candidate resource is the caller's own identity, and naming
  * it would write `actor_id == resource_id` by construction — a row that is its own subject, on the
@@ -60,21 +66,23 @@ final readonly class InvalidCurrentPasswordAuditListener
     #[AsEventListener(event: KernelEvents::EXCEPTION, priority: self::PRIORITY)]
     public function onException(ExceptionEvent $event): void
     {
-        if (!$event->isMainRequest()) {
+        if (!$event->isMainRequest() || !$event->getThrowable() instanceof InvalidCurrentPassword) {
             return;
         }
 
         $request = $event->getRequest();
+        $route = $this->routeOf($request);
 
-        if (!$this->apiRequestMatcher->matches($request)) {
+        if (!$this->apiRequestMatcher->matches($request) || $this->isPreIdentity($route)) {
             return;
         }
 
-        if (!$event->getThrowable() instanceof InvalidCurrentPassword) {
-            return;
-        }
+        $this->securityAudit->recordOnException($event, self::ACTION, ['route' => $route]);
+    }
 
-        $this->securityAudit->recordOnException($event, self::ACTION, ['route' => $this->routeOf($request)]);
+    private function isPreIdentity(?string $route): bool
+    {
+        return \in_array($route, PreIdentityRoutes::NAMES, true);
     }
 
     private function routeOf(Request $request): ?string

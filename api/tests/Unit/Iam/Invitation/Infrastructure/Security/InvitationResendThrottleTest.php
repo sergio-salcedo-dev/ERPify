@@ -8,7 +8,10 @@ use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,6 +24,9 @@ use Symfony\Component\RateLimiter\Storage\StorageInterface;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per rule of the two budgets
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two budgets, the request and who asks
  */
 #[CoversClass(InvitationResendThrottle::class)]
 final class InvitationResendThrottleTest extends TestCase
@@ -126,6 +132,22 @@ final class InvitationResendThrottleTest extends TestCase
 
         $this->expectException(RateLimitExceeded::class);
         $here->ensureWithinBudget(self::INVITEE_ID);
+    }
+
+    /** Taking an invitation back and sending another shows the address by a new id, and writes to the same mailbox. */
+    #[Test]
+    public function anAddressInvitedAgainGoesOnWithTheBudgetItHad(): void
+    {
+        $first = InvitationMother::pending(Uuid::generate(), organizationId: self::ORG_ID);
+        $again = InvitationMother::pending(Uuid::generate(), organizationId: self::ORG_ID);
+        $this->throttle(1, invitations: new InMemoryInvitationRepository($first))
+            ->ensureWithinBudget($first->invitedUserId())
+        ;
+
+        $this->expectException(RateLimitExceeded::class);
+        $this->throttle(1, invitations: new InMemoryInvitationRepository($again))
+            ->ensureWithinBudget($again->invitedUserId())
+        ;
     }
 
     #[Test]
@@ -247,6 +269,7 @@ final class InvitationResendThrottleTest extends TestCase
         ?RequestStack $requestStack = null,
         string $secret = 'test-kernel-secret',
         string $organization = self::ORG_ID,
+        InMemoryInvitationRepository $invitations = new InMemoryInvitationRepository(),
     ): InvitationResendThrottle {
         return new InvitationResendThrottle(
             $this->limiter('per_invitee', $sharedLimit, $this->storage),
@@ -254,6 +277,7 @@ final class InvitationResendThrottleTest extends TestCase
             $requestStack ?? new RequestStack(),
             new FixedActorContextFactory(ActorContext::forUser($actor)),
             new FixedTenantContext($organization),
+            $invitations,
             $secret,
         );
     }

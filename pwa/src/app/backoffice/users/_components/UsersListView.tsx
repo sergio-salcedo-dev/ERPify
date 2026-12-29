@@ -140,13 +140,11 @@ export function UsersListView() {
 
   // Persistent surface for a failed row mutation, anchored above the list — the confirmation dialog closes
   // itself and never renders the failure. Kept apart from `useResourceList`'s delete-error state: that one
-  // carries the focus-recovery bookkeeping of an optimistic removal, and an invitation action removes no row.
+  // carries the focus-recovery bookkeeping of an optimistic removal, and nothing is removed here before the re-read.
   const [invitationProblem, setInvitationProblem] = useState<ProblemDetails | null>(null);
 
-  // An invitation action removes no row: a revocation withdraws the identity to REVOKED and a resend leaves it
-  // INVITED, so the list reconciles by re-reading rather than dropping the row: `silentReload` refreshes in
-  // place — after a revocation the badge flips and the row's action retires itself — without the loading
-  // skeleton stealing the view. Deferred rather than dropped when a read is already running: confirming during
+  // Both invitation actions reconcile by re-reading: `silentReload` refreshes in place, without the loading skeleton
+  // stealing the view, and the row of a revoked invitation is not in what comes back. Deferred rather than dropped when a read is already running: confirming during
   // a debounced filter fetch would otherwise report the revocation over a row still reading Invited.
   const onInvitationChanged = (): void => {
     setInvitationProblem(null);
@@ -309,6 +307,7 @@ export function UsersListView() {
                     density={density}
                     onInvitationChanged={onInvitationChanged}
                     onInvitationActionFailed={onInvitationActionFailed}
+                    focusOnRevoked={listContainerRef}
                     className="md:hidden"
                   />
                   <div className="hidden md:block">
@@ -321,6 +320,7 @@ export function UsersListView() {
                       density={density}
                       onInvitationChanged={onInvitationChanged}
                       onInvitationActionFailed={onInvitationActionFailed}
+                      focusOnRevoked={listContainerRef}
                     />
                   </div>
                 </>
@@ -330,6 +330,7 @@ export function UsersListView() {
                   density={density}
                   onInvitationChanged={onInvitationChanged}
                   onInvitationActionFailed={onInvitationActionFailed}
+                  focusOnRevoked={listContainerRef}
                 />
               )}
               <UsersPagination

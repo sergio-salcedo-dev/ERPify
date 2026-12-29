@@ -10,7 +10,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
-use Psr\Log\NullLogger;
 use RuntimeException;
 use Stringable;
 
@@ -28,11 +27,12 @@ final class SendInvitationEmailBestEffortTest extends TestCase
     {
         $recording = new SpyInvitationEmailSender();
 
-        $accepted = (new SendInvitationEmailBestEffort($recording, new NullLogger()))
+        $accepted = InvitationActs::mailing($recording)
             ->send(self::RECIPIENT, self::ACCEPT_TOKEN)
         ;
 
         $this->assertSame([['recipient' => self::RECIPIENT, 'token' => self::ACCEPT_TOKEN]], $recording->sent);
+        $this->assertSame([InvitationActs::ORGANIZATION_NAME], $recording->organizations);
         $this->assertTrue($accepted);
     }
 
@@ -51,7 +51,7 @@ final class SendInvitationEmailBestEffortTest extends TestCase
         };
 
         // Must not raise: the invitation already committed, so the caller still hands the token over.
-        $accepted = (new SendInvitationEmailBestEffort($failing, $logger))->send(self::RECIPIENT, self::ACCEPT_TOKEN);
+        $accepted = InvitationActs::mailing($failing, $logger)->send(self::RECIPIENT, self::ACCEPT_TOKEN);
 
         $this->assertCount(1, $logger->records);
         $this->assertSame(LogLevel::WARNING, $logger->records[0]['level']);

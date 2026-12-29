@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\DataFixtures;
 
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use LogicException;
+use ReflectionProperty;
 
 /**
  * Alice fixture factory for a SENT {@see Invitation} with a KNOWN token digest, so a feature can present a
@@ -24,18 +25,32 @@ use LogicException;
  */
 final class InvitationFixtureFactory
 {
+    /**
+     * @param string       $rowId      the id the register shows the invitation by, which the aggregate mints and a
+     *                                 feature has to know
+     * @param list<string> $roleValues
+     */
     public static function create(
         string $id,
-        User $invitedUser,
+        string $rowId,
+        string $address,
         Organization $organization,
+        array $roleValues,
         string $tokenHash,
         string $expiresAt,
     ): Invitation {
-        $invitedUserId = $invitedUser->getId() ?? throw new LogicException('Fixture user must have an id.');
         $organizationId = $organization->getId() ?? throw new LogicException('Fixture organization must have an id.');
 
         $token = SingleUseToken::fromHash($tokenHash, new DateTimeImmutable($expiresAt));
-        $invitation = Invitation::create($id, $organizationId, $invitedUserId, $token);
+        $invitation = Invitation::create(
+            $id,
+            $organizationId,
+            $address,
+            $token,
+            ...\array_map(Role::from(...), $roleValues),
+        );
+        $invitation->pullDomainEvents();
+        (new ReflectionProperty(Invitation::class, 'invitedUserId'))->setValue($invitation, $rowId);
         $invitation->markSent();
 
         return $invitation;

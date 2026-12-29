@@ -16,17 +16,19 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * controller edge where the other per-target throttles live. Every route that demands that proof — `POST
  * /me/password`, the recovery-secret mint and revoke, the second factor's enrolment, recovery-code issue and disable,
  * and the administrative writes and erasures — shares ONE bucket. The membership is held by
- * `api/.credential-proof-policy` (`make php.lint.credential-proof`).
+ * `api/.credential-proof-policy` (`make php.lint.credential-proof`). Accepting an invitation proves the same password
+ * with no session, and spends {@see \Erpify\Iam\Invitation\Infrastructure\Security\InvitationAccountProofThrottle}
+ * instead, so that a link in somebody else's hands leaves this one to the owner.
  *
  * **Sharing it is a security decision, and the name says which question the budget answers rather than which
  * controller reached it first.** A wrong `currentPassword` on any of them deliberately does not feed the
  * persisted lockout (marking failures from a route that requires a live session would turn a stolen session
  * into a lockout DoS against the owner), so this limiter is the ONLY per-identity ceiling on guessing that
- * credential. Give each route a bucket of its own and an attacker holding a stolen session gets one window's
- * worth of guesses per route against the same password, with nothing else closing the gap — the per-IP
+ * credential from a session. Give each route a bucket of its own and an attacker holding a stolen session gets one
+ * window's worth of guesses per route against the same password, with nothing else closing the gap — the per-IP
  * `anonymous_api` budget is 120/minute and does not bound this at all. The configuration for
- * `password_change_per_identity` says it in its own words: inventing a second number for the same question
- * is how the two drift apart.
+ * `password_change_per_identity` says it in its own words: inventing a second number for the same question is how the
+ * two drift apart.
  *
  * What the sharing costs is stated rather than hidden: an owner who mistypes while minting a recovery secret
  * also spends the budget guarding their password change and the one guarding that secret's revocation, and an

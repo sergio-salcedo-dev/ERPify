@@ -127,47 +127,46 @@ src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\
 src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Organization\Membership\Domain\MembershipStanding
 src/Iam/Identity/Infrastructure/Security/ActiveMembership.php => Erpify\Organization\Membership\Domain\MembershipStanding
 
-# Invitation flow → Identity + Organization seams (II-4). The onboarding orchestration is inherently
-# cross-context: SendInvitation provisions an INVITED identity via the published InviteUser use case, funnels
-# it through GrantMembership (so nobody is invited without a membership), and mints the Invitation; on accept,
-# AcceptInvitation loads and activates the identity through its UserRepository port + HashedPassword value
-# object, reading its IdentityStatus to keep a SENT/non-INVITED desync opaque; the HTTP adapter hashes via the
-# Identity PasswordHasher and re-authenticates through its ReauthenticateDeviceBestEffort, which re-reads the
-# aggregate so the admission wall is weighed in full rather than the half a programmatic login runs, and contains
-# the refusal so a walled identity cannot turn an accept that already committed into a 403.
-# Same recurring Iam → Identity/Organization direction that II-1/II-7 established — every entry is a published
-# Application service, a domain port, or a shared value object, never a reach into internals.
-src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Repository\UserRepository
+# Invitation flow → Identity seams. Inviting reads no account: SendInvitation asks the register whether the organization
+# has the address already, holding the address, and takes the administration lock when it hands out ADMIN. Accepting is
+# where a person appears, and that half is Identity's: AcceptInvitation holds the address, retires the invitation and
+# hands the rest to the published JoinOrganization, which creates, activates or finds the person and grants the
+# membership. What the holder of the link proves arrives as a closure over Identity's HashedPassword and SecondStep, and
+# the HTTP adapter builds it with the same proof, budget and hasher the credential routes use, then re-authenticates
+# through ReauthenticateDeviceBestEffort, which re-reads the aggregate so the admission wall is weighed in full and
+# contains the refusal so a walled identity cannot turn an accept that already committed into a 403.
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\IdentityAddressLock
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\JoinOrganization
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\RecordRefusedAccountProof
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Application\SecondStep
 src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\HashedPassword
-src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Enum\IdentityStatus
-src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\InviteUser
-# An invitation that hands out ADMIN waits for the other changes of who administers the organization, and its refusal is
-# the one Identity publishes for all of them.
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Email
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Exception\AccountDeactivated
+src/Iam/Invitation/Application/AcceptInvitation.php => Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
+src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Application\SecondStep
+src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Domain\HashedPassword
+src/Iam/Invitation/Application/AcceptanceProof.php => Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
+src/Iam/Invitation/Application/AcceptedInvitation.php => Erpify\Iam\Identity\Application\SecondStep
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\AdministrationLock
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\IdentityAddressLock
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Application\OrganizationPeople
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\Email
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
-src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\GrantMembership
-src/Iam/Invitation/Application/ResendInvitation.php => Erpify\Iam\Identity\Domain\Repository\UserRepository
-# Revoking an invitation withdraws the identity it provisioned in the same transaction (INVITED -> REVOKED),
-# so the register stops showing a person as pending who can never activate. Same port and same shape as the
-# accept path above, which drives both aggregates of the pair through this repository.
-src/Iam/Invitation/Application/RevokeInvitation.php => Erpify\Iam\Identity\Domain\Repository\UserRepository
-src/Iam/Invitation/Application/RevokeInvitation.php => Erpify\Iam\Identity\Domain\Exception\UserNotFound
-# Revocation → Organization seam: the counterpart of SendInvitation's GrantMembership. A person who never accepted
-# belongs to no organization, so the membership the invitation granted is removed in the revocation's own
-# transaction, through the use case Organization publishes for it.
-src/Iam/Invitation/Application/RevokeInvitation.php => Erpify\Organization\Membership\Application\PurgeUserMembership
-# Resending or revoking an invitation records who acted on whom through RecordInvitationAudit, the seam the
-# identity context publishes: the row names a person, so the context that owns and erases the person writes it.
-src/Iam/Invitation/Application/ResendInvitation.php => Erpify\Iam\Identity\Application\RecordInvitationAudit
-src/Iam/Invitation/Application/RevokeInvitation.php => Erpify\Iam\Identity\Application\RecordInvitationAudit
+# The budget on inviting one address is keyed by its canonical spelling, which is Identity's to say.
+src/Iam/Invitation/Infrastructure/Security/InvitationCreateThrottle.php => Erpify\Iam\Identity\Domain\Email
+src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\ProveActorPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource
-# The re-login of the accepting device states what the second step concluded (ADR two-step-verification D5): an
-# INVITED identity holds no factor, so the controller hands Identity's own statement type, "not required".
+# The re-login of the accepting device states what the second step concluded (ADR two-step-verification D5): "not
+# required" for somebody who has just set a first password, and what the proof concluded for an account.
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\SecondStep
+# Accepting an invitation is what makes somebody a member, so the published GrantMembership is reached from there.
+src/Iam/Identity/Application/JoinOrganization.php => Erpify\Organization\Membership\Application\GrantMembership
+src/Iam/Identity/Application/JoinOrganization.php => Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
+
 # Handing out ADMIN re-proves the CALLER's password (ADR administrative-recovery-channel D11): the invitation
 # controller reaches Identity's proof collaborator, its budget, its hasher and the security user, like
 # AcceptInvitationController above reaches the hasher.
@@ -177,6 +176,12 @@ src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\
 src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
 src/Iam/Invitation/Infrastructure/Http/CreateInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\SecurityUser
 src/Iam/Invitation/Infrastructure/Http/InviteUserRequest.php => Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+src/Iam/Invitation/Infrastructure/Http/AcceptInvitationRequest.php => Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+src/Iam/Invitation/Application/SendInvitationEmailBestEffort.php => Erpify\Organization\Organization\Application\OrganizationProfileFinder
+src/Iam/Identity/Infrastructure/Http/InvalidCurrentPasswordAuditListener.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+src/Iam/Identity/Infrastructure/Security/SecurityActorContextFactory.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+src/Iam/Identity/Application/EraseSubjectByAddress.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
+src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
 
 # Password reset → revoke every session. RevokeSessionsBestEffort (Iam/Identity Application) consumes the
 # published RevokeAllSessions use case (Iam/Session) to invalidate all of the user's sessions after a credential
@@ -237,7 +242,7 @@ src/Iam/Identity/Application/ResweepErasedSubjects.php => Erpify\Iam\Invitation\
 # recurring Iam → Organization direction the invitation seams already established: the context that owns the
 # person orchestrates, and each owning context erases what it stores.
 src/Iam/Identity/Application/FulfilIdentityErasure.php => Erpify\Organization\Membership\Application\PurgeUserMembership
-src/Iam/Identity/Application/FulfilIdentityErasure.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
+src/Iam/Identity/Application/EraseSubjectInvitations.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
 
 # Session retention sweep → the daily tick. The handler consumes the published PruneRetiredSessions use case
 # (Iam/Session) to drop the registry rows past their retention window, so the ip/device the aggregate calls
@@ -247,6 +252,8 @@ src/Iam/Identity/Application/FulfilIdentityErasure.php => Erpify\Iam\Invitation\
 # the same published-Application-service family as the minting, reset-teardown and erasure seams above; it is
 # the only one of the four that is not about a specific person, which is exactly why it carries no payload.
 src/Iam/Identity/Infrastructure/Messenger/Maintenance/PruneRetiredSessionsHandler.php => Erpify\Iam\Session\Application\PruneRetiredSessions
+# The sweep that ends the invitations nobody accepted joins the same schedule on the same argument.
+src/Iam/Identity/Infrastructure/Messenger/Maintenance/EndExpiredInvitationsHandler.php => Erpify\Iam\Invitation\Application\EndExpiredInvitations
 
 # Documents erasure → the caller's password re-proof. The erase route re-proves the CALLER's current password through
 # the same four collaborators the credential and administrative-authority routes use (the shared per-identity budget, the
@@ -304,10 +311,6 @@ src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministrator
 # The inspection of what the sign-in tolerates silently covers the stored roles, which are the membership's.
 src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRoles
 src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRolesUnreadable
-
-# An address some other organization knows is invited like a fresh one, and one this organization already has is refused:
-# the membership is half of the difference.
-src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\OrganizationMembers
 
 # The switch of organization, the tag that keeps a page of one session out of another, and what `/me` says of both:
 # the session is this person's sign-in, and which organizations they may work in is the membership's.

@@ -38,7 +38,7 @@ final class CapturingInvitationEmailSender implements InvitationEmailSender
     }
 
     #[Override]
-    public function send(string $recipientEmail, string $acceptToken): void
+    public function send(string $recipientEmail, string $organizationName, string $acceptToken): void
     {
         $this->acceptToken = $acceptToken;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import type { RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
@@ -26,6 +27,8 @@ interface UsersTableProps {
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
   onInvitationActionFailed: (problem: ProblemDetails) => void;
+  /** Takes the focus after a revocation, whose row is gone. */
+  focusOnRevoked: RefObject<HTMLElement | null>;
 }
 
 // The avatar is decorative (alt=""): the email sits beside it, so it adds no second accessible name.
@@ -57,6 +60,7 @@ function buildUsersColumns(
   visible: UserColumnKey[],
   onInvitationChanged: () => void,
   onInvitationActionFailed: (problem: ProblemDetails) => void,
+  focusOnRevoked: RefObject<HTMLElement | null>,
 ): DataTableColumn<User>[] {
   const shown = new Set(visible);
   const renderActionsCell = (row: User) => (
@@ -68,6 +72,7 @@ function buildUsersColumns(
       reveal="row"
       onInvitationChanged={onInvitationChanged}
       onInvitationActionFailed={onInvitationActionFailed}
+      focusOnRevoked={focusOnRevoked}
       className="justify-end"
     />
   );
@@ -141,6 +146,7 @@ export function UsersTable({
   density = "compact",
   onInvitationChanged,
   onInvitationActionFailed,
+  focusOnRevoked,
 }: Readonly<UsersTableProps>) {
   const t = useTranslations("users");
   const columnLabels = useUserColumnLabels();
@@ -155,6 +161,7 @@ export function UsersTable({
     visible,
     onInvitationChanged,
     onInvitationActionFailed,
+    focusOnRevoked,
   );
 
   return (

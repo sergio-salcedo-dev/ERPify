@@ -1,13 +1,12 @@
 Feature: Revoke a pending invitation from the console
   As an administrator
   In order to pull back an invitation that should never have gone out
-  I need one authenticated action, keyed by the invited person, that retires every live invitation of theirs
+  I need one authenticated action, keyed by the invited person, that retires their live invitation
   and kills the delivered accept token — without a container shell
 
   # ADMIN-only (users.revokeInvitation). The endpoint is keyed by the USER, not by the invitation: the console
   # operates on a row of the users register, which is owned by Identity and knows nothing of iam_invitation.
-  # Nothing constrains a user to one invitation (invited_user_id carries a plain index, no uniqueness), so it
-  # revokes every SENT one atomically — under incident response, refusing on several would leave live tokens.
+  # An organization has at most one pending invitation to an address, and each one shows a person of its own.
   Background:
     # The seeded invitation is consumed by the scenarios below, so restore it before each one (the suite
     # restores only per-feature otherwise), the same reason the accept feature reloads.
@@ -25,13 +24,10 @@ Feature: Revoke a pending invitation from the console
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE invited_user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND status = 'REVOKED'"
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.invitation.revoked"
-    # The identity is withdrawn in the same transaction. Without it the register would keep a person at
-    # INVITED for as long as the installation lives.
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND status = 'REVOKED'"
+    # It forgets whom it was for, and nobody was created that would have to be withdrawn.
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90' AND address IS NULL AND roles IS NULL"
     And there should have 1 records in SQL result
-    And there should be 1 event stored named "erpify.iam.identity.invitation-revoked"
-    # A person who never accepted belongs to no organization: the membership the invitation granted goes with it.
-    And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70'"
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test'"
     And there should have 0 records in SQL result
     # Invitation events are deliberately unrouted — no realtime consumer — so the write leaves async empty.
     And 0 outbox events were created on the queue "async"
@@ -45,20 +41,15 @@ Feature: Revoke a pending invitation from the console
         "level": "security",
         "actor_type": "user",
         "actor_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66",
-        "resource_type": "User",
-        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70"
+        "resource_type": "Invitation",
+        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90"
       }
     ]
     """
-    # The wrapped write's query budget (auth/admission lookups are excluded from the counter): one revocation
-    # touches two aggregates in one transaction — the invitation and the identity it provisioned — each read
-    # under a row lock, updated, and with its domain event appended to the event store — plus the delete of the
-    # membership the invitation granted, and the security audit row naming the invitee, written in a nested unit
-    # of work (savepoint, the identity row re-locked, the insert, release). Before any of it the caller's organization is
-    # asked whether the person is one of its members, and before the membership is deleted, which organizations hold
-    # one. Measured, not derived: a drop here means one of those stopped happening.
-    # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
-    And 31 requests got executed only for doctrine connection "default"
+    # The wrapped write's query budget (auth/admission lookups are excluded from the counter): the invitation read under
+    # its row lock and updated, its event appended and projected inside the request, and the audit row. Measured, not
+    # derived: a drop here means one of those stopped happening.
+    And 15 requests got executed only for doctrine connection "default"
 
   Scenario: The delivered token stops working the moment the invitation is revoked
     Given I am logged in as an administrator
@@ -77,45 +68,36 @@ Feature: Revoke a pending invitation from the console
     """
     And the response status code should be 400
     And the JSON node "type" should be equal to "invalid-token"
-    # The identity row survives the revocation — deleting it would strand the person id the invitation already
-    # put in the reproducible log.
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test' AND status = 'REVOKED'"
-    And there should have 1 records in SQL result
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test'"
+    And there should have 0 records in SQL result
 
-  Scenario: A revoked invitee leaves the organization's member list
+  Scenario: A revoked invitee leaves the register, and the member list never showed them
     Given I am logged in as an administrator
     And I send a "GET" request to "/organization/members?limit=100"
+    And the response should not contain "iris@erpify.test"
+    And I send a "GET" request to "/backoffice/users?limit=100"
     And the response should contain "iris@erpify.test"
     When I send a DELETE request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70/invitation"
     Then the response status code should be 204
-    And I send a "GET" request to "/organization/members?limit=100"
+    And I send a "GET" request to "/backoffice/users?limit=100"
     And the response status code should be 200
     And the response should not contain "iris@erpify.test"
-    # Another person still pending is untouched: only the pulled invitation's membership goes.
+    # Another person still pending is untouched.
     And the response should contain "ingrid"
 
-  # The way back for the address is the erasure and then a fresh invitation, which grants one membership again.
-  Scenario: The address of a revoked invitee can be invited again once the person is erased
+  # Nothing is left of the address, so the way back is a fresh invitation: whose row is another person's.
+  Scenario: The address of a revoked invitee can be invited again at once
     Given I am logged in as an administrator
     When I send a DELETE request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70/invitation"
     Then the response status code should be 204
-    And I send a POST request to "/backoffice/invitations" with body:
-    """
-    { "email": "iris@erpify.test", "roles": ["VIEWER"] }
-    """
-    And the response status code should be 422
-    And I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70/erase" with body:
-    """
-    { "currentPassword": "admin-password" }
-    """
-    And the response status code should be 204
     And I send a POST request to "/backoffice/invitations" with body:
     """
     { "email": "iris@erpify.test", "roles": ["VIEWER"] }
     """
     And the response status code should be 201
-    And I send a "GET" request to "/organization/members?limit=100"
+    And I send a "GET" request to "/backoffice/users?limit=100"
     And the response should contain "iris@erpify.test"
+    And the response should not contain "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70"
 
   Scenario: Revoking again is a 404 — a spent invitation is not revocable
     Given I am logged in as an administrator

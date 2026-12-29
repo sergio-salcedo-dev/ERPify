@@ -125,9 +125,8 @@ final readonly class OwnRowsProbe
     {
         $sent = $this->exchange->succeed($route, $caller);
 
-        foreach (['membership', 'iam_invitation'] as $table) {
-            Assert::assertTrue($sent->rows->wroteTo($table), \sprintf('The invitation wrote no %s.', $table));
-        }
+        Assert::assertTrue($sent->rows->wroteTo('iam_invitation'), 'The invitation wrote no iam_invitation.');
+        Assert::assertFalse($sent->rows->wroteTo('membership'), 'Somebody joined because they were invited.');
 
         yield from $sent->rows->misfiledBy($caller);
 

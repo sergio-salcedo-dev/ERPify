@@ -105,5 +105,6 @@ Bank => non-person
 BankAccount => non-person
 BankAccountEvidence => non-person
 Document => non-person
+Invitation => non-person
 User => person :: src/Iam/Identity/Application/FulfilIdentityErasure.php :: features/backoffice/users/erase.feature
 UserAvatar => person :: src/Iam/Identity/Application/FulfilIdentityErasure.php :: features/backoffice/users/avatar.feature

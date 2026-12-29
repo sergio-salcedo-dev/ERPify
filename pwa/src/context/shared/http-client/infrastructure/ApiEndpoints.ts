@@ -109,12 +109,10 @@ export const API_ENDPOINTS = {
       DETAILS: userPath,
       CHANGE_STATUS: (id: string): string => `${userPath(id)}/status`,
       CHANGE_ROLES: (id: string): string => `${userPath(id)}/roles`,
-      // Revoke the pending invitation(s) of an identity — a DELETE keyed by user id (204, no body). Keyed by
-      // the user because the console never learns an invitation id: the register publishes identities, and the
-      // API resolves every still-pending invitation of that user, withdrawing the identity to REVOKED in the
-      // same transaction. Nothing revocable → 404.
+      // Revoke the pending invitation a row of the register shows — a DELETE keyed by that row's id (204, no body),
+      // because the console never learns an invitation id. The row leaves the register. Nothing revocable → 404.
       REVOKE_INVITATION: (id: string): string => `${userPath(id)}/invitation`,
-      // Re-send the pending invitation(s) of an identity with a fresh link — a bodyless POST keyed by user id
+      // Re-send the pending invitation a row of the register shows, with a fresh link — a bodyless POST keyed by its id
       // (204, no body: the accept token leaves only in the email). The previous link dies with it. Nothing
       // resendable → 404; a link minted but whose email the mailer refused → 503 `invitation-email-not-sent`.
       RESEND_INVITATION: (id: string): string => `${userPath(id)}/invitation/resend`,

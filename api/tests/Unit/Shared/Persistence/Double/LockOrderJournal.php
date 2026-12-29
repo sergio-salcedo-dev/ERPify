@@ -22,6 +22,9 @@ namespace Erpify\Tests\Unit\Shared\Persistence\Double;
  */
 final class LockOrderJournal
 {
+    /** No table: the address itself, held before any row about it. */
+    public const string IDENTITY_ADDRESS = 'an address';
+
     public const string ORGANIZATION = 'organization';
 
     public const string MEMBERSHIP = 'membership';

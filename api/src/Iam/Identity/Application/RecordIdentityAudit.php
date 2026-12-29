@@ -56,9 +56,13 @@ final readonly class RecordIdentityAudit
         $this->scope->within($organizations[0], $write);
     }
 
-    /** The same kind of row when the act resolved to no identity: it names nobody, so it is in nobody's trail. */
-    public function recordOfNobody(string $action): void
+    /**
+     * The same kind of row when the act resolved to no identity: it names nobody, so it is in nobody's trail.
+     *
+     * @param array<string, mixed> $metadata
+     */
+    public function recordOfNobody(string $action, array $metadata = []): void
     {
-        $this->auditLogger->log($action, AuditLevel::SECURITY);
+        $this->auditLogger->log($action, AuditLevel::SECURITY, metadata: $metadata);
     }
 }

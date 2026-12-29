@@ -68,6 +68,19 @@ final class InvalidCurrentPasswordAuditListenerTest extends TestCase
         ;
     }
 
+    /** There the password asked for is not of whoever is signed in, and the use case records whose it is. */
+    public function testLeavesTheRefusalOfARouteThatActsForNobodySignedIn(): void
+    {
+        $logger = $this->createMock(AuditLogger::class);
+        $logger->expects($this->never())->method('log');
+
+        $this->listener($logger, $this->untouchedBoundaryAudit($logger))->onException($this->event(
+            new InvalidCurrentPassword(),
+            '/api/v1/backoffice/invitations/accept',
+            'iam_invitation_accept',
+        ));
+    }
+
     public function testIgnoresSubRequests(): void
     {
         $logger = $this->createMock(AuditLogger::class);

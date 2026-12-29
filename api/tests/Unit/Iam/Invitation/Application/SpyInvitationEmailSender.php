@@ -18,14 +18,18 @@ final class SpyInvitationEmailSender implements InvitationEmailSender
     /** @var list<array{recipient: string, token: string}> */
     public array $sent = [];
 
+    /** @var list<string> the organization each mail said it was from, in the order of {@see} */
+    public array $organizations = [];
+
     public function sentCount(): int
     {
         return \count($this->sent);
     }
 
     #[Override]
-    public function send(string $recipientEmail, string $acceptToken): void
+    public function send(string $recipientEmail, string $organizationName, string $acceptToken): void
     {
+        $this->organizations[] = $organizationName;
         $this->sent[] = ['recipient' => $recipientEmail, 'token' => $acceptToken];
     }
 }

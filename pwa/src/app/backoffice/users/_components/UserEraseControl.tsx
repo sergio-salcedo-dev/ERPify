@@ -19,6 +19,7 @@ import {
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { FulfilIdentityErasure } from "@/context/backoffice/user/application/FulfilIdentityErasure";
 import type { User } from "@/context/backoffice/user/domain/User";
+import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
@@ -51,6 +52,8 @@ interface UserEraseControlProps {
  * `HttpError` the dialogs close and the problem surfaces in the persistent {@link MutationError}, never inline —
  * except a wrong password, which stays on its field for another try.
  *
+ * Of a pending row it says what goes: the invitation of this organization, and no account.
+ *
  * On the operator's own identity it offers no trigger: the API refuses a self-targeted erasure, so the section
  * says another administrator performs it.
  */
@@ -63,6 +66,10 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
   const [proving, setProving] = useState(false);
 
   const { session } = useSession();
+
+  // A pending row is an invitation and not a person: erasing it erases no account, and the register does not say
+  // whether the address has one.
+  const pending = user.status === UserStatus.INVITED;
 
   const confirmed = confirmText === user.email;
 
@@ -93,7 +100,9 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         .get<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure")
         .run(user.id, proof);
       setProblem(null);
-      toastNotifier.success(t("erase.done"), { description: user.email });
+      toastNotifier.success(pending ? t("erase.invitation.done") : t("erase.done"), {
+        description: user.email,
+      });
       router.push(safeHref(userRoutes.list));
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -131,7 +140,9 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
       >
         <div className="space-y-1">
           <h2 className="text-foreground text-base font-semibold">{t("erase.title")}</h2>
-          <p className="text-muted-foreground text-sm">{t("erase.purpose")}</p>
+          <p className="text-muted-foreground text-sm">
+            {pending ? t("erase.invitation.purpose") : t("erase.purpose")}
+          </p>
         </div>
 
         {problem ? (
@@ -168,9 +179,21 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                   <TriangleAlert className="size-5" />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <DialogTitle className="text-lg">{t("erase.question")}</DialogTitle>
+                  <DialogTitle className="text-lg">
+                    {pending ? t("erase.invitation.question") : t("erase.question")}
+                  </DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
-                    <SlottedMessage message={t("erase.consequence", { email: SLOT })}>
+                    <SlottedMessage
+                      message={
+                        pending
+                          ? t("erase.invitation.consequence", {
+                              email: SLOT,
+                            })
+                          : t("erase.consequence", {
+                              email: SLOT,
+                            })
+                      }
+                    >
                       <span className="text-foreground font-semibold wrap-anywhere">
                         {user.email}
                       </span>
@@ -226,7 +249,15 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         open={proving}
         onOpenChange={onProofOpenChange}
         title={t("erase.proofTitle")}
-        description={t("erase.proofBody", { email: user.email })}
+        description={
+          pending
+            ? t("erase.invitation.proofBody", {
+                email: user.email,
+              })
+            : t("erase.proofBody", {
+                email: user.email,
+              })
+        }
         confirmLabel={t("erase.confirm")}
         testIdPrefix="user-erase-proof"
         onConfirm={erase}

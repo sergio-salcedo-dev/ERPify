@@ -37,7 +37,7 @@ final class SymfonyInvitationEmailSenderTest extends TestCase
         (new SymfonyInvitationEmailSender(
             MailBench::links($mailer),
             new MailLocale($languages, new NullLogger(), $installation->value),
-        ))->send('invitee@erpify.test', 'id.secret');
+        ))->send('invitee@erpify.test', 'Obras & <b>Sur</b>', 'id.secret');
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);
@@ -49,6 +49,11 @@ final class SymfonyInvitationEmailSenderTest extends TestCase
         $this->assertStringContainsString('<html lang="' . $installation->value . '">', $html);
         $this->assertStringContainsString('href="' . self::LINK . '"', $html);
         $this->assertStringContainsString("\n" . self::LINK . "\n", (string) $email->getTextBody());
+
+        // The name is whatever the organization calls itself, so in the page it is text and never markup.
+        $this->assertStringContainsString('Obras &amp; &lt;b&gt;Sur&lt;/b&gt;', $html);
+        $this->assertStringNotContainsString('<b>Sur</b>', $html);
+        $this->assertStringNotContainsString('Obras', $subject);
 
         foreach ($sentences as $sentence) {
             $this->assertStringContainsString($sentence, $email->getTextBody() . $html);
@@ -63,16 +68,16 @@ final class SymfonyInvitationEmailSenderTest extends TestCase
         yield 'en' => [
             Locale::EN,
             'Your ERPify invitation',
-            'You have been invited to ERPify.',
-            'Open this link to set your password and sign in:',
+            'You have been invited to join Obras & <b>Sur</b> on ERPify.',
+            'Open this link to accept the invitation:',
             'Accept invitation',
             'If the button does not work, copy and paste this address into your browser:',
         ];
         yield 'es' => [
             Locale::ES,
             'Tu invitación a ERPify',
-            'Te han invitado a ERPify.',
-            'Abre este enlace para crear tu contraseña e iniciar sesión:',
+            'Te han invitado a unirte a Obras & <b>Sur</b> en ERPify.',
+            'Abre este enlace para aceptar la invitación:',
             'Aceptar la invitación',
             'Si el botón no funciona, copia esta dirección y pégala en tu navegador:',
         ];

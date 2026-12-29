@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
@@ -18,7 +19,6 @@ use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalTotpFactorPersonReferences;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
@@ -213,7 +213,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
             $this->service(ActiveAdministratorDirectory::class),
             $this->service(PurgeUserSessions::class),
             $this->service(PurgeUserMembership::class),
-            $this->service(PurgeUserInvitations::class),
+            $this->service(EraseSubjectInvitations::class),
             $audit,
             $this->service(ActorContextFactory::class),
             $this->service(TransactionManager::class),

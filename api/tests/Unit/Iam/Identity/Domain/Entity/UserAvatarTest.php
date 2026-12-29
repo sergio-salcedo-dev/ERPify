@@ -135,7 +135,7 @@ final class UserAvatarTest extends TestCase
         \sort($factories);
 
         $this->assertSame(
-            ['invite', 'register'],
+            ['register'],
             $factories,
             'a new factory owes a case here: it must not copy the avatar id',
         );

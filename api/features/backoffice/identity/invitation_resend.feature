@@ -19,10 +19,8 @@ Feature: Resend a pending invitation from the console
     When I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70/invitation/resend"
     Then the response status code should be 204
     And the response should be empty
-    # The invitation stays live, and so does the person: a resend changes the link, never the lifecycle.
+    # The invitation stays live: a resend changes the link, never the lifecycle.
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE invited_user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND status = 'SENT'"
-    And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND status = 'INVITED'"
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.invitation.resent"
     # Invitation events are deliberately unrouted — no realtime consumer — so the write leaves async empty.
@@ -40,8 +38,8 @@ Feature: Resend a pending invitation from the console
         "level": "security",
         "actor_type": "user",
         "actor_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66",
-        "resource_type": "User",
-        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70"
+        "resource_type": "Invitation",
+        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90"
       }
     ]
     """
@@ -102,7 +100,9 @@ Feature: Resend a pending invitation from the console
     """
     And the response status code should be 400
     And the JSON node "type" should be equal to "invalid-token"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test' AND status = 'INVITED'"
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test'"
+    And there should have 0 records in SQL result
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'iris@erpify.test' AND status = 'SENT'"
     And there should have 1 records in SQL result
 
   Scenario: A revoked invitation is not resendable
@@ -127,12 +127,13 @@ Feature: Resend a pending invitation from the console
     And there should be 0 events stored named "erpify.iam.invitation.resent"
     And 0 notification emails were sent
 
-    # An active member has no invitation left to re-deliver; ingrid is INVITED with no invitation row at all;
+    # An active member has no invitation left to re-deliver; ingrid's identity is not the id her
+    # invitation shows her by;
     # a well-formed id naming nobody is the same answer, because the endpoint never confirms who exists.
     Examples:
       | case             | id                                   |
       | active member    | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d |
-      | no invitation    | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60 |
+      | identity unseen  | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60 |
       | unknown person   | 2e6d865c-17b0-476a-85f2-037bf6d3b3dc |
 
   Scenario Outline: A malformed user id returns a 400 invalid-uuid Problem Details body

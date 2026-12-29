@@ -7,7 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Invitation\Application\InvitationEmailSender;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Invitation\Infrastructure\Mail\CurrentTokenInvitationEmailSender;
@@ -16,9 +15,9 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
 use Erpify\Tests\Unit\Iam\Invitation\Application\SpyInvitationEmailSender;
 use PHPUnit\Framework\Attributes\CoversClass;
-use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -47,7 +46,7 @@ final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCa
             $clock = $this->service(Clock::class, Clock::class);
             $first = SingleUseToken::mint($clock->now()->modify('+7 days'));
             $id = Uuid::generate();
-            $invitation = Invitation::create($id, $this->enterOrganization(), Uuid::generate(), $first->token);
+            $invitation = Invitation::create($id, $this->enterOrganization(), self::RECIPIENT, $first->token);
             $invitation->markSent();
             $invitation->pullDomainEvents();
 
@@ -73,20 +72,20 @@ final class CurrentTokenInvitationEmailSenderFunctionalTest extends KernelTestCa
             $sender = new CurrentTokenInvitationEmailSender($spy, $invitations, $clock);
 
             try {
-                $sender->send(self::RECIPIENT, $oldLink);
+                $sender->send(self::RECIPIENT, 'Obras del Sur', $oldLink);
                 $this->fail('A link another process replaced must not be mailed.');
             } catch (InvitationLinkSuperseded) {
                 $this->assertSame([], $spy->sent);
             }
 
             $this->assertFalse(
-                (new SendInvitationEmailBestEffort($sender, new NullLogger()))->send(self::RECIPIENT, $oldLink),
+                InvitationActs::mailing($sender)->send(self::RECIPIENT, $oldLink),
                 'the wrapper reports the refused send as not accepted instead of claiming delivery',
             );
 
             $replacement = new SpyInvitationEmailSender();
             (new CurrentTokenInvitationEmailSender($replacement, $invitations, $clock))
-                ->send(self::RECIPIENT, $id . '.' . $second->plaintext())
+                ->send(self::RECIPIENT, 'Obras del Sur', $id . '.' . $second->plaintext())
             ;
             $this->assertSame(1, $replacement->sentCount(), 'the replacement link is the live one and is mailed');
 

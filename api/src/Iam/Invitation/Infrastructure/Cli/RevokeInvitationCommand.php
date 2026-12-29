@@ -17,18 +17,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Revokes a live invitation by id: its delivered token stops working at once AND the identity it provisioned is
- * withdrawn to `REVOKED` and loses its membership, in the same transaction. The withdrawal is terminal — a
- * withdrawn identity can never activate — so this is not a reversible cleanup of a delivery record.
- *
- * The withdrawn row keeps the address, and `identity_user.email` is unique, so re-inviting it is refused while
- * that row stands. Recovering the address is possible but is not an undo: it takes erasing the identity, which
- * is itself refused while the row carries `ADMIN`, so the sequence is demote, then erase, then invite again.
- * A thin adapter over {@see RevokeInvitation}.
+ * Takes a live invitation back by id: its link stops working at once, the row leaves the register, and the address and
+ * the roles it carried are gone. No account is touched, because an invitation creates none, and the address can be
+ * invited again. A thin adapter over {@see RevokeInvitation}.
  */
 #[AsCommand(
     name: 'iam:invitation:revoke',
-    description: 'Revoke a live invitation: its link stops working and the invited identity is withdrawn',
+    description: 'Revoke a live invitation: its link stops working and its address can be invited again',
 )]
 final class RevokeInvitationCommand extends Command
 {
