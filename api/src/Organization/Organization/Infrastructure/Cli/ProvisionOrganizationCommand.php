@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Erpify\Organization\Organization\Infrastructure\Cli;
 
+use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Organization\Organization\Application\ProvisionedOrganization;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired;
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -25,8 +28,9 @@ use Throwable;
  * Creates an organization from the host, and invites its first administrator.
  *
  * The administrator's address is asked for at the terminal, or read from standard input when the option says so. It is
- * never an argument, which the process list shows and a record of the console may keep. With neither, nothing is read:
- * a command that waited for an address nobody is there to type would hang a deployment.
+ * never an argument, which the process list shows and a record of the console may keep. With neither it is refused,
+ * unless the other option says that nobody is to administer it: waiting for an address nobody is there to type would
+ * hang a deployment, and going on without one would drop the address somebody piped in and forgot to announce.
  *
  * The coupling is the console's own classes beside the refusals it words.
  *
@@ -43,8 +47,15 @@ final class ProvisionOrganizationCommand extends Command
 
     private const string FROM_STDIN = 'administrator-from-stdin';
 
-    public function __construct(private readonly ProvisionOrganization $provisionOrganization)
-    {
+    private const string WITHOUT = 'without-administrator';
+
+    /** The section of the guide for a schema no migration can move until there is an organization. */
+    private const string GUIDE_SECTION = 'An upgrade refused for want of an organization';
+
+    public function __construct(
+        private readonly ProvisionOrganization $provisionOrganization,
+        private readonly PendingMigrations $migrations,
+    ) {
         parent::__construct();
     }
 
@@ -59,6 +70,12 @@ final class ProvisionOrganizationCommand extends Command
                 InputOption::VALUE_NONE,
                 "Read the first administrator's email from the first line of standard input",
             )
+            ->addOption(
+                self::WITHOUT,
+                null,
+                InputOption::VALUE_NONE,
+                'Create it with nobody to administer it, which only the first organization may',
+            )
         ;
     }
 
@@ -67,57 +84,103 @@ final class ProvisionOrganizationCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
+        try {
+            $name = $this->name($input);
+            $this->provisionOrganization->ensureMayBeCreated($name);
+            $address = $this->administratorAddress($input, $io);
+
+            return $this->report($io, $this->provisionOrganization->provision($name, $address));
+        } catch (InvalidArgumentException $misuse) {
+            $io->error(ThrowableSummary::of($misuse));
+
+            return Command::INVALID;
+        } catch (Throwable $refusal) {
+            $this->explain($io, $refusal);
+
+            return Command::FAILURE;
+        }
+    }
+
+    private function name(InputInterface $input): string
+    {
         $name = $input->getArgument('name');
 
         if (!\is_string($name) || '' === \trim($name)) {
-            $io->error('The name argument is required.');
-
-            return Command::INVALID;
+            throw new InvalidArgumentException('The name argument is required.');
         }
 
-        $address = $this->administratorAddress($input, $io);
-
-        if (null === $address && true === $input->getOption(self::FROM_STDIN)) {
-            $io->error('Standard input held no email.');
-
-            return Command::INVALID;
+        if (true === $input->getOption(self::FROM_STDIN) && true === $input->getOption(self::WITHOUT)) {
+            throw new InvalidArgumentException(\sprintf(
+                'Give --%s or --%s, not both.',
+                self::FROM_STDIN,
+                self::WITHOUT,
+            ));
         }
 
-        try {
-            $organization = $this->provisionOrganization->provision($name, $address);
-        } catch (InstallationNotIsolated $refusal) {
+        return $name;
+    }
+
+    private function explain(SymfonyStyle $io, Throwable $refusal): void
+    {
+        if ($refusal instanceof InstallationNotIsolated) {
             $io->error('This installation cannot hold another organization yet. What it owes first:');
             $io->listing($refusal->debts);
 
-            return Command::FAILURE;
-        } catch (FirstAdministratorRequired) {
-            $io->error(\sprintf(
+            return;
+        }
+
+        $behind = $refusal instanceof DbalException ? $this->pendingMigrations() : 0;
+
+        $io->error(match (true) {
+            $refusal instanceof FirstAdministratorRequired => \sprintf(
                 'Every organization after the first is created with the address of its first administrator. '
                 . 'Type it at the prompt, or pipe it in with --%s.',
                 self::FROM_STDIN,
-            ));
-
-            return Command::FAILURE;
-        } catch (Throwable $throwable) {
-            $io->error(\sprintf('Could not provision the organization: %s', ThrowableSummary::of($throwable)));
-
-            return Command::FAILURE;
-        }
-
-        return $this->report($io, $organization);
+            ),
+            0 < $behind => \sprintf(
+                'The database is behind this release: %d of its migrations have not run, and nothing was created. '
+                . 'If they do not run because there is no organization, follow "%s" in docs/deployment-guide.md.',
+                $behind,
+                self::GUIDE_SECTION,
+            ),
+            default => \sprintf('Could not provision the organization: %s', ThrowableSummary::of($refusal)),
+        });
     }
 
+    /** None when the database cannot say: what failed first is then what the operator has to read. */
+    private function pendingMigrations(): int
+    {
+        try {
+            return \count($this->migrations->versions());
+        } catch (Throwable) {
+            return 0;
+        }
+    }
+
+    /**
+     * @return string|null none when whoever runs it says that nobody is to administer it
+     */
     private function administratorAddress(InputInterface $input, SymfonyStyle $io): ?string
     {
-        $stream = $input instanceof StreamableInputInterface ? $input->getStream() : null;
+        // A stream handed to the input is one somebody has already written the answers to.
+        $answers = $input instanceof StreamableInputInterface ? $input->getStream() : null;
 
         if (true === $input->getOption(self::FROM_STDIN)) {
-            return self::written(\fgets($stream ?? STDIN));
+            return self::written(\fgets($answers ?? STDIN))
+                ?? throw new InvalidArgumentException('Standard input held no email.');
         }
 
-        // A stream handed to the input is one somebody has already written the answers to.
-        if (!$input->isInteractive() || (null === $stream && !\stream_isatty(STDIN))) {
+        if (true === $input->getOption(self::WITHOUT)) {
             return null;
+        }
+
+        if (!$input->isInteractive() || (null === $answers && !\stream_isatty(STDIN))) {
+            throw new InvalidArgumentException(\sprintf(
+                "There is no terminal to ask for the first administrator's email. Pipe it in with --%s, or say with "
+                . '--%s that the first organization starts with nobody.',
+                self::FROM_STDIN,
+                self::WITHOUT,
+            ));
         }
 
         return self::written($io->ask("The first administrator's email (only the first organization may have none)"));
@@ -140,14 +203,12 @@ final class ProvisionOrganizationCommand extends Command
             return Command::SUCCESS;
         }
 
-        if ($organization->mailerAccepted) {
-            $io->writeln('The invitation of its first administrator is on its way.');
-
-            return Command::SUCCESS;
+        if (!$organization->mailerAccepted) {
+            $io->error('The invitation of its first administrator could not be sent. Send it again once mail works; '
+                . "until then the same command prints the link's token to hand over.");
         }
 
-        $io->error('The invitation of its first administrator could not be sent. Send it again once mail works; until '
-            . "then the same command prints the link's token to hand over:");
+        $io->writeln('This sends the invitation of its first administrator again:');
         $io->writeln(\sprintf(
             'iam:invitation:resend %s --%s=%s',
             $organization->invitationId,
@@ -155,6 +216,6 @@ final class ProvisionOrganizationCommand extends Command
             $organization->id,
         ));
 
-        return self::INVITATION_NOT_SENT;
+        return $organization->mailerAccepted ? Command::SUCCESS : self::INVITATION_NOT_SENT;
     }
 }

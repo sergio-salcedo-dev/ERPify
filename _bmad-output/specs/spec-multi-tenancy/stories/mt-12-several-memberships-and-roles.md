@@ -181,7 +181,7 @@ was not run over the new schema: its `SELECT` of an identity names `roles`, and 
 | `DoctrineActiveAdministratorDirectory`, `DbalAdministratorAddressBook` | published by `Membership` for the organization in context, narrowed to identities that are `ACTIVE` |
 | `ResetSecondFactor`, `DeliverOwedAdministratorAlerts::stillOwed` | is this person `ADMIN` in that organization |
 | `User::recordFailedAttempt()` (counts a privileged lockout) | counts every lockout, and the sweep decides who is privileged |
-| `InviteUser`, `CreateUser`, `CreateInitialAdministratorCommand` | roles go to the invitation or the membership |
+| `InviteUser`, `CreateUser`, `CreateAdministratorCommand` | roles go to the invitation or the membership |
 | `DbalStoredIdentityIntegrity` and its command | the same check over `membership.roles` |
 | e2e seeds in `make/pwa.mk`, fixtures, Behat and functional seeds | insert the membership's columns |
 
@@ -357,7 +357,7 @@ Each was checked in the code; `findByUserId()` does throw on two.
 | `SendInvitation` | grants nothing |
 | `RevokeInvitation::pull()`, which purges every membership of the person | revokes the invitation and nothing else |
 | `GiveAccountToOrganization` | grants with `--role` |
-| `CreateInitialAdministratorCommand` | unchanged; `ProvisionOrganization` still refuses a second organization |
+| `CreateAdministratorCommand` | unchanged; `ProvisionOrganization` still refuses a second organization |
 | `AlertAdministratorsOfLockouts`, `DeliverOwedAdministratorAlerts` | section 5 |
 | `RecordIdentityAudit` | below |
 | `FulfilIdentityErasure`, `PurgeUserMembership` | under the policy there is one; the operator's goes through each |

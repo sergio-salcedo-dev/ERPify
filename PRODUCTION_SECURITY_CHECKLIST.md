@@ -1757,7 +1757,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Which invocations reach that CRITICAL path is narrower than "a failing command", and the first
       version of this entry got it wrong.** An adversarial pass measured that every `#[AsCommand]` here
       taking person data catches `Throwable` and returns `Command::FAILURE` — `EraseIdentitySubjectCommand`,
-      `CreateInitialAdministratorCommand` and `CreateInvitationCommand` all do — so none of them raises a
+      `CreateAdministratorCommand` and `CreateInvitationCommand` all do — so none of them raises a
       `ConsoleErrorEvent`, and their own failures reach only `:67` at DEBUG, which buffers without activating
       and is DISCARDED by `FingersCrossedHandler::flushBuffer()` when no `passthru_level` is configured (this
       deployment configures none). The live producer of `:46` is an invocation the console cannot BIND — an

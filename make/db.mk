@@ -30,6 +30,7 @@ db.validate: ## Validate ORM mapping against the database
 # log is seeded and every projection still reads its pre-seed value. That is the exact shape of the bug
 # this replaces: a banks list header reading "0 banks total" above 31 seeded rows.
 db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay projections over the seeded event log
+	$(call guard_dev_database,db.load.fixtures)
 	@$(SYMFONY_DB_OWNER) hautelook:fixtures:load --no-interaction --purge-with-truncate
 	@$(SYMFONY) event:projection:rebuild --all
 
@@ -37,7 +38,8 @@ db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay pr
 # one would stop the next `db.migrate` at a function that already exists. What an extension owns is the extension's.
 DROP_FUNCTIONS_SQL := DO 'DECLARE found record; BEGIN FOR found IN SELECT p.oid::regprocedure AS name FROM pg_proc p WHERE p.pronamespace = ''public''::regnamespace AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = ''pg_proc''::regclass AND d.objid = p.oid AND d.deptype = ''e'') LOOP EXECUTE format(''DROP ROUTINE IF EXISTS %s CASCADE'', found.name); END LOOP; END'
 
-db.drop: ## Drop every table, sequence and function (destructive)
+db.drop: ## Drop every table, sequence and function (destructive; dev/test only)
+	$(call guard_dev_database,db.drop)
 	@$(SYMFONY_DB_OWNER) doctrine:schema:drop --force --full-database --no-interaction
 	@$(SYMFONY_DB_OWNER) dbal:run-sql "$(DROP_FUNCTIONS_SQL)"
 

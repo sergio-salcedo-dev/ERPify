@@ -64,10 +64,10 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
     #[Override]
     public function names(): array
     {
-        /** @var list<string> $names */
-        $names = $this->entityManager->getConnection()->fetchFirstColumn('SELECT name FROM organization');
-
-        return $names;
+        return \array_map(
+            static fn (Organization $organization): string => $organization->name(),
+            $this->entityManager->getRepository(Organization::class)->findAll(),
+        );
     }
 
     /**

@@ -73,11 +73,11 @@ src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccou
 # cross-module seam family as Bank ↔ BankAccount above.
 src/Organization/Membership/Application/OrganizationAdministrators.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
 
-# Iam bootstrap → Organization membership service. CreateInitialAdministratorCommand (Iam/Identity
+# Iam bootstrap → Organization membership service. CreateAdministratorCommand (Iam/Identity
 # Infrastructure) creates the first admin identity and, atomically, its membership via the published
 # GrantMembership use case — the single cross-context seam the bootstrap needs (password hashing and user
 # creation stay local to Iam). The same recurring Iam → Organization direction invitation will reuse.
-src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
+src/Iam/Identity/Infrastructure/Cli/CreateAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
 src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\GrantMembership
 
 # Session minting on login → two published seams. The LoginSuccessEvent listener (Iam/Identity

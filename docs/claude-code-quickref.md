@@ -49,7 +49,7 @@ make sf.routes.manifest             # Regenerate api/.route-manifest.json from t
 make sf.openapi                     # Regenerate api/openapi.json (prod routes + request/resource DTOs); gate: php.lint.openapi.
 make pwa.contract                   # Regenerate the PWA's API transport types from api/openapi.json; gate: pwa.contract.dry-run.
 make sf.config.reference            # Regenerate api/config/reference.php from this vendor tree.
-make sf c='organization:provision <name>'              # Create an organization and invite its first administrator (asks for the email, or --administrator-from-stdin; only the first may have none). Exit 1 refused, nothing written / 3 created, the mail did not leave.
+make sf c='organization:provision <name>'              # Create an organization and invite its first administrator (asks for the email, or --administrator-from-stdin; --without-administrator, the first only). Exit 1 refused, nothing written / 2 command line to fix / 3 created, the mail did not leave.
 make sf c='organization:administrator:create <email>'  # An administrator with a password (ADMIN identity + organization membership); hidden password prompt if omitted. --organization=<id> once there are several.
 make sf c='identity:second-factor:reset <email>'         # Last-administrator reset of a lost second factor: deletes the factor and its key, ends every session, mails the owner, as `system`. --dry-run / --force / --confirm-locked (a locked factor); exit 0 reset or nothing to reset / 1 a read or the reset failed / 2 command line to fix.
 make sf c='identity:membership:missing'                # Accounts that belong to no organization, by status: nobody can see or manage them. Exit 0 none / 1 some / 2 the read failed.

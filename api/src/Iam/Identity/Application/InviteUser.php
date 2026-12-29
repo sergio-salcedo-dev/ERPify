@@ -8,9 +8,6 @@ use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 use SensitiveParameter;
@@ -38,18 +35,10 @@ use SensitiveParameter;
  */
 final readonly class InviteUser
 {
-    /**
-     * Distinct from the role-change action on purpose: an invitation grants a first set, so there is no previous
-     * one to diff, and collapsing the two would report a creation as a modification. The metadata shape is kept
-     * identical (`previous_roles` empty) so one query answers "every role this person was ever given" across
-     * both actions.
-     */
-    private const string ROLES_GRANTED_ACTION = 'USER_ROLES_GRANTED';
-
     public function __construct(
         private UserRepository $users,
         private Validator $validator,
-        private AuditLogger $auditLogger,
+        private RecordGrantedRoles $grantedRoles,
         private IdentityAddressLock $addressLock,
     ) {
     }
@@ -80,41 +69,8 @@ final readonly class InviteUser
         $this->validator->ensure($user);
         $this->users->save($user);
 
-        $this->auditGrant($user, ...$roles);
+        $this->grantedRoles->record($user, ...$roles);
 
         return $user;
-    }
-
-    /**
-     * Written after the save, inside whatever transaction the orchestrator opened, so the record commits with
-     * the identity it describes or rolls back with it. The resource type is reached through the class declared
-     * to erase it, never re-spelled, so the subject's id here is covered by the same anonymisation pass.
-     */
-    private function auditGrant(User $user, Role ...$roles): void
-    {
-        $this->auditLogger->log(
-            self::ROLES_GRANTED_ACTION,
-            AuditLevel::SECURITY,
-            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, (string) $user->getId()),
-            ['previous_roles' => [], 'new_roles' => $this->canonical($roles)],
-        );
-    }
-
-    /**
-     * Sorted and duplicate-free, matching the shape {@see ChangeUserRoles} records, so the two actions are
-     * comparable without the reader having to normalise them.
-     *
-     * @param array<Role> $roles
-     *
-     * @return list<string>
-     */
-    private function canonical(array $roles): array
-    {
-        $values = \array_values(\array_unique(
-            \array_map(static fn (Role $role): string => $role->value, $roles),
-        ));
-        \sort($values);
-
-        return $values;
     }
 }

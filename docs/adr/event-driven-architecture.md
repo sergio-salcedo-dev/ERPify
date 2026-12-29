@@ -155,7 +155,7 @@ suscriptores de evento son `<Efecto>OnEvento` (`#[AsMessageHandler]`, dispatch r
 **Invariantes por-path (un hogar a la vez; el nombre puede ir por detrás, nunca por delante):** **I1 ·
 límite transaccional** — **uniforme en `Application/` y enforced ahí**: puerto `TransactionManager` en cada
 caso de uso (D3), con deptrac como árbitro (ningún `EntityManagerInterface` concedido en su baseline). **No
-cerrado del todo**: `Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand` sigue llamando
+cerrado del todo**: `Iam/Identity/Infrastructure/Cli/CreateAdministratorCommand` sigue llamando
 `wrapInTransaction` directamente, y deptrac no puede verlo porque en `Infrastructure/` Doctrine está
 permitido — ese camino no recibe ni la traducción 503/409 ni la recuperación del manager. Nada impide hoy
 un `wrapInTransaction` nuevo en `Infrastructure/`. **I2 ·

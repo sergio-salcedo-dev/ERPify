@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
-use RuntimeException;
-
 /**
  * The only reader of the three tenancy registries at the api root, which share one line grammar:
  *
@@ -37,14 +35,14 @@ final class TenancyRegistry
             [$key, $declaration] = self::parse($line);
 
             if (isset($declarations[$key])) {
-                throw new RuntimeException(\sprintf('Duplicate line for "%s".', $key));
+                throw new UnusableTenancyRegistry(\sprintf('Duplicate line for "%s".', $key));
             }
 
             $declarations[$key] = $declaration;
         }
 
         return [] === $declarations
-            ? throw new RuntimeException('The registry classifies nothing.')
+            ? throw new UnusableTenancyRegistry('The registry classifies nothing.')
             : $declarations;
     }
 
@@ -56,13 +54,13 @@ final class TenancyRegistry
         $raw = \is_file($path) && \is_readable($path) ? \file_get_contents($path) : false;
 
         if (false === $raw) {
-            throw new RuntimeException('The registry cannot be read.');
+            throw new UnusableTenancyRegistry('The registry cannot be read.');
         }
 
         $lines = \array_map(\trim(...), \explode("\n", \rtrim($raw)));
 
         if (self::END !== $lines[\count($lines) - 1]) {
-            throw new RuntimeException(\sprintf('The registry does not end with `%s`.', self::END));
+            throw new UnusableTenancyRegistry(\sprintf('The registry does not end with `%s`.', self::END));
         }
 
         return $lines;
@@ -77,7 +75,9 @@ final class TenancyRegistry
         $fields = \array_map(\trim(...), \explode(' :: ', $sides[1] ?? ''));
 
         if ('' === $sides[0] || \in_array('', $fields, true)) {
-            throw new RuntimeException('Malformed line (expected `<key> => <verdict> [:: <clause>]`): ' . $line);
+            throw new UnusableTenancyRegistry(
+                'Malformed line (expected `<key> => <verdict> [:: <clause>]`): ' . $line,
+            );
         }
 
         $owedTo = null;
@@ -91,7 +91,7 @@ final class TenancyRegistry
 
         // The suffix anywhere but last, or misspelt, would otherwise pass as an ordinary clause.
         if (null === $verdict || \str_contains(\implode(' ', [$verdict, ...$fields]), 'unscoped')) {
-            throw new RuntimeException('`unscoped until mt-<n>` is the last field, after a verdict: ' . $line);
+            throw new UnusableTenancyRegistry('`unscoped until mt-<n>` is the last field, after a verdict: ' . $line);
         }
 
         return [$sides[0], new TenancyDeclaration($verdict, $fields, $owedTo)];

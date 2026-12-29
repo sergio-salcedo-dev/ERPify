@@ -207,26 +207,26 @@ No domain event: nothing would consume it.
 | mt-12, second | the refusal of a known address goes; the adapter follows the new invitation; the person of two organizations is seeded |
 | mt-14 | its line goes from the registry |
 | mt-18 | its line is checked |
-| all | the refusal over the committed registries turns into a creation. The test that expects it to refuse names what is owed, turns red by itself, and becomes the test of CAP-7 |
+| all | the refusal over the committed registries turns into a creation. The test names the two owed lines in full, so whoever settles one finds it red and takes it out; with none left it becomes a creation. (Until the review it passed whatever the files said, and this row was false.) |
 
 ## Acceptance criteria and their tests
 
 | Criterion | Test |
 | --- | --- |
-| each case of section 1 refuses, in each file, and names the line | `IsolationDebtsTest`, one row per case and file |
+| each case of section 1 refuses, in each file, and names the line | `RegistryIsolationDebtsFunctionalTest`, one row per case and file |
 | a planted `until` on one probe refuses (story plan) | the same, over the use case |
-| the committed registries refuse today, naming the owed lines | `ProvisionOrganizationFunctionalTest` |
+| the committed registries refuse today, with exactly the two lines owed | `ProvisionOrganizationFunctionalTest`, which reads the files that ship and not the container's reader |
 | settled registries create a second one, with its invitation, membership and audit row in its own organization | the same, as the runtime role |
 | the first organization is created whatever the registries say | the same |
 | the new administrator accepts, signs in and sees empty lists; the first organization's rows, sessions and administrators are the same bytes | `SecondOrganizationFunctionalTest` (CAP-7) |
-| any failure after the organization is saved leaves nothing | the same, failing at each step |
-| the four races | two processes, both orders |
+| any failure after the organization is saved leaves nothing | `ProvisionOrganizationFunctionalTest`, failing at the invitation and once it is written |
+| the four races | two processes, both orders: `ProvisionOrganizationFunctionalTest`, with the invitation and the erasure first and second |
 | a known address is refused and nothing is written, no mail | functional |
 | neither address nor password in the arguments; the prompt and standard input both serve | `ProvisionOrganizationCommandTest` |
 | `--organization` is required at two, and the account is a member of the one named | `BootstrapCommandsTest` |
 | the registries are in the final image | `TenancyRegistriesShipGateTest` and the two runs by hand |
 | the use case is still the only creator | `SecondOrganizationGateTest`, its text corrected |
-| two seeded organizations, each total its own | fixtures test, and the three loads |
+| two seeded organizations, each total its own | `SeededTotalsFunctionalTest`, over HTTP after the load and the rebuild, and the three loads |
 
 ## Documentation owed
 
@@ -238,14 +238,17 @@ lines 96 and 252, and the roadmap page's copy.
 
 **Where it differs from the plan**
 
-- The **first** organization may have no address. With no terminal and nothing piped, `--administrator-from-stdin` or not, the command refuses and never waits.
-- Exits: 0 created and the mail taken; 1 refused, nothing written; 3 created and the mail did not leave, with the `iam:invitation:resend` that sends it.
+- The **first** organization may have no address, and whoever runs the command says so: `--without-administrator`. With no terminal and neither option it refuses and never
+  waits. Before the review it took the silence for "nobody", which dropped an address piped in without its option, exited 0 and could not be repeated.
+- What is owed and the name are read before asking for the address, and again under the lock when creating.
+- Exits: 0 created and the mail taken, with the resend line; 1 refused, nothing written; 2 a command line to write again; 3 created and the mail did not leave, with the `iam:invitation:resend` that sends it.
 - The refusal also asks **the database**: a table without a line, a line without a table, a table said to be held by a policy with row security off, a
-  policy missing, or a connection that no policy applies to. That is how a wrong registry and a database behind the image are both caught.
+  policy missing, a connection that no policy applies to, a migration of the image that has not run, or the trigger against an older release gone. That is how a wrong registry and a database behind the image are both caught.
 - Each registry ends with `# end`, so a file cut short refuses.
 - The name's refusal says "Choose one that tells the two apart, such as the name with its city". `Organization::$name` is readonly, and a gate holds it.
 - `findTheOne()` is `findTheOnlyOne()`: it answers only while there is a single one.
-- `CreateUser` is told the roles the membership will hold and writes `USER_ROLES_GRANTED`, as `InviteUser` does; the command grants both in one transaction.
+- Names are compared without the characters nobody can see, and one with nothing to see is refused: a name cannot be changed later.
+- `CreateUser` is told the roles the membership will hold, at least one, and writes `USER_ROLES_GRANTED` through `RecordGrantedRoles`, as `InviteUser` does; the command grants both in one transaction.
 - The e2e seed creates its organization by SQL and not with `organization:provision`, which refuses a further one while something is owed and would mail somebody.
 
 **In a `prod` container** (`APP_ENV=prod`, debug off), assembled by Docker from the real context, `.dockerignore` and the two `COPY` lines of
@@ -257,6 +260,14 @@ and the same name again is refused. **The production image itself was not built*
 
 **Counts that needed their predicate**: `users/roles.feature` and `users/status.feature` counted the administrators of the installation and now count
 those of `ERPify`. `users/erase.feature` allows 46 queries and not 43, because the erasure runs three Documents statements once per organization.
+
+**The way out of a refused upgrade.** The migrations that give rows to an organization tell the operator to run `organization:provision` past the entrypoint. This story broke that: the
+command writes to `audit_log.organization_id`, which the schemas of the banks and of the audit trail do not have, and grants a role to a membership, which that of the documents does not have. Reproduced on three
+throwaway databases, one row to give and no organization in each. The printed text cannot change, so the guide has an owner's `INSERT` (*An upgrade refused for want of an organization*), run on the three, which then migrated to the end;
+and the command says that the database is behind the release and names that section. Discarded: teaching the command two older shapes of the trail, code nobody would run again.
+
+**The seed of the end-to-end suite** inserts an organization by SQL and accounts with public passwords, and nothing stopped `ENV=prod make pwa.test.e2e.seed`. It, `db.load.fixtures` and `db.drop` (so `db.reset`) now start with
+`guard_dev_database`, which refuses `ENV=prod` and, because `ENV` is `dev` when nobody says anything, asks the running container for its `APP_ENV` too. Proven with a stand-in for `docker` that records its calls: nothing but that question was asked.
 
 ## The guard against an older release
 
@@ -276,4 +287,6 @@ organization. Every image from mt-18 on sends that setting with the first statem
 
 ## Where the review layers ran
 
-Pending.
+Over `f512cbba`, the head of #1483 on 2026-12-29: four reviews run by the director, the three layers among them. No way was found for one organization to see or change another's data. They
+returned fifteen items, four of them major (the way out of a refused upgrade, the test over the committed registries, the invitation's id on success, the seed), and SonarCloud eight more. All were applied in the same pull
+request, after that head.

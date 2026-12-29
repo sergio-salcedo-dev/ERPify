@@ -12,6 +12,7 @@ use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Organization\Organization\Domain\Exception\OrganizationNameTaken;
 use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Tenancy\FixedIsolationDebts;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
@@ -172,6 +173,42 @@ final class ProvisionOrganizationTest extends TestCase
         yield 'another case' => ['CONSTRUCCIONES PEÑA'];
         yield 'no accents' => ['Construcciones Pena'];
         yield 'spaces around and between' => ["  Construcciones \u{00A0} Peña "];
+        yield 'a line break between' => ["Construcciones\nPeña"];
+        yield 'an ideographic space' => ["Construcciones\u{3000}Peña"];
+        yield 'a zero-width space' => ["Construcciones\u{200B} Peña"];
+        yield 'a byte order mark' => ["\u{FEFF}Construcciones Peña"];
+        yield 'a left-to-right mark' => ["Construcciones Peña\u{200E}"];
+        yield 'a word joiner' => ["Construc\u{2060}ciones Peña"];
+        yield 'a Hangul filler' => ["Construcciones \u{3164}Peña"];
+        yield 'a soft hyphen' => ["Construc\u{00AD}ciones Peña"];
+        yield 'a variation selector' => ["Construcciones Peña\u{FE0F}"];
+    }
+
+    /**
+     * Whoever would type the address learns first that it would be of no use.
+     */
+    #[Test]
+    public function whatIsOwedAndTheNameAreReadWithNobodyNamedYet(): void
+    {
+        $this->provisioner()->ensureMayBeCreated('ACME Corp');
+        $this->provisioner()->provision('ACME Corp');
+        $this->provisioner()->ensureMayBeCreated('Other Corp');
+
+        foreach (
+            [
+                InstallationNotIsolated::class => [new FixedIsolationDebts('one'), 'Other Corp'],
+                OrganizationNameTaken::class => [new FixedIsolationDebts(), 'acme corp'],
+            ] as $refusal => [$debts, $name]
+        ) {
+            try {
+                $this->provisioner($debts)->ensureMayBeCreated($name);
+                $this->fail($name . ' was let through');
+            } catch (DomainException $domainException) {
+                $this->assertInstanceOf($refusal, $domainException);
+            }
+        }
+
+        $this->assertCount(1, $this->organizations->saved);
     }
 
     private function provisioner(?FixedIsolationDebts $debts = null): ProvisionOrganization

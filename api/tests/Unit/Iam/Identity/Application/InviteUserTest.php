@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\InviteUser;
+use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Shared\Access\Domain\Role;
@@ -100,7 +101,7 @@ final class InviteUserTest extends TestCase
         $inviteUser = new InviteUser(
             new InMemoryUserRepository($known),
             $this->passingValidator(),
-            new RecordingAuditLogger(),
+            new RecordGrantedRoles(new RecordingAuditLogger()),
             $lock,
         );
 
@@ -120,6 +121,11 @@ final class InviteUserTest extends TestCase
 
     private function inviteUser(InMemoryUserRepository $users, RecordingAuditLogger $audit): InviteUser
     {
-        return new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock());
+        return new InviteUser(
+            $users,
+            $this->passingValidator(),
+            new RecordGrantedRoles($audit),
+            new RecordingIdentityAddressLock(),
+        );
     }
 }

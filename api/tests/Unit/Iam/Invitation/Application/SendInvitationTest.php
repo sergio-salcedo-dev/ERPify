@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Invitation\Application;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
+use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Invitation\Application\SendInvitation;
@@ -76,7 +77,7 @@ final class SendInvitationTest extends TestCase
             new InviteUser(
                 $users,
                 $this->passingValidator(),
-                new RecordingAuditLogger(),
+                new RecordGrantedRoles(new RecordingAuditLogger()),
                 new RecordingIdentityAddressLock(),
             ),
             new GrantMembership($memberships),
@@ -252,7 +253,12 @@ final class SendInvitationTest extends TestCase
         ?ActorContext $actor = null,
     ): SendInvitation {
         return new SendInvitation(
-            new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock()),
+            new InviteUser(
+                $users,
+                $this->passingValidator(),
+                new RecordGrantedRoles($audit),
+                new RecordingIdentityAddressLock(),
+            ),
             new GrantMembership($memberships),
             $invitations,
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),

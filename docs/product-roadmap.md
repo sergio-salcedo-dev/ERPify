@@ -77,9 +77,10 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, personas,
+- **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, miembros,
   sesiones, invitaciones, auditoría, eventos y tiempo real están aislados por organización en el
-  código, y sus tablas también en la base de datos con seguridad a nivel de fila; una instalación crea más
+  código, y sus tablas también en la base de datos con seguridad a nivel de fila; las cuentas de las
+  personas, solo en el código; una instalación crea más
   organizaciones con `organization:provision`, que se niega mientras quede algo sin
   aislar, y hoy queda: las invitaciones a quien ya tiene cuenta y la supresión de una persona;
   falta también que una persona pertenezca a varias; el perfil de la organización

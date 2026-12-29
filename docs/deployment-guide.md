@@ -666,11 +666,16 @@ ENV=prod make sf c='organization:provision "<organization display name>"'   # as
 ```
 
 Give the address and the administrator receives an invitation and chooses their own password: nobody else ever holds it. It
-needs a working mailer. Leave it empty — only the first organization may — and create the administrator with a password:
+needs a working mailer. Without one, say that nobody is invited, which only the first organization may, and create the
+administrator with a password:
 
 ```bash
+ENV=prod make sf c='organization:provision "<organization display name>" --without-administrator'
 ENV=prod make sf c='organization:administrator:create <email>'   # hidden prompt — see below
 ```
+
+With no terminal and neither that option nor `--administrator-from-stdin`, the command refuses and creates nothing.
+**The name is permanent**: no command changes it.
 
 **Omit the password argument.** It is optional precisely so the command can prompt for it hidden; passed
 as an argument it is visible in the host's process list and lands in shell history. The plaintext is
@@ -732,23 +737,34 @@ by the same demotion chain above, which is strictly worse than the gap it would 
 
 ### Provisioning another organization
 
-The same command, and the address is not optional. Without a terminal, pipe it in; it is never an argument, because the process
-list shows those:
+The same command, and the address is not optional. It is asked for once the name and the installation have passed. Without a
+terminal, pipe it in; it is never an argument, because the process list shows those:
 
 ```bash
-ENV=prod make sf c='organization:provision "<name>"'
-printf '%s\n' "$ADDRESS" | docker compose … exec -T php php bin/console organization:provision "<name>" --administrator-from-stdin
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  exec php php bin/console organization:provision "<name>"
+printf '%s\n' "$ADDRESS" | docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  exec -T php php bin/console organization:provision "<name>" --administrator-from-stdin
 ```
+
+`ENV=prod make sf c='organization:provision "<name>"'` does the same, but `make` ends with 2 whenever the command fails: the
+exit of this table is then the number in its last line, `Error 1` or `Error 3`.
 
 | Exit | What happened | What to do |
 | --- | --- | --- |
-| 0 | created; the mailer took the invitation | note the id it prints: every command that acts for one organization now asks for `--organization=<id>` |
-| 1 | nothing was created | read the reason: the name is taken, the address has an account or is missing, or **this installation cannot hold another organization yet**, with what it owes |
+| 0 | created; the mailer took the invitation | note the organization's id, which every command that acts for one organization now asks for (`--organization=<id>`), and the `iam:invitation:resend …` line: nothing lists the invitation's id later |
+| 1 | nothing was created, unless the connection was lost at the very end | read the reason: the name is taken, the address has an account or is missing, or **this installation cannot hold another organization yet**, with what it owes. If it is a lost connection, list the organizations before trying again: `ENV=prod make db.shell`, `SELECT id, name FROM organization;` |
+| 2 | nothing was created: no name, no address on standard input, both options at once, or neither with no terminal | write the command again |
 | 3 | created, and the mail did not leave | run the `iam:invitation:resend …` it prints |
 
 A refusal that lists what is owed is not overridden: it says which table, route or command of this release, or which policy
 of this database, would mix two companies. Until the invitation is accepted, which is possible for three days, the organization has no administrator;
-`iam:invitation:resend` renews it, and `organization:administrator:create <email> --organization=<id>` gives it one from the host.
+`iam:invitation:resend` renews it, and `organization:administrator:create <email> --organization=<id>` gives it one from the host, with
+**another address**: the invited one already has an account.
+
+**A mistyped address** has been sent a link that makes its reader the administrator. Withdraw it at once with
+`iam:invitation:revoke <invitation id> --organization=<id>`, whose two ids are those of the resend line, and invite the right person with
+`iam:invitation:create <email> ADMIN --organization=<id>`.
 
 **What changes for the installation with the second organization.** Read it before creating one:
 
@@ -880,6 +896,32 @@ process, never the operator.
 - **The release that puts the organization in the realtime topics needs open pages reloaded to be live again.** A page loaded before it listens on topics nobody publishes any more. It still refetches when its stream reopens (every 10 minutes at most), unless it reconnects with no valid cookie, which the hub now refuses: then not until it is reloaded. Reading, writing and navigating work. Reasoned from the previous client's code, not run.
 - A recovery point is one stamp: the Postgres dump and the archive of the stored images it names. `STAMP=<stamp> make restore.prod` restores both (runbook: [`vps-deployment.md`](./vps-deployment.md) § Backups).
 
+## An upgrade refused for want of an organization
+
+The migrations that give the banks, the audit trail, the bank accounts and the documents to an organization refuse to run over rows and no
+organization, and the containers restart on it. **What they print no longer holds.** They say to run `organization:provision` past the
+entrypoint, but it writes to the audit trail in the shape of its own release, which that database does not have yet: it creates
+nothing and says that the database is behind the release. A merged migration's text cannot be corrected.
+
+Create the organization as the owner of the database, with the image restarting or stopped:
+
+```bash
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml exec -T database \
+  sh -c 'psql -v ON_ERROR_STOP=1 -v name="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' sh "<name>" <<'SQL'
+INSERT INTO organization (id, name, created_at, updated_at)
+SELECT uuidv7(), trim(:'name'), now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+WHERE NOT EXISTS (SELECT 1 FROM organization)
+RETURNING id, name;
+SQL
+```
+
+It answers with one row, or with none when there is an organization already. **The name is permanent.** Then start the image again,
+which migrates, and if nobody can sign in create the administrator: `ENV=prod make sf c='organization:administrator:create <email>'`. This
+organization has no `ORGANIZATION_PROVISIONED` entry in its trail.
+
+Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), `Version20261229014252` (audit trail) and
+`Version20261229040000` (documents), each with one row to give and no organization: the three then migrate to the end.
+
 ## Operational notes
 
 - `make docker.down.clean-volumes` drops volumes and is **destructive** — never on prod without explicit confirmation. On prod that includes `database_data` (all application state) and `caddy_data` (ACME account key and issued certificates).
@@ -898,8 +940,8 @@ process, never the operator.
                        OR (resource_type = 'User' AND resource_id IN (SELECT user_id FROM membership))) AS rows_to_give;
     ```
 
-    One organization, or no rows to give: go on. No organization and rows to give: the way out is that of the release that
-    gives banks one, below, with the image restarting or not. Two organizations: this release cannot say whose the rows are.
+    One organization, or no rows to give: go on. No organization and rows to give:
+    [An upgrade refused for want of an organization](#an-upgrade-refused-for-want-of-an-organization). Two organizations: this release cannot say whose the rows are.
   - **It locks `audit_log` until it commits**, and every audited request waits for it. Measured over 1.5 million rows
     (950 MB with its indexes): 14 to 17 s up, 10 to 13 s down.
   - An entry about nobody known (a refused sign-in for an unknown address, an anonymous request, a task of the installation)
@@ -922,13 +964,8 @@ process, never the operator.
 
     One organization, or neither banks nor bank events: go on. No organization: provision it on the **old** release
     (`ENV=prod make sf c='organization:provision "<name>"'`) and ask again.
-  - If the new image is already restarting on that refusal, provision past the entrypoint, with this deployment's own
-    compose files, and start again:
-
-    ```bash
-    docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
-      run --rm --entrypoint php php bin/console organization:provision "<name>"
-    ```
+  - If the new image is already restarting on that refusal:
+    [An upgrade refused for want of an organization](#an-upgrade-refused-for-want-of-an-organization).
   - Before it, drain `async` and settle the bank messages in `failed` on the old release. A bank event that names no
     organization is refused before it is logged or handled, and kept in `failed`; no replay makes it succeed.
   - Open pages holding a list cursor get `invalid-cursor` once and restart from the first page.
@@ -951,7 +988,7 @@ process, never the operator.
     the organizations first (`SELECT COUNT(*) FROM organization`).
 - **The release that gives bank accounts an organization** (migration `Version20261229020000`):
   - **Check before starting the new image**, as for banks above: with accounts, or account events, and not exactly one
-    organization, the migration refuses and the containers restart for ever.
+    organization, the migration refuses and the containers restart for ever. The way out is the same.
 
     ```sql
     SELECT (SELECT COUNT(*) FROM organization) AS organizations,

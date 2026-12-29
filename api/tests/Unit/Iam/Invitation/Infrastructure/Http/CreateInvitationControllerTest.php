@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
+use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -352,7 +353,7 @@ final class CreateInvitationControllerTest extends TestCase
             new InviteUser(
                 $users,
                 $this->passingValidator(),
-                new RecordingAuditLogger(),
+                new RecordGrantedRoles(new RecordingAuditLogger()),
                 new RecordingIdentityAddressLock(),
             ),
             new GrantMembership($memberships),

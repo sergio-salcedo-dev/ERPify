@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
+use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
@@ -121,7 +122,7 @@ final class CreateInvitationCommandTest extends TestCase
             new InviteUser(
                 new InMemoryUserRepository(),
                 $this->passingValidator(),
-                new RecordingAuditLogger(),
+                new RecordGrantedRoles(new RecordingAuditLogger()),
                 new RecordingIdentityAddressLock(),
             ),
             new GrantMembership($memberships),

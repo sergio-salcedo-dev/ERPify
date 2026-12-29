@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
-use Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand;
+use Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand;
 use Erpify\Shared\Validation\Infrastructure\PasswordPolicy;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,8 +27,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * @internal
  */
-#[CoversClass(CreateInitialAdministratorCommand::class)]
-final class CreateInitialAdministratorCommandTest extends KernelTestCase
+#[CoversClass(CreateAdministratorCommand::class)]
+final class CreateAdministratorCommandTest extends KernelTestCase
 {
     private const string EMAIL = 'bootstrap@erpify.test';
 

@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\IdentityRowLock;
+use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Application\RecordIdentityAudit;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\SubjectAuditWriteMechanisms;
@@ -15,10 +16,10 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Every audit row the identity module writes naming its subject — `AuditResource::of(FulfilIdentityErasure::
- * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit}, which writes that row
- * for its caller, under `Iam/Identity/Application` — is serialised with that subject's
- * `identity_user` row, so it cannot commit after an erasure's pass over the trail has run. A row that does is
- * residue nothing clears: the erasure redacts only what is committed when it passes.
+ * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit} or
+ * {@see RecordGrantedRoles}, which write that row for their caller, under `Iam/Identity/Application` — is
+ * serialised with that subject's `identity_user` row, so it cannot commit after an erasure's pass over the trail has
+ * run. A row that does is residue nothing clears: the erasure redacts only what is committed when it passes.
  *
  * A site is serialised in one of three ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
  *  - `row-lock` — the site, or a private method every call of which, sits inside the closure handed to
@@ -64,7 +65,9 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'GenerateRecoveryCodes.php' => 'locking-read',
         'GiveAccountToOrganization.php' => 'locking-read',
         'InviteUser.php' => 'creates-subject',
-        // Holds no lock itself: each of its callers does, and is a site of its own here.
+        // These two hold no lock themselves: each of their callers does, or has just made the person, and is a site
+        // of its own here.
+        'RecordGrantedRoles.php' => 'unserialised',
         'RecordIdentityAudit.php' => 'unserialised',
         'RecordInvitationAudit.php' => 'locking-read',
         'RecordLockoutAuditBestEffort.php' => 'row-lock',
@@ -79,7 +82,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 19;
+    private const int SITES = 20;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void
@@ -124,7 +127,14 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         foreach (ApiSourceFiles::phpFiles(ApiSourceFiles::root()) as $file) {
             $path = $file->getPathname();
 
-            if (\str_contains((string) \file_get_contents($path), 'RecordIdentityAudit')) {
+            $code = (string) \file_get_contents($path);
+
+            if (
+                \array_any(
+                    SubjectAuditWriteMechanisms::RECORDERS,
+                    static fn (string $recorder): bool => \str_contains($code, $recorder),
+                )
+            ) {
                 $callers[] = \str_contains($path, self::SCOPE) ? self::SCOPE : $path;
             }
         }

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Tenancy;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Tenancy\Application\IsolationDebts;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\RegistryIsolationDebts;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\UnusableTenancyRegistry;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyRegistryCopy;
@@ -23,9 +25,13 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * the real schema. Every case starts from a copy that owes nothing, so the one line it breaks is the one it reads back.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each thing that is owed
  */
 #[CoversClass(RegistryIsolationDebts::class)]
+#[CoversClass(PendingMigrations::class)]
 #[CoversClass(TenancyRegistry::class)]
+#[CoversClass(UnusableTenancyRegistry::class)]
 #[CoversClass(TenancyDeclaration::class)]
 final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
 {
@@ -222,6 +228,61 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
                 END LOOP;
             END $$
             SQL];
+    }
+
+    /**
+     * Whoever creates a second organization relies on it: without the trigger an older release runs over both.
+     */
+    #[Test]
+    #[DataProvider('provideAnOlderReleaseThatWouldNotBeRefusedIsADebtCases')]
+    public function anOlderReleaseThatWouldNotBeRefusedIsADebt(string $change): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $owner->executeStatement($change);
+
+            $this->assertSame(
+                ['The database does not refuse an older release: projection_checkpoint has lost its trigger.'],
+                $this->registries->debts($owner, $this->connection)->outstanding(),
+            );
+        } finally {
+            $owner->rollBack();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAnOlderReleaseThatWouldNotBeRefusedIsADebtCases(): iterable
+    {
+        yield 'the trigger is gone' => [
+            'DROP TRIGGER projection_checkpoint_of_this_release ON projection_checkpoint',
+        ];
+        yield 'the trigger is off' => [
+            'ALTER TABLE projection_checkpoint DISABLE TRIGGER projection_checkpoint_of_this_release',
+        ];
+    }
+
+    #[Test]
+    public function aMigrationTheDatabaseHasNotRunIsADebt(): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $owner->executeStatement(
+                "DELETE FROM doctrine_migration_versions WHERE version LIKE '%Version20261229120000'",
+            );
+
+            $this->assertSame(
+                ['The database has not run the migration Version20261229120000.'],
+                $this->registries->debts($owner, $this->connection)->outstanding(),
+            );
+        } finally {
+            $owner->rollBack();
+        }
     }
 
     #[Test]

@@ -41,7 +41,7 @@ Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `tr
 A fresh install has no login until an organization and its first admin exist. Run once, **in order** (the admin-create fails if no organization is provisioned yet):
 
 ```bash
-make sf c='organization:provision <name>'                        # an organization and the invitation of its first administrator (asks for the email; only the first may have none)
+make sf c='organization:provision <name>'                        # an organization and the invitation of its first administrator (asks for the email; --without-administrator, the first only)
 make sf c='organization:administrator:create <email> [password]' # ADMIN identity + organization membership (hidden prompt if password omitted; --organization=<id> once there are several)
 make sf c='identity:second-factor:reset <email>'                 # reset a lost second factor when no other administrator can (asks; --force, --dry-run, --confirm-locked)
 ```

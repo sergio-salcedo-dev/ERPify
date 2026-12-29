@@ -26,7 +26,7 @@ The domain is born knowing tenancy: every aggregate carries an `organizationId` 
 
 > **Continued in** [`tenancy-model.md`](./tenancy-model.md) — 2026-12-28: the dedicated tenancy ADR this decision defers to. It answers several organizations per installation, several memberships per person, roles per membership, removal of a member while their identity survives, and row-level enforcement; public self-signup stays out.
 
-> **Superseded in part** — 2026-12-29: `Membership` carries `roles` and `status` again, and `identity_user.roles` is gone. The membership is the one role authority, so the argument of #549 (two copies that can disagree) does not return with it. The sentence "a user is never global and roles are always org-scoped" is now what the schema says. [`tenancy-model.md`](./tenancy-model.md) D4.
+> **Superseded in part** — 2026-12-29: `Membership` carries `roles` and `status` again, and `identity_user.roles` is gone. The membership is the one role authority, so the argument of #549 (two copies that can disagree) does not return with it. The business aggregates carry an `organizationId` too, all of them, which that note said they did not. The sentence "a user is never global and roles are always org-scoped" is now what the schema says. [`tenancy-model.md`](./tenancy-model.md) D4.
 
 ### D3 — Two parallel state machines force `User` to be born `INVITED`
 

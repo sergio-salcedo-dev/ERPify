@@ -9,7 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand;
+use Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCommand;
@@ -38,7 +38,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two commands over the real container
  */
 #[CoversClass(ProvisionOrganizationCommand::class)]
-#[CoversClass(CreateInitialAdministratorCommand::class)]
+#[CoversClass(CreateAdministratorCommand::class)]
 final class BootstrapCommandsTest extends KernelTestCase
 {
     use ResolvesContainerServices;
@@ -170,7 +170,10 @@ final class BootstrapCommandsTest extends KernelTestCase
     private function provision(string $name): ApplicationTester
     {
         $tester = new ApplicationTester($this->application);
-        $tester->run(['command' => 'organization:provision', 'name' => $name], ['interactive' => false]);
+        $tester->run(
+            ['command' => 'organization:provision', 'name' => $name, '--without-administrator' => true],
+            ['interactive' => false],
+        );
 
         return $tester;
     }

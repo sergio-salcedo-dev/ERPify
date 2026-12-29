@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\RegistryIsolationDebts;
 use RuntimeException;
@@ -61,6 +62,7 @@ final readonly class TenancyRegistryCopy
             $this->directory,
             $connection,
             new RuntimeRoleInspector($session ?? $connection),
+            new PendingMigrations(self::apiRoot() . '/migrations', $connection),
         );
     }
 

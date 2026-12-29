@@ -47,7 +47,7 @@ use Throwable;
     name: 'organization:administrator:create',
     description: 'Create an administrator of an organization (ADMIN identity + organization membership)',
 )]
-final class CreateInitialAdministratorCommand extends Command
+final class CreateAdministratorCommand extends Command
 {
     public function __construct(
         private readonly CreateUser $createUser,

@@ -52,6 +52,20 @@ final readonly class ProvisionOrganization
     }
 
     /**
+     * Refuses the name for whatever would refuse it whoever its administrator is, so that nobody is asked for an
+     * address that would be of no use. It holds nothing afterwards, so {@see provision()} asks again.
+     *
+     * @throws InstallationNotIsolated when it is not the first organization and the installation is not ready
+     * @throws OrganizationNameTaken   when another organization already goes by the name
+     */
+    public function ensureMayBeCreated(string $name): void
+    {
+        $organization = $this->named(Uuid::generate(), $name);
+
+        $this->transactions->transactional(fn (): bool => $this->isTheFirst($organization));
+    }
+
+    /**
      * @throws FirstAdministratorRequired when it is not the first organization and nobody is named to administer it
      * @throws InstallationNotIsolated    when it is not the first organization and the installation is not ready
      * @throws OrganizationNameTaken      when another organization already goes by the name
@@ -62,13 +76,14 @@ final readonly class ProvisionOrganization
         ?string $administratorAddress = null,
     ): ProvisionedOrganization {
         $id = Uuid::generate();
-        $organization = Organization::provision($id, $name);
-        $this->validator->ensure($organization);
+        $organization = $this->named($id, $name);
 
         $invitation = $this->transactions->transactional(
             function () use ($id, $organization, $administratorAddress): ?FirstAdministratorInvitation {
-                $this->organizations->holdNames();
-                $this->ensureMayJoin($this->organizations->names(), $organization, $administratorAddress);
+                if (!$this->isTheFirst($organization) && null === $administratorAddress) {
+                    throw new FirstAdministratorRequired();
+                }
+
                 $this->organizations->save($organization);
 
                 $begin = function () use ($id, $administratorAddress): ?FirstAdministratorInvitation {
@@ -97,13 +112,25 @@ final readonly class ProvisionOrganization
         );
     }
 
-    /**
-     * @param list<string> $names of the organizations there are
-     */
-    private function ensureMayJoin(array $names, Organization $organization, ?string $administratorAddress): void
+    private function named(string $id, string $name): Organization
     {
+        $organization = Organization::provision($id, $name);
+        $this->validator->ensure($organization);
+
+        return $organization;
+    }
+
+    /**
+     * True until the transaction ends, because the names are held. One that is not the first and may not join the
+     * others is refused.
+     */
+    private function isTheFirst(Organization $organization): bool
+    {
+        $this->organizations->holdNames();
+        $names = $this->organizations->names();
+
         if ([] === $names) {
-            return;
+            return true;
         }
 
         $debts = $this->isolation->outstanding();
@@ -116,14 +143,17 @@ final readonly class ProvisionOrganization
             throw new OrganizationNameTaken();
         }
 
-        if (null === $administratorAddress) {
-            throw new FirstAdministratorRequired();
-        }
+        return false;
     }
 
-    /** Two names that read the same are one. */
+    /**
+     * Two names that read the same are one, and what cannot be seen tells nobody two organizations apart. Spaces go
+     * first, because a line break is a control character too.
+     */
     private static function comparable(string $name): string
     {
-        return \trim((string) \preg_replace('/\s+/u', ' ', NormalizedText::normalize($name)));
+        $visible = \preg_replace(['/[\s\p{Z}\x{2800}]+/u', '/[\p{Cc}\p{Cf}\p{DI}]+/u'], [' ', ''], $name);
+
+        return \trim((string) \preg_replace('/ +/', ' ', NormalizedText::normalize((string) $visible)));
     }
 }

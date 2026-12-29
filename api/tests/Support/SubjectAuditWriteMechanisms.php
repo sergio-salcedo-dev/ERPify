@@ -6,7 +6,7 @@ namespace Erpify\Tests\Support;
 
 /**
  * Names how each `AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, …)` write in a source, or each
- * `$this->x->record(` where `x` is typed `RecordIdentityAudit`, is serialised with the subject's `identity_user`
+ * `$this->x->record(` where `x` is typed as one of {@see RECORDERS}, is serialised with the subject's `identity_user`
  * row, read from the call shapes around it:
  *  - `row-lock` — the write, or a method every call of which, sits inside the argument list of `->whileHeld(` or
  *    `->whileHeldByEmail(`;
@@ -37,6 +37,9 @@ final class SubjectAuditWriteMechanisms
     public const string ERASURE_PASS = 'erasure-pass';
 
     public const string UNSERIALISED = 'unserialised';
+
+    /** The collaborators whose `record()` writes such a row for their caller. */
+    public const array RECORDERS = ['RecordIdentityAudit', 'RecordGrantedRoles'];
 
     /**
      * @return list<string> one mechanism per subject write, in source order
@@ -232,7 +235,12 @@ final class SubjectAuditWriteMechanisms
         $properties = [];
 
         foreach ($tokens->indices() as $index) {
-            if ($tokens->namesClassAt($index, 'RecordIdentityAudit') && T_VARIABLE === $tokens->idAt($index + 1)) {
+            $isRecorder = \array_any(
+                self::RECORDERS,
+                static fn (string $recorder): bool => $tokens->namesClassAt($index, $recorder),
+            );
+
+            if ($isRecorder && T_VARIABLE === $tokens->idAt($index + 1)) {
                 $properties[] = \substr($tokens->textAt($index + 1), 1);
             }
         }

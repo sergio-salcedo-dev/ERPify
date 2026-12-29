@@ -87,7 +87,7 @@ Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository::
 Erpify\Iam\Identity\Domain\Repository\UserRepository::findByEmailForUpdate($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository::findByEmailForUpdate($email) => sensitive
 Erpify\Iam\Identity\Application\RequestPasswordReset::request($email) => sensitive
-Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand::createAndReport($email) => sensitive
+Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand::createAndReport($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::dryRun($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::resetAndReport($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::identityIdOf($email) => sensitive

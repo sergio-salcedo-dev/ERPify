@@ -19,11 +19,15 @@ final class Organization extends AggregateRoot
 {
     private const int MAX_NAME_LENGTH = 255;
 
+    /** One character somebody can see: no space, control, format or filler, nor the blank braille pattern. */
+    private const string VISIBLE = '/[^\s\p{Z}\p{C}\p{DI}\x{2800}]/u';
+
     private function __construct(
         string $id,
         #[ORM\Column]
         #[Assert\NotBlank]
         #[Assert\Length(max: self::MAX_NAME_LENGTH)]
+        #[Assert\Regex(pattern: self::VISIBLE, message: 'The name has nothing in it that can be seen.')]
         private readonly string $name,
     ) {
         parent::__construct();

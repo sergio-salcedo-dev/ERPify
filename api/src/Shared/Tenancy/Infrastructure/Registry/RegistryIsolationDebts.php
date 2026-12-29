@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Shared\Tenancy\Application\IsolationDebts;
 use Override;
-use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -18,8 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * The registries say what the code owes, and the gates hold them to it before they ship. They cannot say that the
  * database behind this image is the one they were checked against, so it is asked: whether it has the tables they
- * classify and no other, whether those that hold an organization's rows have a policy in force, and whether the
- * connection is one a policy applies to.
+ * classify and no other, whether those that hold an organization's rows have a policy in force, whether the
+ * connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an older
+ * release, which over several organizations would lose events.
  */
 #[AsAlias(IsolationDebts::class)]
 final readonly class RegistryIsolationDebts implements IsolationDebts
@@ -44,11 +45,21 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
         ORDER BY c.relname
         SQL;
 
+    /** What stops an older release from moving a projection past events it cannot see. */
+    private const string REFUSES_AN_OLDER_RELEASE = <<<'SQL'
+        SELECT EXISTS (
+            SELECT 1 FROM pg_trigger
+            WHERE tgrelid = to_regclass('public.projection_checkpoint')
+              AND tgname = 'projection_checkpoint_of_this_release' AND tgenabled IN ('O', 'A')
+        )
+        SQL;
+
     public function __construct(
         #[Autowire(param: 'kernel.project_dir')]
         private string $directory,
         private Connection $connection,
         private RuntimeRoleInspector $role,
+        private PendingMigrations $migrations,
     ) {
     }
 
@@ -61,7 +72,7 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
         foreach (self::VERDICTS as $file => $verdicts) {
             try {
                 $declarations = TenancyRegistry::read($this->directory . '/' . $file);
-            } catch (RuntimeException $unreadable) {
+            } catch (UnusableTenancyRegistry $unreadable) {
                 $debts[] = \sprintf('%s: %s', $file, $unreadable->getMessage());
 
                 continue;
@@ -80,7 +91,12 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
             }
         }
 
-        return [...$debts, ...(null === $tables ? [] : $this->unheld($tables)), ...$this->unheldConnection()];
+        return [
+            ...$debts,
+            ...(null === $tables ? [] : $this->unheld($tables)),
+            ...$this->unheldConnection(),
+            ...$this->schemaBehind(),
+        ];
     }
 
     /**
@@ -128,5 +144,22 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
             static fn (string $problem): string => \sprintf('No policy applies to a role that %s.', $problem),
             $this->role->problems(),
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function schemaBehind(): array
+    {
+        $debts = \array_map(
+            static fn (string $version): string => \sprintf('The database has not run the migration %s.', $version),
+            $this->migrations->versions(),
+        );
+
+        if (true !== $this->connection->fetchOne(self::REFUSES_AN_OLDER_RELEASE)) {
+            $debts[] = 'The database does not refuse an older release: projection_checkpoint has lost its trigger.';
+        }
+
+        return $debts;
     }
 }

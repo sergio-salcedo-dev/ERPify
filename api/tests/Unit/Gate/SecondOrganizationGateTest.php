@@ -7,10 +7,15 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\PhpSource;
+use Erpify\Tests\Support\RepositoryRoot;
+use FilesystemIterator;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
+use SplFileInfo;
 
 /**
  * One use case creates organizations, and what it holds is held nowhere else: it refuses a further one while a table,
@@ -21,8 +26,14 @@ use ReflectionClass;
  * `ProvisionOrganizationTest` holds the refusals over doubles, `SecondOrganizationFunctionalTest` over the database
  * and `ProvisionOrganizationFunctionalTest` two provisions at once; this gate holds that nothing goes round them.
  *
- * **What a green does not prove:** a statement assembled at runtime, a row written by hand on the server, or a
- * rename: the aggregate has none, and `theNameOfAnOrganizationNeverChanges` is what says so.
+ * Outside `api/` one seed creates an organization by SQL, for the end-to-end suite, with administrators whose
+ * passwords are public. It, and whatever else seeds or empties the database, starts with the guard that refuses any
+ * stack but a development one.
+ *
+ * **What a green does not prove:** that the guard refuses, which is measured by running it; a target that reaches the
+ * database by a command none of {@see REWRITES_THE_DATABASE} names; a statement assembled at runtime; a row
+ * written by hand on the server; or a rename: the aggregate has none, and
+ * `theNameOfAnOrganizationNeverChanges` is what says so.
  *
  * @internal
  */
@@ -36,6 +47,15 @@ final class SecondOrganizationGateTest extends TestCase
 
     private const string RAW_INSERT = '/\b(?:INSERT\s+INTO|MERGE\s+INTO|COPY)\s+'
         . '(?:"?\w+"?\s*\.\s*)?"?organization"?[\s(]/i';
+
+    private const string SEED = 'make/pwa.mk';
+
+    /** Where a second creator could be written outside `api/`. */
+    private const array OUTSIDE = ['make', 'scripts', 'pwa/scripts', 'pwa/src', 'pwa/tests'];
+
+    /** What a recipe that seeds or empties the database of the running stack is made of. */
+    private const string REWRITES_THE_DATABASE = '/fixtures:load|schema:drop|\(call e2e_\w+|'
+        . 'organization:(?:provision|administrator:create)/';
 
     /** DBAL's own insert, on a connection or on its query builder. */
     private const string DBAL_INSERT = '/->\s*insert\(\s*(?:table:\s*)?[\'"](?:\w+\.)?"?organization"?[\'"]/i';
@@ -56,6 +76,69 @@ final class SecondOrganizationGateTest extends TestCase
         }
 
         $this->assertSame([self::CREATOR], $creators);
+    }
+
+    #[Test]
+    public function outsideTheApiOnlyTheSeedOfTheEndToEndSuiteCreatesOne(): void
+    {
+        $root = $this->repositoryRoot();
+        $creators = [];
+        $read = 0;
+
+        foreach (self::OUTSIDE as $directory) {
+            $files = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($root . '/' . $directory, FilesystemIterator::SKIP_DOTS),
+            );
+
+            foreach ($files as $file) {
+                if (!$file instanceof SplFileInfo || !$file->isFile()) {
+                    continue;
+                }
+
+                ++$read;
+                $contents = (string) \file_get_contents($file->getPathname());
+
+                if (
+                    1 === \preg_match(self::RAW_INSERT, $contents)
+                    || \str_contains($contents, 'organization:provision')
+                ) {
+                    $creators[] = \substr($file->getPathname(), \strlen($root) + 1);
+                }
+            }
+        }
+
+        $this->assertGreaterThan(1000, $read, 'the sweep no longer reaches what it was built over');
+        $this->assertSame([self::SEED], $creators);
+    }
+
+    #[Test]
+    public function whatSeedsOrEmptiesTheDatabaseRefusesFirstAnyStackButADevelopmentOne(): void
+    {
+        $guarded = [];
+
+        foreach (\glob($this->repositoryRoot() . '/make/*.mk') ?: [] as $module) {
+            foreach ($this->recipes((string) \file_get_contents($module)) as $target => $recipe) {
+                if (1 === \preg_match(self::REWRITES_THE_DATABASE, \implode("\n", $recipe))) {
+                    $this->assertSame(\sprintf("\t$(call guard_dev_database,%s)", $target), $recipe[0], $target);
+                    $guarded[] = $target;
+                }
+            }
+        }
+
+        \sort($guarded);
+        $this->assertSame(['db.drop', 'db.load.fixtures', 'pwa.test.e2e.seed'], $guarded);
+    }
+
+    /** ENV is what whoever types the command says, and it is `dev` when they say nothing. */
+    #[Test]
+    public function theGuardAsksTheStackAndNotOnlyWhoeverTypes(): void
+    {
+        $config = (string) \file_get_contents($this->repositoryRoot() . '/make/config.mk');
+
+        $this->assertSame(1, \preg_match('/^define guard_dev_database\n(.+?)^endef$/ms', $config, $guard));
+        $this->assertStringContainsString('$(call guard_var_writable,$(1))', $guard[1]);
+        $this->assertStringContainsString('$(PHP_ENVIRONMENT)', $guard[1]);
+        $this->assertStringContainsString('$(PHP_SERVICE) printenv APP_ENV', $config);
     }
 
     /**
@@ -99,6 +182,33 @@ final class SecondOrganizationGateTest extends TestCase
             [$factory, self::RAW_INSERT, self::DBAL_INSERT],
             static fn (string $way): bool => 1 === \preg_match($way, $code),
         );
+    }
+
+    /**
+     * @return array<string, non-empty-list<string>> the lines of each recipe by target
+     */
+    private function recipes(string $makefile): array
+    {
+        $recipes = [];
+        $target = null;
+
+        foreach (\explode("\n", $makefile) as $line) {
+            if (null !== $target && \str_starts_with($line, "\t")) {
+                $recipes[$target][] = $line;
+            } elseif ('' !== \trim($line)) {
+                $target = 1 === \preg_match('/^([\w.%-]+):(?!=)/', $line, $declared) ? $declared[1] : null;
+            }
+        }
+
+        return $recipes;
+    }
+
+    private function repositoryRoot(): string
+    {
+        $root = RepositoryRoot::path();
+        $this->assertIsString($root, 'The repository is unreachable: the bind mount at /app/repo is missing.');
+
+        return $root;
     }
 
     private function apiRoot(): string

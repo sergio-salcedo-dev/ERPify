@@ -657,7 +657,7 @@ deptrac:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummary
         Erpify\Organization\Membership\Infrastructure\MembershipAdministratorMailboxes:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
-        Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
+        Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand:
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Iam\Identity\Application\GiveAccountToOrganization:
             - Erpify\Organization\Membership\Application\GrantMembership

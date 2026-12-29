@@ -202,6 +202,7 @@ echo "[e2e] administrator $(1) seeded."
 endef
 
 pwa.test.e2e.seed:
+	$(call guard_dev_database,pwa.test.e2e.seed)
 	@$(call e2e_seed,$(E2E_ORGANIZATION_SQL),the organization)
 	@$(call e2e_administrator,$(E2E_USER_EMAIL),$(E2E_USER_PASSWORD))
 	@$(call e2e_administrator,$(E2E_RECOVERY_EMAIL),$(E2E_RECOVERY_PASSWORD))
