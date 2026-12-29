@@ -18,7 +18,8 @@ use UnexpectedValueException;
  * who belongs to an organization; which of them administers it is asked of the identity aggregate, because roles live
  * on `identity_user` and a membership carries no status with which to express liveness.
  *
- * A membership is read by its person before anybody knows the organization, because it is what answers that. What
+ * {@see findByUserId()} reads a membership by its person before anybody knows the organization, because it is what
+ * answers that. What
  * writes or deletes one does it for the organization the membership is of.
  */
 interface MembershipRepository
@@ -51,6 +52,13 @@ interface MembershipRepository
      * @throws MembershipCardinalityViolated when the user resolves to more than one membership
      */
     public function findByUserId(string $userId): ?Membership;
+
+    /**
+     * Whether the user belongs to the organization, whatever other one they belong to. It answers about the one asked
+     * for alone, so it is the question for a user id somebody sent, where {@see findByUserId()} is for a person the
+     * caller already knows by a row of its own.
+     */
+    public function includes(string $organizationId, string $userId): bool;
 
     /**
      * Everybody who belongs to the organization, by id and in id order.

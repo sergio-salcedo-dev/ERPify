@@ -30,7 +30,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
  * `PRODUCTION_SECURITY_CHECKLIST.md` §7. A messenger-routed send was the other way to order the mails and is closed
  * by policy: the invitee is a person and `Iam.Invitation` is classified so in `api/.persistent-transport-policy`.
  *
- * The row is read FRESH. `findById()` may return the entity this request already manages, which holds what this
+ * The row is read FRESH. A plain load may return the entity this request already manages, which holds what this
  * request wrote and nothing a concurrent resend committed since — and that concurrent one is the whole case.
  *
  * The check is the invitation's own: the link's selector names the row, the secret is verified against the stored

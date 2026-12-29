@@ -11,8 +11,8 @@ use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
@@ -86,7 +86,7 @@ final class SendInvitationTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
-            new FindUserOrganizationId($memberships),
+            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
         );
 
         $issued = $sendInvitation->invite('Newbie@Erpify.Test', Role::EDITOR);
@@ -203,7 +203,7 @@ final class SendInvitationTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
-            new FindUserOrganizationId($memberships),
+            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
         );
     }
 

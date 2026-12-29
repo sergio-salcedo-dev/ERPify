@@ -10,6 +10,7 @@ use DateInterval;
 use Erpify\Iam\Identity\Application\ErasureResweepIncomplete;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -22,6 +23,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditActorAnonymiser;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -102,6 +104,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             'anonymized_resource_rows' => 4,
             'anonymized_event_rows' => 3,
             'sessions_deleted' => 1,
+            'invitations_deleted' => 0,
             'context_references_erased' => 0,
             'resweep' => true,
         ], $audit->records[0]['metadata']);
@@ -159,6 +162,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             new RecordingPersonReferenceErasure(),
+            new PurgeUserInvitations(new InMemoryInvitationRepository()),
         );
         $resweep->resweep();
 
@@ -399,6 +403,9 @@ final class ResweepErasedSubjectsTest extends TestCase
         $documents = new RecordingPersonReferenceErasure(6);
         $documents->lockOrderJournal = $journal;
 
+        $invitations = new InMemoryInvitationRepository();
+        $invitations->lockOrderJournal = $journal;
+
         $audit = new RecordingAuditLogger();
 
         $rewritten = $this->useCase(
@@ -409,12 +416,14 @@ final class ResweepErasedSubjectsTest extends TestCase
             $sessions,
             $audit,
             documents: $documents,
+            invitations: $invitations,
         )->resweep();
 
         $this->assertSame(6, $rewritten);
         $this->assertSame([self::SUBJECT_ID], $documents->erasedSubjects);
         $this->assertSame(
             [
+                LockOrderJournal::IAM_INVITATION,
                 LockOrderJournal::IAM_SESSION,
                 LockOrderJournal::EVENT_STORE,
                 LockOrderJournal::UPLOAD_INTENT,
@@ -422,7 +431,7 @@ final class ResweepErasedSubjectsTest extends TestCase
                 LockOrderJournal::DOCUMENT_CUSTODY,
             ],
             $journal->crossTableOrder(),
-            'Documents follows the sessions and the business log, the order the erasure itself takes.',
+            'The invitations lead and Documents is last, the order the erasure itself takes.',
         );
         $this->assertCount(1, $audit->records);
         $this->assertSame('GDPR_ERASURE_EXECUTED', $audit->records[0]['action']);
@@ -440,6 +449,7 @@ final class ResweepErasedSubjectsTest extends TestCase
         ?TransactionManager $transactions = null,
         ?InMemoryUserRepository $users = null,
         ?RecordingPersonReferenceErasure $documents = null,
+        ?InMemoryInvitationRepository $invitations = null,
     ): ResweepErasedSubjects {
         return new ResweepErasedSubjects(
             $resweeps,
@@ -451,6 +461,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             $transactions ?? new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             $documents ?? new RecordingPersonReferenceErasure(),
+            new PurgeUserInvitations($invitations ?? new InMemoryInvitationRepository()),
         );
     }
 

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Domain\Repository\UserSearchRepository;
+use Erpify\Shared\Persistence\Infrastructure\IsOneOfUuids;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use Erpify\Shared\Search\Domain\FilterOperator;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
@@ -53,8 +54,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
                 UserRow::class,
             ))
             ->from(User::class, 'u')
-            ->where('u.id IN (:userIds)')
-            ->setParameter('userIds', $userIds, ArrayParameterType::STRING)
+            ->where(IsOneOfUuids::NAME . '(u.id, :userIds) = true')
+            ->setParameter('userIds', UuidArray::literal($userIds))
         ;
 
         /** @var Page<UserRow> */

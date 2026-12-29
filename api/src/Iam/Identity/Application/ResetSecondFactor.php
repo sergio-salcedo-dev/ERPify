@@ -46,11 +46,11 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * what the factor's row still owes its owner ({@see UntoldSecondStepFacts}), deletes the row, destroys the key as
  * {@see DestroyReason::CredentialRetired} — nobody was erased, so the subject-erasure reconciler leaves the tombstone
  * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and when the identity holds `ADMIN` owes
- * every other active administrator an alert of the reset ({@see OwedAdministratorAlert}): the obligation commits
- * with the act, so no fault after the commit can lose it, and the maintenance tick delivers it — to the acting
- * administrator too, since a caller whose session was stolen is the one best placed to notice an act they did not
- * make (owner, 2026-11-30). The revocation is inside rather than after
- * (owner, 2026-11-30): no credential changes, so no native re-check would sign a session out behind a failed revoke,
+ * every other active administrator of the organization an alert of the reset ({@see OwedAdministratorAlert}): the
+ * obligation commits with the act, so no fault after the commit can lose it, and the maintenance tick delivers it —
+ * to the acting administrator too, since a caller whose session was stolen is the one best placed to notice an act
+ * they did not make (owner, 2026-11-30). The revocation is inside rather than after (owner, 2026-11-30): no
+ * credential changes, so no native re-check would sign a session out behind a failed revoke,
  * and a reset that cannot end the sessions does not happen. A factor that is pending or absent is no reset (409), as
  * the disable answers. **A locked factor is reset only when the caller confirms it** ({@see LockedFactorConfirmation},
  * owner, 2026-11-30), decided under the factor's row lock: somebody entered ten wrong codes behind the right password,

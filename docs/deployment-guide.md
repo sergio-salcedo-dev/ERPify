@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions and `identity:gdpr:reconcile-subject-references`, from a worker or a command |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions, `identity:gdpr:reconcile-subject-references` and `identity:membership:missing`, from a worker or a command |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -685,10 +685,24 @@ process, never the operator.
     `down()` refuses once two organizations have banks or bank events; from then on this release is not rolled back.
 - **The release that holds memberships, sessions and invitations** (migration `Version20261229015900`):
   - The migration refuses an installation that has invitation events and not exactly one organization, or a session or an
-    invitation naming an organization that does not exist. An empty database migrates. Nobody is signed out.
+    invitation naming an organization that does not exist. An empty database migrates. Its output counts the accounts that belong to no organization, when there
+    are any. No organization sees them, and they could not sign in before either. It does not guess whose they are:
+    `identity:membership:missing` lists them, and each one is given to an organization
+    (`identity:membership:grant <userId> --organization=<id>`) or erased (`identity:gdpr:erase-subject <userId>`).
+  - **Stop `messenger_worker` and `scheduler_worker` before migrating**, and start them again on this release. A worker of
+    the previous one reads these tables as empty on the migrated schema, so its hourly repetition of an erasure deletes
+    nothing, says it is done and forgets the person.
   - **The previous release does not work on the migrated schema, compose files and image alike**: it connects as
     `erpify_app` and does not say what it has proven, so it finds nobody's membership and no session, and refuses every
-    sign-in. Nothing is lost. Run `down()` before starting it:
+    sign-in. It also does harm while it runs:
+    - whoever sends one request with a live session is signed out for good: the browser's session is destroyed, and
+      `down()` does not bring it back;
+    - **erase nobody with it.** An erasure deletes the account, finds none of the person's sessions, invitations or
+      membership, and reports success. The repair, on this release: `identity:gdpr:reconcile-subject-references` lists the
+      ids still held with no account behind them, and `identity:gdpr:erase-subject <userId>`, which accepts an account
+      that is gone, removes the rest of each.
+
+    Run `down()` before starting it:
 
     ```bash
     ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229015900" --down --no-interaction'

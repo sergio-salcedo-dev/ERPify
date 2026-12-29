@@ -401,7 +401,8 @@ carries `organization_id` and every query names it. Decisions:
    `TenantContextOwnershipGateTest`. It only reads: to lock, write or delete, read the row's `organization_id` that way,
    then do it inside `actingFor()` with the predicate in the statement, and **check again under the lock** what the first
    read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
-   the caller has proven, never one of a query or a body.
+   the caller has proven: never one of the path, the query or the body, which goes in a statement that names the
+   organization too (`MembershipRepository::includes()`). Each caller is listed in the same gate with where its id comes from.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the

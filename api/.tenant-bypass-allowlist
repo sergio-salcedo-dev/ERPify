@@ -43,6 +43,8 @@
 # Nor anything about a table still owed to a story, about SQL outside `api/src`, or, when a file declares two classes
 # with a method of the same name, which of the two a line exempts.
 
+Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::all => an account is of nobody only when no organization has it, so each one's memberships are read
+Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::sweep connection => the operator lists the accounts no organization has, which the memberships of one cannot tell
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReferences.php::sweep connection => the reconciler compares the people of every organization's invitations with the identities left, and an organization it could not see would hide a person never erased
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationOf => answers which organization an invitation is of, so there is none to name yet
@@ -54,5 +56,5 @@ Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::a
 Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::findByUserId => a person lists their own sessions, whichever organization each is of
 Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::organizationsOf => lists the organizations a person is signed in to, so each write can act for one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPersonReferences.php::sweep connection => the reconciler compares the members of every organization with the identities left
-Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet
+Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each

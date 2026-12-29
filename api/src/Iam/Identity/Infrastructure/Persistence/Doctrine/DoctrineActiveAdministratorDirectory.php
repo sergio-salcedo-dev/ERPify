@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use JsonException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -102,16 +102,15 @@ final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdmin
                 FROM identity_user
                 WHERE status = :active
                   AND roles::jsonb @> CAST(:adminRole AS jsonb)
-                  AND id IN (:members)
+                  AND id = ANY(CAST(:members AS uuid[]))
                 ORDER BY id
                 FOR UPDATE
                 SQL,
             [
                 'active' => IdentityStatus::ACTIVE->value,
                 'adminRole' => $this->adminRoleOperand(),
-                'members' => $this->members->ids(),
+                'members' => UuidArray::literal($this->members->ids()),
             ],
-            ['members' => ArrayParameterType::STRING],
         );
 
         return \array_values(\array_filter($ids, \is_string(...)));

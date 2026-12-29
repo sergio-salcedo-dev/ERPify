@@ -79,22 +79,10 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      */
     public function testAUserWithTwoMembershipsIsRefusedRatherThanResolvedToEitherOrganization(): void
     {
-        $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
-        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
-        $this->organizations = new DoctrineOrganizationRepository($entityManager);
+        $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
-            $index = $this->connection->fetchOne(
-                "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
-                . " AND indexdef LIKE 'CREATE UNIQUE INDEX % (user_id)'",
-            );
-            $this->assertIsString($index, 'the one-membership-per-user index this test removes no longer exists');
-            $this->connection->executeStatement(
-                \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
-            );
-
+            $this->allowSeveralMemberships();
             $userId = Uuid::generate();
             $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
             $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
@@ -113,10 +101,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      */
     public function testTheMembersOfAnOrganizationAreItsOwnAndInIdOrder(): void
     {
-        $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
-        $this->connection = $entityManager->getConnection();
-        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
-        $this->organizations = new DoctrineOrganizationRepository($entityManager);
+        $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
             $organizationId = $this->provisionOrganization();
@@ -132,6 +117,32 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             );
 
             $this->assertSame($members, $this->repository->userIdsOf($organizationId));
+        });
+    }
+
+    /**
+     * As the owner, for the same reason. A person of two organizations is a member of each and of no third, where the
+     * read by the person alone has no answer to give.
+     */
+    public function testAPersonIsAMemberOfEachOrganizationThatHasThemAndOfNoOther(): void
+    {
+        $this->workAsTheOwner();
+
+        $this->inRolledBackTransaction(function (): void {
+            $this->allowSeveralMemberships();
+            $userId = Uuid::generate();
+            $theirs = [$this->provisionOrganization(), $this->provisionOrganization()];
+            $another = $this->provisionOrganization();
+
+            foreach ($theirs as $organizationId) {
+                $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            }
+
+            $this->repository->save(Membership::grant(Uuid::generate(), Uuid::generate(), $another));
+
+            $this->assertTrue($this->repository->includes($theirs[0], $userId));
+            $this->assertTrue($this->repository->includes($theirs[1], $userId));
+            $this->assertFalse($this->repository->includes($another, $userId));
         });
     }
 
@@ -179,6 +190,26 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             // The erasure re-runs safely, so a subject with nothing left must delete nothing rather than fail.
             $this->assertSame(0, $this->repository->deleteAllForUser(Uuid::generate()));
         });
+    }
+
+    private function workAsTheOwner(): void
+    {
+        $this->entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->repository = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
+        $this->organizations = new DoctrineOrganizationRepository($this->entityManager);
+    }
+
+    private function allowSeveralMemberships(): void
+    {
+        $index = $this->connection->fetchOne(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
+            . " AND indexdef LIKE 'CREATE UNIQUE INDEX % (user_id)'",
+        );
+        $this->assertIsString($index, 'the one-membership-per-user index this test removes no longer exists');
+        $this->connection->executeStatement(
+            \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
+        );
     }
 
     private function provisionOrganization(): string

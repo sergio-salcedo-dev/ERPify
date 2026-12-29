@@ -25,7 +25,7 @@ What acts for several organizations goes through each in turn.
 ## Decisions
 
 All are (decision by director under the owner's delegation), in the memlog, with the discarded alternatives in ADR
-`tenancy-model` D16 and D17.
+`tenancy-model` D16 and D17. **D17, who an organization may see, is pending the owner.**
 
 1. A second policy, `FOR SELECT`, shows the rows of one proven id. Writes and locks need the organization's policy.
 2. `OrganizationScope::within()` is how `Application/` acts for another organization. It refuses to be entered inside `actingFor()`.
@@ -33,7 +33,9 @@ All are (decision by director under the owner's delegation), in the memlog, with
 4. `provisions_identity` is set with the identity, never updated, keeps `DEFAULT FALSE`, and an advisory lock on the address
    leaves exactly one true among concurrent invitations.
 5. An invitation to an address another organization knows answers as a fresh one and writes the inviting organization's invitation
-   alone. Two clauses of `backoffice_invitation_create` are owed to mt-12.
+   alone. Two clauses of `backoffice_invitation_create` are owed to mt-12. Whoever invites can still tell the two apart by looking
+   at their list and trail afterwards, so mt-11 does not ship before mt-12, nor
+   before mt-14, which bounds what the evidence of an erasure counts. The order is mt-12, mt-14, mt-11.
 6. The retention of sessions and the reconciler's three readings use the sweep connection. The erasure does not: it runs per organization.
 
 `provisions_identity` was a new question about who may see whose data. Work on it stopped until it was answered.
@@ -48,9 +50,13 @@ All are (decision by director under the owner's delegation), in the memlog, with
 | signing out everywhere | application | each one the person is signed in to, ascending | `DoctrineSessionRepositoryTest` |
 | session retention, scheduled | sweep | all, one statement | `WorkWithNobodyInContextFunctionalTest` |
 | lockout alert and owed alerts, scheduled | application | the locked person's, through `OrganizationScope` | the same |
-| `identity:gdpr:erase-subject`, and the re-sweep that repeats it | application | each one that holds the person, ascending | the same |
+| `identity:gdpr:erase-subject` | application | each one that holds the person, ascending | the same |
+| the re-sweep that repeats an erasure, scheduled | application | the same; the invitations go first | `InvitingAPersonBeingErasedFunctionalTest`, `ResweepErasedSubjectsTest` |
+| `identity:second-factor:reset` | application | each one the person is signed in to, ascending | `ResetSecondFactorCommandTest`, `DoctrineSessionRepositoryTest`; the alert it owes, `WorkWithNobodyInContextFunctionalTest` |
+| `identity:membership:missing` | sweep | all, one statement | `AccountsOfNoOrganizationFunctionalTest` |
+| `identity:membership:grant` | application | `--organization`, always named | the same |
 | `identity:gdpr:reconcile-subject-references` | sweep | all, one statement for each table | the same |
-| `iam:invitation:create`, `resend`, `revoke` | application | `--organization` | `CreateInvitationCommandTest`, `TenantEntryPointsGateTest` |
+| `iam:invitation:create`, `resend`, `revoke` | application | `--organization` | `CreateInvitationCommandTest`, `TenantEntryPointGateTest` |
 | `organization:administrator:create` | application | the organization it seats the person in | `CreateInitialAdministratorCommandTest`, `BootstrapCommandsTest` |
 | projections | none reads or writes them | | |
 | fixtures, dumps, restore | owner | | `make db.load.fixtures` |
@@ -71,6 +77,9 @@ So about 0.2 ms more on each request.
 **Plans.** Over two organizations of 5000 people, and one of 100 beside one of 9900 for the register, as `erpify_app`, `PeoplePlanFunctionalTest` names the index of each read.
 The invitations of one person may come from either of two indexes at the same cost. An organization that is most of the
 installation has its register read by a scan of `identity_user`, the cheaper plan then.
+
+**A known address against a fresh one**, over HTTP, 200 of each and interleaved, three runs: medians of 95.6 and 100.3, 88.5 and
+92.9, 92.0 and 96.4 ms. Handed to mt-12, because the difference is the rows only the fresh one writes.
 
 **The migration**, on data: up, down and up leave the same rows (hash of the three tables), 8, 2 and 8 policies, and 2, 0 and 2
 invitation events with an organization. `down()` refuses with a second organization, even one that holds nothing.
@@ -93,7 +102,11 @@ Each scenario says what the new ones are.
 | A withdrawn person is still listed and erased by whoever provisioned them, and by nobody else | `PeopleOfAnOrganizationFunctionalTest` |
 | Policies, foreign keys, suffixes gone | `TenancyTablePolicyGateTest`, `RowSecurityEfficacyGateTest` |
 | Neither the organization nor the key outlives a request | `RowSecurityResetGateTest`, seven endings each |
-| The organization routes read the context | `ResolveCallerOrganizationIdTest`, the harness |
+| The organization routes read the context | the harness; Behat `organization/read.feature` |
+| An invitation racing the erasure of the person invited leaves no row that names them, in both orders | `InvitingAPersonBeingErasedFunctionalTest`, two processes |
+| An account of no organization is counted by the migration, listed, and given to the organization named and no other, with a row in the trail | `AccountsOfNoOrganizationFunctionalTest` |
+| An organization with more members than a statement has parameters keeps its register | `DoctrineUserSearchRepositoryTest`, 65,537 people |
+| Each caller of a read by a proven key says where its id comes from | `TenantContextOwnershipGateTest` |
 | An event stored with no organization still reads | `InvitationEventsTest` |
 
 ## Falsified
@@ -118,6 +131,10 @@ Each predicate removed by hand, over the harness and the functional tests of the
 person (3), and the erasure's lock and delete of invitations and delete of memberships. Each acts on one row by its key, or runs
 for every organization that holds the person, so the outcome is the same without it. They stay because the G2 gate asks every
 statement for its organization.
+
+Whether a person is a member of the organization in context (`MembershipRepository::includes()`), its organization removed: the
+harness stays green with the policies on (113 tests of the isolation filter), and the test over the owner's connection turns
+red. The invitation without the lock on the known account, and the repeated erasure without the invitations: 2 red each.
 
 Also seen red: `within()` entered inside `actingFor()`; the key policy without `FOR SELECT`, and a third policy, by G1; a
 connection that keeps the key of the request before, by the reset gate. A probe through the running stack left its session
@@ -151,4 +168,7 @@ integration tests, and a deployment on a real server.
 
 ## Where the review layers ran
 
-Pending.
+The three layers (Blind Hunter, Edge Case Hunter, Acceptance Auditor) and an adversarial pass read `7bd36ada` in PR #1472.
+Nothing grave, and nobody reached a person of another organization. What they found is fixed in the same pull request, whose
+body lists it, except three things that need a second organization to matter and are acceptance of mt-12 or mt-14 in
+`story-plan.md`.

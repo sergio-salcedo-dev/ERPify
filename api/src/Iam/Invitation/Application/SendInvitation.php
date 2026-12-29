@@ -9,8 +9,8 @@ use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitedIdentityUnavailable;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
@@ -27,11 +27,11 @@ use SensitiveParameter;
  * digest — and publishes its events on the outbox. The email is sent AFTER commit (its plaintext token never touches
  * the transaction or a domain event).
  *
- * **An address another organization knows is answered as one nobody has**: same status, same mail, no word that the
- * person exists. All that is written is this organization's own invitation, marked as one that provisioned nobody.
- * The person, their roles and their membership are the other organization's, so the roles asked for here are not kept
- * anywhere and the link is not accepted yet. An address this organization invited or counts as a member is refused as
- * a duplicate, which tells it nothing it did not know.
+ * **An address another organization knows is answered as one nobody has**: same status, same body, same mail. What is
+ * written differs: this organization's own invitation, marked as one that provisioned nobody, and nothing else. The
+ * person, their roles and their membership are the other organization's, so the roles asked for here are neither kept
+ * nor audited, the person is not in this organization's list, and the link is refused. An address this organization
+ * invited or counts as a member is refused as a duplicate, which tells it nothing it did not know.
  *
  * The single reusable use case behind both the CLI now and the management HTTP surface later (OCP): the command
  * is a thin adapter over the returned {@see IssuedInvitation}; a future endpoint wraps the very same call. The
@@ -63,7 +63,7 @@ final readonly class SendInvitation
         private TransactionManager $transactionManager,
         private Clock $clock,
         private TenantContext $tenant,
-        private FindUserOrganizationId $organizations,
+        private OrganizationMembers $members,
     ) {
     }
 
@@ -123,6 +123,6 @@ final readonly class SendInvitation
     private function wasAlreadyInvitedOrJoined(string $organizationId, string $userId): bool
     {
         return $this->invitations->hasInvited($organizationId, $userId)
-            || $this->organizations->of($userId) === $organizationId;
+            || $this->members->include($userId);
     }
 }

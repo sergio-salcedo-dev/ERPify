@@ -37,6 +37,6 @@ final readonly class OrganizationMembers
      */
     public function include(string $userId): bool
     {
-        return $this->memberships->findByUserId($userId)?->organizationId() === $this->tenant->organizationId();
+        return $this->memberships->includes($this->tenant->organizationId(), $userId);
     }
 }

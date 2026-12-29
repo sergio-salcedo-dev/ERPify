@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use JsonException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -42,16 +42,15 @@ final readonly class DbalAdministratorAddressBook implements AdministratorAddres
                 WHERE status = :active
                   AND roles::jsonb @> CAST(:adminRole AS jsonb)
                   AND id <> CAST(:userId AS uuid)
-                  AND id IN (:members)
+                  AND id = ANY(CAST(:members AS uuid[]))
                 ORDER BY id
                 SQL,
             [
                 'active' => IdentityStatus::ACTIVE->value,
                 'adminRole' => \json_encode([Role::ADMIN->value], JSON_THROW_ON_ERROR),
                 'userId' => $userId,
-                'members' => $this->members->ids(),
+                'members' => UuidArray::literal($this->members->ids()),
             ],
-            ['members' => ArrayParameterType::STRING],
         );
 
         $recipients = [];

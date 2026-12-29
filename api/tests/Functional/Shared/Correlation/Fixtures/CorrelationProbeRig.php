@@ -144,6 +144,18 @@ final class CorrelationProbeRig
         );
     }
 
+    /**
+     * The Doctrine transport serves by `available_at`, whose resolution is one second, so messages queued within the
+     * same second have no order. This puts what is queued a minute ahead of what is queued next.
+     */
+    public static function moveQueuedAhead(Connection $connection): void
+    {
+        $connection->executeStatement(
+            "UPDATE messenger_messages SET available_at = available_at - interval '1 minute' WHERE queue_name = ?",
+            [self::TRANSPORT],
+        );
+    }
+
     public function bus(): MessageBus
     {
         return $this->bus;

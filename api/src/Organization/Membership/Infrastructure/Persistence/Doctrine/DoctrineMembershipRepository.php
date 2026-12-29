@@ -112,6 +112,22 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     }
 
     #[Override]
+    public function includes(string $organizationId, string $userId): bool
+    {
+        return [] !== $this->entityManager->createQueryBuilder()
+            ->select('m.id')
+            ->from(Membership::class, 'm')
+            ->where('m.organizationId = :organizationId')
+            ->andWhere('m.userId = :userId')
+            ->setParameter('organizationId', $organizationId)
+            ->setParameter('userId', $userId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getSingleColumnResult()
+        ;
+    }
+
+    #[Override]
     public function userIdsOf(string $organizationId): array
     {
         /** @var list<string> */

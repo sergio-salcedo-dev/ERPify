@@ -90,8 +90,9 @@ final class RowSecurityOrganization
      * to change the row reads its organization here and changes it inside {@see actingFor()}, checking again under
      * the lock what this read decided.
      *
-     * The key is never a value of a query or a body. The one exception is the id in an invitation's link, whose row
-     * answers nothing until the secret beside it verifies.
+     * The key is never a value of the path, the query or the body of a request that nothing compared with the
+     * organization in context: for such an id the statement names the organization and this is not used. The one
+     * exception is the id in an invitation's link, whose row answers nothing until the secret beside it verifies.
      *
      * @template T
      *

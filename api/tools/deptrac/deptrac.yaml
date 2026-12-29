@@ -661,6 +661,8 @@ deptrac:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
         Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
             - Erpify\Organization\Membership\Application\GrantMembership
+        Erpify\Iam\Identity\Application\GiveAccountToOrganization:
+            - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
             - Erpify\Iam\Identity\Domain\HashedPassword
@@ -700,7 +702,7 @@ deptrac:
         Erpify\Iam\Invitation\Application\SendInvitation:
             - Erpify\Iam\Identity\Application\InviteUser
             - Erpify\Organization\Membership\Application\GrantMembership
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
+            - Erpify\Organization\Membership\Application\OrganizationMembers
         Erpify\Iam\Invitation\Application\ResendInvitation:
             - Erpify\Iam\Identity\Domain\Repository\UserRepository
             - Erpify\Iam\Identity\Application\RecordInvitationAudit
@@ -740,5 +742,6 @@ deptrac:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Identity\Application\ResweepErasedSubjects:
             - Erpify\Iam\Session\Application\PurgeUserSessions
+            - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler:
             - Erpify\Iam\Session\Application\PruneRetiredSessions

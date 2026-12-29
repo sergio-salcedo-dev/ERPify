@@ -169,6 +169,7 @@ final class ResendUserInvitationControllerTest extends TestCase
             ),
             new RequestStack(),
             new FixedActorContextFactory(ActorContext::forUser(self::ADMIN_ID)),
+            new FixedTenantContext(self::ORG_ID),
             'test-kernel-secret',
         ));
     }

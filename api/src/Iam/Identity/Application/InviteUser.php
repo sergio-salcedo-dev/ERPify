@@ -55,8 +55,9 @@ final readonly class InviteUser
 
     /**
      * The identity that already has the address, or none, true until the surrounding transaction ends: the address is
-     * held first, so nobody is invited to it in between. A value that is no address belongs to nobody, and
-     * {@see invite()} says so.
+     * held first, so nobody is invited to it in between, and then the identity's row, so nobody erases the person in
+     * between. An erasure that got there first is waited for, and leaves the address nobody's. A value that is no
+     * address belongs to nobody, and {@see invite()} says so.
      */
     public function whoeverHas(#[SensitiveParameter] string $email): ?User
     {
@@ -68,7 +69,7 @@ final readonly class InviteUser
 
         $this->addressLock->hold($address);
 
-        return $this->users->findByEmail($address);
+        return $this->users->findByEmailForUpdate($address);
     }
 
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): User

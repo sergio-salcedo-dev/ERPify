@@ -92,6 +92,16 @@ final class InMemoryMembershipRepository implements MembershipRepository
     }
 
     #[Override]
+    public function includes(string $organizationId, string $userId): bool
+    {
+        return \array_any(
+            $this->saved,
+            static fn (Membership $m): bool => 0 === \strcasecmp($m->userId(), $userId)
+                && 0 === \strcasecmp($m->organizationId(), $organizationId),
+        );
+    }
+
+    #[Override]
     public function userIdsOf(string $organizationId): array
     {
         $userIds = [];

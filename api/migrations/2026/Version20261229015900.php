@@ -24,6 +24,9 @@ use Override;
  * The invitation events are renumbered as they are given their organization, because `event_store_stream_version_uniq`
  * compares nulls as distinct and may hold the same version twice. From then on the log refuses one that names none.
  *
+ * An account without a membership is counted and left: whose it is is written nowhere. It could not sign in before
+ * either; what it loses is being seen by an administrator.
+ *
  * `down()` refuses while there is more than one organization, whatever they hold: the version it returns to shows every
  * session, invitation and person to everybody, and the history it leaves could not be given back to its owners.
  */
@@ -56,6 +59,18 @@ final class Version20261229015900 extends AbstractMigration
                 . ') owned WHERE NOT EXISTS (SELECT 1 FROM organization o WHERE o.id = owned.organization_id))',
             ),
             'A session or an invitation names an organization that does not exist.',
+        );
+        $ofNoOrganization = $this->connection->fetchOne(
+            "SELECT COUNT(*) FROM identity_user u WHERE u.status <> 'REVOKED' "
+            . 'AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.user_id = u.id)',
+        );
+        $this->warnIf(
+            0 !== $ofNoOrganization,
+            \sprintf(
+                '%s account(s) belong to no organization. They are left as they are, cannot sign in, and no '
+                . 'administrator sees them any more. List them with identity:membership:missing.',
+                \is_int($ofNoOrganization) ? $ofNoOrganization : 'An unknown number of',
+            ),
         );
 
         $this->addSql('ALTER TABLE iam_session ADD CONSTRAINT fk_iam_session_organization FOREIGN KEY (organization_id) REFERENCES organization (id)');

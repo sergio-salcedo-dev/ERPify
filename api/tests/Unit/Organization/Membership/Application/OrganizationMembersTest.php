@@ -33,10 +33,13 @@ final class OrganizationMembersTest extends TestCase
         $memberships->save(
             Membership::grant(Uuid::generate(), self::OF_ANOTHER, FixedTenantContext::OTHER_ORGANIZATION_ID),
         );
+        $memberships->save(
+            Membership::grant(Uuid::generate(), self::FIRST, FixedTenantContext::OTHER_ORGANIZATION_ID),
+        );
         $members = new OrganizationMembers($memberships, new FixedTenantContext());
 
         $this->assertSame([self::FIRST, self::SECOND], $members->ids());
-        $this->assertTrue($members->include(self::FIRST));
+        $this->assertTrue($members->include(self::FIRST), 'a member of two organizations');
         $this->assertFalse($members->include(self::OF_ANOTHER), 'a member of another organization');
         $this->assertFalse($members->include(Uuid::generate()), 'a member of none');
     }

@@ -12,6 +12,8 @@ use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Persistence\Infrastructure\IsOneOfUuids;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\Page;
@@ -47,6 +49,8 @@ use Symfony\Component\Uid\Uuid;
  */
 #[CoversClass(DoctrineUserSearchRepository::class)]
 #[CoversClass(UserRow::class)]
+#[CoversClass(IsOneOfUuids::class)]
+#[CoversClass(UuidArray::class)]
 final class DoctrineUserSearchRepositoryTest extends KernelTestCase
 {
     use SeatsAnOrganization;
@@ -255,6 +259,24 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->assertSame(['ours@erpify.test'], $this->emails($page));
             $this->assertSame(1, $page->count);
             $this->assertSame([], $this->repository->search($criteria, [])->items, 'nobody, and not everybody');
+        });
+    }
+
+    /** One parameter each would stop at the 65535 of the protocol. */
+    public function testAnOrganizationMayHaveMorePeopleThanAStatementHasParameters(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->truncate();
+            $this->persistUser('ours@erpify.test', $this->atTime('2026-01-01 10:00:00'), [Role::VIEWER->value]);
+            $this->flushAndClear();
+            $people = [
+                ...\array_map(static fn (): string => Uuid::v7()->toRfc4122(), \range(1, 65536)),
+                ...$this->everybody(),
+            ];
+
+            $page = $this->repository->search(new SearchCriteria(limit: 10, sort: 'email'), $people);
+
+            $this->assertSame(['ours@erpify.test'], $this->emails($page));
         });
     }
 

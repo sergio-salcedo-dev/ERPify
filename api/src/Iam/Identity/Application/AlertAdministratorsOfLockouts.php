@@ -18,7 +18,7 @@ use Random\Randomizer;
 use SensitiveParameter;
 
 /**
- * Alerts every other active administrator when an identity holding `ADMIN` was locked out of signing in, at most once
+ * Alerts every other active administrator of its organization of the lockout of an identity holding `ADMIN`, once
  * per locked identity per day. The owner of the locked identity is told by {@see NotifyLockedIdentities}; this is the
  * second audience, because an administrator's account is the one whose takeover owns the back-office.
  *

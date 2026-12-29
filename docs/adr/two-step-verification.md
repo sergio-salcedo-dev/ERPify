@@ -94,7 +94,7 @@ every session** (no credential changes, so nothing native would sign a session o
 and records `SECOND_FACTOR_RESET`. **A locked factor is reset only on an explicit confirmation**, decided under the
 factor's lock after the proof, because ten wrong codes behind the right password mean the reset leaves the account to
 that password; the owner's notice says so. The owner is mailed after the commit, best effort; an `ADMIN` target owes
-every other active administrator an alert from the tick (D10), **the caller included** (a stolen session's real owner is
+every other active administrator of their organization an alert from the tick (D10), **the caller included** (a stolen session's real owner is
 best placed to notice). The command line runs the same use case as `system` for the last administrator. Residuals in §7.
 *Discarded:* reusing `users.unlock` (an `ordinary` route); a revoke after the commit.
 

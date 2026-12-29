@@ -9,8 +9,8 @@ use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Validation\Application\Validator;
@@ -131,7 +131,7 @@ final class CreateInvitationCommandTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
-            new FindUserOrganizationId($memberships),
+            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
         ));
 
         $tester = new CommandTester($command);

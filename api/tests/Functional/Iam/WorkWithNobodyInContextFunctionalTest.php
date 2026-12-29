@@ -6,12 +6,18 @@ namespace Erpify\Tests\Functional\Iam;
 
 use Closure;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
@@ -167,6 +173,24 @@ final class WorkWithNobodyInContextFunctionalTest extends KernelTestCase
         $this->service(AlertAdministratorsOfLockoutsHandler::class)(new AlertAdministratorsOfLockoutsMessage());
 
         $this->assertSame(['colleague@erpify.test'], $this->mailed());
+    }
+
+    #[Test]
+    public function anOwedAlertIsDeliveredToTheAdministratorsOfThePersonsOrganizationAlone(): void
+    {
+        [$ours, $theirs] = self::ORGANIZATIONS;
+        $subject = $this->person(Role::ADMIN, 'reset');
+        $this->seatMember($this->person(Role::ADMIN, 'bystander'), $ours);
+        $this->seatMember($subject, $theirs);
+        $this->seatMember($this->person(Role::ADMIN, 'colleague'), $theirs);
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+        $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subject));
+        $this->service(EntityManagerInterface::class)->flush();
+
+        $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
+
+        $this->assertSame(['colleague@erpify.test'], $this->mailed());
+        $this->assertSame([], $alerts->due($this->service(Clock::class)->now(), 1), 'the alert is still owed');
     }
 
     /**
