@@ -23,6 +23,8 @@ interface OrganizationListProps {
   marksCurrent: boolean;
   /** The one being opened: every entry is out of reach meanwhile. */
   opening: Membership | null;
+  /** What else is under way, said in the status: every entry is out of reach meanwhile. */
+  busyWith?: string | null;
   onChoose: (membership: Membership) => void;
   /** Stands where the list was, for a step the list leads to. What is being opened is still said here. */
   instead?: ReactNode;
@@ -40,11 +42,13 @@ export function OrganizationList({
   memberships,
   marksCurrent,
   opening,
+  busyWith = null,
   onChoose,
   instead = null,
 }: Readonly<OrganizationListProps>) {
   const t = useTranslations("shell.organization");
   const [query, setQuery] = useState("");
+  const isOutOfReach = opening !== null || busyWith !== null;
   const wanted = folded(query.trim());
   const found = memberships
     .filter((membership) => folded(membership.organizationName).includes(wanted))
@@ -52,6 +56,7 @@ export function OrganizationList({
 
   const status = (): string => {
     if (opening) return t("switching", { name: opening.organizationName });
+    if (busyWith !== null) return busyWith;
     if (instead !== null || wanted === "") return "";
     return found.length === 0
       ? t("none", { query: query.trim() })
@@ -67,7 +72,7 @@ export function OrganizationList({
               type="text"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              readOnly={opening !== null}
+              readOnly={isOutOfReach}
               aria-label={t("filter")}
               placeholder={t("filter")}
               autoComplete="off"
@@ -99,9 +104,9 @@ export function OrganizationList({
                   <Button
                     type="button"
                     variant="ghost"
-                    aria-disabled={opening !== null}
+                    aria-disabled={isOutOfReach}
                     onClick={() => {
-                      if (opening === null) onChoose(membership);
+                      if (!isOutOfReach) onChoose(membership);
                     }}
                     data-testid={`organization-list__choose-${membership.id}`}
                     className="organization-list__choose h-auto w-full items-start justify-start gap-2 px-2.5 py-2 text-left whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-60 any-pointer-coarse:h-auto any-pointer-coarse:min-h-11"

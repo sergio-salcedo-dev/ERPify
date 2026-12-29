@@ -116,6 +116,38 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     },
   );
 
+  // Their token is nowhere but in the page, and the language can be changed on each of them.
+  it.each([
+    ["/accept-invitation", 409],
+    ["/reset-password", 409],
+    ["/recovery", 409],
+    ["/login", 409],
+    ["/accept-invitation", 401],
+    ["/reset-password", 401],
+    ["/recovery", 401],
+  ])(
+    "keeps %s when saving the language is refused with %i, and asks who is there",
+    async (page, status) => {
+      vi.stubGlobal("location", { pathname: page, search: "", replace });
+      const { client, rememberSessionTag, currentSessionTag, onSessionLeftBehind } = await fresh();
+      const { ApiUserPreferencesRepository } =
+        await import("@/context/shared/preferences/infrastructure/ApiUserPreferencesRepository");
+      const ask = vi.fn();
+      onSessionLeftBehind(ask);
+      rememberSessionTag("0123456789abcdef");
+      const answer = status === 409 ? STALE : { ...STALE, type: "unauthenticated", status };
+      fetchMock.mockResolvedValueOnce(Response.json(answer, { status }));
+
+      await expect(
+        new ApiUserPreferencesRepository(client).save({ language: "es" }),
+      ).rejects.toBeDefined();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(currentSessionTag()).toBeNull();
+    },
+  );
+
   it.each(["get", "delete", "download"] as const)(
     "loads the page again, once, when a %s is refused as stale",
     async (verb) => {
@@ -212,9 +244,7 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       expect(isMoveHeld()).toBe(true);
 
       // Somebody else signs in: the server refuses this page by its tag, and the page neither leaves nor changes it.
-      fetchMock.mockImplementation(async () =>
-        Response.json(STALE, { status: 409, headers: { "X-Session-Tag": "fedcba9876543210" } }),
-      );
+      fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));
       await expect(client.post("/api/v1/x", {})).rejects.toBeDefined();
       await expect(client.post("/api/v1/x", {})).rejects.toBeDefined();
       expect(replace).not.toHaveBeenCalled();
@@ -228,6 +258,26 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       expect(replace.mock.calls).toEqual([
         [`/login?next=${encodeURIComponent(`${HERE}?page=2`)}&reason=session-expired`],
       ]);
+    });
+
+    it.each([
+      ["401", () => new Response(null, { status: 401 })],
+      ["409", () => Response.json(STALE, { status: 409 })],
+    ])("says nothing of a %s that its own change of session explains", async (_status, answer) => {
+      const { client, rememberSessionTag, isMoveHeld } = await withUnsavedWork();
+      const { holdCredentialReplacementReload, markCredentialReplaced } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      rememberSessionTag("0123456789abcdef");
+      const release = holdCredentialReplacementReload();
+      fetchMock.mockImplementation(async () => answer());
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      rememberSessionTag("fedcba9876543210");
+      markCredentialReplaced();
+      release();
+
+      expect(isMoveHeld()).toBe(false);
+      expect(replace).not.toHaveBeenCalled();
     });
 
     it("does not hold a sign-out that is already leaving", async () => {

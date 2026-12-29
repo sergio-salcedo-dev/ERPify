@@ -50,6 +50,8 @@ By the director under the owner's delegation, 2026-12-29.
     makes no tab load anything.
 12. **The streams close after the request leaves and before its answer**: they read the departure through React, and holding
     the request for a render would protect nothing. What arrives in between belongs to the organization still on screen.
+13. **One rule says whether a page stays** (`isPageKept()`), for an expired session, a moved one and a replaced credential.
+    Discarded: one per way of learning it, which had already come to disagree.
 
 ## Acceptance to test
 
@@ -60,9 +62,9 @@ By the director under the owner's delegation, 2026-12-29.
 | Every stream closes once the switch is asked for and before it is answered, stays closed on a page that waits, and opens again after a gap when the page stays | `useMercureRealtime.test.ts` |
 | 404, 401, no network, answer lost with the session, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts`; the lost answer in `organization-switcher-real-api.spec.ts` |
 | A 401 around the switch, in both orders, takes no tab to sign in | `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("401 before") |
-| A sign-out or a second switch, from any tab, waits for the switch; the chooser says signed out only when it is so | `sessionChange.test.ts`; `ApiSessionsRepository.test.ts`; `chooseOrganization.test.tsx`; `organization-switcher.spec.ts` ("two of them switch at once") |
+| A sign-out or a second switch, from any tab, waits for the switch; the chooser says signed out only when it is so, and why not; a switch that never got its turn was not sent | `sessionChange.test.ts`; `ApiSessionsRepository.test.ts`; `chooseOrganization.test.tsx`; `organizationSwitchOutcome.test.ts`; `organization-switcher.spec.ts` ("two of them switch at once") |
 | Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
-| A draft survives a refused save, a 409 nobody clicked for, an open dialog and the end of the session in another tab | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts` |
+| A draft survives a refused save, a 409 nobody clicked for, an open dialog and the end of the session, however it ended; it is saved for nobody who signs in after; signing out on that page still leaves it | `endedSession.test.tsx`; `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts`; the one rule in `movedSession.test.ts` |
 | The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |
 | The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher-real-api.spec.ts`, with the exact set of requests; `organization-switcher.spec.ts` ("A choice that is owed") |
 | Only a path inside the back office is gone on to | `chooseOrganization.test.tsx` |
@@ -79,5 +81,5 @@ gone, a late 401, fifty names. The other browser suite uses the people `make pwa
 ## Where the review layers ran
 
 Four reviews, the director's, read `10ad249b` on 2026-12-29. Their merged findings, fourteen items, are applied in the push
-after it. Another review read `323c49ad`, with `025eef28` merged; its six findings are applied in what follows, which no
-review has read.
+after it. Another review read `323c49ad`, with `025eef28` merged; its six findings are applied in what follows, together with
+`8edcd285` and the page kept when its session expires, which no review has read.

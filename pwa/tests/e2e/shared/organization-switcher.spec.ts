@@ -351,7 +351,7 @@ test.describe("A choice that is owed", () => {
 
     await page.getByTestId("choose-organization__sign-out").click();
 
-    await expect(page.getByTestId("choose-organization__sign-out-unconfirmed")).toBeVisible();
+    await expect(page.getByTestId("choose-organization__not-signed-out")).toBeVisible();
     await expect(page).toHaveURL(/\/choose-organization/);
   });
 

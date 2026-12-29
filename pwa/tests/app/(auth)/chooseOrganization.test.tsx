@@ -36,6 +36,14 @@ import {
 import { renderWithIntl } from "../../_intl";
 import { memberOf, sessionIn } from "../_organizations";
 
+const refused = (status: number, type: string): HttpError =>
+  new HttpError({
+    type,
+    title: "Refused",
+    status,
+    instance: "0190a001-0000-7000-8000-000000000001",
+    "correlation-id": "0190a001-0000-7000-8000-000000000002",
+  });
 const owed = (names: readonly string[]) => sessionIn(memberOf(names), { chooseOrganization: true });
 
 beforeEach(() => {
@@ -87,15 +95,7 @@ describe("ChooseOrganization", () => {
   });
 
   it("can be tried again after a failure", async () => {
-    switchOrganization.mockRejectedValueOnce(
-      new HttpError({
-        type: "network-error",
-        title: "Offline",
-        status: 0,
-        instance: "0190a001-0000-7000-8000-000000000001",
-        "correlation-id": "0190a001-0000-7000-8000-000000000002",
-      }),
-    );
+    switchOrganization.mockRejectedValueOnce(refused(0, "network-error"));
     renderWithIntl(<ChooseOrganization />);
 
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sur" })));
@@ -139,6 +139,38 @@ describe("ChooseOrganization", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(hardNavigate).toHaveBeenCalledWith("/", expect.any(Function));
+  });
+
+  it.each([
+    ["another change held the session", 0, "session-change-busy", "You're still signed in"],
+    ["the server answered something else", 503, "about:blank", "The server couldn't sign you out"],
+  ])("says what helps when %s", async (_why, status, type, words) => {
+    logout.mockRejectedValueOnce(refused(status, type));
+    renderWithIntl(<ChooseOrganization />);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(words);
+  });
+
+  it("says that it is signing out, and lets nothing else be asked for meanwhile", async () => {
+    let settle!: () => void;
+    logout.mockReturnValueOnce(new Promise<void>((resolve) => (settle = resolve)));
+    renderWithIntl(<ChooseOrganization />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    button.focus();
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Sur" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Signing out…");
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Sur" })).toHaveAttribute("aria-disabled", "true");
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(switchOrganization).not.toHaveBeenCalled();
+    await act(async () => settle());
   });
 
   it.each([

@@ -8,6 +8,7 @@ import {
   SwitchPhase,
   useOrganizationSwitch,
 } from "@/context/shared/access/application/useOrganizationSwitch";
+import { NotSignedOut, whyNotSignedOut } from "@/context/shared/access/application/whyNotSignedOut";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { owesOrganizationChoice } from "@/context/shared/access/domain/memberships";
 import {
@@ -50,7 +51,7 @@ function Question() {
   const { phase, target, problem, switchTo, load, dismissProblem } =
     useOrganizationSwitch(destination);
   const [isLeaving, setIsLeaving] = useState(false);
-  const [isUnconfirmed, setIsUnconfirmed] = useState(false);
+  const [notSignedOut, setNotSignedOut] = useState<NotSignedOut | null>(null);
   const owed = session !== null && owesOrganizationChoice(session.user);
 
   // Stable, so React calls it once per heading: it takes the focus when it appears, and never again.
@@ -80,17 +81,25 @@ function Question() {
     );
   }
 
+  const whyStillSignedIn: Record<NotSignedOut, string> = {
+    [NotSignedOut.UNCONFIRMED]: signingOut("unconfirmed"),
+    [NotSignedOut.BUSY]: signingOut("busy"),
+    [NotSignedOut.NOT_BY_THE_SERVER]: signingOut("notByTheServer"),
+    [NotSignedOut.CODES_UNREAD]: signingOut("codesUnread"),
+  };
+  const isOutOfReach = isLeaving || phase !== SwitchPhase.IDLE;
+
   const signOut = async (): Promise<void> => {
-    if (isLeaving) return;
+    if (isOutOfReach) return;
     setIsLeaving(true);
-    setIsUnconfirmed(false);
+    setNotSignedOut(null);
     const departure = beginSignOutDeparture();
     try {
       await logout(SIGN_OUT_BUDGET_MS);
-    } catch {
+    } catch (error) {
       departure.stay();
       setIsLeaving(false);
-      setIsUnconfirmed(true);
+      setNotSignedOut(whyNotSignedOut(error));
       return;
     }
     departure.leave(Routes.HOME, () => setIsLeaving(false));
@@ -122,25 +131,26 @@ function Question() {
         memberships={session.user.memberships ?? []}
         marksCurrent={false}
         opening={target}
+        busyWith={isLeaving ? signingOut("leaving") : null}
         onChoose={(membership) => void switchTo(membership)}
       />
       <Button
         type="button"
         variant="ghost"
-        className="w-full"
-        disabled={isLeaving || phase !== SwitchPhase.IDLE}
+        className="w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        aria-disabled={isOutOfReach}
         onClick={() => void signOut()}
         data-testid="choose-organization__sign-out"
       >
         {t("signOut")}
       </Button>
-      {isUnconfirmed ? (
+      {notSignedOut ? (
         <p
           role="alert"
           className="text-destructive text-sm"
-          data-testid="choose-organization__sign-out-unconfirmed"
+          data-testid="choose-organization__not-signed-out"
         >
-          {signingOut("unconfirmed")}
+          {whyStillSignedIn[notSignedOut]}
         </p>
       ) : null}
     </div>

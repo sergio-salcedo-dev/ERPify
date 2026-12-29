@@ -31,7 +31,11 @@
   "signOut": {
     "leaving": "Signing out…",
     "unfinished": "Sign-out didn't finish. Please try again.",
-    "unconfirmed": "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it."
+    "unconfirmed": "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it.",
+    "waiting": "Signing out as soon as another change to your account finishes. Please wait…",
+    "busy": "You're still signed in: another change to your account hasn't finished. Sign out again in a moment.",
+    "notByTheServer": "The server couldn't sign you out, so you may still be signed in on this computer. Wait a moment and sign out again before you leave it.",
+    "codesUnread": "You're still signed in, because your new recovery codes are shown only once. Save them on your profile page, confirm it there, and then sign out."
   },
   "recovery": {
     "label": "Account recovery",

@@ -58,7 +58,9 @@
     "networkTitle": "Could not reach the server",
     "networkDetail": "Check your connection and try again.",
     "timeoutTitle": "The server did not answer in time",
-    "timeoutDetail": "If you were saving something, check whether it was applied before trying again."
+    "timeoutDetail": "If you were saving something, check whether it was applied before trying again.",
+    "busyTitle": "Another change to your account is still in progress",
+    "busyDetail": "Nothing was sent. Try again in a moment."
   },
   "unexpectedAnswer": "API response did not match the expected shape",
   "pageFailure": {

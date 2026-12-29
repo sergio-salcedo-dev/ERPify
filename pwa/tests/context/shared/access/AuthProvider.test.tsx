@@ -19,15 +19,19 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 vi.mock("@/context/shared/observability/infrastructure", () => ({
   telemetry: { warn: vi.fn(), error: vi.fn() },
 }));
-const { holdForMovedSession, reloadForMovedSession, waitsForThePerson } = vi.hoisted(() => ({
-  holdForMovedSession: vi.fn(() => false),
-  reloadForMovedSession: vi.fn(),
-  waitsForThePerson: vi.fn(() => false),
-}));
+const { isPageKept, reloadForMovedSession, waitsForThePerson, isOnACredentialPage } = vi.hoisted(
+  () => ({
+    isPageKept: vi.fn(() => false),
+    reloadForMovedSession: vi.fn(),
+    waitsForThePerson: vi.fn(() => false),
+    isOnACredentialPage: vi.fn(() => false),
+  }),
+);
 vi.mock("@/context/shared/navigation/infrastructure/movedSession", () => ({
-  holdForMovedSession,
+  isPageKept,
   reloadForMovedSession,
   waitsForThePerson,
+  isOnACredentialPage,
 }));
 // The provider binds a 503 verdict to the route it was observed on, so the tests drive the route.
 const nav = vi.hoisted(() => ({ pathname: "/backoffice" as string | null }));
@@ -53,6 +57,8 @@ import {
   isSessionRedeemed,
   markSessionRedeemed,
 } from "@/context/shared/access/infrastructure/redeemedSession";
+
+import { askWhoIsSignedIn } from "@/context/shared/http-client/infrastructure/sessionTag";
 
 function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
@@ -251,6 +257,17 @@ describe("AuthProvider", () => {
     });
 
     expect(result.current.status).toBe(AuthStatus.UNAUTHENTICATED);
+  });
+
+  it("asks who is signed in again when the page learns that the session it knew is gone", async () => {
+    me.mockResolvedValueOnce(ADMIN);
+    const { result } = renderAuth();
+    await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+
+    me.mockResolvedValueOnce({ ...ADMIN, email: "other@erpify.dev" });
+    act(() => askWhoIsSignedIn());
+
+    await waitFor(() => expect(result.current.session?.user.email).toBe("other@erpify.dev"));
   });
 
   it("logout() clears the unavailable verdict", async () => {
@@ -910,7 +927,10 @@ describe("AuthProvider — revalidate()", () => {
     return rendered.result;
   }
 
-  beforeEach(() => reloadForMovedSession.mockReset());
+  beforeEach(() => {
+    reloadForMovedSession.mockReset();
+    isPageKept.mockClear();
+  });
 
   it("takes the list the server answers", async () => {
     const result = await signedIn();
@@ -966,6 +986,21 @@ describe("AuthProvider — revalidate()", () => {
     expect(result.current.session?.user.memberships).toEqual(inNorth.memberships);
     // The page still shows the first one, so nothing it sends may pass for the other.
     expect(currentSessionTag()).toBe("north");
+  });
+
+  it.each([
+    ["another person", { ...inNorth, id: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5d" }],
+    ["nobody", null],
+  ])("adopts %s on a page that holds a link's token, and never leaves it", async (_who, answer) => {
+    const result = await signedIn();
+    isOnACredentialPage.mockReturnValueOnce(true);
+    me.mockResolvedValueOnce(answer);
+
+    await act(async () => expect(await result.current.revalidate()).toBe(true));
+
+    expect(reloadForMovedSession).not.toHaveBeenCalled();
+    expect(isPageKept).not.toHaveBeenCalled();
+    expect(result.current.session?.user.id).toBe(answer?.id);
   });
 
   it("gives way to a sign-out that starts while it asks", async () => {

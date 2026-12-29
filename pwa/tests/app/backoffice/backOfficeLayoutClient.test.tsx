@@ -77,10 +77,17 @@ import {
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { SignOutWaitsForRecoveryCodes } from "@/context/shared/access/domain/SignOutWaitsForRecoveryCodes";
+import shell from "../../../messages/en/shell.json";
 import { menuIn } from "./_menu";
 import { renderWithIntl } from "../../_intl";
 
 const { account: accountMenuItem } = menuIn();
+
+function refusal(type: string, status: number): HttpError {
+  return new HttpError({ type, title: type, status, instance: "i", "correlation-id": "c" });
+}
 
 const SESSION: Session = {
   user: {
@@ -235,12 +242,14 @@ const REFUSED_MESSAGE = UNFINISHED_MESSAGE;
 const STALLED_MESSAGE = UNFINISHED_MESSAGE;
 const SUPERSEDED_MESSAGE = UNFINISHED_MESSAGE;
 
+const LAYOUT = (
+  <BackOfficeLayoutClient>
+    <p data-testid="bo-layout-test__child">Section content</p>
+  </BackOfficeLayoutClient>
+);
+
 function renderLayout() {
-  return renderWithIntl(
-    <BackOfficeLayoutClient>
-      <p data-testid="bo-layout-test__child">Section content</p>
-    </BackOfficeLayoutClient>,
-  );
+  return renderWithIntl(LAYOUT);
 }
 
 describe("BackOfficeLayoutClient", () => {
@@ -785,19 +794,56 @@ describe("BackOfficeLayoutClient", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith(Routes.HOME));
   });
 
-  it("says that nobody confirmed it once its budget is spent, instead of leaving", async () => {
+  it.each([
+    ["the codes on the page", new SignOutWaitsForRecoveryCodes(), shell.signOut.codesUnread],
+    ["the change in front", refusal("session-change-busy", 0), shell.signOut.busy],
+    ["the server", refusal("session-store-unavailable", 503), shell.signOut.notByTheServer],
+    ["the connection", refusal("network-error", 0), shell.signOut.unconfirmed],
+  ])("stays and says that it is %s", async (_label, error, words) => {
+    logout.mockRejectedValueOnce(error);
+    renderLayout();
+    await openAccountMenu();
+
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+    const status = screen.getByTestId("bo-layout__leaving-status");
+    await waitFor(() => expect(status).toHaveTextContent(words));
+    expect(status).toHaveAttribute("aria-live", "assertive");
+    expect(replace).not.toHaveBeenCalled();
+    expect(currentDeparture()).toBeNull();
+  });
+
+  it("says what it waits for past the server's time, and still leaves for the landing when it is confirmed late", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
-      renderLayout();
+      let confirm!: () => void;
+      logout.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            confirm = () => {
+              auth.session = null;
+              auth.status = "unauthenticated";
+              resolve();
+            };
+          }),
+      );
+      const { rerender } = renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
 
-      await act(() => vi.advanceTimersByTimeAsync(SIGN_OUT_BUDGET_MS));
-
+      await act(() => vi.advanceTimersByTimeAsync(SIGN_OUT_BUDGET_MS * 4));
       const status = screen.getByTestId("bo-layout__leaving-status");
-      await waitFor(() => expect(status).toHaveTextContent(UNCONFIRMED_MESSAGE));
-      expect(replace).not.toHaveBeenCalled();
+      expect(status).toHaveTextContent(shell.signOut.waiting);
+      expect(status).toHaveAttribute("aria-live", "polite");
+      expect(status).not.toHaveClass("sr-only");
+      expect(toastError).not.toHaveBeenCalled();
+
+      confirm();
+      rerender(LAYOUT);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+
+      expect(replace.mock.calls).toEqual([[Routes.HOME]]);
+      expect(routerReplace).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

@@ -10,10 +10,15 @@ import {
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
 import {
+  isPageKept,
   loadForMovedSession,
   reloadForMovedSession,
 } from "@/context/shared/navigation/infrastructure/movedSession";
 import { forgetHeldMove, isMoveHeld } from "@/context/shared/navigation/application/heldMove";
+import {
+  holdCredentialReplacementReload,
+  resetCredentialReplacementForTests,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { registerUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 
 beforeEach(() => {
@@ -23,6 +28,36 @@ beforeEach(() => {
 afterEach(() => {
   releaseDeparture();
   forgetHeldMove();
+  resetCredentialReplacementForTests();
+});
+
+describe("isPageKept", () => {
+  it("answers for a change on its way before what is unsaved, and is asked again when that ends", () => {
+    const saved = registerUnsavedWork(() => true);
+    const release = holdCredentialReplacementReload();
+    const onceFree = vi.fn(() => expect(isPageKept(onceFree)).toBe(true));
+
+    expect(isPageKept(onceFree)).toBe(true);
+    expect(isMoveHeld()).toBe(false);
+
+    release();
+    expect(onceFree).toHaveBeenCalledTimes(1);
+    expect(isMoveHeld()).toBe(true);
+    saved();
+  });
+
+  it("raises no notice on a page that is already leaving", () => {
+    const saved = registerUnsavedWork(() => true);
+    claimDeparture(DepartureReason.SIGN_OUT);
+
+    expect(isPageKept(vi.fn())).toBe(true);
+    expect(isMoveHeld()).toBe(false);
+    saved();
+  });
+
+  it("lets go of a page with nothing to lose", () => {
+    expect(isPageKept(vi.fn())).toBe(false);
+  });
 });
 
 describe("reloadForMovedSession", () => {
@@ -48,6 +83,7 @@ describe("reloadForMovedSession", () => {
     expect(isMoveHeld()).toBe(true);
     expect(hardNavigate).not.toHaveBeenCalled();
 
+    forgetHeldMove();
     globalThis.history.replaceState(null, "", "/reset-password?token=x");
     reloadForMovedSession();
     expect(hardNavigate).toHaveBeenCalledWith("/reset-password?token=x", expect.any(Function));

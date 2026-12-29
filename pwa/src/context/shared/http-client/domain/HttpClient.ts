@@ -10,6 +10,9 @@ export const NETWORK_ERROR = "network-error";
 /** `ProblemDetails.type` minted client-side when a request was given up on before it answered. */
 export const REQUEST_TIMEOUT = "request-timeout";
 
+/** `ProblemDetails.type` minted client-side when a change of session never got its turn, so nothing was sent. */
+export const SESSION_CHANGE_BUSY = "session-change-busy";
+
 /**
  * Per-call transport metadata. Not part of any application payload — this is how a caller
  * states what the *transport* should do, so a caller that needs a tighter bound than the

@@ -122,6 +122,17 @@ export function takeCredentialReplacement(now: number = Date.now()): boolean {
   return true;
 }
 
+/**
+ * Whether the credential was replaced after `answeredAt`: a 401 that arrived then was the session before, however long
+ * ago that is by now. It counts as acted on, as {@link takeCredentialReplacement} counts it.
+ */
+export function credentialReplacedSince(answeredAt: number): boolean {
+  const markedAt = lastCredentialReplacement();
+  if (markedAt === null || markedAt < answeredAt) return false;
+  actedOn = markedAt;
+  return true;
+}
+
 /** How long a 401 waits for the outcome of a replacement another tab announced. */
 export const REPLACEMENT_OUTCOME_WAIT_MS = 3_000;
 

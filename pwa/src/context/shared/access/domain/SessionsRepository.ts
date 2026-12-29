@@ -12,9 +12,11 @@ export interface SessionsRepository {
   revokeOthers(): Promise<void>;
   /**
    * Revoke the current session (sign out this device); the server also drops the cookie. It resolves only once the
-   * server said that the cookie of this browser opens no session, and rejects when it did not say so.
+   * server said that the cookie of this browser opens no session, and rejects when it did not say so. It waits first for any
+   * other change of session under way, and sends nothing while recovery codes wait to be saved
+   * (`SignOutWaitsForRecoveryCodes`).
    *
-   * `budgetMs` is how long the caller is prepared to wait for the server to answer. It is a
+   * `budgetMs` is how long the caller is prepared to wait for the server to answer, from its turn on. It is a
    * number rather than a transport option so this port keeps speaking in intent: the adapter
    * decides what "give up" means over HTTP. Omitted, the adapter's own default applies.
    */

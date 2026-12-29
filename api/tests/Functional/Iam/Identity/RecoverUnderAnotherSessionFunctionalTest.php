@@ -156,6 +156,10 @@ final class RecoverUnderAnotherSessionFunctionalTest extends WebTestCase
                 [$this->person],
             ),
         );
+        // The cookie the browser was left with is theirs.
+        $this->client->request(Request::METHOD_GET, '/api/v1/me');
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString($this->person, (string) $this->client->getResponse()->getContent());
     }
 
     /**

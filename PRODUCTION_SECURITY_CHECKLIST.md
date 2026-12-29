@@ -1677,7 +1677,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       cross-context seams to know which session is the caller's own, and bought nothing this does not.
       **Not covered, and why that is acceptable:** (1) a stale tab in the back office with
       something unsaved is not reloaded: it keeps showing it, under a notice that nothing can be saved from
-      there, until the person loads it again, and anything typed is then lost; (2) the in-flight request that
+      there, until the person loads it again, and anything typed is then lost. The same holds for a session that
+      expired or was signed out in another tab: what that page already showed stays readable by whoever is in
+      front of the screen, though it gets nothing more from the API; signing out on that page leaves it; (2) the in-flight request that
       raised the 401 still fails, and its error may paint for the instant before the reload (the
       `credential-replaced` reason deliberately raises no curtain, so the message is not "session expired");
       (3) with storage blocked the marker cannot be written, and the previous behaviour — a login screen —
