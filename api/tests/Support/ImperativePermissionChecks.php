@@ -22,6 +22,9 @@ use RuntimeException;
  * build with a message saying how to write it. Both call sites in the tree already use the constant form, so
  * the rule costs nothing today and is what keeps the sweep honest tomorrow.
  *
+ * One file is set aside by name ({@see ASKS_WHAT_IT_IS_GIVEN}): it asks for the permission each realtime feed
+ * declares, and the catalog's gate reads those from the feeds themselves.
+ *
  * Blind spots, stated so a green build is read for what it proves: a constant reached from ANOTHER class
  * (`Holder::PERMISSION`) is not resolved — it raises, which is safe but will need this class extended the day a
  * call site legitimately wants it; a permission assembled at runtime cannot be read from source by any means and
@@ -37,6 +40,11 @@ final class ImperativePermissionChecks
      * Bounded at the first `,` or `)` so a subject-carrying call yields the attribute and not the subject.
      */
     private const string CALL = '/(?:isGranted|denyAccessUnlessGranted)\s*\(\s*([^,)]+)/';
+
+    /** The file that asks for a permission another class declares, and the argument it asks with. */
+    private const array ASKS_WHAT_IT_IS_GIVEN = [
+        'Shared/Realtime/Infrastructure/RealtimeSubscription.php' => '$feed->permission(',
+    ];
 
     private const string LITERAL = "/^'([^']+)'$/";
 
@@ -57,7 +65,13 @@ final class ImperativePermissionChecks
             \preg_match_all(self::CALL, $code, $calls, PREG_SET_ORDER);
 
             foreach ($calls as [, $argument]) {
-                $permissions[self::resolve(\trim($argument), $code, $file)] = $file;
+                $argument = \trim($argument);
+
+                if ((self::ASKS_WHAT_IT_IS_GIVEN[$file] ?? null) === $argument) {
+                    continue;
+                }
+
+                $permissions[self::resolve($argument, $code, $file)] = $file;
             }
         }
 

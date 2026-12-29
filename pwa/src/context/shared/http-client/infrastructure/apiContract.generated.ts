@@ -76,6 +76,11 @@ export interface ApiSchemas {
     currency: string;
     status: string;
   };
+  BankAccountRealtimeTopicsResource: {
+    collection: string;
+    bankCollection: string;
+    detail: string;
+  };
   BankAccountResource: {
     id: string;
     bankId: string;
@@ -116,6 +121,10 @@ export interface ApiSchemas {
     updatedAt: string;
     accountCount: number;
     logoImageId: string | null;
+  };
+  BankRealtimeTopicsResource: {
+    collection: string;
+    detail: string;
   };
   BankUpdateResource: {
     id: string;
@@ -589,7 +598,9 @@ export interface ApiOperations {
     query: never;
     requestBody: never;
     responses: {
-      204: undefined;
+      200: {
+        data: ApiSchemas["BankAccountRealtimeTopicsResource"];
+      };
     };
   };
   backoffice_bank_account_search: {
@@ -690,7 +701,9 @@ export interface ApiOperations {
     query: never;
     requestBody: never;
     responses: {
-      204: undefined;
+      200: {
+        data: ApiSchemas["BankRealtimeTopicsResource"];
+      };
     };
   };
   backoffice_bank_search: {

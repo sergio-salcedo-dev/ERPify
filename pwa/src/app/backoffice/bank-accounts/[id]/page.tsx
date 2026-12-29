@@ -12,6 +12,7 @@ import type { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAc
 import {
   bankAccountTopics,
   useBankAccountRealtime,
+  type BankAccountTopic,
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
@@ -53,11 +54,11 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
 
-// Validate the route id as a UUID before it flows into the Mercure detail topic
-// IRI (defense in depth): a malformed id never opens a junk subscription, and
+// Validate the route id as a UUID before it flows into the realtime detail topic
+// (defense in depth): a malformed id never opens a junk subscription, and
 // the detail fetch already rejects it with a 400/404. Subscribing to
 // `bankAccountTopics.detail(id)` is what WIRES the per-account topic end-to-end.
-function detailTopics(id: string): string[] {
+function detailTopics(id: string): BankAccountTopic[] {
   return id && isUuid(id) ? [bankAccountTopics.detail(id)] : [];
 }
 
@@ -65,7 +66,8 @@ export default function BankAccountDetailPage() {
   const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const id = params?.id ?? "";
+  // The API writes ids in lower case, and every event is matched against this one.
+  const id = (params?.id ?? "").toLowerCase();
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [account, setAccount] = useState<BankAccount | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);

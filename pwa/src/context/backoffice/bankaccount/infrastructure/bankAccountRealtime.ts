@@ -2,20 +2,24 @@
 
 import { realtimeScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { RealtimeTopic } from "@/context/shared/real-time/domain/RealtimeTopic";
 import { useMercureRealtime } from "@/context/shared/real-time/infrastructure/useMercureRealtime";
 
+export type BankAccountTopic = RealtimeTopic<
+  keyof ApiResponseBody<"backoffice_bank_account_realtime_authorize", 200>["data"]
+>;
+
 /**
- * Mercure topic IRIs for back-office bank accounts. MUST stay in lock-step with
- * the API `Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic`.
- * `collectionAll` is the cross-bank global feed (mirrors the Bank collection
- * topic); `collection(bankId)` is scoped to one bank's nested list; `detail` is
+ * The realtime topics of the bank accounts, by the names the authorize route answers them under.
+ * `collectionAll` is the cross-bank feed; `collection(bankId)` is one bank's nested list; `detail` is
  * keyed by the account id.
  */
 export const bankAccountTopics = {
-  collectionAll: "urn:erpify:backoffice:bankaccounts",
-  collection: (bankId: string): string => `urn:erpify:backoffice:bank:${bankId}:accounts`,
-  detail: (accountId: string): string => `urn:erpify:backoffice:bankaccount:${accountId}`,
-} as const;
+  collectionAll: { name: "collection" } satisfies BankAccountTopic,
+  collection: (bankId: string): BankAccountTopic => ({ name: "bankCollection", id: bankId }),
+  detail: (accountId: string): BankAccountTopic => ({ name: "detail", id: accountId }),
+};
 
 /**
  * The bank-account broadcast is PII-minimal by design: it carries only the
@@ -70,7 +74,7 @@ export function parseBankAccountRealtimeEvent(data: unknown): BankAccountRealtim
  * minimal payload parse + handler mapping. Consumers refetch on every event.
  */
 export function useBankAccountRealtime(
-  topics: readonly string[],
+  topics: readonly BankAccountTopic[],
   handlers: BankAccountRealtimeHandlers,
 ): void {
   useMercureRealtime<BankAccountRealtimeEvent>({

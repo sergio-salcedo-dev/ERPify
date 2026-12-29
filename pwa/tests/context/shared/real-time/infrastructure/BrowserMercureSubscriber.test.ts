@@ -18,6 +18,8 @@ const lastSource = (): FakeEventSource | undefined => sources.at(-1);
 
 /** Minimal EventSource stand-in: records itself and exposes its handlers. */
 class FakeEventSource {
+  static readonly CLOSED = 2;
+  readyState = 0;
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
   onopen: ((event: Event) => void) | null = null;
@@ -104,6 +106,30 @@ describe("BrowserMercureSubscriber", () => {
     expect(onError).toHaveBeenCalledTimes(2);
   });
 
+  it("tells a stream the hub refused apart, at once, from one that reconnects", () => {
+    const onError = vi.fn();
+    const onRefused = vi.fn();
+    new BrowserMercureSubscriber().subscribe(["urn:x"], () => {}, { onError, onRefused });
+    const source = lastSource();
+
+    source?.onerror?.(new Event("error"));
+    expect(onRefused).not.toHaveBeenCalled();
+
+    if (source) source.readyState = FakeEventSource.CLOSED;
+    source?.onerror?.(new Event("error"));
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("invokes onReconnect on the first open too when the stream opens after a gap", () => {
+    const onReconnect = vi.fn();
+    new BrowserMercureSubscriber().subscribe(["urn:x"], () => {}, { onReconnect, afterGap: true });
+    expect(onReconnect).not.toHaveBeenCalled();
+
+    lastSource()?.onopen?.(new Event("open"));
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+  });
+
   it("never refreshes when no onError handler is supplied", () => {
     new BrowserMercureSubscriber().subscribe(["urn:x"], () => {});
     expect(() => lastSource()?.onerror?.(new Event("error"))).not.toThrow();
@@ -177,7 +203,7 @@ describe("BrowserMercureSubscriber", () => {
 
       renderHook(() =>
         useMercureRealtime<unknown>({
-          topics: ["urn:erpify:test"],
+          topics: [{ name: "collection" }],
           authorizePath: "/api/v1/test/realtime/authorize",
           parse: () => null,
           onEvent: () => {},

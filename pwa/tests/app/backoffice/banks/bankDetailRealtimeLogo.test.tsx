@@ -17,6 +17,7 @@ const BANK = Bank.fromPrimitives({
   logoImageId: LOGO,
 });
 
+const route = vi.hoisted(() => ({ id: "" }));
 const realtime = vi.hoisted(() => ({ handlers: null as BankRealtimeHandlers | null }));
 
 vi.mock("@/context/shared/access/application/useCan", async () =>
@@ -24,7 +25,7 @@ vi.mock("@/context/shared/access/application/useCan", async () =>
 );
 
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ id: "77777777-7777-4777-8777-777777777777" }),
+  useParams: () => ({ id: route.id }),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
@@ -48,6 +49,7 @@ describe("Bank detail — realtime update and the logo", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     realtime.handlers = null;
+    route.id = BANK.id;
     run.mockResolvedValue(BANK);
   });
 
@@ -98,5 +100,17 @@ describe("Bank detail — realtime update and the logo", () => {
     );
 
     expect(screen.getByTestId("banks-detail__logo__image")).toBeInTheDocument();
+  });
+
+  it("follows the bank whatever the case its id is written in the address", async () => {
+    route.id = "ABCDEF77-7777-4777-8777-777777777777";
+    renderWithIntl(<BankDetailPage />);
+    await screen.findByTestId("banks-detail__name");
+
+    update(Bank.fromPrimitives({ ...BANK, id: route.id.toLowerCase(), name: "Santander Renamed" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("banks-detail__name")).toHaveTextContent("Santander Renamed"),
+    );
   });
 });

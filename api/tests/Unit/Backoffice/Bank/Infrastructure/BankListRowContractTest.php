@@ -12,7 +12,9 @@ use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Infrastructure\Http\BankResourceMapper;
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Realtime\Infrastructure\MercureRealtimePublisher;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Backoffice\Bank\Application\InMemoryBankAccountCounter;
@@ -132,7 +134,12 @@ final class BankListRowContractTest extends TestCase
         $enricher = new BankAccountCountEnricher(
             new InMemoryBankAccountCounter([$event->aggregateId() => self::ACCOUNT_COUNT]),
         );
-        (new RefreshRealtimeOnBankChanged($hub, $enricher, $logos))->onBankCreated($event);
+        (new RefreshRealtimeOnBankChanged(
+            new MercureRealtimePublisher($hub),
+            new RecordingOrganizationScope(),
+            $enricher,
+            $logos,
+        ))->onBankCreated($event);
 
         $this->assertInstanceOf(Update::class, $captured);
         $decoded = \json_decode($captured->getData(), true, 512, JSON_THROW_ON_ERROR);

@@ -19,8 +19,8 @@ Feature: Log in through the session firewall
     """
     Then the response status code should be 204
     And the response should be empty
-    And the header "Set-Cookie" should contain "httponly"
-    And the header "Set-Cookie" should contain "samesite=lax"
+    And the header "Set-Cookie" should match "/^(?!mercure)\w+=\S+;.* httponly; samesite=lax$/mi"
+    And the header "Set-Cookie" should match "/^mercureAuthorization=deleted;/m"
 
   Scenario: A wrong password is rejected with a 401 Problem Details, not a framework error body
     When I send a POST request to "/backoffice/login" with body:

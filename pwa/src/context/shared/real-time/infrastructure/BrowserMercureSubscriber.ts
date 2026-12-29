@@ -63,20 +63,26 @@ export class BrowserMercureSubscriber implements MercureSubscriber {
     };
 
     const onError = options?.onError;
-    if (onError) {
+    const onRefused = options?.onRefused;
+    if (onError || onRefused) {
       // EventSource auto-reconnects on error. If the subscriber cookie's JWT has
       // expired (long-lived tab), every reconnect is rejected by the hub and
       // updates stop silently. Refresh authorization (debounced) so the imminent
       // retry carries a valid cookie; for a transient blip the cookie is still
-      // valid and this is a harmless no-op.
+      // valid and this is a harmless no-op. An answer other than a stream closes
+      // the source instead: no retry follows it, so it is told apart and at once.
       let lastReauthorizeAt = 0;
       source.onerror = (): void => {
+        if (source.readyState === EventSource.CLOSED) {
+          onRefused?.();
+          return;
+        }
         const now = Date.now();
         if (now - lastReauthorizeAt < REAUTHORIZE_DEBOUNCE_MS) {
           return;
         }
         lastReauthorizeAt = now;
-        onError();
+        onError?.();
       };
     }
 
@@ -84,9 +90,9 @@ export class BrowserMercureSubscriber implements MercureSubscriber {
     if (onReconnect) {
       // EventSource fires `onopen` on every successful (re)connection. The first
       // open is the initial subscribe — the caller already holds current data, so
-      // skip it; a later open means the stream dropped and recovered, and updates
+      // skip it unless it says otherwise; a later open means the stream dropped and recovered, and updates
       // published during the gap were missed, so let the caller reconcile.
-      let opened = false;
+      let opened = options?.afterGap ?? false;
       source.onopen = (): void => {
         if (opened) {
           onReconnect();

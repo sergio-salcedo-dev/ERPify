@@ -15,9 +15,9 @@ use Symfony\Component\Mercure\HubRegistry;
 /**
  * The subscriber cookie the realtime authorize endpoints mint lives as long as `default_cookie_lifetime` in
  * `config/packages/mercure.yaml` says, and that value is the whole bound on how long a revoked or suspended
- * holder can open a NEW stream: the hub checks `exp` only when a subscription connects. Unset, the bundle
+ * holder goes on receiving: the hub asks nobody, and closes a stream when its token expires. Unset, the bundle
  * falls back to the session cookie lifetime (0 here) and issues a session cookie whose JWT lives an hour, with
- * every other gate green. The authorize controllers' unit tests build their own `Authorization`, so only the
+ * every other gate green. Unit tests build their own `Authorization`, so only the
  * container-built one can notice the setting going.
  *
  * Read through the `Authorization` the container builds, for a request on the hub's own public host so the

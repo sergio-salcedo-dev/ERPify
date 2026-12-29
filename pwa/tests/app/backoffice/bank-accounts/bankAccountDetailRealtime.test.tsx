@@ -28,7 +28,8 @@ const ACCOUNT = BankAccount.fromPrimitives({
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", async () =>
-  (await import("./_mocks")).routerMock({ push }, { id: ACCOUNT_ID }),
+  // An address may be typed in any case; the events and the account name the id in lower case.
+  (await import("./_mocks")).routerMock({ push }, { id: ACCOUNT_ID.toUpperCase() }),
 );
 
 const run = vi.hoisted(() => vi.fn());

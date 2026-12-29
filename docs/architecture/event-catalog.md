@@ -211,9 +211,13 @@ Unlike `erpify.backoffice.bank.deleted` (empty payload), `erpify.backoffice.bank
 ## Realtime wire contract (Mercure)
 
 A **separate contract** from the stored payload: a per-aggregate reactor publishes a thin refetch
-signal to the hub, always **private** (`private = true`). The PWA reconciles by refetching through the
+signal to the hub through `RealtimePublisher`, always **private** and for the one organization the event names. The PWA reconciles by refetching through the
 authenticable read — it never renders state from the wire message. Delivery is at-least-once; clients
 reconcile by `id`, so a re-applied update or delete is a no-op.
+
+Every topic below is written after `urn:erpify:org:<organizationId>:`
+([`RealtimeTopic`](../../api/src/Shared/Realtime/Domain/RealtimeTopic.php)). An authorize route answers its topics, by name, and the
+cookie it sets names those of every feed the caller may read.
 
 ### Bank
 
@@ -225,16 +229,16 @@ time via `BankAccountCountEnricher::countFor()`, and `logoImageId`, resolved at 
 
 Topics ([`MercureBankTopic`](../../api/src/Backoffice/Bank/Domain/MercureBankTopic.php)):
 
-- `COLLECTION` = `urn:erpify:backoffice:banks` — list-level changes.
-- `forBank(id)` = `urn:erpify:backoffice:bank:<id>` — a single bank's detail.
-- `DETAIL_TEMPLATE` = `urn:erpify:backoffice:bank:{id}` (RFC 6570) — subscriber authorization only
+- `collection()` = `backoffice:banks` — list-level changes.
+- `forBank(id)` = `backoffice:bank:<id>` — a single bank's detail.
+- `detail()` = `backoffice:bank:{id}` (RFC 6570) — subscriber authorization only
   ([`BankRealtimeAuthorizeController`](../../api/src/Backoffice/Bank/Infrastructure/Controller/BankRealtimeAuthorizeController.php)).
 
 | Triggering event | Topics | Message |
 |------------------|--------|---------|
-| created | `COLLECTION` | `{ "type": "bank.created", "bank": { id, name, shortName, createdAt, updatedAt, accountCount, logoImageId } }` |
-| updated | `COLLECTION`, `forBank(id)` | `{ "type": "bank.updated", "bank": { …same fields… } }` |
-| deleted | `COLLECTION`, `forBank(id)` | `{ "type": "bank.deleted", "id": "<bankId>" }` |
+| created | `collection()` | `{ "type": "bank.created", "bank": { id, name, shortName, createdAt, updatedAt, accountCount, logoImageId } }` |
+| updated | `collection()`, `forBank(id)` | `{ "type": "bank.updated", "bank": { …same fields… } }` |
+| deleted | `collection()`, `forBank(id)` | `{ "type": "bank.deleted", "id": "<bankId>" }` |
 
 ### BankAccount
 
@@ -248,11 +252,11 @@ descriptive edit signal the same "refetch").
 
 Topics ([`MercureBankAccountTopic`](../../api/src/Backoffice/BankAccount/Domain/MercureBankAccountTopic.php)):
 
-- `COLLECTION` = `urn:erpify:backoffice:bankaccounts` — global list-level changes across every bank's
+- `collection()` = `backoffice:bankaccounts` — global list-level changes across every bank's
   accounts; consumed by the standalone accounts list.
-- `COLLECTION_TEMPLATE` = `urn:erpify:backoffice:bank:{bankId}:accounts` (RFC 6570); `forBank(bankId)`
+- `bankCollection()` = `backoffice:bank:{bankId}:accounts` (RFC 6570); `forBank(bankId)`
   is the concrete per-bank accounts collection — consumed by a bank's nested accounts list.
-- `DETAIL_TEMPLATE` = `urn:erpify:backoffice:bankaccount:{id}` (RFC 6570); `forAccount(id)` is the
+- `detail()` = `backoffice:bankaccount:{id}` (RFC 6570); `forAccount(id)` is the
   concrete per-account topic — consumed by the standalone detail page.
 - Subscriber authorization
   ([`BankAccountRealtimeAuthorizeController`](../../api/src/Backoffice/BankAccount/Infrastructure/Controller/BankAccountRealtimeAuthorizeController.php))
@@ -260,9 +264,9 @@ Topics ([`MercureBankAccountTopic`](../../api/src/Backoffice/BankAccount/Domain/
 
 | Triggering event | Topics | Message |
 |------------------|--------|---------|
-| created | `COLLECTION`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.created", "id": "<accountId>", "bankId": "<bankId>" }` |
-| updated · status_changed | `COLLECTION`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.updated", "id": "<accountId>", "bankId": "<bankId>" }` |
-| deleted | `COLLECTION`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.deleted", "id": "<accountId>", "bankId": "<bankId>" }` |
+| created | `collection()`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.created", "id": "<accountId>", "bankId": "<bankId>" }` |
+| updated · status_changed | `collection()`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.updated", "id": "<accountId>", "bankId": "<bankId>" }` |
+| deleted | `collection()`, `forBank(bankId)`, `forAccount(id)` | `{ "type": "bank_account.deleted", "id": "<accountId>", "bankId": "<bankId>" }` |
 
 ## Non-domain signals
 
