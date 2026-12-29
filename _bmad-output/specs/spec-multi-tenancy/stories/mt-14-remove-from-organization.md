@@ -32,9 +32,13 @@ Of the director under the owner's delegation, 2026-12-29, except where it says t
 5. Every pass takes the organization it reaches. An organization's evidence counts its own rows; an operator's counts all.
 6. The re-sweep may be of one organization (`identity_erasure_resweep.organization_id`).
 7. A second control finds living people an organization names and does not have; `identity:membership:remove` repairs them, and
-   does the removals that are too large for a request.
+   does the removals that are too large for a request. It reads both axes of the trail and the overdue re-sweeps, and not the event
+   log.
 8. Realtime ends with the sessions; a stream already open lasts 15 minutes at most, as after a suspension.
-9. Export places are already one count for each organization (`DbalAuditTimelineSnapshots`, mt-9), so nothing was needed.
+9. `api/.audit-resource-types` is untouched: a removal files its entry with no resource, and no other entry of it uses a kind of
+   resource that was not classified already. The rows it renames are those of the person kinds, which that registry gives it.
+10. A re-sweep holds the person only when it found something to rewrite, 5 s at most for the lock.
+11. Export places are already one count for each organization (`DbalAuditTimelineSnapshots`, mt-9), so nothing was needed.
 
 **The dialog says the rule and not the case**: "If they work in no other organization, their account is erased and cannot be
 recovered." The answer is 204 with no body in both.
@@ -61,7 +65,7 @@ Measured on the real use case, among 400,000 audit rows and 300,000 events of ot
 | 50,000 and 50,000 | 10.9 s | 12.4 s |
 | 200,000 and 100,000 | 21.0 s | 30.2 s |
 
-From a request: 5 s of waiting for a lock and 10 s for each statement. Then 503 `removal-timed-out`, which says that nothing was
+From a request: 5 s of waiting for a lock, 10 s for a statement and 20 s for the whole act. Then 503 `removal-timed-out`, which says that nothing was
 changed, to try again, and to ask the operator if it repeats. The command has no limit.
 
 ## Acceptance and what goes red without it
@@ -73,6 +77,12 @@ changed, to try again, and to ask the operator if it repeats. The command has no
 | no organization left: the account's erasure, once, in the act | `whoIsLeftInNoOrganizationLosesTheAccountInTheSameAct` |
 | a failure half way leaves nothing done | `aRemovalThatRunsOutOfTimeChangesNothingAndSaysWhatToDo` |
 | the answer does not say which it was | `theAnswerIsTheSameWhetherOrNotTheAccountWent` |
+| a failure after the writes undoes them, in both ends | `RemoveFromOrganizationFunctionalTest`, four cases |
+| the whole act has its time, however many statements it is | `aRemovalWhoseStatementsAddUpToMoreThanItHasChangesNothing`, `DbalTimeBoundTransactionTest` |
+| rows of another organization are not held | `theirRowsOfAnotherOrganizationAreNotHeld` |
+| an organization that holds nothing of the person is told so, and nothing is recorded | `theCommandRefusesAPersonTheOrganizationHoldsNothingOf` |
+| a re-sweep that finds nothing waits for nobody; one that finds rows spares who is admitted back | `aSweepThatFindsNothingWaitsForNobody`, `whoIsAdmittedBackWhileTheirRowsAreSweptKeepsThem` |
+| the screen does not say that it failed when it does not know | `irreversibleUserActs.test.tsx` |
 | somebody of another organization is an absent one | `nobodyOfThisOrganizationIsAnAbsentOne`, `TenantIsolationHarnessTest` over `backoffice_user_remove` |
 | an administrator here is refused, one of elsewhere is not | `anAdministratorHereIsRefusedAndOneOfAnotherOrganizationIsNot` |
 | concurrency: removals, grant, sign-in, switch, erasure, promotion | `RemovalRacesFunctionalTest`, two processes; two administrators against each other in `AdministratorsOfTwoOrganizationsRaceFunctionalTest` |
@@ -103,4 +113,5 @@ erasure's own specification, whose control now shares its body with this one.
 
 ## Where the review layers ran
 
-Pending: the three layers and the adversarial pass.
+On pull request #1489, over `ac38dc40`: the Blind Hunter, the Edge Case Hunter, the Acceptance Auditor and the adversarial pass.
+None found a GRAVE. What they found is applied on the same pull request.

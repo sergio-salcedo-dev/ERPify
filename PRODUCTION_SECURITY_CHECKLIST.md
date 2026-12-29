@@ -1251,8 +1251,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       itself leaves an outcome nobody can know from the caller; the command's message points at `--dry-run` (zero rows
       for the original id means it committed). A job that treated exit code 3 specially no longer sees it, which fails
       toward the safe reading.
-- [ ] **A GDPR erasure CLI never answers its own confirmation.** All three (`identity:gdpr:erase-subject`,
-      `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`) call `SymfonyStyle::confirm()`, whose default a
+- [ ] **A GDPR erasure CLI never answers its own confirmation.** All of them (`identity:gdpr:erase-subject`,
+      `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`, `identity:membership:remove`) call `SymfonyStyle::confirm()`, whose default a
       run that cannot be asked would otherwise take for an operator's answer — reporting `0` for an erasure
       it never performed, which a compliance job reading `$?` cannot distinguish from a completed one. Three
       guards, in the same order in each: refuse before asking when the run cannot be asked; re-read
@@ -1771,7 +1771,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset` and `organization:administrator:create`. Closed by
+      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:remove` and
+      `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
       ahead of the handler-scoped `PsrLogMessageProcessor` that interpolates `{command}` into the message.
@@ -2524,7 +2525,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       identity row and the picture together, the application serves both as soon as the writers start, and the
       erasure ledger does not cover it, because it records Documents erasures only. Re-running
       `identity:gdpr:erase-subject` deletes both again (exercised in a rehearsal), but it depends on the off-host
-      operator log and on a person, as the keystore item below says for the row; **(c)** a user who removed or
+      operator log and on a person, as the keystore item below says for the row. A **removal from one organization** comes
+      undone the same way: the person is a member again, with their role and sessions there, and that organization's rows name
+      them. `identity:membership:remove <id> --organization=<id> --force` does it again, if the off-host log kept both ids:
+      the command prints neither, and a removal made from the screen is written there by nobody; **(c)** a user who removed or
       replaced their OWN avatar after the backup, and kept the account, gets the old picture back on a restore.
       Nothing detects it and no procedure repairs it: no off-host log holds an entry, the `USER_AVATAR_REMOVED`
       row is rolled back with everything else, and re-running the erasure would delete the account. The restore's
@@ -3869,14 +3873,23 @@ mitigated state. Accepting one means recording who accepted it and against which
       another organization, and not to which. The size of the pause can tell it too: ending an account takes more statements.
       **Nobody can remove themselves**, so an administrator who wants to leave asks another one. The refusal is the
       director's, under the owner's delegation, and pending the owner.
-      **A removal can hold the organization's row for as long as it lasts**, 5 s of waiting and 10 s for each statement at
-      most from a request, and without limit from the operator's command. Changes of role, suspensions and other removals in
-      that organization wait for it meanwhile; sign-ins and everything else do not.
+      **A removal can hold the organization's row for as long as it lasts**, 20 s at most from a request and without limit
+      from the operator's command. Changes of role, suspensions, invitations of an administrator and other removals in that
+      organization wait for it meanwhile.
+      **It holds the person's own row too**, so their sign-in anywhere waits for it, and so does what another organization
+      does to them; that wait can tell the other one that something is happening to a person both have. An audit row that
+      gives up waiting for the person after 2 s is lost, as beside an erasure. A re-sweep holds the row only when it found
+      something to rewrite, and waits for it 5 s at most.
+      **How long it takes depends on the rows of other organizations.** The event log has no index by person, so the pass
+      reads the events of the whole log that can name them. Together with which end it was, the duration tells the
+      administrator something of what the person has elsewhere.
+      **The control by organization does not read the event log**, in which an id does not say that it is a person's: an
+      organization's event that still names somebody who left it, written after the last re-sweep, is found by nothing.
       **Realtime updates can arrive for 15 minutes** to a browser that kept its cookie on purpose, as after a suspension.
       **What reopens it:** a new table that names a person and an organization without an `OrganizationPersonReferenceSource`,
-      which the control by organization would not look at.
+      which the control by organization would not look at. No gate asks for one.
       **Accepted by:** nobody yet. That an organization erases only its own data, and that the account goes when none is
-      left, is the owner's decision (2026-12-29); the rest is stated by the change that found it.
+      left, is the owner's decision (2026-12-28); the rest is stated by the change that found it.
 
 ## 8. Deploy & verify
 

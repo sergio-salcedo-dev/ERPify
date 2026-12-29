@@ -675,7 +675,11 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      command needs and a restore may no longer be able to tell you), and after a restore re-run
      `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
      `bank-account:gdpr:erase-subject <id> --organization=<organization id>` / `audit:gdpr:erase` where they apply) for
-     every subject in it, **with `--force` when nobody is there to answer**. **An entry whose command exits non-zero is not
+     every subject in it, **with `--force` when nobody is there to answer**. **A removal from one organization comes undone
+     too**, and gives the person their access back: log it as well, the person's id **and the organization's**, the ones made
+     from the screen included, and after a restore run
+     `identity:membership:remove <id> --organization=<organization id> --force` for each. There, 2 means that organization
+     holds nothing of the person, or that they administer it in the backup: take the role from them first. **An entry whose command exits non-zero is not
      done**: keep it open and read what it says. For a bank account, 2 means the id is not of an account that organization
      held: check the entry's organization first, and only once it is right does 2 mean the account was opened after the
      backup and is not in it, which leaves nothing to erase; 1 means the erasure failed, or there is a live key

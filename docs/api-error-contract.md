@@ -438,7 +438,7 @@ person works elsewhere. No marker is added.
 | **404 `user-not-found`** | Nobody of this organization: the same answer for an id nobody has and for a person of another one. |
 | **409 `administrator-removal-requires-demotion`** | The person administers this organization, suspended or not ([`AdministratorRemovalRequiresDemotion`](../api/src/Iam/Identity/Domain/Exception/AdministratorRemovalRequiresDemotion.php)). Taking the role away is a change of roles, which is refused for the last administrator. That they administer another organization is neither an obstacle nor said. |
 | **403 `administration-no-longer-held`** | The caller no longer administers the organization when it is decided. |
-| **503 `removal-timed-out`** | It waited 5 s for a lock, or one statement took 10 s ([`RemovalTimedOut`](../api/src/Iam/Identity/Domain/Exception/RemovalTimedOut.php), a `ServiceUnavailable` with no context). **Nothing was changed.** Its title says so and what is left: send it again, or have the operator run `identity:membership:remove`, which has no such limit. |
+| **503 `removal-timed-out`** | It waited 5 s for a lock, one statement took 10 s, or the whole act 20 s ([`RemovalTimedOut`](../api/src/Iam/Identity/Domain/Exception/RemovalTimedOut.php), a `ServiceUnavailable` with no context). **Nothing was changed.** Its title says so and what is left: send it again, or have the operator run `identity:membership:remove`, which has no such limit. |
 
 ### Changing organization, and a page of the organization left behind
 

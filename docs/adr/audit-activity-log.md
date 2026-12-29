@@ -810,7 +810,7 @@ escribió la fila.
   dueño de su borrado (el re-barrido) en `api/.person-reference-policy`, y su fuente detectiva sólo lista las
   filas que superan dos ventanas: una fila en ventana es el instrumento del propio borrado, y listarla daría una
   falsa divergencia por cada borrado.
-- **Un segundo borrado del mismo id reinicia la ventana** (`ON CONFLICT (subject_id) DO UPDATE`) en vez de fallar
+- **Un segundo borrado del mismo id reinicia la ventana** (`ON CONFLICT (subject_id, organization_id) DO UPDATE`) en vez de fallar
   sobre el índice único: una identidad recreada con un id fijo —fixtures, seeds— y borrada otra vez dentro de la
   hora tumbaba el borrado con el id del sujeto en la línea `DETAIL` del driver, es decir, en la respuesta y en el log.
 - **Programado, nunca encolado.** El mensaje no lleva payload; un id de persona en un transporte es lo que
@@ -820,9 +820,10 @@ escribió la fila.
   scheduled with it, and swept in its rows alone, inside `OrganizationScope::within()`, so the entry is that
   organization's. The key is `(subject_id, organization_id)`, `NULLS NOT DISTINCT`: an erased account and each organization
   left have a window of their own. It is forgotten without sweeping when the person is a member there again, or was invited
-  again, asked holding their rows. Discarded: one row for each person, where the second act would overwrite the reach of the
-  first. A row of one organization that outlives its window is not listed by the detective source, whose question is
-  whether the account exists; the tick that failed to sweep it fails loudly each time.
+  again. The first run of a tick holds nobody; one that finds rows is undone and done again holding the person, 5 s at most for
+  the lock, because signing in anywhere waits for that row and nearly every tick finds nothing. Discarded: one row for each person, where the second act would overwrite the reach of the
+  first. One that outlives two windows is reported by the control of each organization, by its age, whether or not the
+  account exists. Discarded: the source of the first control, which only lists people who are gone.
 
 **Lo que no cubre:** una fila confirmada más de una hora después del borrado —la hora cuenta desde que la fila
 pendiente se construye dentro de la transacción del borrado, no desde su commit—. Ni Caddy, ni Postgres ni

@@ -565,7 +565,7 @@ organization, and is loaded again on its first write for anybody else.
 ### The release that removes somebody from one organization
 
 `Version20261229170533` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
-subject and the organization. The table holds the erasures of the last hour, so it takes no time.
+subject and the organization. The table holds the erasures being swept, those of the last hour, so it takes no time.
 
 **Deploying.** Stop the workers of the previous image first; the usual deploys do. One that runs over the migrated table reads
 the re-sweep of somebody who left an organization as one of an erased account, finds the person alive and forgets it. An
@@ -580,8 +580,10 @@ ENV=prod make docker.workers.stop
 ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170533" --down --no-interaction'
 ```
 
-It refuses while somebody who left an organization is still being swept, an hour at most: start the workers of this release,
-wait and ask again. It goes before the one of `Version20261229130000`.
+It refuses while somebody who left an organization is still being swept: until the first tick that works after their hour is
+over. Start the workers of this release, wait and ask again. A sweep that fails on every tick never ends, and then `down()`
+refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
+scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of `Version20261229130000`.
 
 ### The release that waits for a late commit
 
