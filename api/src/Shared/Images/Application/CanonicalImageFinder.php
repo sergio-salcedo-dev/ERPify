@@ -14,6 +14,7 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageBytesNotFound;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Read use case (naming category: a lookup by identity is a `Finder`): an {@see ImageId} in, the verified
@@ -25,10 +26,11 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
  *
  * **The order of the four steps is the contract, not an implementation detail.**
  *
- * 1. `findById()` first. `null` is a CONFIRMED absence — a database failure raises — so the 404 it produces
- *    is a statement rather than a guess. It also means an identifier this deployment never stored never
- *    reaches storage at all, which is the measured correction behind the read path's log-volume decision:
- *    the failure signals below need an orphaned row or a broken deployment, not an invented identifier.
+ * 1. The row first, of the organization in context. `null` is a CONFIRMED absence — a database failure
+ *    raises — so the 404 it produces is a statement rather than a guess. It also means an identifier this
+ *    deployment never stored never reaches storage at all, which is the measured correction behind the
+ *    read path's log-volume decision: the failure signals below need an orphaned row or a broken
+ *    deployment, not an invented identifier.
  * 2. The serving budget, checked against the size the ROW declares, BEFORE any byte is read. The port
  *    returns the whole object as one string, so an object larger than the process can hold exhausts memory —
  *    and memory exhaustion is a fatal error, not a `Throwable`, so the RFC 9457 pipeline never runs and the
@@ -43,6 +45,8 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorageUnavailable;
  * does not travel and is not reused. The conclusion survives on its own terms: both operands are the
  * server's — one read from our row, one derived from our own bytes — and the caller supplies neither and
  * cannot influence either, so there is no secret for a timing difference to leak.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two ways to an image, the store and the port that says for whom
  */
 final readonly class CanonicalImageFinder
 {
@@ -50,6 +54,7 @@ final readonly class CanonicalImageFinder
         private ImageRepository $images,
         private ImageStorage $storage,
         private ReadFailureReporter $reporter,
+        private TenantContext $tenant,
         private int $maxServedBytes,
     ) {
     }
@@ -64,16 +69,31 @@ final readonly class CanonicalImageFinder
      */
     public function find(ImageId $id): CanonicalImageBytes
     {
-        $image = $this->images->findById($id);
+        $image = $this->images->find($this->tenant->organizationId(), $id);
 
+        // An image of another organization, and a person's, are absent to `find()` and answer the same way.
         // A dependent image is its origin's data — a page of a contract is evidence, not a logo — so the route that
-        // serves fungible images to any session never serves one, and answers as for an absent image so it confirms
+        // serves fungible images by their id never serves one, and answers as for an absent image so it confirms
         // nothing. Its owner decides who reads it, through a route of its own (ADR D8).
         if (!$image instanceof Image || $image->isDependent()) {
             throw ImageNotAvailable::forRequestedImage();
         }
 
         return $this->verifiedBytesOf($image);
+    }
+
+    /**
+     * The image of nobody that has this id, for the context that holds it on a person's row: the one door to a person's
+     * image. The id is the one that row carries, never one a request sent, and that context has already decided who may
+     * see the person. Steps 2 to 4 above apply unchanged.
+     *
+     * @throws ImageNotAvailable           the row is absent or an organization's, or its bytes demonstrably are absent
+     * @throws ImageTemporarilyUnavailable the substrate failed in a retryable way
+     * @throws UnservableImage             the object is too large to serve, or fails its own digest
+     */
+    public function findOfNobody(ImageId $id): CanonicalImageBytes
+    {
+        return $this->verifiedBytesOf($this->images->findOfNobody($id) ?? throw ImageNotAvailable::forRequestedImage());
     }
 
     /**
@@ -90,7 +110,7 @@ final readonly class CanonicalImageFinder
      */
     public function findDerivative(DerivativeOrigin $origin, int $part): ?CanonicalImageBytes
     {
-        $image = $this->images->findByOriginPart($origin, $part);
+        $image = $this->images->findByOriginPart($this->tenant->organizationId(), $origin, $part);
 
         return $image instanceof Image ? $this->verifiedBytesOf($image) : null;
     }

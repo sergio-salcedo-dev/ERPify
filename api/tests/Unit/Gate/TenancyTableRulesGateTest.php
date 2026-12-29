@@ -129,6 +129,23 @@ final class TenancyTableRulesGateTest extends TestCase
             'tenant-owned :: read by proven key id: a reason', $scoped, 'by [id], and its policies say []',
         ];
         yield 'a read arm without a reason' => ['tenant-owned :: read by proven key id', $scoped, 'unknown clause'];
+
+        $declared = 'tenant-owned :: with rows of nobody, shown by proven key id: a reason';
+        $nullable = ['organization_id' => ['type' => 'uuid', 'nullable' => true]];
+        $unowned = new TenancyTableFacts($nullable, true, true, [], true, false, false, [], 'id');
+
+        yield 'declared rows of nobody' => [$declared, $unowned, null];
+        yield 'rows of nobody shown by another column' => [
+            \str_replace('key id', 'key user_id', $declared), $unowned, 'by [user_id], and its policies say [id]',
+        ];
+        yield 'rows of nobody in a column that takes none' => [
+            $declared,
+            new TenancyTableFacts(self::SCOPED, true, true, [], true, false, false, [], 'id'),
+            'no `organization_id uuid` that may be null',
+        ];
+        yield 'rows of nobody without a reason' => [
+            'tenant-owned :: with rows of nobody, shown by proven key id', $scoped, 'unknown clause',
+        ];
         yield 'a table whose policy is owed' => [
             'tenant-owned :: no policy until mt-8: a reason',
             $open,
@@ -206,6 +223,23 @@ final class TenancyTableRulesGateTest extends TestCase
             'tenant-owned', new TenancyTableFacts(self::SCOPED, true, true, [], true, false, true),
             'no forced row-level security policy on the organization',
         ];
+    }
+
+    /** The two facts such a table has, each said while the line says neither. */
+    #[Test]
+    public function rowsOfNobodyThatNoLineDeclaresAreReported(): void
+    {
+        [$table, $declaration] = TenancyRegistry::parse('thing => tenant-owned');
+        $column = ['organization_id' => ['type' => 'uuid', 'nullable' => true]];
+        $facts = new TenancyTableFacts($column, true, true, [], true, false, false, [], 'id');
+
+        $this->assertSame(
+            [
+                'thing: the line says a proven key shows its rows of nobody by [], and its policies say [id].',
+                'thing: no `organization_id uuid NOT NULL`.',
+            ],
+            TenancyTableRules::violations([$table => $declaration], ['thing' => $facts]),
+        );
     }
 
     #[Test]

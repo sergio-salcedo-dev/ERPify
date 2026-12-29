@@ -17,11 +17,10 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * `GET /api/v1/images/{imageId}` — the canonical bytes of an image, addressed by identity alone.
  *
- * **The route grants no ownership and decides no semantic authorization.** Any authenticated caller may read
- * any fungible image, because the module holds no owner and cannot tell a company logo from a person's
- * avatar. Authentication is the whole frontier only for a consumer whose own policy says so: each consumer
- * records it as a `D1:<name>` paragraph of `docs/adr/image-read-route-contract.md`, and one whose images
- * need more reads them through a route of its own.
+ * **The route decides no semantic authorization.** Any member of an organization may read any fungible image of
+ * that organization, and of no other. Whether that is enough is each consumer's own policy: it is recorded as a
+ * `D1:<name>` paragraph of `docs/adr/image-read-route-contract.md`, and a consumer whose images need more, or
+ * belong to no organization, as a person's avatar does, reads them through a route of its own.
  *
  * **The route name is load-bearing.** Generic activity auditing is opt-OUT: `AuditPolicy` records every
  * successful `GET` under `/api/` unless the route name matches one of its five non-business shapes, and
@@ -41,8 +40,10 @@ use Symfony\Component\Routing\Attribute\Route;
  * router answer 404 for a malformed identifier, conflating "you asked wrongly" with "there is nothing
  * there". It reaches the controller and `ImageId::fromString()` answers 400 `invalid-uuid`.
  *
- * **No `#[IsGranted]`.** The firewall's `^/api` catch-all is the whole boundary of this slice; there is no
- * relation yet to vote on, so a voter here would be a permission invented ahead of the thing it governs.
+ * **No `#[IsGranted]`.** The firewall and the organization in context are the whole boundary: the finder names
+ * that organization, so an image of another one, or a person's, is as absent as an id nobody minted. Within an
+ * organization there is no relation to vote on, so a voter here would be a permission invented ahead of the thing it
+ * governs.
  *
  * What this slice does not implement, said rather than left to be discovered: `Range` is ignored and no
  * `Accept-Ranges` is advertised, because announcing a capability that is not there is worse than silence;

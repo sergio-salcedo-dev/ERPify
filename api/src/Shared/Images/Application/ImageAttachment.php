@@ -67,7 +67,7 @@ final readonly class ImageAttachment
         string $bytes,
         ?string $declaredMediaType = null,
     ): ImageId {
-        $image = $this->uploadImage->upload($bytes, $declaredMediaType);
+        $image = $this->uploadImage->upload($holder->organizationOfItsImages(), $bytes, $declaredMediaType);
         $newId = $image->id();
 
         try {

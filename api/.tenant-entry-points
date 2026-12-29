@@ -80,7 +80,7 @@ Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged => tenant
 Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged => tenant-bound :: stamp :: unscoped until mt-10
 Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentHandler => platform :: a wake-up hint naming a document; the row it leases carries the obligation
 Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent => platform :: folds the log, whose rows carry their organization
-Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested => platform :: releases the one image the message names
+Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested => platform :: releases the one image the message names, whoever's it is, and refuses one of another organization than the message names
 
 # —— schedules: each handler and the message that ticks it ——
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReapUploadIntentsHandler => platform :: expired uploads of every organization
@@ -101,7 +101,7 @@ Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReleaseErasedDeri
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReleaseErasedDerivativesMessage => platform :: bytes of erased documents
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\DeleteErasedObjectsHandler => platform :: bytes of erased documents
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\DeleteErasedObjectsMessage => platform :: bytes of erased documents
-Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepOrphanDerivativesHandler => platform :: derivatives no row names
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepOrphanDerivativesHandler => platform :: derivatives no document row accounts for, each released for the organization its image names
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepOrphanDerivativesMessage => platform :: derivatives no row names
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\CompleteInterruptedErasuresHandler => platform :: erasures a crash left halfway
 Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\CompleteInterruptedErasuresMessage => platform :: erasures a crash left halfway

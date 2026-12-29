@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Images;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Application\ImageAttachment;
@@ -15,10 +14,12 @@ use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\FailingAfterWorkTransactionManager;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ProbeHolder;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ProbingTransactionManager;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\LostAcknowledgementTransactionManager;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\OwnerNotFound;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
@@ -45,6 +46,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(ImageAttachment::class)]
 final class ImageAttachmentFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $outside;
@@ -58,11 +61,12 @@ final class ImageAttachmentFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         // A second connection: only COMMITTED rows are visible from it.
-        $this->outside = DriverManager::getConnection($entityManager->getConnection()->getParams());
+        $this->outside = OwnerConnection::openBeside($entityManager->getConnection());
         $this->root = \sys_get_temp_dir() . '/erpify-image-attachment-' . \bin2hex(\random_bytes(6));
         \mkdir($this->root, 0o755, true);
 
@@ -295,7 +299,7 @@ final class ImageAttachmentFunctionalTest extends KernelTestCase
             new UploadImage(
                 $this->processor(),
                 LocalImageStorages::rootedAt($this->root),
-                new DoctrineImageRepository($this->entityManager),
+                new DoctrineImageRepository($this->entityManager, $this->rowSecurity()),
                 $transactions,
             ),
             $transactions,

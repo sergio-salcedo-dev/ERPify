@@ -6,7 +6,7 @@
 # and the queues are raw-DBAL tables no metadata walk returns.
 #
 # Format, one per line:
-#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: read by proven key <column>[, <column>]: <reason>] [:: no policy until mt-<n>: <reason>]
+#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: read by proven key <column>[, <column>]: <reason>] [:: with rows of nobody, shown by proven key <column>: <reason>] [:: no policy until mt-<n>: <reason>]
 #   <table> => identity [:: <note>]
 #   <table> => shared-log :: <column> nullable | <how its rows reach an organization>
 #   <table> => platform :: <reason>
@@ -21,6 +21,9 @@
 #                 A `read by proven key` clause is the only other policy such a table may have: it shows the rows
 #                 whose named columns equal the id the caller has proven, and it is `FOR SELECT`, so it neither
 #                 writes, deletes nor locks any. The gate compares the clause with the policy's own expression.
+#                 A `with rows of nobody, shown by proven key <column>` clause makes the column nullable: such a row
+#                 belongs to no organization and is absent to every one. Only a connection that acts for nobody writes
+#                 it, and only a read that has proven that column shows it; an organization's row is never shown so.
 #   identity      the row belongs to a person, who may be a member of several organizations. It reaches an
 #                 organization only through `membership`.
 #   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked,
@@ -62,9 +65,7 @@ document                        => tenant-owned :: global-unique uniq_document_s
 document_series                 => tenant-owned
 document_custody                => tenant-owned :: global-unique uniq_document_custody_document_seq: led by a document, which has one organization
 upload_intent                   => tenant-owned :: global-unique uniq_upload_intent_scope_id: the scope names one key of the installation's keystore, and this application generates it
-# Whose row an avatar is stays undecided until that story: it belongs to a person, who may work in several
-# organizations. A bank's logo belongs to the bank's.
-image                           => tenant-owned :: unscoped until mt-7
+image                           => tenant-owned :: with rows of nobody, shown by proven key id: a person's avatar, because a person may work in several organizations and has one face
 iam_invitation                  => tenant-owned :: read by proven key id, invited_user_id: the link of a mail names the invitation before anybody is in context, and an erasure finds every organization that invited the person
 iam_session                     => tenant-owned :: read by proven key id, user_id: a request is admitted by its session before its organization is known, and signing out everywhere reaches every organization the person is signed in to
 membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed :: read by proven key user_id: a sign-in reads it to learn which organization it is for

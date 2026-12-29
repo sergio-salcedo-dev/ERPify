@@ -47,13 +47,20 @@ final readonly class UploadImage
      * The identifier reaches the caller only through the returned aggregate, and only after the row has
      * committed. The claim is about the RETURN VALUE, not about the universe: the id exists in memory
      * before that, and may exist in a log or an exception message.
+     *
+     * @param string|null $organizationId whose image it is; null when it is a person's, which no organization owns
      */
-    public function upload(#[SensitiveParameter] string $bytes, ?string $declaredMediaType = null): Image
-    {
+    public function upload(
+        ?string $organizationId,
+        #[SensitiveParameter]
+        string $bytes,
+        ?string $declaredMediaType = null,
+    ): Image {
         $canonicalImage = $this->imageProcessor->process($bytes, $declaredMediaType);
 
         $image = new Image(
             ImageId::generate(),
+            $organizationId,
             $canonicalImage->digest,
             $canonicalImage->mediaType,
             $canonicalImage->width,

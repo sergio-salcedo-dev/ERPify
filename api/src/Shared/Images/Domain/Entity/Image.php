@@ -10,15 +10,16 @@ use Doctrine\ORM\Mapping as ORM;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 
 /**
  * An image and its canonical representation — dimensions, media type, digest of the canonical
  * bytes — and, for a dependent image, the {@see DerivativeOrigin} it derives from and dies with (ADR
- * D5, D8); an image without one is fungible. Carries no bytes, no owner, no filename, no URL and no
- * conservation-contract classification (D3: there is no method, command or endpoint anywhere that could reclassify one
- * from fungible to evidence — the only supported path for treating the same content as evidence is
- * re-uploading it as a new resource of a future `Documents` context).
+ * D5, D8); an image without one is fungible. It says which organization may see it, or that none may, and never who
+ * holds it. Carries no bytes, no filename, no URL and no conservation-contract classification (D3: there is no
+ * method, command or endpoint anywhere that could reclassify one from fungible to evidence — the only supported path
+ * for treating the same content as evidence is re-uploading it as a new resource of a future `Documents` context).
  *
  * `final readonly` with only a constructor and accessors is what makes that true by construction:
  * there is no mutation surface to reclassify, not even internally. That modifier is load-bearing
@@ -40,21 +41,25 @@ use InvalidArgumentException;
  *
  * `refresh()` on a managed instance is outside this contract: rehydrating re-writes initialised
  * readonly properties and is refused. That is the immutability working, not a defect.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") the accessors of one snapshot
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'image')]
-// The release's re-query by origin. Partial, because fungible images, the large majority, carry no origin; the
-// predicate is spelled as PostgreSQL prints it back, since the schema comparison matches it as text.
+// The walk over the origins of every organization. Partial, because fungible images, the large majority, carry no
+// origin; the predicate is spelled as PostgreSQL prints it back, since the schema comparison matches it as text.
 #[ORM\Index(
     name: 'idx_image_origin',
     columns: ['origin_type', 'origin_id'],
     options: ['where' => '(origin_id IS NOT NULL)'],
 )]
+// Led by the organization and over the whole table, for the policy and every read inside one.
+#[ORM\Index(name: 'idx_image_organization_origin', columns: ['organization_id', 'origin_type', 'origin_id'])]
 // At most one derivative per part of an origin: two producers that render the same page at once cannot both keep
 // theirs. Partial, so a derivative with no part and every fungible image stay outside it.
 #[ORM\UniqueConstraint(
-    name: 'uniq_image_origin_part',
-    columns: ['origin_type', 'origin_id', 'origin_part'],
+    name: 'uniq_image_organization_origin_part',
+    columns: ['organization_id', 'origin_type', 'origin_id', 'origin_part'],
     options: ['where' => '(origin_part IS NOT NULL)'],
 )]
 final readonly class Image
@@ -99,8 +104,17 @@ final readonly class Image
     #[ORM\Column(name: 'origin_part', type: Types::INTEGER, nullable: true)]
     private ?int $originPart;
 
+    /**
+     * The organization whose picture this is, fixed for life, or null for a picture of nobody: a person's, who may work
+     * in several organizations. One of nobody is absent to every organization and is read by its id alone, by whoever
+     * holds the row that names it. A derivative always has one, its origin's.
+     */
+    #[ORM\Column(name: 'organization_id', type: Types::GUID, nullable: true)]
+    private ?string $organizationId;
+
     public function __construct(
         ImageId $id,
+        ?string $organizationId,
         #[ORM\Column(length: self::DIGEST_HEX_LENGTH)]
         private string $digest,
         #[ORM\Column(name: 'media_type', length: 64)]
@@ -133,8 +147,10 @@ final readonly class Image
         }
 
         self::assertPartBelongsToAnOrigin($origin, $originPart);
+        self::assertOrganizationOf($origin, $organizationId);
 
         $this->id = $id->toString();
+        $this->organizationId = $organizationId;
         $this->createdAt = SystemClock::now();
         $this->originType = $origin?->type;
         $this->originId = $origin?->id;
@@ -157,9 +173,23 @@ final readonly class Image
         }
     }
 
+    private static function assertOrganizationOf(?DerivativeOrigin $origin, ?string $organizationId): void
+    {
+        if (null !== $organizationId) {
+            Uuid::ensure($organizationId);
+        } elseif ($origin instanceof DerivativeOrigin) {
+            throw new InvalidArgumentException('An image that derives from a resource belongs to its organization.');
+        }
+    }
+
     public function id(): ImageId
     {
         return ImageId::fromString($this->id);
+    }
+
+    public function organizationId(): ?string
+    {
+        return $this->organizationId;
     }
 
     public function createdAt(): DateTimeImmutable

@@ -417,6 +417,15 @@ carries `organization_id` and every query names it. Decisions:
    read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
    the caller has proven: never one of the path, the query or the body, which goes in a statement that names the
    organization too (`MembershipRepository::includes()`). Each caller is listed in the same gate with where its id comes from.
+
+   **A table some rows of which belong to nobody** (`image`: a person's avatar beside a company's logos) keeps the column
+   nullable, writes `WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))`, and shows such a
+   row by its key alone: `<table>_proven_key … FOR SELECT USING (organization_id IS NULL AND <column> = (SELECT
+   proven_key()))`, with the clause `with rows of nobody, shown by proven key <column>: <reason>`. The adapter inserts one
+   inside `RowSecurityOrganization::actingForNobody()`, so an insert that forgot its organization in a request is refused.
+   **Only that insert goes inside**: there an `UPDATE` of an organization's row changes nothing or is refused, so an ORM
+   flush checks first that nothing else is waiting to be written (`DoctrineImageRepository`). Each caller is listed in
+   `TenantContextOwnershipGateTest`.
    A **log that also holds rows of nobody** keeps the column nullable and says `held by policy` in that registry, whose gate
    holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
    `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to

@@ -9,6 +9,7 @@ use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Event\ImageDeletionRequested;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Queues the deletion of every image that derives from one origin. The owner decides WHEN — this module decides
@@ -33,6 +34,7 @@ final readonly class ReleaseDerivatives
         private ImageRepository $imageRepository,
         private TransactionManager $transactionManager,
         private EventBus $eventBus,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -41,12 +43,14 @@ final readonly class ReleaseDerivatives
      */
     public function of(DerivativeOrigin $origin): int
     {
-        return $this->transactionManager->transactional(function () use ($origin): int {
+        $organizationId = $this->tenant->organizationId();
+
+        return $this->transactionManager->transactional(function () use ($organizationId, $origin): int {
             $queued = 0;
             $after = null;
 
             do {
-                $page = $this->imageRepository->idsByOrigin($origin, self::PAGE, $after);
+                $page = $this->imageRepository->idsByOrigin($organizationId, $origin, self::PAGE, $after);
 
                 foreach ($page as $id) {
                     $this->eventBus->publish(new ImageDeletionRequested($id->toString()));

@@ -89,8 +89,11 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     Given there is a stored image with its canonical bytes
     And the user "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f" holds that image as its avatar
     And I am logged in as an editor
+    # The shared image route serves what belongs to an organization, and this belongs to a person: absent, even to them.
     When I send a "GET" request for that image
-    Then the response status code should be 200
+    Then the response status code should be 404
+    And I send a "GET" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f/avatar"
+    And the response status code should be 200
     And I add "Content-Type" header equal to "image/png"
     And I send a "PUT" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f/avatar" with the bytes of the image fixture "valid.png"
     And the response status code should be 200
@@ -100,8 +103,7 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And The outbox event should be of type "Erpify\Shared\Images\Domain\Event\ImageDeletionRequested"
     And I consume 1 message from the "async" transport
     And the last run should succeed
-    And I send a "GET" request for that image
-    And the response status code should be 404
+    And the canonical bytes of that image should be gone from storage
     And I execute the SQL query "SELECT u.id FROM identity_user u JOIN image i ON i.id = u.avatar_image_id WHERE u.id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f'"
     And there should have 1 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE resource_type = 'UserAvatar' AND action = 'USER_AVATAR_REPLACED'"
@@ -264,7 +266,7 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190f300-0000-7000-8000-00000000aa01', 'security', 'USER_AVATAR_SET', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d', '0190f300-0000-7000-8000-00000000aa11', 'UserAvatar', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d', '{}', false, false, '2026-03-02 12:00:00+00')" on connection "seed"
     And I am logged in as an administrator
     # The bytes are retrievable until the queue drains.
-    And I send a "GET" request for that image
+    And I send a "GET" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d/avatar"
     And the response status code should be 200
     And I add "Content-Type" header equal to "application/json"
     When I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d/erase" with body:
@@ -286,7 +288,6 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And The outbox event should be of type "Erpify\Shared\Images\Domain\Event\ImageDeletionRequested"
     And I consume 1 message from the "async" transport
     And the last run should succeed
-    And I send a "GET" request for that image
-    And the response status code should be 404
+    And the canonical bytes of that image should be gone from storage
     And I send a "GET" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d/avatar"
     And the response status code should be 404

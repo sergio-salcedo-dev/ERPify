@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Gate;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
@@ -15,6 +16,7 @@ use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\TenancyPolicyClauses;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
@@ -31,6 +33,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * wrong in a way these two organizations do not exercise.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the seed, the registry and both connections
  */
 #[CoversNothing]
 final class RowSecurityEfficacyGateTest extends KernelTestCase
@@ -217,8 +221,74 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     public static function provideAProvenKeyShowsItsRowsAndLetsNobodyTouchThemCases(): iterable
     {
         foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
-            foreach (TenancyTableRules::provenKeyColumns($declaration) as $column) {
+            foreach (TenancyPolicyClauses::of($declaration)->provenKeyColumns as $column) {
                 yield $table . '.' . $column => [$table, $column];
+            }
+        }
+    }
+
+    /**
+     * A row of nobody is shown to whoever has proven its key and to no other statement, whoever acts; the key of a row
+     * that has an organization shows nothing; and nobody changes or takes one while acting for an organization.
+     */
+    #[DataProvider('provideARowOfNobodyIsShownByItsKeyAloneCases')]
+    #[Test]
+    public function aRowOfNobodyIsShownByItsKeyAlone(string $table, string $column): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $of = \sprintf('SELECT %s FROM %s WHERE organization_id IS NOT DISTINCT FROM CAST(? AS UUID)', $column, $table);
+        [$nobodys, $theirs] = [$owner->fetchOne($of, [null]), $owner->fetchOne($of, [$this->theirs->id])];
+        $this->assertIsString($nobodys, 'the seed plants a row of nobody');
+        $this->assertIsString($theirs);
+        $copy = $owner->fetchOne(
+            \sprintf('SELECT to_jsonb(held) FROM %s held WHERE %s = ?', $table, $column),
+            [$nobodys],
+        );
+        $named = \sprintf('FROM %s WHERE %s = ?', $table, $column);
+        $rowSecurity = $this->service(RowSecurityOrganization::class);
+        $this->service(ScopedTenantContext::class)->enter($this->mine->id);
+
+        $look = fn (string $key): array => $this->ids(
+            $this->connection,
+            \sprintf('SELECT %s ', $column) . $named,
+            $key,
+        );
+
+        $this->assertSame([], $look($nobodys), 'to the organization in context');
+        $this->assertSame([$nobodys], $rowSecurity->provenBy($nobodys, static fn (): array => $look($nobodys)));
+        $this->assertSame([], $rowSecurity->provenBy($theirs, static fn (): array => $look($theirs)));
+        $this->assertSame([], $rowSecurity->provenBy($nobodys, fn (): array => $this->ids(
+            $this->connection,
+            \sprintf('SELECT %s ', $column) . $named . ' FOR UPDATE',
+            $nobodys,
+        )));
+
+        $touch = \sprintf('UPDATE %1$s SET %2$s = %2$s WHERE %2$s = ?', $table, $column);
+
+        foreach (['DELETE ' . $named, $touch] as $write) {
+            $this->assertSame(0, $rowSecurity->provenBy(
+                $nobodys,
+                fn (): int|string => $this->connection->executeStatement($write, [$nobodys]),
+            ));
+        }
+
+        $this->assertRefused(
+            \sprintf('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, ?)', $table),
+            $copy,
+        );
+        $this->assertRefused(\sprintf('UPDATE %s SET organization_id = NULL', $table));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideARowOfNobodyIsShownByItsKeyAloneCases(): iterable
+    {
+        foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
+            $column = TenancyPolicyClauses::of($declaration)->nobodysKeyColumn;
+
+            if (null !== $column) {
+                yield $table => [$table, $column];
             }
         }
     }
@@ -251,7 +321,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     private function refusesNobody(string $table): bool
     {
         return true === $this->connection->fetchOne(
-            "SELECT bool_and(qual LIKE '%required_organization()%') FROM pg_policies WHERE tablename = ?",
+            "SELECT bool_or(qual LIKE '%required_organization()%') FROM pg_policies WHERE tablename = ?",
             [$table],
         );
     }

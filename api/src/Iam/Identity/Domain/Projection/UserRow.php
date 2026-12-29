@@ -26,7 +26,7 @@ use SensitiveParameter;
  * timestamps as `DateTimeImmutable`; the resource mapper resolves the enum and roles to their wire form.
  *
  * `hasAvatar` is computed by the query from the nullable `avatarImageId` column, and the id itself is never selected:
- * a projection that carried it could hand it to a caller, and the shared image route serves any id to any session.
+ * nobody needs it, because the avatar is read by the person's id.
  */
 final readonly class UserRow
 {

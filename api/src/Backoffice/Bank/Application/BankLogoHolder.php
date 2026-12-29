@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\Bank\Application;
 use Erpify\Backoffice\Bank\Domain\Repository\BankRepository;
 use Erpify\Shared\Images\Application\ImageHolder;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Override;
 
 /**
@@ -17,8 +18,18 @@ use Override;
  */
 final readonly class BankLogoHolder implements ImageHolder
 {
-    public function __construct(private BankRepository $bankRepository, private BankFinder $bankFinder)
+    public function __construct(
+        private BankRepository $bankRepository,
+        private BankFinder $bankFinder,
+        private TenantContext $tenant,
+    ) {
+    }
+
+    /** The bank's, which is the one in context: {@see BankFinder} reaches no other. */
+    #[Override]
+    public function organizationOfItsImages(): string
     {
+        return $this->tenant->organizationId();
     }
 
     #[Override]

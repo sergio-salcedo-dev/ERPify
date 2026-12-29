@@ -96,6 +96,11 @@ Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::o
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPersonReferences.php::sweep connection => the reconciler compares the members of every organization with the identities left
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each
+Shared/Images/Infrastructure/Persistence/Doctrine/DbalImagesOfEveryOrganization.php::sweep connection => the release ends the image its message names, whoever's it is and a person's included, and the orphan search walks every organization's previews
+Shared/Images/Infrastructure/Persistence/Doctrine/DbalImagesOfEveryOrganization.php::belongsToAnotherThan => asks whether an image is of another organization than the one that asks for its end
+Shared/Images/Infrastructure/Persistence/Doctrine/DbalImagesOfEveryOrganization.php::originsOfType => lists the origins to be released, each with its organization
+Shared/Images/Infrastructure/Persistence/Doctrine/DbalImagesOfEveryOrganization.php::remove => a release names an image and not always an organization
+Shared/Images/Infrastructure/Persistence/Doctrine/DoctrineImageRepository.php::findOfNobody => names no organization because the row has none, and asks for one that has none by the id its person's row holds
 
 Backoffice/BankAccount/Infrastructure/Persistence/DbalBankAccountHistory.php::organizationOf => answers which organization an erased account was of, so there is none to name yet
 Backoffice/BankAccount/Infrastructure/Persistence/DbalBankAccountHistory.php::sweep connection => the operator who erases an account names it by id, and its events are what is left to say whose it was

@@ -172,7 +172,7 @@ Medians of the append's transaction, three alternate rounds of 8 s each, one cli
 - **The late commit** is a story of its own, mt-19, after this one. This one only records it.
 - **A type with no organization that the list does not name is refused**, and so is the transaction of whoever publishes it. The next
   release cannot write before its own migration, because the container migrates first. *Discarded:* filing it under nobody, where no organization would see it.
-- **`Shared.Image` stays on the list.** `ImageDeletionRequested` extends the plain event and its row never names an organization, in mt-7's branch too;
+- **`Shared.Image` stays on the list.** `ImageDeletionRequested` extends the plain event and its row never names an organization, with mt-7 in `main` too;
   the constraint test goes red if that changes.
 - **Rolling back** the image alone and the whole release both need `down()` first: the release before this one already connects as `erpify_app`.
   This corrects the first bullet of point 8.

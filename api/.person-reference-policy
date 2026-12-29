@@ -203,7 +203,7 @@ Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert::$id => non-person
 Erpify\Iam\Preferences\Domain\Entity\UserPreferences::$id => non-person
 
 # The image aggregate's own primary key. It denotes a stored representation, never the person a picture may
-# happen to be of: this module holds no owner, no filename and no classification, and it is the CONSUMING
+# happen to be of: this module holds no holder, no filename and no classification, and it is the CONSUMING
 # context that decides an image belongs to a natural person.
 #
 # What this registry will and will not ask for, stated because the obvious expectation is wrong. This file
@@ -224,6 +224,8 @@ Erpify\Iam\Preferences\Domain\Entity\UserPreferences::$id => non-person
 # type IS `Types::GUID`, so a custom `image_id` type would drop the column out of the sweep entirely and this
 # classification would go unasked for rather than being made and checked.
 Erpify\Shared\Images\Domain\Entity\Image::$id => non-person
+# Null when the image is a person's. That says there is a person and not which: the id is in the consumer's row.
+Erpify\Shared\Images\Domain\Entity\Image::$organizationId => non-person
 # The origin a dependent image derives from (ADR `images-vs-documents-conservation-contract.md` D8). The only tag that
 # exists is `Documents.Document`, whose id names a document, never a person. A future origin type that denotes a natural
 # person makes this column hold person ids and reopens this line.

@@ -28,7 +28,7 @@ The requirement to bound this rested on a premise that had propagated through th
 
 ### D1 — The premise the requirement rested on is false, and that is why the requirement changes
 
-The epic and the deferred finding both state that *N random identifiers evict the retained log at zero cost*. Under the resolution order the read route mandates — `findById()` first, `ImageStorage::read()` only on a hit — **a random unknown identifier never reaches storage and emits nothing**: the repository answers `null` and the request answers 404. P1 requires a row that exists whose bytes do not, and P2/P3 require a deployment fault. None of the three is a value a client simply picks.
+The epic and the deferred finding both state that *N random identifiers evict the retained log at zero cost*. Under the resolution order the read route mandates — `find()` first, `ImageStorage::read()` only on a hit — **a random unknown identifier never reaches storage and emits nothing**: the repository answers `null` and the request answers 404. P1 requires a row that exists whose bytes do not, and P2/P3 require a deployment fault. None of the three is a value a client simply picks.
 
 **This is a correction, not a loophole.** The producers are still client-*triggerable*: one valid identifier is enough, and any caller who has legitimately viewed an image has one. What changed is that the volume is gated by a pre-existing fault rather than by the caller's imagination.
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Application\Derivative\MaterialiseDocumentDerivative;
 use Erpify\Documents\Document\Application\Preview\DocumentPreview;
@@ -36,6 +35,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -80,7 +80,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
         self::bootKernel();
         $this->enterOrganization();
         $this->beginPreviewCase();
-        $this->outside = DriverManager::getConnection($this->connection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->connection());
         $this->log = new TestHandler();
     }
 

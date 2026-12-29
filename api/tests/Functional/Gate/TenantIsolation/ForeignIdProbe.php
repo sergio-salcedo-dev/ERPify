@@ -91,7 +91,7 @@ final readonly class ForeignIdProbe
 
         yield from $control->rows->to($this->exchange->ours());
 
-        yield from $control->rows->misfiledBy($theirs);
+        yield from $control->rows->misfiledBy($theirs, $probe->unowned);
 
         // The request changed the row the other organization is about to name.
         $this->exchange->seed();

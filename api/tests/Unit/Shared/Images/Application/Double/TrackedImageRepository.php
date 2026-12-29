@@ -34,32 +34,30 @@ final readonly class TrackedImageRepository implements ImageRepository
     }
 
     #[Override]
-    public function remove(Image $image): void
+    public function find(string $organizationId, ImageId $id): ?Image
     {
-        $this->rows->remove($image);
+        return $this->rows->find($organizationId, $id);
     }
 
     #[Override]
-    public function findById(ImageId $id): ?Image
+    public function findOfNobody(ImageId $id): ?Image
     {
-        return $this->rows->findById($id);
+        return $this->rows->findOfNobody($id);
     }
 
     #[Override]
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image
     {
-        return $this->rows->findByOriginPart($origin, $part);
+        return $this->rows->findByOriginPart($organizationId, $origin, $part);
     }
 
     #[Override]
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
-    {
-        return $this->rows->idsByOrigin($origin, $limit, $after);
-    }
-
-    #[Override]
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array
-    {
-        return $this->rows->originIdsOfType($type, $limit, $afterId);
+    public function idsByOrigin(
+        string $organizationId,
+        DerivativeOrigin $origin,
+        int $limit,
+        ?ImageId $after = null,
+    ): array {
+        return $this->rows->idsByOrigin($organizationId, $origin, $limit, $after);
     }
 }

@@ -2302,7 +2302,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       knows whether a given image denotes a person.
       **Five — enumeration is bounded by an IP-keyed limiter and by nothing sharper.** An `ImageId` is
       UUIDv7, so it is time-ordered and cheaper to enumerate within a window than a v4 would be, and any
-      authenticated session may read any image. A global limiter does apply — `RateLimitListener` gates every
+      member of an organization may read any image of it that is not a derivative; another organization's, and any
+      avatar, answer as an id that does not exist. A global limiter does apply — `RateLimitListener` gates every
       `/api/*` request that is not an `OPTIONS`, without consulting authentication — but its bound is softer
       than its number suggests: the pool is local to a deployment (the configuration itself says a
       multi-worker deployment behind a balancer needs a shared Redis), and with `lock_factory: null`
@@ -2330,14 +2331,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       role — was measured and refused: it answers 403 to every caller, which deletes the slice rather than
       deferring the decision. The gate matches a property NAME (or an ORM column name) ending in `image_id`, so a
       reference under another spelling, in a join table or in a JSON column is still invisible to it.
-      The first consumer, `Bank::$logoImageId`, is registered under `D1:logo`: audience is the authenticated session,
+      The first consumer, `Bank::$logoImageId`, is registered under `D1:logo`: audience is a session of the bank's organization,
       the read is unaudited and the one-hour window stands. The second, `User::$avatarImageId`, is registered under
       `D1:avatar` and is the case the gate was written for: no Resource DTO carries the id (`hasAvatar` only), the
       avatar is read through an owner-scoped route that takes no image id from the request, its audience is the user or
-      a holder of `users.read`, and it is served `no-store`. **What stays open is the id itself:** a leaked or enumerated
-      avatar id (a Postman export, a copied log line, a screenshot of a network tab) still reaches the shared route
-      for any session, with its one-hour cache, because closing it needs a kind on `Image`, which the module refuses by
-      construction.
+      a holder of `users.read`, and it is served `no-store`. A leaked or enumerated avatar id reaches nothing: its row
+      belongs to no organization, and the shared route serves those of the caller's.
       **And the conditional request inverts the usual self-limiting.** A `304` is gated on the same verified
       read as a `200` — the full object off disk plus its SHA-256 — because the storage port exposes no
       existence predicate; the cost is declared at the controller. What is NOT declared there is that the
@@ -2362,8 +2361,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       governing the viewer's own browser cache is an INTERPRETATION — if that reading is confirmed, no finite
       window satisfies it and the answer is `no-store`. **The avatar took that answer** (`D1:avatar`): the owner
       route is `no-store`, so a client that fetched one keeps nothing the cache layer is allowed to reuse. What it does
-      not cover is the same list as above (a download, a screenshot, a page already open), and the shared route, which
-      still serves an avatar whose id someone holds for up to an hour.
+      not cover is the same list as above (a download, a screenshot, a page already open).
       **The bank logo adds a second cost of the same kind, accepted on 2026-11-17 (Sergio): a logo-only change pushes
       nothing.** `Bank::changeLogo()` records no domain event (a decision, not a business fact: the trace is the
       `BANK_UPDATED` audit diff and the release is `ImageDeletionRequested`), so another client with the bank open
@@ -3165,8 +3163,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       keeps failing costs.** One request per image every four hours for as long as the row lives, each appended to
       `event_store` for ever and dead-lettered into `failed` for 30 days; the alarm names the document after eight hours,
       and nothing else stops it. **Five — who reads a derivative (decided by doc-11).** The fungible image route still
-      refuses an image with an origin (fail closed, since any authenticated session may call it while a document is
-      ADMIN-only and audited); the owner's route is the page preview of the next item, under the original's own
+      refuses an image with an origin (fail closed, since every member of the organization may call it while a document
+      is ADMIN-only and audited); the owner's route is the page preview of the next item, under the original's own
       permission and its own audit action. The
       `ImageId` of a derivative also stays in `event_store` for ever, as item four of the `Shared/Images` residuals says
       for every image. **Open — owner: the Documents epic (the first derivative producer).**
@@ -3741,9 +3739,15 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
+- [ ] **Nothing bounds the image bytes an installation stores.** There is no cap per organization nor in all. What
+      bounds it is indirect: a bank holds one logo and a person one avatar, a replaced one is released, each upload is
+      re-encoded under a maximum size, and a person has a write budget per route and minute. Whoever may create banks
+      can therefore fill the volume, for every organization of the installation. No cap was set because its size, and
+      what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
+      delegation, pending the owner.** **What reopens it:** the second organization, or an image a holder keeps many of.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `membership`, `iam_session`, `iam_invitation`, `audit_log` and the four Documents tables are held by the database
-      to the organization of the connection. What stays outside it, by design or by what the platform allows:
+      `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log` and the four Documents tables are held by the
+      database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3756,8 +3760,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it.
       The reconcilers, the list of the accounts of no organization and the Documents sweeps, alarms and person-reference
       sources read every organization's rows with it and only select, which a test holds for the Documents ones by making
-      the connection read-only; the role itself may write. A gate refuses a holder that is not listed with its reason in
-      `api/.tenant-bypass-allowlist`.
+      the connection read-only; the role itself may write. **The release of an image also deletes with it:** its row goes
+      by id, whoever's it is, because a delivery may name no organization and the bytes are already gone by id alone. The
+      id is the one its holder's row had when the release was queued; a message that names an organization is refused over
+      another's image, and one that names none is trusted, so whoever can write to the queue can end any image. A gate
+      refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
       exports are running" tells the third to ask that others are.
       **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery

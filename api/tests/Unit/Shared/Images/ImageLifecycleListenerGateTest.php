@@ -51,6 +51,9 @@ final class ImageLifecycleListenerGateTest extends TestCase
         'preRemove',
     ];
 
+    /** Runs while the schema is generated and never while a row lives, so it is no lifecycle hook. */
+    private const string SCHEMA_LISTENER = '#[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]';
+
     public function testTheModuleContainsNoDoctrineLifecycleListener(): void
     {
         $sources = $this->moduleSources();
@@ -58,6 +61,12 @@ final class ImageLifecycleListenerGateTest extends TestCase
         $this->assertNotSame([], $sources, 'the sweep must see the module, or it asserts nothing');
 
         foreach ($sources as $name => $source) {
+            $source = \str_replace(
+                [self::SCHEMA_LISTENER, 'use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;'],
+                '',
+                $source,
+            );
+
             foreach (self::FORBIDDEN as $forbidden) {
                 $this->assertStringNotContainsStringIgnoringCase(
                     $forbidden,

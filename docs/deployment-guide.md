@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`), from a worker or a command | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing` and the reconcilers of the audit trail use it, and the Documents sweeps list their queues with it and write as `erpify_app` |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`), from a worker or a command | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing` and the reconcilers of the audit trail use it, and the Documents sweeps list their queues with it and write as `erpify_app`; the release of an image deletes its row with it |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -410,6 +410,65 @@ worker.
 
 A restore replays the erasure ledger for every organization in one run and needs the sweep's password to do it:
 `documents:erasure:replay-ledger` exits non-zero without it, and `restore.prod` then leaves the writers stopped.
+
+### The release that gives images an organization
+
+`Version20261229053000` gives the logo of a bank to the bank's organization and a page preview to its document's. A person's
+avatar, and an image nobody holds, are of none. It refuses to run when a preview is of a document that no longer exists and
+there is not exactly one organization. Nothing serves at that point: the new `php` stops at the migration and starts again for
+ever. Start the previous image and its workers, let the orphan sweep finish (it runs every four hours; no preview without a
+document is left), and deploy again.
+
+**Deploying.** No worker of the previous image may run once it has migrated. `make docker.up` under `ENV=prod` and
+`scripts/deploy/deploy.sh` stop them, as for Documents above; with anything else, `ENV=prod make docker.workers.stop` first.
+
+**Nor may the previous `php` serve while it migrates.** `make docker.up` replaces the only one before the new one migrates.
+With several replicas, or a migration run by hand beside a running `php`, stop them first. A logo is stored in one
+transaction and given to its bank in the next, so a `php` that serves in between leaves the bank holding an image of nobody:
+its logo is a 404 for ever and nothing reports it. After migrating, as the owner of the database, this must be empty:
+
+```sql
+SELECT b.id, i.id AS image FROM bank b JOIN image i ON i.id = b.logo_image_id
+WHERE i.organization_id IS DISTINCT FROM b.organization_id;
+```
+
+If it is not, this gives each of those logos to its bank's organization:
+
+```sql
+UPDATE image i SET organization_id = b.organization_id FROM bank b
+WHERE b.logo_image_id = i.id AND i.organization_id IS NULL;
+```
+
+What happens if a worker does run: its preview sweeps are refused with `this connection acts for no organization` and delete
+nothing, and it ends the release of a logo as before. **The release of an avatar that somebody replaced or removed it ends by halves,
+and says it worked:** it deletes the bytes, sees no row, and leaves it. What is left is a digest and two dimensions, with no
+picture and no holder. This lists the rows no user and no bank holds, as the owner of the database and with the `async` queue drained:
+
+```sql
+SELECT i.id, i.created_at FROM image i
+WHERE i.organization_id IS NULL AND i.origin_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.avatar_image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM bank b WHERE b.logo_image_id = i.id);
+```
+
+It also lists an avatar stored whose attach failed, which still has its bytes, so it is not what to delete by. The next backup
+tells the two apart: it exits non-zero counting the live rows without bytes, and names them with `BACKUP_SHOW_LOST=1`. Delete by
+id only the rows both of them name.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
+previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229053000" --down --no-interaction'
+```
+
+Without it the previous image shows a logo to its own organization and to no other, shows initials where there is an avatar, and
+answers 500 to every upload of an image after storing its bytes, which then no row names. `down()` refuses while there is any
+image and more than one organization: the previous version shows an image to whoever has its id.
+
+Further back, this `down()` goes **before** the one of `Version20261229040000` (documents), which drops the function
+`required_organization()` that the policy of images reads: PostgreSQL refuses to drop it while the policy exists.
 
 ### The release that holds the event log to an organization
 
@@ -692,7 +751,7 @@ process, never the operator.
   - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
-  - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
+  - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
 
   ```sql
