@@ -225,6 +225,24 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
         $this->assertSame($this->first, $this->seen());
     }
 
+    /** The same, for an unwinding statement something ahead of the driver has commented. */
+    #[Test]
+    public function aCommentedUnwindingStatementHasNothingSentAheadOfIt(): void
+    {
+        $this->enter($this->first);
+        $this->connection->executeStatement('BEGIN');
+
+        try {
+            $this->connection->fetchOne('SELECT 1 / 0');
+            $this->fail('the division did not fail');
+        } catch (DriverException) {
+            $this->enter($this->second);
+            $this->connection->executeStatement('/* traced */ ROLLBACK');
+        }
+
+        $this->assertSame($this->second, $this->seen());
+    }
+
     #[Test]
     public function aNewSessionIsToldItsOrganizationAgain(): void
     {
@@ -258,6 +276,8 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
     {
         yield 'RESET' => ['RESET ' . RowSecuritySetting::NAME];
         yield 'RESET ALL' => ['reset all'];
+        yield 'after a block comment' => ["/* a\n */ RESET " . RowSecuritySetting::NAME];
+        yield 'after a line comment' => ["-- a\n RESET " . RowSecuritySetting::NAME];
         yield 'DISCARD ALL' => ['DISCARD ALL'];
         yield 'SET' => ['SET ' . RowSecuritySetting::NAME . " = ''"];
     }

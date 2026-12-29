@@ -10,6 +10,7 @@ use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Tests\Behat\State\FixturesChangeTracker;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use InvalidArgumentException;
@@ -69,6 +70,7 @@ final class FixturesContext implements Context
 
         if (!self::$databasePrepared) {
             $this->loadFixtures($scope);
+            $this->requireARoleThePoliciesHold();
             $this->backupDatabase();
             self::$databasePrepared = true;
             self::$lastFeatureFile = $featureFile;
@@ -148,6 +150,22 @@ final class FixturesContext implements Context
                 (int) $process->getExitCode(),
                 $process->getErrorOutput(),
             ));
+        }
+    }
+
+    /**
+     * As the owner every scenario would still pass, the ones about isolation included wherever a query's own predicate
+     * holds them, and none of them would say that no policy was applied.
+     */
+    private function requireARoleThePoliciesHold(): void
+    {
+        $problems = (new RuntimeRoleInspector($this->entityManager->getConnection()))->problems();
+
+        if ([] !== $problems) {
+            throw new UnexpectedValueException(
+                'The scenarios would run as a database role that row-level security does not hold: the role '
+                . \implode(', ', $problems) . '. Check DATABASE_URL.',
+            );
         }
     }
 

@@ -3760,7 +3760,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       has no `DELETE`.
       **Every table but those two** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
       **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
-      **What reopens it:** a new holder of the sweep connection, or a managed database where the owner is not a superuser.
+      **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
+      connection pooler in transaction or statement mode, which hands a query a server connection still set to another
+      organization. Only session pooling is supported.
+      **Accepted by:** the director, under the owner's delegation, 2026-12-28. **Pending the owner**, who has not accepted it.
 
 ## 8. Deploy & verify
 

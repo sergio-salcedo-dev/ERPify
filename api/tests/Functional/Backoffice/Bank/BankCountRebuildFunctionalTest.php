@@ -10,6 +10,7 @@ use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\ProjectionRunner;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -83,7 +84,11 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
      */
     private function totals(string ...$organizationIds): array
     {
-        return \array_map($this->service(BankCountReadModel::class)->total(...), \array_values($organizationIds));
+        return \array_map(function (string $organizationId): int {
+            $this->service(ScopedTenantContext::class)->enter($organizationId);
+
+            return $this->service(BankCountReadModel::class)->total($organizationId);
+        }, \array_values($organizationIds));
     }
 
     /**

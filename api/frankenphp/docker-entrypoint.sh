@@ -202,7 +202,11 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		fi
 
 		if ! php bin/console database:roles:assert --no-interaction; then
-			echo '✗ refusing to boot: DATABASE_URL must connect as the runtime role (see above).'
+			echo '✗ refusing to boot: the check of the role DATABASE_URL connects as did not pass. Its reason is above:'
+			echo '  - "Row-level security would not apply": DATABASE_URL names the owner, or a role that can do too much;'
+			echo '  - a refused or failed connection: the role or its password is not what the php service provisioned;'
+			echo '  - anything else: the console itself does not start. On a development stack whose code just changed,'
+			echo '    a stale container is the usual cause: make docker.worker.cache.reset.'
 			exit 1
 		fi
 	fi

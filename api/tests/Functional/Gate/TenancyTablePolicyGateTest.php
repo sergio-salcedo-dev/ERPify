@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Gate;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyDeclaration;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableFacts;
@@ -84,6 +85,25 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         )
         SQL;
 
+    /**
+     * What answers with every organization's rows although each table holds its policy: it runs as its owner, whom no
+     * policy holds. A materialized view cannot run as its reader and has no policy of its own.
+     */
+    private const string READS_AS_ITS_OWNER = <<<'SQL'
+        SELECT 'view ' || c.relname FROM pg_class c
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v' AND NOT EXISTS (
+            SELECT 1 FROM pg_options_to_table(c.reloptions)
+            WHERE option_name = 'security_invoker' AND option_value::boolean
+        )
+        UNION ALL
+        SELECT 'materialized view ' || c.relname FROM pg_class c
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'm'
+        UNION ALL
+        SELECT 'function ' || p.proname FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
+        ORDER BY 1
+        SQL;
+
     private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
 
     private EntityManagerInterface $entityManager;
@@ -138,6 +158,49 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
     public function everyOwedLineNamesAStory(): void
     {
         $this->assertSame([], TenancyRegistry::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
+    }
+
+    #[Test]
+    public function nothingReadsATableAsItsOwner(): void
+    {
+        $this->assertSame([], $this->connection->fetchFirstColumn(self::READS_AS_ITS_OWNER), 'A view declares '
+            . '`WITH (security_invoker = true)`, a function runs as its caller, and a materialized view is not used.');
+    }
+
+    #[Test]
+    public function whatReadsATableAsItsOwnerIsFound(): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            foreach (
+                [
+                    'CREATE VIEW probe_plain AS SELECT * FROM bank',
+                    'CREATE VIEW probe_off WITH (security_invoker = false) AS SELECT * FROM bank',
+                    'CREATE VIEW probe_held WITH (security_invoker = on) AS SELECT * FROM bank',
+                    'CREATE MATERIALIZED VIEW probe_stored AS SELECT * FROM bank',
+                    'CREATE FUNCTION probe_definer() RETURNS bigint SECURITY DEFINER LANGUAGE sql '
+                        . "AS 'SELECT COUNT(*) FROM bank'",
+                    "CREATE FUNCTION probe_invoker() RETURNS bigint LANGUAGE sql AS 'SELECT COUNT(*) FROM bank'",
+                ] as $statement
+            ) {
+                $owner->executeStatement($statement);
+            }
+
+            $this->assertSame(
+                [
+                    'function probe_definer',
+                    'materialized view probe_stored',
+                    'view probe_off',
+                    'view probe_plain',
+                ],
+                $owner->fetchFirstColumn(self::READS_AS_ITS_OWNER),
+            );
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
     }
 
     /**

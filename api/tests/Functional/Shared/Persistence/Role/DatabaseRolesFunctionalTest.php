@@ -128,6 +128,41 @@ final class DatabaseRolesFunctionalTest extends KernelTestCase
         $this->assertFalse($this->hasPassword('probe_app', 'first'));
     }
 
+    /**
+     * Whatever the check refuses to boot on, a run repairs, and so does it what would undo the role without being an
+     * attribute of it: a password past its date, and settings stored for the role, `row_security` among them.
+     */
+    #[Test]
+    public function aSecondRunTakesBackMembershipsAnExpiryAndStoredSettings(): void
+    {
+        $this->provision();
+        $database = $this->owner->fetchOne('SELECT quote_ident(current_database())');
+        $this->assertIsString($database);
+
+        foreach (
+            [
+                'GRANT pg_read_all_data TO probe_app',
+                // Granted by a role that is not the owner, whom a plain REVOKE does not answer for.
+                'CREATE ROLE probe_granter',
+                'GRANT pg_monitor TO probe_granter WITH ADMIN OPTION',
+                'GRANT pg_monitor TO probe_app GRANTED BY probe_granter',
+                "ALTER ROLE probe_app VALID UNTIL '2001-01-01'",
+                "ALTER ROLE probe_app SET search_path = 'elsewhere'",
+                'ALTER ROLE probe_app IN DATABASE ' . $database . ' SET row_security = off',
+            ] as $statement
+        ) {
+            $this->owner->executeStatement($statement);
+        }
+
+        $this->assertSame([2, 1, 2], $this->leftOnTheRole());
+
+        $this->provision();
+
+        $this->assertSame([0, 0, 0], $this->leftOnTheRole());
+        $this->owner->executeStatement('SET LOCAL SESSION AUTHORIZATION probe_app');
+        $this->assertSame([], (new RuntimeRoleInspector($this->owner))->problems());
+    }
+
     /** The owner as a runtime role would lose its own attributes to the repair above. */
     #[DataProvider('provideTheThreeRolesAreDifferentCases')]
     #[Test]
@@ -208,6 +243,19 @@ final class DatabaseRolesFunctionalTest extends KernelTestCase
             DatabaseCredential::fromUrl('RUNTIME', $runtime),
             DatabaseCredential::fromUrl('SWEEP', $sweep),
         );
+    }
+
+    /**
+     * @return list<mixed> memberships, a date the password ends on, and stored settings of `probe_app`
+     */
+    private function leftOnTheRole(): array
+    {
+        return \array_values($this->owner->fetchAssociative(
+            'SELECT (SELECT COUNT(*) FROM pg_auth_members WHERE member = r.oid) AS a, '
+            . '(SELECT COUNT(*) FROM pg_roles d WHERE d.oid = r.oid AND isfinite(d.rolvaliduntil)) AS b, '
+            . '(SELECT COUNT(*) FROM pg_db_role_setting WHERE setrole = r.oid) AS c '
+            . "FROM pg_roles r WHERE r.rolname = 'probe_app'",
+        ) ?: []);
     }
 
     private function hasPassword(string $role, string $password): bool

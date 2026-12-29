@@ -5,33 +5,40 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support\RowSecurityReset;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Kernel;
 use Override;
 use PDO;
 use RuntimeException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ControllerEvent;
+use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\Event\TerminateEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * The application, with one address more: it answers what the database connection of this worker was left holding by
- * the request before, and then what a request of nobody reads on it.
+ * The application, whose every answer also says what its database connection held when the request arrived and what
+ * the request reads on it, and whose requests can be asked to end badly. The request goes through the whole of
+ * HttpKernel, and nothing here resets a service: what is reset is what the application resets.
  */
 final class ProbeKernel extends Kernel
 {
-    public const string PATH = '/__probe';
-
     public const string CACHE_DIR = 'ROW_SECURITY_PROBE_CACHE_DIR';
 
     /** Names how the request is to end, once its organization is on the connection. */
     public const string ENDS_BY = 'X-Probe-Ends-By';
 
+    /** The answer's header with what the connection held and what the request read. */
+    public const string READ = 'X-Probe-Read';
+
     private const string HELD = "SELECT current_setting('app.organization_id', true)";
 
     private bool $listening = false;
+
+    /** What the connection held when the request in flight arrived. */
+    private mixed $held = null;
 
     #[Override]
     public function getCacheDir(): string
@@ -62,52 +69,95 @@ final class ProbeKernel extends Kernel
     ): Response {
         $this->boot();
 
-        if (self::PATH === $request->getPathInfo()) {
-            return new JsonResponse($this->whatNobodyReads());
-        }
-
         if (!$this->listening) {
             $this->listening = true;
             $dispatcher = $this->getContainer()->get('event_dispatcher');
             \assert($dispatcher instanceof EventDispatcherInterface);
             $dispatcher->addListener(KernelEvents::CONTROLLER, $this->endAsAsked(...));
+            $dispatcher->addListener(KernelEvents::RESPONSE, $this->say(...));
+            $dispatcher->addListener(KernelEvents::TERMINATE, $this->queryOnceAnswered(...));
         }
+
+        $this->held = $this->heldByTheConnection();
 
         return parent::handle($request, $type, $catch);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function whatNobodyReads(): array
+    /** Read under the application's own driver, which would have sent the setting first. */
+    private function heldByTheConnection(): mixed
     {
-        $connection = $this->connection();
-        $native = $connection->getNativeConnection();
+        $native = $this->connection()->getNativeConnection();
         \assert($native instanceof PDO);
         $held = $native->query(self::HELD);
 
-        return [
-            // Read under the application's own driver, which would have sent the setting first.
-            'held' => false === $held ? null : $held->fetchColumn(),
+        return false === $held ? null : $held->fetchColumn();
+    }
+
+    private function say(ResponseEvent $event): void
+    {
+        $connection = $this->connection();
+        $event->getResponse()->headers->set(self::READ, \json_encode([
+            'held' => $this->held,
             'seen' => $connection->fetchOne(self::HELD),
             'banks' => $connection->fetchOne('SELECT COUNT(*) FROM bank'),
             'session' => $connection->fetchOne('SELECT pg_backend_pid()'),
-        ];
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function endAsAsked(ControllerEvent $event): void
     {
-        $end = $event->getRequest()->headers->get(self::ENDS_BY);
         $connection = $this->connection();
 
-        if ('a transaction left open' === $end) {
-            $connection->beginTransaction();
+        match ($event->getRequest()->headers->get(self::ENDS_BY)) {
+            'an exception' => $this->fail(),
+            'a transaction left open' => $connection->beginTransaction(),
+            'a transaction rolled back' => $this->rollBack($connection),
+            'a savepoint rolled back' => $this->rollBackASavepoint($connection),
+            'a connection dropped' => $this->drop($connection),
+            default => null,
+        };
+
+        $connection->fetchOne(self::HELD);
+    }
+
+    private function queryOnceAnswered(TerminateEvent $event): void
+    {
+        if ('a query once answered' === $event->getRequest()->headers->get(self::ENDS_BY)) {
+            $this->connection()->fetchOne(self::HELD);
         }
+    }
 
-        $connection->fetchOne('SELECT 1');
+    private function fail(): never
+    {
+        $this->connection()->fetchOne(self::HELD);
 
-        if ('an exception' === $end) {
-            throw new RuntimeException('The probe asked for it.');
+        throw new RuntimeException('The probe asked for it.');
+    }
+
+    private function rollBack(Connection $connection): void
+    {
+        $connection->beginTransaction();
+        $connection->fetchOne(self::HELD);
+        $connection->rollBack();
+    }
+
+    private function rollBackASavepoint(Connection $connection): void
+    {
+        $connection->beginTransaction();
+        $connection->createSavepoint('probe');
+        $connection->fetchOne(self::HELD);
+        $connection->rollbackSavepoint('probe');
+        $connection->fetchOne(self::HELD);
+        $connection->commit();
+    }
+
+    /** The server ends the session, and the next statement opens another one. */
+    private function drop(Connection $connection): void
+    {
+        try {
+            $connection->fetchOne('SELECT pg_terminate_backend(pg_backend_pid())');
+        } catch (DriverException) {
+            $connection->close();
         }
     }
 

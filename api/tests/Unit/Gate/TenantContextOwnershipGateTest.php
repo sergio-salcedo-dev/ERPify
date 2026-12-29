@@ -52,10 +52,13 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php',
     ];
 
-    /** The files that may run a statement on the rows of an organization the unit of work does not act for. */
+    /**
+     * The methods that may run a statement on the rows of an organization the unit of work does not act for. The
+     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it.
+     */
     private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
-        'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php',
-        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php',
+        'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
     ];
 
     #[Test]
@@ -94,20 +97,23 @@ final class TenantContextOwnershipGateTest extends TestCase
     }
 
     #[Test]
-    public function onlyReviewedFilesActForAnOrganizationTheyName(): void
+    public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
     {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
-            if (1 === \preg_match('/\bactingFor\b/', $code)) {
-                $found[] = $file;
+            // Each piece is one method: its name, its parameters and its body.
+            foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
+                if (1 === \preg_match('/\bactingFor\b/', $piece)) {
+                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
+                }
             }
         }
 
-        \sort($found);
+        \ksort($found);
 
         $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
-            . 'whatever organization RowSecurityOrganization names, so a file that names one reads and writes its '
+            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
             . 'rows whoever the unit of work acts for.');
     }
 

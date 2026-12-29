@@ -175,7 +175,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-11. Provisioning and operations
 
 - One use case creates an organization, the first or a further one, and refuses while G1, G3 or G4 lists
-  anything `unscoped`, its own line in G4 going with this story; `organization:provision` drives it and is also how an installation bootstraps;
+  anything `unscoped` or, in G1, `no policy until`, its own line in G4 going with this story; `organization:provision` drives it and is also how an installation bootstraps;
   `organization:administrator:create --organization`. mt-17 calls the same use case.
 - **The refusal needs a reader of its own in `api/src`.** The three registries are files of the `api/` root and the
   prod image ships them (`.dockerignore` excludes `tests/`, `docs/` and Markdown, none of which they are), but
@@ -240,7 +240,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 ### mt-15. Closure
 
-- G1 and G4 hold no `unscoped` line and G3 no clause with `until`; the mark is removed from the three grammars so it cannot return.
+- G1 and G4 hold no `unscoped` line, G1 no `no policy until` line and G3 no clause with `until`; the marks are removed from the three grammars so it cannot return.
 - The 14 limiters and every `cache_items` consumer are classified; the single-organization backfill guard is gone.
 - `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the
   roadmap page state the delivered status.
@@ -249,7 +249,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 | Risk | Where it bites | Mitigation |
 | --- | --- | --- |
-| A connection setting survives into the next request on a worker | mt-4 | Reset test through Caddy; fail-closed application check independent of the database |
+| A connection setting survives into the next request on a worker | mt-4 | Reset test through FrankenPHP in `prod` mode, one per way a request ends; fail-closed application check independent of the database |
 | The bypass connection becomes the leak | mt-4, mt-6, mt-9 | Allowlist checked for liveness; nothing reachable from a controller may hold it |
 | The source gate reads text and Documents assembles SQL | mt-6 | G3 and G5 are the controls there; the story states which statements G2 cannot see |
 | Arming the event stream uniqueness surfaces a violation nobody translates | mt-3 | Handled and tested in the story that writes the first tenant |

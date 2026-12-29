@@ -77,6 +77,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
             esac
             ;;
           run)
+            if [[ "$*" == *database:roles:assert* ]]; then exit "${FAKE_ROLES_EXIT:-0}"; fi
             if [[ "$*" == *replay-ledger* ]]; then exit "${FAKE_REPLAY_EXIT:-0}"; fi
             if [[ "$*" == *set-override* ]]; then
               echo 00000000-0000-4000-8000-000000000000

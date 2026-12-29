@@ -12,6 +12,9 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -31,8 +34,11 @@ use Symfony\Component\Yaml\Yaml;
 #[CoversNothing]
 final class DatabaseRoleHoldersGateTest extends TestCase
 {
-    private const string HOLDS_THE_SWEEP_CONNECTION
-        = '/sweep_connection|\$sweepConnection\b|get(?:Connection|Manager)\(\s*[\'"]sweep[\'"]/i';
+    private const string HOLDS_THE_SWEEP_CONNECTION = '/sweep_connection|\$?\bsweepConnection\b'
+        . '|(?:\bget(?:Connection|Manager)|\bTarget)\((?:\s*\w+\s*:)?\s*[\'"]sweep[\'"]/i';
+
+    /** A loop over the registry's connections reaches that one without naming it. */
+    private const string TAKES_EVERY_CONNECTION = '/\bgetConnection(?:s|Names)\b/';
 
     /** `SET`, `set_config()` and `RESET` all have to name it. */
     private const string NAMES_THE_SETTING = '/\bapp\.organization_id\b/';
@@ -67,11 +73,38 @@ final class DatabaseRoleHoldersGateTest extends TestCase
     {
         $this->assertSame([], $this->filesMatching(self::TAKES_THE_NATIVE_HANDLE));
         $this->assertSame([], $this->filesMatching(self::NAMES_THE_OWNER));
+        // It closes each one, in development and test, and runs no statement.
+        $this->assertSame(
+            ['Shared/Persistence/Infrastructure/DoctrineConnectionResetListener.php'],
+            $this->filesMatching(self::TAKES_EVERY_CONNECTION),
+        );
         $this->assertSame(self::NAMES_THE_SWEEP_URL, $this->filesMatching('/\bDATABASE_SWEEP_URL\b/'));
         $this->assertSame(
             ['Shared/Tenancy/Infrastructure/Dbal/RowSecuritySetting.php'],
             $this->filesMatching(self::NAMES_THE_SETTING),
         );
+    }
+
+    /** Wiring outside the source, under an environment the test container is not compiled for. */
+    #[Test]
+    public function noConfigurationHandsTheSweepConnectionToAService(): void
+    {
+        $config = RepositoryRoot::path() . '/api/config';
+        $found = [];
+
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($config)) as $file) {
+            \assert($file instanceof SplFileInfo);
+
+            if (
+                $file->isFile()
+                && 1 === \preg_match('/sweep_?connection\b/i', (string) \file_get_contents($file->getPathname()))
+            ) {
+                $found[] = \substr($file->getPathname(), \strlen($config) + 1);
+            }
+        }
+
+        $this->assertSame([], $found);
+        $this->assertFileExists($config . '/packages/doctrine.yaml');
     }
 
     /** The server's last words before it replaces the shell: from there on neither credential is in its environment. */
@@ -130,6 +163,13 @@ final class DatabaseRoleHoldersGateTest extends TestCase
         yield 'by parameter name' => [$sweep, 'private Connection $sweepConnection,'];
         yield 'by service id' => [$sweep, "#[Autowire(service: 'doctrine.dbal.sweep_connection')]"];
         yield 'by the registry' => [$sweep, "\$this->registry->getConnection( 'sweep')"];
+        yield 'by the registry, named' => [$sweep, "\$this->registry->getConnection(name: 'sweep')"];
+        yield 'by all the connections' => [
+            self::TAKES_EVERY_CONNECTION, "\$this->registry->getConnections()['sweep']",
+        ];
+        yield 'by target' => [$sweep, "#[Target('sweep')] private Connection \$connection"];
+        yield 'by target, as autowiring names it' => [$sweep, "#[Target('sweepConnection')] Connection \$connection"];
+        yield 'by named argument' => [$sweep, 'new Reader(sweepConnection: $connection)'];
         yield 'the native handle' => [self::TAKES_THE_NATIVE_HANDLE, '$connection->getNativeConnection()->exec($sql)'];
         yield 'the setting by function' => [
             self::NAMES_THE_SETTING, "SELECT set_config('app.organization_id', :id, false)",

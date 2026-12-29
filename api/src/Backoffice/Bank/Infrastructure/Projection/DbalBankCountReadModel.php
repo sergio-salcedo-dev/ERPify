@@ -16,10 +16,12 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * That checkpoint is locked before the first total is touched, so two runs never write two organizations' rows in
  * opposite orders.
  *
- * Every statement runs on the rows of the organization it names, whoever the unit of work acts for. The runner folds
- * every organization's events in the transaction of whichever message triggered it, a sign-in's included, where the
- * unit acts for another organization or for none and the row-level security of `bank_count` would refuse the write.
- * A connection of its own would neither see that transaction's rows nor be able to wait for its locks.
+ * The projector's writes run on the rows of the organization the event names, whoever the unit of work acts for. The
+ * runner folds every organization's events in the transaction of whichever message triggered it, a sign-in's
+ * included, where the unit acts for another organization or for none and the row-level security of `bank_count` would
+ * refuse the write. A connection of its own would neither see that transaction's rows nor be able to wait for its
+ * locks. {@see total()} is a read of the organization in context and gets no such help: asked for another's, it
+ * finds no row.
  */
 #[AsAlias(BankCountReadModel::class)]
 final readonly class DbalBankCountReadModel implements BankCountReadModel
@@ -45,10 +47,10 @@ final readonly class DbalBankCountReadModel implements BankCountReadModel
     #[Override]
     public function total(string $organizationId): int
     {
-        $value = $this->rowSecurity->actingFor($organizationId, fn (): mixed => $this->connection->fetchOne(
+        $value = $this->connection->fetchOne(
             'SELECT total FROM bank_count WHERE organization_id = :organizationId',
             ['organizationId' => $organizationId],
-        ));
+        );
 
         return \is_numeric($value) ? (int) $value : 0;
     }

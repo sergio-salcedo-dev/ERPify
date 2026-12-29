@@ -102,7 +102,10 @@ realtime-ish domain events. Transports are declared in
 4. **Postgres connections.** Every worker holds DB connections; around
    ~13 PHP services you approach the default `max_connections` sooner than
    expected. That is the point where a pooler (PgBouncer) enters the
-   conversation — not before.
+   conversation — not before. **Session mode only**: the organization the
+   database policies read is a setting of the server connection, and in
+   transaction or statement mode a query can run on a connection that still
+   holds another organization's ([ADR `tenancy-model`](adr/tenancy-model.md) D15).
 5. **Observability ceiling.** `docker compose ps` + healthchecks scale
    fine to ~10–15 services on one VPS. The model breaks around ~50, not
    10 — no orchestrator (Kubernetes/Nomad) is justified by this growth.

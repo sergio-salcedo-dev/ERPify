@@ -37,7 +37,8 @@ final class RowSecurityOrganization
      * every organization's events inside whatever transaction happened to trigger it, a sign-in's included.
      *
      * It moves the database only. {@see \Erpify\Shared\Tenancy\Application\TenantContext} goes on answering what it
-     * answered.
+     * answered, so the work is statements that take the organization as an argument and never a use case that reads
+     * the context: one organization in the predicate and another in the policy match no row, and nothing says so.
      *
      * @template T
      *

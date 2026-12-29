@@ -42,20 +42,27 @@ final class BankCountReadModelFunctionalTest extends KernelTestCase
             $mine = $this->seatOrganization();
             $theirs = $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
             $readModel->reset();
+            $this->enterOrganization($mine);
             $this->assertSame(0, $readModel->total($mine), 'an empty read model totals 0');
 
             $readModel->increment($mine);
             $readModel->increment($mine);
             $readModel->increment($theirs);
             $this->assertSame(2, $readModel->total($mine), 'two creations total 2');
+            $this->assertSame(0, $readModel->total($theirs), 'the total of an organization that is not in context');
+            $this->enterOrganization($theirs);
             $this->assertSame(1, $readModel->total($theirs), 'and are nothing to another organization');
+            $this->enterOrganization($mine);
 
             $readModel->decrement($mine);
             $this->assertSame(1, $readModel->total($mine), 'a deletion brings the total back to 1');
+            $this->enterOrganization($theirs);
             $this->assertSame(1, $readModel->total($theirs), 'and leaves the other total alone');
 
             $readModel->reset();
-            $this->assertSame([0, 0], [$readModel->total($mine), $readModel->total($theirs)], 'reset empties them all');
+            $this->assertSame(0, $readModel->total($theirs), 'reset empties them all');
+            $this->enterOrganization($mine);
+            $this->assertSame(0, $readModel->total($mine), 'reset empties them all');
         } finally {
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();

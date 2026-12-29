@@ -627,7 +627,9 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
    credentials, rotation) are in [`docs/runbooks/documents-erasure-ledger.md`](./runbooks/documents-erasure-ledger.md).
    What the restore does with it, in order:
    - `restore-prod.sh` stops `php`, `messenger_worker` **and `scheduler_worker`**, runs `pg_restore`, then
-     runs `documents:erasure:replay-ledger` in a one-off container: it proves the ledger readable in full
+     starts a one-off container that migrates the restored database and provisions its roles
+     (`database:roles:assert`; a refusal there keeps the writers stopped, says it is the roles and offers no ledger
+     override), then runs `documents:erasure:replay-ledger` in another: it proves the ledger readable in full
      (`restic check --read-data` exits 0 **and** the listing exits 0 with no `Ignoring` line — restic up to
      0.19 skips an unreadable snapshot file and still exits 0), then replays every scope: the row `Erased`, the key
      tombstoned, the sealed object queued for deletion, an object under a scope this database never held

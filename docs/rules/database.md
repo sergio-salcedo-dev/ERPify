@@ -394,8 +394,19 @@ carries `organization_id` and every query names it. Decisions:
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
    `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
    `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
-10. **Work with no request behind it** (a projector, a rebuild, a handler that serves several organizations) wraps what it
-    does for each in `RowSecurityOrganization::actingFor($organizationId, …)`. Only a sweep that must reach every
+   Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
+   they read as whoever created them, past every policy, and the gate refuses them.
+10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the
+    connection follows it. Three entries put it there: the signed-in request, the `--organization` option of a command
+    marked `#[TenantBound]`, and the stamp of a queued message, which carries the organization of whoever dispatched it.
+    None of them lets code in `Application/` go through several organizations in one process; the first story that needs
+    that settles it, and does not reach for `actingFor()` instead.
+
+    `RowSecurityOrganization::actingFor($organizationId, …)` moves the **database's** setting and leaves `TenantContext`
+    alone. It belongs in an `Infrastructure/` adapter, around statements that take the organization as an argument (a
+    projector writing the row of an event's organization). **Never around a use case**: it would read the context for its
+    predicate and find the policy on another organization, which is no rows and no error. Each method that calls it is
+    listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
 11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten

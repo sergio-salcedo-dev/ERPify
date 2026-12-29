@@ -23,8 +23,9 @@ use Symfony\Component\Process\Process;
  *
  * It is asked of Caddy and one worker, because a connection outlives a request only there; and of a server of its
  * own in `prod`, because in `dev` a listener closes the connections between requests, which would answer for the
- * property under test. Each case first shows that the idle connection still held the organization: without that, the
- * empty answer after it proves nothing.
+ * property under test. Every request goes through the whole application, the one of nobody included, and nothing here
+ * resets a service. Each case first shows that the idle connection still held the organization, on the database
+ * session the request before left: without that, the empty answer after it proves nothing.
  *
  * Two messages of one worker are TenantStampPropagationFunctionalTest's.
  *
@@ -36,6 +37,19 @@ final class RowSecurityResetGateTest extends KernelTestCase
     use ResolvesContainerServices;
 
     private const int SECONDS_TO_BOOT = 90;
+
+    private const string BANKS = '/api/v1/backoffice/banks';
+
+    /** How the request of the organization ends, and its status. */
+    private const array ENDINGS = [
+        'itself' => 200,
+        'an exception' => 500,
+        'a transaction left open' => 200,
+        'a transaction rolled back' => 200,
+        'a savepoint rolled back' => 200,
+        'a connection dropped' => 200,
+        'a query once answered' => 200,
+    ];
 
     private Process $server;
 
@@ -75,40 +89,24 @@ final class RowSecurityResetGateTest extends KernelTestCase
             'password' => TwoOrganizations::PASSWORD,
         ], JSON_THROW_ON_ERROR))[0]);
         $sessions = [];
+        $reads = [];
 
-        foreach (['itself' => 200, 'an exception' => 500, 'a transaction left open' => 200] as $end => $expected) {
-            [$status, $body] = $this->send($administrator, '/api/v1/backoffice/banks', $end);
+        foreach (self::ENDINGS as $end => $expected) {
+            [$status, $body, $own] = $this->send($administrator, self::BANKS, $end);
             $this->assertSame($expected, $status, $end . ': ' . $body);
+            $this->assertSame([$this->organization->id, true], [$own['seen'], $own['banks'] > 0], $end);
 
-            if (200 === $expected) {
-                $this->assertStringContainsString($this->organization->value('bank'), $body);
-            }
-
-            $answer = $this->whatNobodyReads();
-            $this->assertSame($this->organization->id, $answer['held'], $end . ': the connection held nobody already');
-            $this->assertSame('', $answer['seen'], $end);
-            $this->assertSame(0, $answer['banks'], $end);
-            $sessions[] = $answer['session'];
+            [$status, , $nobody] = $this->send($this->browser(), self::BANKS);
+            $this->assertSame(401, $status, $end);
+            $this->assertSame($own['session'], $nobody['session'], $end . ': another database session answered');
+            $this->assertSame($this->organization->id, $nobody['held'], $end . ': the connection held nobody already');
+            $reads[$end] = ['seen' => $nobody['seen'], 'banks' => $nobody['banks']];
+            $sessions[$end] = $nobody['session'];
         }
 
-        $this->assertCount(1, \array_unique($sessions), 'the requests did not share a database session');
-    }
-
-    /**
-     * @return array{held: mixed, seen: mixed, banks: mixed, session: int}
-     */
-    private function whatNobodyReads(): array
-    {
-        $answer = \json_decode($this->send($this->browser(), ProbeKernel::PATH)[1], true, 512, JSON_THROW_ON_ERROR);
-        $this->assertIsArray($answer);
-        $this->assertIsInt($answer['session'] ?? null);
-
-        return [
-            'held' => $answer['held'] ?? null,
-            'seen' => $answer['seen'] ?? null,
-            'banks' => $answer['banks'] ?? null,
-            'session' => $answer['session'],
-        ];
+        $this->assertSame(\array_fill_keys(\array_keys(self::ENDINGS), ['seen' => '', 'banks' => 0]), $reads);
+        // One session for every ending but the drop, which opens the second.
+        $this->assertCount(2, \array_unique($sessions), 'the requests did not share a database session');
     }
 
     private function browser(): CurlHandle
@@ -144,7 +142,7 @@ final class RowSecurityResetGateTest extends KernelTestCase
         $this->server->start();
 
         for ($waited = 0; $waited < self::SECONDS_TO_BOOT * 10; ++$waited) {
-            if (200 === $this->send($this->browser(), ProbeKernel::PATH)[0]) {
+            if (401 === $this->send($this->browser(), self::BANKS)[0]) {
                 return;
             }
 
@@ -184,7 +182,10 @@ final class RowSecurityResetGateTest extends KernelTestCase
     /**
      * @param CurlHandle $client keeps the cookies it is given, so one is one browser
      *
-     * @return array{int, string} the status, 0 when nothing answered, and the body
+     * @return array{int, string, array{held: mixed, seen: mixed, banks: mixed, session: mixed}} the status, 0 when
+     *                                                                                           nothing answered, the
+     *                                                                                           body and what the
+     *                                                                                           request read
      */
     private function send(CurlHandle $client, string $path, string $endsBy = '', ?string $body = null): array
     {
@@ -203,8 +204,27 @@ final class RowSecurityResetGateTest extends KernelTestCase
         null === $body
             ? \curl_setopt($client, CURLOPT_HTTPGET, true)
             : \curl_setopt($client, CURLOPT_POSTFIELDS, $body);
-        $answer = \curl_exec($client);
+        $read = '';
+        \curl_setopt($client, CURLOPT_HEADERFUNCTION, static function ($client, string $line) use (&$read): int {
+            if (0 === \stripos($line, ProbeKernel::READ . ':')) {
+                $read = \substr($line, \strlen(ProbeKernel::READ) + 1);
+            }
 
-        return [\curl_getinfo($client, CURLINFO_RESPONSE_CODE), \is_string($answer) ? $answer : ''];
+            return \strlen($line);
+        });
+        $answer = \curl_exec($client);
+        $read = \json_decode($read, true) ?? [];
+        $this->assertIsArray($read);
+
+        return [
+            \curl_getinfo($client, CURLINFO_RESPONSE_CODE),
+            \is_string($answer) ? $answer : '',
+            [
+                'held' => $read['held'] ?? null,
+                'seen' => $read['seen'] ?? null,
+                'banks' => $read['banks'] ?? null,
+                'session' => $read['session'] ?? null,
+            ],
+        ];
     }
 }
