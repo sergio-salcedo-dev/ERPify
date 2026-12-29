@@ -130,9 +130,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 
 - `image.organization_id`; `GET /images/{imageId}` answers an image of another organization as absent;
   `docs/adr/image-read-route-contract.md` D1 amended; the bank logo and avatar write paths stamp it.
-- Whose row an avatar is comes first and is specified under the checkpoint: an avatar belongs to a person, who may
-  work in several organizations, so one `organization_id` on it may be the wrong shape. The same answer settles who
-  sees it and what G1's `image` line reads.
+- An avatar is a person's and its row is of no organization (`docs/adr/tenancy-model.md` D18): the shared route answers
+  it as absent and the person's own route serves it.
 - The through-Caddy probes (`BankLogoThroughCaddyTest`, `UserAvatarThroughCaddyTest`) still own only their rows.
 
 ### mt-8. Identity plane and invitations
@@ -216,6 +215,9 @@ something: `unscoped`, `no policy until` or a probe's `until`.
   invitation to it, and A may neither erase nor change it under B's feet; that same identity is `REVOKED`, which today is
   terminal, so B's invitation has to be able to be accepted all the same; and re-inviting an address this organization
   already invited answers 422, which must not say more once the person belongs elsewhere.
+- **Images, owed here since mt-7:** acceptance reads one person's avatar from each of the two organizations they belong to and
+  gets the same picture. Decide what a switch of organization does to the logos the browser keeps for an hour under
+  `Vary: Cookie`: the first organization's must not be shown in the second's session.
 - The roles asked for in an invitation to a known person are not kept anywhere (roles live on the identity, which is not
   the inviter's to change), and no audit row states them. They need a place on the invitation or on the membership.
 - **An organization cannot tell an address another one knows from a fresh one.** The answer and the mail are already the

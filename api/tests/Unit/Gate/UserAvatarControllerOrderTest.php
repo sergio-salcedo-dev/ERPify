@@ -110,15 +110,16 @@ final class UserAvatarControllerOrderTest extends TestCase
     }
 
     #[Test]
-    public function theReadSpendsItsBudgetThenLooksTheUserUpThenReadsTheImageThroughTheHeldId(): void
+    public function theReadSpendsItsBudgetThenAsksIfTheUserIsIncludedThenReadsTheImageThroughTheHeldId(): void
     {
         $this->assertCallsInOrder(
             UserAvatarGetController::class,
             [
                 'imageRequestThrottle->ensureWithinReadBudget(',
+                'people->ensureIncludes(',
                 'userFinder->find(',
                 'getAvatarImageId(',
-                'canonicalImageFinder->find(',
+                'canonicalImageFinder->findOfNobody(',
             ],
         );
     }

@@ -4,60 +4,42 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Documents\Document;
 
-use Erpify\Shared\Images\Domain\DerivativeOrigin;
-use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
-use Erpify\Shared\Images\Domain\Repository\ImageRepository;
+use Erpify\Shared\Images\Domain\OwnedOrigin;
+use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use LogicException;
 use Override;
 use Throwable;
 
 /**
- * The real repository, except that the origin pages the orphan sweep walks are scripted: a stale page reads an origin
- * whose derivatives are already gone, and a {@see Throwable} in the script is what the read of that page throws.
+ * Hands the orphan sweep the pages of origins it is given, one per call, or throws the one that is a failure.
+ *
+ * @internal
  */
-final class ScriptedOriginPages implements ImageRepository
+final class ScriptedOriginPages implements ImagesOfEveryOrganization
 {
     /**
      * @param list<list<string>|Throwable> $pages
      */
-    public function __construct(
-        private readonly ImageRepository $inner,
-        private array $pages,
-    ) {
-    }
-
-    #[Override]
-    public function save(Image $image): void
+    public function __construct(private array $pages)
     {
-        $this->inner->save($image);
     }
 
     #[Override]
-    public function remove(Image $image): void
+    public function belongsToAnotherThan(string $organizationId, ImageId $id): bool
     {
-        $this->inner->remove($image);
+        throw new LogicException('The sweep releases by origin and never asks whose one image is.');
     }
 
     #[Override]
-    public function findById(ImageId $id): ?Image
+    public function remove(ImageId $id): void
     {
-        return $this->inner->findById($id);
+        throw new LogicException('The sweep queues a release and removes no row.');
     }
 
     #[Override]
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
-    {
-        return $this->inner->findByOriginPart($origin, $part);
-    }
-
-    #[Override]
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
-    {
-        return $this->inner->idsByOrigin($origin, $limit, $after);
-    }
-
-    #[Override]
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
         $page = \array_shift($this->pages) ?? [];
 
@@ -65,6 +47,9 @@ final class ScriptedOriginPages implements ImageRepository
             throw $page;
         }
 
-        return $page;
+        return \array_map(
+            static fn (string $id): OwnedOrigin => new OwnedOrigin(FixedTenantContext::ORGANIZATION_ID, $id),
+            $page,
+        );
     }
 }

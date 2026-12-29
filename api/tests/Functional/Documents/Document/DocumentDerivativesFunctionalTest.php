@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
@@ -42,6 +41,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\UndeletableImageStorage;
 use FilesystemIterator;
 use InvalidArgumentException;
@@ -104,7 +104,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
         $this->enterOrganization();
-        $this->outside = DriverManager::getConnection($this->connection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->connection());
         $this->emptyDocumentTables();
         ImageReleaseRig::purge($this->outside);
         $this->imageIdsBefore = $this->imageIds();
@@ -522,6 +522,49 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $this->assertSame([], $this->log->getRecords());
     }
 
+    /** The tick has nobody in context, and what is left of a document names its organization by itself. */
+    #[Test]
+    public function theOrphanSweepReleasesTheDerivativesOfEveryOrganizationWithNobodyInContext(): void
+    {
+        $planted = [];
+
+        foreach ([FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID] as $organizationId) {
+            $this->enterOrganization($organizationId);
+            $planted[] = $this->plantDerivativeOf(Uuid::generate(), $organizationId);
+        }
+
+        $context = $this->service(ScopedTenantContext::class);
+        $context->leave();
+
+        $this->assertSame(2, $this->orphanSweep()->run(1));
+        $this->assertNull($context->organizationIdIfAny());
+
+        foreach ($planted as $imageId) {
+            $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $imageId));
+        }
+    }
+
+    /** A page that ends between the two holders of one id does not lose the second. */
+    #[Test]
+    public function theOrphanSweepReleasesOneDocumentIdForEachOrganizationThatHoldsDerivativesOfIt(): void
+    {
+        $documentId = Uuid::generate();
+        $planted = [];
+
+        foreach ([FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID] as $organizationId) {
+            $this->enterOrganization($organizationId);
+            $planted[] = $this->plantDerivativeOf($documentId, $organizationId);
+        }
+
+        $this->service(ScopedTenantContext::class)->leave();
+
+        $this->assertSame(2, $this->orphanSweep()->run(1));
+
+        foreach ($planted as $imageId) {
+            $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $imageId));
+        }
+    }
+
     #[Test]
     public function aPageReadThatFailsStillReportsTheOrphansAlreadyReleased(): void
     {
@@ -602,6 +645,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
                 $this->service(TransactionManager::class),
                 (new ImageReleaseRig($this->service(EntityManagerInterface::class)))->eventBus(),
                 new NullLogger(),
+                $this->service(TenantContext::class),
             ),
             $this->guard(),
         );
@@ -640,9 +684,10 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $entityManager = $this->service(EntityManagerInterface::class);
 
         return new ReleaseDerivatives(
-            new DoctrineImageRepository($entityManager),
+            $this->service(ImageRepository::class),
             $this->service(TransactionManager::class),
             (new ImageReleaseRig($entityManager))->eventBus(),
+            $this->service(TenantContext::class),
         );
     }
 
@@ -663,33 +708,38 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
      */
     private function orphanSweep(?array $pages = null): SweepOrphanDerivatives
     {
-        $origins = null === $pages ? $this->origins() : new DerivativeOrigins(new ScriptedOriginPages(
-            new DoctrineImageRepository($this->service(EntityManagerInterface::class)),
-            $pages,
-        ));
+        $origins = null === $pages ? $this->origins() : new DerivativeOrigins(
+            $this->service(ImageRepository::class),
+            new ScriptedOriginPages($pages),
+            $this->service(TenantContext::class),
+        );
 
         return new SweepOrphanDerivatives(
             $origins,
             $this->service(DerivativeReleaseBacklog::class),
             $this->release(),
+            $this->service(OrganizationScope::class),
             new Logger('test', [$this->log]),
         );
     }
 
     private function origins(): DerivativeOrigins
     {
-        return new DerivativeOrigins(new DoctrineImageRepository($this->service(EntityManagerInterface::class)));
+        return $this->service(DerivativeOrigins::class);
     }
 
     /**
      * A derivative row and its bytes written straight through the repository and the storage, past the guard: the
      * shape a restore or a document row that vanished leaves behind, which no admitted path can produce.
      */
-    private function plantDerivativeOf(string $documentId): string
-    {
+    private function plantDerivativeOf(
+        string $documentId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): string {
         $bytes = 'derivative-bytes';
         $image = new Image(
             ImageId::generate(),
+            $organizationId,
             \hash('sha256', $bytes),
             'image/png',
             1,

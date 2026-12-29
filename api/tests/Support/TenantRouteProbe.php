@@ -56,6 +56,7 @@ final readonly class TenantRouteProbe implements Stringable
     private const string GRAMMAR = '/^(?:'
         . '(?<named>path|fixed|body|query|filter|accepts) (?<field>\w+)=(?<values>\w+(?:,\w+)*)'
         . '(?: answers (?<status>[24]\d\d))?'
+        . '(?: files (?<unowned>\w+) of nobody)?'
         . '|(?<collection>collection) (?<resources>\w+(?:,\w+)*) by (?<sorts>\w+(?:,\w+)*)'
         . '|(?<bare>count|cursor)'
         . '|(?<method>method) (?<name>\w+)'
@@ -65,6 +66,7 @@ final readonly class TenantRouteProbe implements Stringable
      * @param string       $subject   the parameter, the payload property or the assertion; empty for a collection
      * @param list<string> $resources the rows named there, or a collection must show; a `fixed` value
      * @param list<string> $sorts     every sort a collection accepts
+     * @param string|null  $unowned   the table where its owner's request files a row that no organization owns
      * @param string|null  $owedTo    the story that has yet to make the probe pass
      */
     private function __construct(
@@ -73,6 +75,7 @@ final readonly class TenantRouteProbe implements Stringable
         public array $resources,
         public int $refusal,
         public array $sorts,
+        public ?string $unowned,
         public ?string $owedTo,
         private string $clause,
     ) {
@@ -100,12 +103,17 @@ final readonly class TenantRouteProbe implements Stringable
             self::listed($fields['values'] ?? $fields['resources'] ?? null),
             null === $status ? self::NOT_FOUND : (int) $status,
             self::listed($fields['sorts'] ?? null),
+            $fields['unowned'] ?? null,
             $fields['owed'] ?? null,
             $clause,
         );
 
         if (\count($probe->resources) > 1 && \in_array($kind, [self::FIXED, self::ACCEPTS], true)) {
             throw new RuntimeException(\sprintf('"%s": a `%s` clause takes one value.', $clause, $kind));
+        }
+
+        if (null !== $probe->unowned && self::PATH !== $kind) {
+            throw new RuntimeException(\sprintf('"%s": only a `path` clause files a row of nobody.', $clause));
         }
 
         return $probe;

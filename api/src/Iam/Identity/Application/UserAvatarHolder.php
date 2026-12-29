@@ -40,6 +40,13 @@ final readonly class UserAvatarHolder implements ImageHolder
     ) {
     }
 
+    /** Nobody's: a person has one face in every organization they work in, and none of those owns it. */
+    #[Override]
+    public function organizationOfItsImages(): ?string
+    {
+        return null;
+    }
+
     #[Override]
     public function lockAndRead(string $ownerId): ?ImageId
     {

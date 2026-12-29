@@ -10,10 +10,11 @@ use LogicException;
 
 /**
  * What the row-level security policies compare a row with for the statement about to run: the organization whose
- * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own is
- * running inside {@see actingFor()}; the key of the few rows shown whoever they belong to, inside {@see provenBy()};
- * and the people whose rows in the audit trail an erasure has to reach whoever those belong to, inside
- * {@see reachingRowsNaming()}. The three are independent: work in one goes on under what the others name.
+ * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own, or
+ * names nobody, is running inside {@see actingFor()} or {@see actingForNobody()}; the key of the few rows shown
+ * whoever they belong to, inside {@see provenBy()}; and the people whose rows in the audit trail an erasure has to
+ * reach whoever those belong to, inside {@see reachingRowsNaming()}. The three are independent: work in one goes on
+ * under what the others name.
  *
  * With none, or with anything that is not a UUID, each answer is the empty string, which every policy reads as
  * "nobody's rows".
@@ -75,14 +76,27 @@ final class RowSecurityOrganization
     {
         Uuid::ensure($organizationId);
 
-        $outer = [$this->named, $this->outside];
-        [$this->named, $this->outside] = [$organizationId, $this->tenant->organizationIdIfAny()];
+        return $this->naming($organizationId, $work);
+    }
 
-        try {
-            return $work();
-        } finally {
-            [$this->named, $this->outside] = $outer;
-        }
+    /**
+     * Runs the write of a row that belongs to no organization while the unit of work acts for one: a person's image,
+     * uploaded in a session of a company that does not own it. The policy of such a table takes a row of nobody only
+     * from a connection that acts for nobody, so a write that forgot its organization is refused instead of losing it.
+     *
+     * The work is that one insert. While it runs the rows of every organization are out of reach, and on most tables an
+     * `UPDATE` of one changes nothing and does not say so. A transaction already open goes on: what it wrote and locked
+     * stays, and the next statement after this acts for its organization again.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function actingForNobody(callable $work): mixed
+    {
+        return $this->naming(self::NONE, $work);
     }
 
     /**
@@ -154,6 +168,25 @@ final class RowSecurityOrganization
             return $work();
         } finally {
             $this->erasedPeople = $outer;
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    private function naming(string $organizationId, callable $work): mixed
+    {
+        $outer = [$this->named, $this->outside];
+        [$this->named, $this->outside] = [$organizationId, $this->tenant->organizationIdIfAny()];
+
+        try {
+            return $work();
+        } finally {
+            [$this->named, $this->outside] = $outer;
         }
     }
 

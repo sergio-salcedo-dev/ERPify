@@ -13,11 +13,18 @@ namespace Erpify\Tests\Support;
  * the two in another shape, is not a table held to an organization. A policy that refuses whoever names no
  * organization has no read arm beside it: a key is proven before the organization is known.
  *
+ * A table some rows of which belong to nobody has both in a shape of their own: the first also accepts a row of nobody
+ * from a connection that acts for nobody, and the second shows such a row, and never one of an organization.
+ *
  * @internal test support
  */
 final readonly class RowSecurityPolicies
 {
     private const string ORGANIZATION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+
+    /** What is written may belong to nobody, and then only for a connection that acts for nobody. */
+    private const string ORGANIZATION_OR_NOBODY = '(NOT (organization_id IS DISTINCT FROM ( SELECT '
+        . 'current_organization() AS current_organization)))';
 
     /** Answers with an error, and not with nothing, to whoever names no organization. */
     private const string REFUSING = '(organization_id = ( SELECT required_organization() AS required_organization))';
@@ -29,13 +36,14 @@ final readonly class RowSecurityPolicies
      */
     private const string LOG_READ = '(' . self::ORGANIZATION . self::OF_THE_ERASED . ')';
 
-    private const string LOG_WRITTEN = '((NOT (organization_id IS DISTINCT FROM ( SELECT current_organization() '
-        . 'AS current_organization)))' . self::OF_THE_ERASED . ')';
+    private const string LOG_WRITTEN = '(' . self::ORGANIZATION_OR_NOBODY . self::OF_THE_ERASED . ')';
 
     private const string OF_THE_ERASED = ' OR (actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
         . '::uuid[])) OR (resource_id = ANY (( SELECT people_being_erased() AS people_being_erased)::uuid[]))';
 
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
+
+    private const string PROVEN_OF_NOBODY = '/^\(\(organization_id IS NULL\) AND ' . self::PROVEN . '\)$/';
 
     /**
      * @param list<array{permissive: bool, command: string, roles: string, using: ?string, check: ?string}> $policies
@@ -60,6 +68,31 @@ final readonly class RowSecurityPolicies
         return $this->forced
             && 1 === \count($this->policies)
             && self::isForEverything($this->policies[0], self::LOG_READ, self::LOG_WRITTEN);
+    }
+
+    /**
+     * The column a proven key shows a row of nobody by, when the two policies are the ones of a table that has such
+     * rows; null for any other table.
+     */
+    public function nobodysKeyColumn(): ?string
+    {
+        if (!$this->forced || 2 !== \count($this->policies)) {
+            return null;
+        }
+
+        foreach ([$this->policies, \array_reverse($this->policies)] as [$organization, $arm]) {
+            $using = (string) $arm['using'];
+
+            if (
+                self::isForEverything($organization, self::REFUSING, self::ORGANIZATION_OR_NOBODY)
+                && self::isReadOnly($arm)
+                && 1 === \preg_match(self::PROVEN_OF_NOBODY, $using, $match)
+            ) {
+                return $match[1];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -97,7 +130,7 @@ final readonly class RowSecurityPolicies
     /**
      * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
      */
-    private static function isForEverything(array $policy, string $using, string $check): bool
+    private static function isForEverything(array $policy, ?string $using, ?string $check): bool
     {
         return [
             'permissive' => true,
@@ -110,16 +143,29 @@ final readonly class RowSecurityPolicies
 
     /**
      * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
+     */
+    private static function isReadOnly(array $policy): bool
+    {
+        return [
+            'permissive' => true,
+            'command' => 'r',
+            'roles' => '{0}',
+            'using' => $policy['using'],
+            'check' => null,
+        ] === $policy;
+    }
+
+    /**
+     * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
      *
      * @return list<string>
      */
     private static function comparedWithProvenKey(array $policy): array
     {
         $using = (string) $policy['using'];
-        $isReadOnly = ['permissive' => true, 'command' => 'r', 'roles' => '{0}', 'using' => $using, 'check' => null];
 
         if (
-            $isReadOnly !== $policy
+            !self::isReadOnly($policy)
             || 1 !== \preg_match(\sprintf('/^(?:%1$s|\(%1$s(?: OR %1$s)+\))$/', self::PROVEN), $using)
         ) {
             return [];

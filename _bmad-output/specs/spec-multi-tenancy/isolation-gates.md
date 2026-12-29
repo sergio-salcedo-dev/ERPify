@@ -13,7 +13,7 @@ One line per table:
 bank                     => tenant-owned
 document_custody         => tenant-owned
 bank_account             => tenant-owned
-image                    => tenant-owned :: unscoped until mt-7
+image                    => tenant-owned :: with rows of nobody, shown by proven key id: a person's avatar
 identity_user            => identity
 audit_log                => shared-log :: organization_id nullable :: held by policy
 dek_keystore             => shared-log :: keyed by scope
@@ -29,7 +29,11 @@ projection_checkpoint    => platform :: one row per projector
   index that omits it unless the line says `global-unique <index>: <reason>`; a `shared-log` line stating
   a nullable column has it, and one stating `organization_id nullable` owes `held by policy`: the foreign key, an index led
   by the column and one forced policy whose text the gate compares; an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
-  column. `no policy until mt-<n>: <reason>` is the only way it may lack its policy. mt-15 asserts none of either remains.
+  column. A `tenant-owned` line that says
+  `with rows of nobody, shown by proven key <column>: <reason>` (`image`) has the column nullable instead, and still owes the
+  foreign key, the index and the policies of that shape; without the clause a nullable column is refused, and with it a column
+  that is `NOT NULL` or a table whose policies are not of that shape is.
+  `no policy until mt-<n>: <reason>` is the only way it may lack its policy. mt-15 asserts none of either remains.
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
   property, and the property is constructor-set with no setter (an organization never changes).
 - **Blind:** it never judges a classification. `platform` over a business table passes, and review is the only
@@ -124,6 +128,10 @@ As built, all three in `make php.lint.tenancy`:
   forced and exactly one policy, permissive, for every command, whose `USING` and `WITH CHECK` are the recipe's expression.
   A line with `read by proven key <column>: <reason>` (`membership`, `iam_session`, `iam_invitation`) has exactly one more,
   `FOR SELECT`, whose expression names that column; any other second policy, and any third, is refused.
+  A line with `with rows of nobody, shown by proven key <column>: <reason>` (`image`) has two of its own: one for every command
+  that reads and changes the organization's rows alone, refuses to answer a connection that acts for nobody, and lets that
+  connection insert a row of nobody; and one `FOR SELECT` that shows a row of nobody, and never an organization's, by that
+  column.
   Nothing in `public` reads a table as its owner: no view without `security_invoker`, no materialized view, no `SECURITY
   DEFINER` function.
   A line may owe the policy alone: `no policy until mt-<n>: <reason>`. The role is asked of the server at every boot

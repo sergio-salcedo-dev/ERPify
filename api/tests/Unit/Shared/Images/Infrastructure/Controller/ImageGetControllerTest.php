@@ -8,6 +8,7 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Infrastructure\Controller\ImageGetController;
 use Erpify\Shared\Images\Infrastructure\Http\HttpCacheValidator;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\ImageFinderHarness;
 use Erpify\Tests\Unit\Shared\Images\Application\InMemoryImageRepository;
 use Erpify\Tests\Unit\Shared\Images\Application\InMemoryImageStorage;
@@ -157,6 +158,7 @@ final class ImageGetControllerTest extends TestCase
         $repository = new InMemoryImageRepository();
         $image = new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', self::BYTES),
             'image/webp',
             10,

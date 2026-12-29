@@ -5,9 +5,8 @@ Feature: Serve the canonical bytes of an image by its identity
   never lets the knowledge of an identifier stand in for a session
 
   # This is an infrastructure proof rather than a product API: it establishes that bytes are retrievable
-  # across the module boundary. It grants no ownership and decides no semantic authorization — any
-  # authenticated caller may read any image, because the module holds no owner and cannot tell a company
-  # logo from a person's avatar.
+  # across the module boundary. It decides no semantic authorization beyond the organization: any member may
+  # read any image of theirs, and an image of another organization or of a person is absent.
   #
   # Two properties here are invisible to every other gate and are the reason this file exists. The route
   # name governs the generic activity audit: `AuditPolicy` records every successful GET under /api/ unless
