@@ -403,8 +403,10 @@ carries `organization_id` and every query names it. Decisions:
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the
     connection follows it. Three entries put it there: the signed-in request, the `--organization` option of a command
     marked `#[TenantBound]`, and the stamp of a queued message, which carries the organization of whoever dispatched it.
-    None of them lets code in `Application/` go through several organizations in one process; the first story that needs
-    that settles it, and does not reach for `actingFor()` instead.
+    Code in `Application/` that acts for another organization, or for several in turn, wraps each one's use case in
+    `OrganizationScope::within($organizationId, …)`, which moves the context and the connection together and restores
+    what was there. The id comes from a row already read, never from the client, and each caller is a line of
+    `TenantContextOwnershipGateTest`.
 
     `RowSecurityOrganization::actingFor($organizationId, …)` moves the **database's** setting and leaves `TenantContext`
     alone. It belongs in an `Infrastructure/` adapter, around statements that take the organization as an argument (a
