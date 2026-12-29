@@ -97,7 +97,6 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
     public static function provideAnAccountNoOrganizationHasIsListedCases(): iterable
     {
         yield 'active' => ['ACTIVE', true];
-        yield 'suspended' => ['SUSPENDED', true];
         yield 'invited' => ['INVITED', true];
         yield 'deactivated' => ['DEACTIVATED', true];
         yield 'withdrawn, which keeps no membership by design' => ['REVOKED', false];
@@ -107,12 +106,11 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
     public function theOperatorGivesItToTheOrganizationNamedAndToNoOther(): void
     {
         $lost = $this->account();
-        $roles = $this->rolesOf($lost);
 
         $this->assertSame(Command::SUCCESS, $this->grant($lost, self::ANOTHER));
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());
         $this->assertSame([[$lost, self::ANOTHER]], $this->grantsInTheTrail());
-        $this->assertSame($roles, $this->rolesOf($lost));
+        $this->assertSame([['["VIEWER"]', 'ACTIVE']], $this->owner->fetchAllNumeric('SELECT roles::text, status FROM membership'));
 
         $this->assertSame(Command::FAILURE, $this->grant($lost, self::ORGANIZATION), 'a member was given away');
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());
@@ -126,6 +124,12 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         $this->owner->executeStatement('DELETE FROM organization WHERE id = ?', [self::ANOTHER]);
 
         $this->assertSame(Command::INVALID, $this->grant($lost, null), 'the only organization was assumed');
+        $this->assertSame(Command::INVALID, $this->grant($lost, self::ORGANIZATION, []), 'no role was named');
+        $this->assertSame(
+            Command::INVALID,
+            $this->grant($lost, self::ORGANIZATION, ['VIEWER', 'VIEWR']),
+            'a mistyped role granted the other one',
+        );
         $this->assertSame(Command::FAILURE, $this->grant(Uuid::generate(), self::ORGANIZATION), 'nobody was given');
         $this->assertSame(Command::FAILURE, $this->grant($this->account('REVOKED'), self::ORGANIZATION));
         $this->assertNotSame(Command::SUCCESS, $this->grant($lost, Uuid::generate()), 'an organization nobody has');
@@ -144,7 +148,7 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         $this->assertSame([], $said->cleanLogs());
 
         $this->account();
-        $this->account('SUSPENDED');
+        $this->account('DEACTIVATED');
         $migration = $this->migration($said);
         $migration->up(new Schema());
 
@@ -167,11 +171,6 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         );
     }
 
-    private function rolesOf(string $userId): mixed
-    {
-        return $this->owner->fetchOne('SELECT roles::text FROM identity_user WHERE id = ?', [$userId]);
-    }
-
     /** Migrations are loaded by their own finder and not by the autoloader. */
     private function migration(LoggerInterface $logger): AbstractMigration
     {
@@ -185,11 +184,13 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         return new $class($this->owner, $logger);
     }
 
-    private function grant(string $userId, ?string $organizationId): int
+    /** @param list<string> $roles */
+    private function grant(string $userId, ?string $organizationId, array $roles = ['VIEWER']): int
     {
         return $this->console()->run([
             'command' => 'identity:membership:grant',
             'userId' => $userId,
+            '--role' => $roles,
             ...(null === $organizationId ? [] : ['--organization' => $organizationId]),
         ]);
     }
@@ -207,7 +208,7 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
     private function account(string $status = 'ACTIVE'): string
     {
         $id = Uuid::generate();
-        $user = UserFixtureFactory::create($id, $id . '@erpify.test', 'a-password', ['VIEWER'], $status);
+        $user = UserFixtureFactory::create($id, $id . '@erpify.test', 'a-password', $status);
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
         $this->service(EntityManagerInterface::class)->clear();

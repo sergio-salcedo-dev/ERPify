@@ -76,3 +76,7 @@ Iam.Session => person
 # verdict is therefore the correct one, and routing it anyway is what needs the argued exception. The ADR
 # says what the decision buys, and is explicit that it closes no erasure risk at all.
 Shared.Image => person :: docs/adr/image-deletion-signal-transport.md
+
+# PERSON, although the `aggregate_id` is the membership's own id and denotes nobody. Every event of the type names the
+# member in its payload, so a queued one would keep the person's id for as long as the row does.
+Organization.Membership => person

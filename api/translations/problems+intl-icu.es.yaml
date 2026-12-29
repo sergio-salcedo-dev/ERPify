@@ -5,6 +5,7 @@
 # Voice and terms: `docs/rules/spanish-glossary.md`. Gate: `make php.lint.translation-coverage`.
 aborted-upload: 'La subida se ha interrumpido. Inicia una nueva.'
 account-deactivated: 'Tu cuenta no está activa.'
+account-not-manageable: 'No puedes gestionar esta cuenta.'
 account-suspended: 'Tu cuenta está suspendida. Contacta con tu administrador para recuperar el acceso.'
 administrator-erasure-requires-demotion: 'No se puede suprimir a un usuario que todavía tiene el rol de administrador. Quítale antes ese rol.'
 audit-event-not-found: 'No se ha encontrado el evento de auditoría.'
@@ -64,6 +65,7 @@ invalid-identity-transition: 'La cuenta no puede pasar de su estado actual al so
 invalid-input: 'La solicitud no es válida.'
 invalid-invitation-transition: 'La invitación no puede pasar de su estado actual al solicitado.'
 invalid-kek: 'La clave maestra de cifrado no tiene la longitud requerida.'
+invalid-membership-transition: 'La pertenencia no puede pasar de su estado actual al solicitado.'
 invalid-pagination: 'El límite de resultados está fuera del intervalo permitido.'
 invalid-preview-page: 'El número de página de la vista previa no es válido.'
 invalid-search-criteria: 'Los criterios de búsqueda no son válidos.'
@@ -81,6 +83,7 @@ last-active-administrator-protected: 'La organización no puede quedarse sin su 
 length-required: 'La solicitud debe declarar el tamaño de su contenido.'
 membership-cardinality-violated: 'El usuario consta en más de una organización.'
 new-password-must-differ: 'La nueva contraseña debe ser distinta de la actual.'
+not-a-member: 'Esta persona no es miembro de la organización.'
 not-found: 'No se ha encontrado el recurso solicitado.'
 organization-already-provisioned: 'Esta instalación ya tiene una organización.'
 organization-not-provisioned: 'La instalación todavía no tiene una organización. Créala antes de añadir miembros.'

@@ -8,18 +8,22 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
@@ -51,12 +55,15 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
 
     private InlineTransactionManager $transactions;
 
+    private InMemoryMembershipRepository $memberships;
+
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
         $this->emails = new RecordingSecondStepNoticeEmailSender();
         $this->transactions = new InlineTransactionManager();
+        $this->memberships = new InMemoryMembershipRepository();
         $this->alerts = new InMemoryOwedAdministratorAlertRepository();
         $this->alerts->transactionWitness = $this->transactions;
     }
@@ -93,6 +100,28 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
         );
     }
 
+    /**
+     * Each organization the person administers is owed its own, and a suspension there does not hide it: the role is
+     * still theirs.
+     */
+    #[Test]
+    public function everyOrganizationThePersonAdministersIsOwedItsOwnAlert(): void
+    {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN)
+            ->suspend()
+        ;
+
+        $this->reset(TotpFactorMother::enabledFor(), Role::ADMIN);
+
+        $this->assertSame(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            \array_map(
+                static fn (OwedAdministratorAlert $alert): ?string => $alert->organizationId(),
+                $this->alerts->all(),
+            ),
+        );
+    }
+
     #[Test]
     public function aMembersResetOwesNoAlert(): void
     {
@@ -108,10 +137,11 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
     #[Test]
     public function aRefusedResetOwesNothing(): void
     {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
         $factors = new InMemoryTotpFactorRepository($this->lockedFactor());
 
         try {
-            $this->useCase($factors, Role::ADMIN)->run(UserMother::DEFAULT_ID);
+            $this->useCase($factors)->run(UserMother::DEFAULT_ID);
             $this->fail('an unconfirmed reset of a locked factor went through');
         } catch (LockedFactorResetUnconfirmed) {
             $this->assertSame([], $this->alerts->all());
@@ -120,15 +150,16 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
 
     private function reset(TotpFactor $factor, Role $role): void
     {
-        $this->useCase(new InMemoryTotpFactorRepository($factor), $role)
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, $role);
+        $this->useCase(new InMemoryTotpFactorRepository($factor))
             ->run(UserMother::DEFAULT_ID, LockedFactorConfirmation::Given)
         ;
     }
 
-    private function useCase(InMemoryTotpFactorRepository $factors, Role $role): ResetSecondFactor
+    private function useCase(InMemoryTotpFactorRepository $factors): ResetSecondFactor
     {
         return new ResetSecondFactor(
-            new InMemoryUserRepository(UserMother::create(roles: [$role])),
+            new InMemoryUserRepository(UserMother::create()),
             $factors,
             new InMemoryKeystore(),
             new RevokeAllSessions(
@@ -142,6 +173,8 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
             new FixedActorContextFactory(ActorContext::forUser(self::ACTOR_ID)),
             $this->alerts,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
+            AccountActs::onAPersonOfNoOtherOrganization(),
+            new FindMembershipStanding($this->memberships),
             $this->transactions,
         );
     }

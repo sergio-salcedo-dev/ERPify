@@ -82,12 +82,12 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         $this->assertSame('last-active-administrator-protected', $this->outcomeOf($rival));
         $this->assertSame(
             [$second, ...$this->theirs],
-            $this->activeAdministrators(),
+            $this->activeMembers(),
         );
     }
 
     /**
-     * The set each one locks is its own. The transaction here takes that lock and nothing more: two that both publish
+     * The row each one locks is its own. The transaction here takes that lock and nothing more: two that both publish
      * an event also meet on the checkpoint of a projection, which is one row for every organization.
      */
     #[Test]
@@ -96,25 +96,46 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         [$theirs, $theirsLeft] = $this->theirs;
 
         $outcome = $this->service(TransactionManager::class)->transactional(function () use ($theirs): string {
-            $this->service(ActiveAdministratorDirectory::class)->lockActiveAdministrators();
+            $this->service(ActiveAdministratorDirectory::class)->lockAdministration();
 
-            // It ends while this transaction still holds its own administrators, or the wait runs out of time.
+            // It ends while this transaction still holds its own organization, or the wait runs out of time.
             return $this->outcomeOf($this->rival('suspend', FixedTenantContext::OTHER_ORGANIZATION_ID, $theirs));
         });
 
         $this->assertSame('done', $outcome);
         $this->assertSame(
             [...$this->mine, $theirsLeft],
-            $this->activeAdministrators(),
+            $this->activeMembers(),
         );
+    }
+
+    /**
+     * A membership names its organization by a foreign key, and writing one takes a share of that organization's row. The
+     * lock leaves the share free, so nobody waits to join while administration changes hands.
+     */
+    #[Test]
+    public function somebodyJoinsTheOrganizationWhileItsAdministrationIsHeld(): void
+    {
+        $outcome = $this->service(TransactionManager::class)->transactional(function (): string {
+            $this->service(ActiveAdministratorDirectory::class)->lockAdministration();
+
+            return $this->outcomeOf(
+                $this->rival('invite', FixedTenantContext::ORGANIZATION_ID, 'joins-meanwhile@erpify.test'),
+            );
+        });
+
+        $this->assertSame('done', $outcome);
+        $this->assertCount(5, $this->activeMembers());
     }
 
     /**
      * @return list<mixed> in the order they were created
      */
-    private function activeAdministrators(): array
+    private function activeMembers(): array
     {
-        return $this->connection->fetchFirstColumn("SELECT id FROM identity_user WHERE status = 'ACTIVE' ORDER BY id");
+        return OwnerConnection::beside($this->connection)
+            ->fetchFirstColumn("SELECT user_id FROM membership WHERE status = 'ACTIVE' ORDER BY user_id")
+        ;
     }
 
     private function administratorOf(string $organizationId): string
@@ -124,11 +145,10 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
             $userId,
             $userId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::ADMIN,
         );
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
-        $this->seatMember($userId, $organizationId);
+        $this->seatMember($userId, $organizationId, [Role::ADMIN->value]);
 
         return $userId;
     }

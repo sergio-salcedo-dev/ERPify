@@ -97,11 +97,10 @@ final class UserDetailResponseGoldenFunctionalTest extends WebTestCase
             self::TARGET_ID,
             self::TARGET_EMAIL,
             'golden-password',
-            [Role::EDITOR->value],
         ));
         $entityManager->flush();
         $entityManager->clear();
-        $this->seatMember(self::TARGET_ID);
+        $this->seatMember(self::TARGET_ID, roleValues: [Role::EDITOR->value]);
     }
 
     /**

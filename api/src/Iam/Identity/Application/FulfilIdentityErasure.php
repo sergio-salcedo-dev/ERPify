@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
@@ -93,13 +94,16 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * from the trusted {@see ActorContextFactory}, never a request body, so an off-request `system` actor (the CLI)
  * carries no id and can never trip it.
  *
- * Inside the transaction, one further precondition: an identity carrying `ADMIN` is refused outright
+ * Inside the transaction, one further precondition: an administrator of any organization is refused outright
  * ({@see AdministratorErasureRequiresDemotion}). Erasure is irreversible and pseudonymises the subject's whole
  * attribution, so requiring the demotion first puts an audited role change in the trail ahead of it — the
  * declared intent that erasing a peer administrator otherwise lacks. This subsumes the "keep ≥1 active ADMIN"
  * check on this path, since the last active administrator necessarily carries the role: erasure no longer
  * reasons about the administrator set, and that set invariant is enforced by the role and status transitions
  * that can actually shrink it.
+ *
+ * And one that only an administrator of an organization meets: a person who is a member of another one too is not theirs
+ * to erase ({@see AccountActPolicy}). The operator's command is outside it, because it acts for the person.
  *
  * Absent-id handling is deliberately delegated: this service does not throw `UserNotFound`. It returns a
  * {@see FulfilIdentityErasureResult} whose `identityErased` is `false` when nothing was live, so the HTTP
@@ -160,12 +164,15 @@ final readonly class FulfilIdentityErasure
         private TransactionManager $transactionManager,
         private ErasureResweepRepository $erasureResweeps,
         private PersonReferenceErasure $personReferenceErasure,
+        private AccountActPolicy $accountActs,
     ) {
     }
 
     /**
      * @throws SelfErasureForbidden                 when the acting actor targets their own identity (409)
-     * @throws AdministratorErasureRequiresDemotion when the subject still carries the administrator role (409)
+     * @throws AdministratorErasureRequiresDemotion when the subject is an administrator of any organization (409)
+     * @throws AccountNotManageable                 when an administrator asks and the subject is a member of another
+     *                                              organization too (409)
      */
     public function execute(string $subjectId): FulfilIdentityErasureResult
     {
@@ -192,6 +199,9 @@ final readonly class FulfilIdentityErasure
                 if ($this->administrators->holdsAdministratorRoleForUpdate($subjectId)) {
                     throw AdministratorErasureRequiresDemotion::forUser($subjectId);
                 }
+
+                // Under the lock just taken, which whoever grants a membership takes too.
+                $this->accountActs->ensureSoleOrganization($subjectId);
 
                 // One value, three uses: the axis lock, the compliance entry's resource, and the pass that
                 // clears it. Whoever writes the subject's real id into the trail is the one that clears it,

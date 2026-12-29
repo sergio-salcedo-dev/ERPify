@@ -12,7 +12,7 @@ use Symfony\Component\Security\Http\Event\LoginFailureEvent;
  * Turns every login failure into the one neutral 401, as the LAST listener of `LoginFailureEvent`.
  *
  * Every failure collapses to the same answer: a wrong password, an unknown email, a throttled attempt and every
- * admission refusal — `INVITED`, `REVOKED`, `SUSPENDED`, `DEACTIVATED` and a lockout in force — which the walls
+ * admission refusal — `INVITED`, `REVOKED`, `DEACTIVATED`, a suspension and a lockout in force — which the walls
  * raise before the password is verified and the authenticator has already re-wrapped into a
  * `BadCredentialsException`. The message is one constant string so those failures stay indistinguishable on the
  * wire; the real cause survives as `previous` for the dev-only debug extension.

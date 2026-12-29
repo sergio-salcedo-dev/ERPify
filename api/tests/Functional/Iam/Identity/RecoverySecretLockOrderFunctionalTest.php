@@ -24,7 +24,6 @@ use Erpify\Iam\Session\Application\EvictOtherSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -270,7 +269,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
         $userId = Uuid::generate();
         $user = User::register($userId, \sprintf('holder-%s@erpify.test', $userId), HashedPassword::fromHash(
             '$2y$04$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012',
-        ), Role::AUDIT_READER);
+        ));
         $user->pullDomainEvents();
 
         // Minted on the clock the redemption reads; a bare `new DateTimeImmutable()` here would make the

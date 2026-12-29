@@ -15,7 +15,6 @@ use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
@@ -232,7 +231,6 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
             $this->subjectId,
             \sprintf('resweep-%s@erpify.test', $this->subjectId),
             'resweep-password',
-            [Role::VIEWER->value],
         ));
         $entityManager->flush();
         $entityManager->clear();

@@ -4,80 +4,83 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Tests\Support\RepositoryRoot;
+use PhpToken;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Static gate over the one statement that orders the `identity_user` SET acquisition.
+ * Static gate over the one statement every act that can take an administrator away waits on: the row of the
+ * organization, locked `FOR NO KEY UPDATE`.
  *
- * Not every acquisition on that table: `DoctrineActiveAdministratorDirectory::holdsAdministratorRoleForUpdate()`
- * takes a single row under an UNORDERED `FOR UPDATE`, and neither regex below matches it — deliberately, since
- * a one-row acquisition has no order to get wrong. What this pins is that the SET is taken sorted and locked,
- * by exactly one statement.
+ * The mode is what no verdict shows. A foreign key check takes `KEY SHARE` on the same row for every insert of the
+ * organization, which `FOR NO KEY UPDATE` lets through and `FOR UPDATE` does not: with the second one, every sign-in,
+ * upload and bank of the organization waits for a change of roles. A shared mode would let two of those acts in at once.
  *
- * It exists because that statement's clauses are load-bearing and **none of them is reachable by a behavioural
- * test**. Delete `ORDER BY id` and: every verdict test still returns the same boolean, because the answer is an
- * `array_any` over an unordered list; both `pg_locks` tests still see their `RowShareLock`, because that mode is
- * relation-level and any `FOR UPDATE` takes it; and every Behat round-trip canary still counts one statement.
- * The build stays green and the ABBA the clause prevents — two concurrent last-two-admin transitions walking the
- * same rows in opposite orders under different plans — is fully reachable again.
- *
- * That is why this reads the source. A textual gate is the weakest instrument in the repo and it is used here
- * because the alternatives were measured and do not reach: the acquisition ORDER is only observable against a
- * concurrent contender, which needs two racing transactions rather than one holding and one probing, and the
- * lock-only member returns `void` by design so nothing about its result can be asserted.
- *
- * **What a green proves:** the statement still carries the predicate, the ordering and the lock. Nothing more.
- * It does not prove the statement runs, that any caller reaches it, or that Postgres locks in the order it
- * sorts — that last one rests on `LockRows` sitting above `Sort` in the plan, which is an argument, not a
- * measurement. What proves a caller reaches it is `DoctrineActiveAdministratorDirectoryTest`; what proves the
- * callers take it before their target row is `AdministratorSetLockOrderTest`.
+ * **What a green proves:** the statement keeps its mode and is the only lock on that table, and the members' set is
+ * locked nowhere else. That a caller reaches it is `DoctrineActiveAdministratorDirectoryTest`'s, that the callers take
+ * it before their own row is `AdministratorSetLockOrderTest`'s, and that two processes exclude each other through it is
+ * `AdministratorErasureRaceFunctionalTest`'s.
  *
  * @internal
  */
 #[CoversNothing]
 final class AdministratorSetLockStatementGateTest extends TestCase
 {
-    private const string ADAPTER = __DIR__
-        . '/../../../src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministratorDirectory.php';
+    private const string REPOSITORY = '/api/src/Organization/Organization/Infrastructure/Persistence/Doctrine/'
+        . 'DoctrineOrganizationRepository.php';
+
+    private const string MEMBERSHIPS = '/api/src/Organization/Membership/Infrastructure/Persistence/Doctrine/'
+        . 'DoctrineMembershipRepository.php';
 
     #[Test]
-    public function theActiveAdministratorSetIsSelectedOrderedAndLocked(): void
+    public function theOrganizationIsHeldInTheModeThatLetsItsForeignKeysThrough(): void
     {
-        $source = $this->adapterSource();
-
-        // Order matters in the assertion as well as in the SQL: `FOR UPDATE` before `ORDER BY` is a syntax
-        // error Postgres would reject, but a sort applied to a statement that locks nothing, or a lock over an
-        // unsorted scan, are both silently wrong — so the three clauses are pinned as a sequence.
         $this->assertMatchesRegularExpression(
-            '/SELECT\s+id\s+FROM\s+identity_user\s+WHERE\b.*?\bORDER\s+BY\s+id\s+FOR\s+UPDATE/s',
-            $source,
-            'The active-admin set is no longer selected as `… ORDER BY id FOR UPDATE`. Both clauses carry the '
-            . 'invariant: without the lock the set is a stale read two transitions can both pass, and without '
-            . 'the ordering Postgres promises no stable scan order across plans, so two callers can walk the '
-            . 'same rows in opposite directions and deadlock. Nothing else in the suite goes red on either.',
+            "/'SELECT 1 FROM organization WHERE id = CAST\\(:id AS uuid\\) FOR NO KEY UPDATE'/",
+            $this->source(self::REPOSITORY),
+            'The row that serialises the changes to who administers an organization is no longer locked '
+            . 'FOR NO KEY UPDATE. A stronger mode blocks every insert that names the organization; a weaker one lets two '
+            . 'administrators be removed at once, each believing the other stays.',
         );
     }
 
     #[Test]
-    public function theOrderingClauseIsNotWrittenTwice(): void
+    public function theOrganizationIsLockedByOneStatement(): void
     {
-        // Two copies is how the clause drifts: one caller gets fixed, the other keeps an old predicate, and the
-        // two lock sets diverge — which is the same defect as no ordering at all, reached by a different route.
         $this->assertSame(
             1,
-            \preg_match_all('/\bORDER\s+BY\s+id\s+FOR\s+UPDATE/', $this->adapterSource()),
-            'The active-admin set is locked by more than one statement, so the two can drift apart.',
+            \preg_match_all('/\bFOR\s+(?:NO\s+KEY\s+)?(?:UPDATE|SHARE)\b|PESSIMISTIC_/', $this->source(self::REPOSITORY)),
+            'The organization is locked by more than one statement, so two acts can hold different locks.',
         );
     }
 
-    private function adapterSource(): string
+    /**
+     * A set of rows has to be locked in one agreed order, and whoever joins it is in nobody's set. One row has neither
+     * problem, so a second lock over the members would bring both back.
+     */
+    #[Test]
+    public function theSetOfAdministratorsIsReadAndNotLocked(): void
     {
-        $path = \realpath(self::ADAPTER);
+        $source = $this->source(self::MEMBERSHIPS);
+        $start = \strpos($source, 'function administratorsOf(');
 
-        $this->assertIsString($path, 'The adapter this gate reads has moved; the gate is asserting nothing.');
+        $this->assertIsInt($start, 'The read of who administers an organization has moved.');
+        $method = \substr($source, $start, (int) \strpos($source, "\n    }", $start) - $start);
 
-        return (string) \file_get_contents($path);
+        $this->assertDoesNotMatchRegularExpression('/\bFOR\s+(?:NO\s+KEY\s+)?UPDATE\b|PESSIMISTIC_|LockMode/', $method);
+    }
+
+    private function source(string $file): string
+    {
+        $path = RepositoryRoot::path() . $file;
+        $this->assertFileExists($path, 'The file this gate reads has moved; the gate is asserting nothing.');
+
+        // Without its comments, which name the modes too, and with its line breaks.
+        return \implode('', \array_map(
+            static fn (PhpToken $token): string => $token->is([T_COMMENT, T_DOC_COMMENT]) ? '' : $token->text,
+            PhpToken::tokenize((string) \file_get_contents($path)),
+        ));
     }
 }

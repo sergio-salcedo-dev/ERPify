@@ -72,6 +72,9 @@ src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccou
 # installation's organization through the published OrganizationRepository port to resolve the org a new
 # member belongs to — same intra-`Organization/` cross-module seam family as Bank ↔ BankAccount above.
 src/Organization/Membership/Application/GrantMembership.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
+# OrganizationAdministrators holds that organization's row through the same port: one lock for every act that can take an
+# administrator away.
+src/Organization/Membership/Application/OrganizationAdministrators.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
 
 # Iam bootstrap → Organization membership service. CreateInitialAdministratorCommand (Iam/Identity
 # Infrastructure) creates the first admin identity and, atomically, its membership via the published
@@ -103,6 +106,22 @@ src/Iam/Identity/Application/RecordIdentityAudit.php => Erpify\Organization\Memb
 # order the erasure takes it (identity, then sessions).
 src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php => Erpify\Iam\Session\Application\SessionSubjectLock
 src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php => Erpify\Iam\Session\Domain\SubjectAdmission
+# The same lock answers whether the membership of the organization being entered lets the person work.
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+
+# What the person signed in may do is read again on every request, once their session is admitted. The listener runs between
+# Session's admission and the controller, so it reads the admitted session where the gate published it, orders itself after
+# the listener that puts the organization in context, answers with that context's own refusals, and asks Organization for
+# the membership through its published read. ActiveMembership carries the answer to the permission voter.
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Domain\Entity\Session
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Domain\Exception\SessionNoLongerActive
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Infrastructure\Security\AdmittedTenantListener
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php => Erpify\Organization\Membership\Domain\MembershipStanding
+src/Iam/Identity/Infrastructure/Security/ActiveMembership.php => Erpify\Organization\Membership\Domain\MembershipStanding
 
 # Invitation flow → Identity + Organization seams (II-4). The onboarding orchestration is inherently
 # cross-context: SendInvitation provisions an INVITED identity via the published InviteUser use case, funnels
@@ -257,14 +276,23 @@ src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify
 src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify\Iam\Identity\Application\Directory\IdentitySummary
 src/Organization/Membership/Infrastructure/MembershipAdministratorMailboxes.php => Erpify\Iam\Identity\Application\Directory\IdentitySummaries
 
-# Who administers, is told about or may be reached in an organization is a question over its members, and the roles and
-# the lifecycle are the identity's: Membership publishes the ids of the organization in context and Identity narrows
-# its own rows to them. The two mail-out use cases ask which organization a locked person belongs to, to act for it.
-src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAdministratorAddressBook.php => Erpify\Organization\Membership\Application\OrganizationMembers
-src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalOrganizationPeople.php => Erpify\Organization\Membership\Application\OrganizationMembers
-src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministratorDirectory.php => Erpify\Organization\Membership\Application\OrganizationMembers
-src/Iam/Identity/Application/AlertAdministratorsOfLockouts.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
-src/Iam/Identity/Application/DeliverOwedAdministratorAlerts.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+# What a person may do and whether they may work are of their membership, so Organization publishes who administers it, what
+# a person is in it, and the three changes an organization may make to a member. Identity asks and drives; it never reads
+# or writes the table. AccountActPolicy asks whether another organization has the person too, which is what makes the
+# account not one administrator's to retire.
+src/Iam/Identity/Application/AccountActPolicy.php => Erpify\Organization\Membership\Application\OrganizationMembers
+src/Iam/Identity/Application/AlertAdministratorsOfLockouts.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Application/ChangeUserRoles.php => Erpify\Organization\Membership\Application\ChangeMembership
+src/Iam/Identity/Application/ChangeUserRoles.php => Erpify\Organization\Membership\Domain\Exception\NotAMember
+src/Iam/Identity/Application/ChangeUserStatus.php => Erpify\Organization\Membership\Application\ChangeMembership
+src/Iam/Identity/Application/DeliverOwedAdministratorAlerts.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Application/DeliverOwedAdministratorAlerts.php => Erpify\Organization\Membership\Domain\MembershipStanding
+src/Iam/Identity/Application/ResetSecondFactor.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAdministratorAddressBook.php => Erpify\Organization\Membership\Application\OrganizationAdministrators
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministratorDirectory.php => Erpify\Organization\Membership\Application\OrganizationAdministrators
+# The inspection of what the sign-in tolerates silently covers the stored roles, which are the membership's.
+src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRoles
+src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRolesUnreadable
 
 # An address some other organization knows is invited like a fresh one, and one this organization already has is refused:
 # the membership is half of the difference.

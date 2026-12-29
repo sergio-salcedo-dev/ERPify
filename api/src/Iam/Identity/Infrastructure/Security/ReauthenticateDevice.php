@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
+use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use LogicException;
@@ -18,11 +19,11 @@ use Symfony\Bundle\SecurityBundle\Security;
  *
  * `Security::login()` runs `checkPreAuth` explicitly, so every status wall fires on this path too, but as a raw
  * security exception rather than the domain wall these callers owe: each of them has proven identity by a
- * second factor, so a walled identity is told `account-suspended` / `account-deactivated` rather than handed an
+ * second factor, so a walled identity is told `account-deactivated` rather than handed an
  * unmapped refusal. `ensureActive()` runs first on the same aggregate the security adapter is built from, which
  * is why `checkPreAuth` can never refuse what it admitted. It also re-reads the row: what does fire on this path
  * is the session-minting listener, so without it the window between a credential change and its re-login could
- * mint an `ACTIVE` session for an identity an administrator has just suspended — and `SessionAdmissionGate`
+ * mint an `ACTIVE` session for an identity an administrator has just retired — and `SessionAdmissionGate`
  * cannot catch it, because it reads the session row and never the identity's status.
  *
  * The lockout is not re-applied here, and that is deliberate: it is refused by
@@ -63,7 +64,8 @@ final readonly class ReauthenticateDevice
     }
 
     /**
-     * @throws LogicException when the identity is gone, or the second step's statement does not cover it
+     * @throws AccountSuspended when the organization the person signs in to suspended them
+     * @throws LogicException   when the identity is gone, or the second step's statement does not cover it
      */
     public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): void
     {

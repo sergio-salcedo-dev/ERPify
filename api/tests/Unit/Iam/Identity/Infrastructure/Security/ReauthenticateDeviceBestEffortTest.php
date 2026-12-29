@@ -27,7 +27,7 @@ use Symfony\Bundle\SecurityBundle\Security;
  * do not — so this is where "a failed re-login never decides the status code" is actually asserted.
  *
  * The refusal is provoked through the real collaborator rather than a double of it: `ReauthenticateDevice` is
- * `final readonly`, and a suspended identity behind an in-memory repository reproduces exactly the throw the
+ * `final readonly`, and a deactivated identity behind an in-memory repository reproduces exactly the throw the
  * production path would raise.
  *
  * @internal
@@ -41,7 +41,7 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
     public function testARefusedReLoginIsSwallowedAndRecordedAsCritical(): void
     {
         $user = UserMother::create();
-        $user->suspend();
+        $user->deactivate();
 
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())->method('critical');

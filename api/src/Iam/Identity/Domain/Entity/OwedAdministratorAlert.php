@@ -20,7 +20,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * and its deletion is the discharge.
  *
  * **Written in the transaction of the act that owes it**, so the act and its obligation commit or roll back
- * together: the refusal that locks a second step, and the administrative reset of an `ADMIN`'s factor. Nothing
+ * together: the refusal that locks a second step, the administrative reset of an `ADMIN`'s factor, and the tick that
+ * finds an administrator's sign-in locked. Nothing
  * here depends on the factor's row surviving, so a disable, a reset or a recovery code that removes or lifts the
  * lock leaves the alert owed. Each row is one owed alert with an identity of its own, so two acts in the same
  * stored second are two rows rather than one reading as the other.
@@ -56,6 +57,13 @@ final class OwedAdministratorAlert
     #[PersonSubjectReference(erasedBy: 'src/Iam/Identity/Application/EraseIdentitySubject.php')]
     private string $userId;
 
+    /**
+     * The organization whose administrators are owed it, or `null` while nobody has worked out which: the refusal that
+     * locks a second step does the same work for everybody, so it does not ask.
+     */
+    #[ORM\Column(name: 'organization_id', type: Types::GUID, nullable: true)]
+    private ?string $organizationId;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -69,19 +77,30 @@ final class OwedAdministratorAlert
         string $userId,
         #[ORM\Column(name: 'kind', length: 32, enumType: AdministratorAlertKind::class)]
         private AdministratorAlertKind $kind,
+        ?string $organizationId,
     ) {
         Uuid::ensure($userId);
 
         $this->id = Uuid::generate();
         $this->userId = \strtolower($userId);
+        $this->organizationId = self::organization($organizationId);
         $this->createdAt = SystemClock::now();
         $this->nextAttemptAt = $this->createdAt;
     }
 
-    /** An alert of `$kind` about `$userId`, owed now and due at once. */
-    public static function owe(AdministratorAlertKind $kind, string $userId): self
+    /**
+     * An alert of `$kind` about `$userId`, owed now and due at once, to the administrators of `$organizationId` or, with
+     * none, to those of whichever organizations it turns out to concern.
+     */
+    public static function owe(AdministratorAlertKind $kind, string $userId, ?string $organizationId = null): self
     {
-        return new self($userId, $kind);
+        return new self($userId, $kind, $organizationId);
+    }
+
+    /** Says which organization is owed it, once that is known. */
+    public function oweTo(string $organizationId): void
+    {
+        $this->organizationId = self::organization($organizationId);
     }
 
     /**
@@ -102,6 +121,11 @@ final class OwedAdministratorAlert
         return $this->userId;
     }
 
+    public function organizationId(): ?string
+    {
+        return $this->organizationId;
+    }
+
     public function kind(): AdministratorAlertKind
     {
         return $this->kind;
@@ -120,5 +144,16 @@ final class OwedAdministratorAlert
     public function nextAttemptAt(): DateTimeImmutable
     {
         return $this->nextAttemptAt;
+    }
+
+    private static function organization(?string $organizationId): ?string
+    {
+        if (null === $organizationId) {
+            return null;
+        }
+
+        Uuid::ensure($organizationId);
+
+        return \strtolower($organizationId);
     }
 }

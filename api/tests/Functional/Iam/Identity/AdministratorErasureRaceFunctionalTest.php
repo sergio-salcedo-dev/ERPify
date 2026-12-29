@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -33,6 +33,8 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -72,6 +74,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private EntityManagerInterface $entityManager;
 
@@ -109,10 +112,13 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
             return;
         }
 
-        $this->outsideConnection()->executeStatement(
-            'DELETE FROM identity_user WHERE id = CAST(:id AS UUID)',
-            ['id' => $this->subjectId],
-        );
+        foreach (['identity_user' => 'id', 'membership' => 'user_id'] as $table => $column) {
+            $this->outsideConnection()->executeStatement(
+                \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS UUID)', $table, $column),
+                ['id' => $this->subjectId],
+            );
+        }
+
         parent::tearDown();
     }
 
@@ -181,13 +187,14 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $this->service(PersonReferenceErasure::class),
+            $this->service(AccountActPolicy::class),
         );
     }
 
     private function carriesAdministratorRole(): bool
     {
         return (bool) $this->outsideConnection()->fetchOne(
-            'SELECT EXISTS (SELECT 1 FROM identity_user WHERE id = CAST(:id AS UUID) '
+            'SELECT EXISTS (SELECT 1 FROM membership WHERE user_id = CAST(:id AS UUID) '
             . "AND roles::jsonb @> '[\"ADMIN\"]'::jsonb)",
             ['id' => $this->subjectId],
         );
@@ -195,7 +202,7 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
 
     /**
      * Grants `ADMIN` to the subject on a second connection and commits, in the window between the refusal
-     * and the delete. Raw SQL rather than the role use case: what is under test is the erasure's guard, and
+     * and the delete, behind the identity's row as every change of roles is. Raw SQL rather than the role use case: what is under test is the erasure's guard, and
      * a contender driven through `ChangeUserRoles` would drag its own locking into the measurement.
      */
     private function grantAdministratorFromASecondConnection(): void
@@ -206,10 +213,16 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
         $this->outsideConnection()->executeStatement("SET lock_timeout = '2s'");
 
         try {
-            $this->outsideConnection()->executeStatement(
-                'UPDATE identity_user SET roles = :roles WHERE id = CAST(:id AS UUID)',
-                ['roles' => \json_encode([Role::ADMIN->value], JSON_THROW_ON_ERROR), 'id' => $this->subjectId],
-            );
+            $this->outsideConnection()->transactional(function (Connection $outside): void {
+                $outside->fetchOne(
+                    'SELECT 1 FROM identity_user WHERE id = CAST(:id AS UUID) FOR UPDATE',
+                    ['id' => $this->subjectId],
+                );
+                $outside->executeStatement(
+                    'UPDATE membership SET roles = :roles WHERE user_id = CAST(:id AS UUID)',
+                    ['roles' => \json_encode([Role::ADMIN->value], JSON_THROW_ON_ERROR), 'id' => $this->subjectId],
+                );
+            });
         } catch (DriverException $driverException) {
             // 55P03 `lock_not_available`: the erasure holds the subject's row, which is the whole point.
             $this->assertSame('55P03', $driverException->getSQLState(), 'the contender failed for an unrelated reason');
@@ -227,20 +240,19 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
             $this->subjectId,
             'admin-race-' . $this->subjectId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
         // `save()` flushes; only the identity map needs clearing so the erasure re-hydrates from the row.
         $this->service(UserRepository::class)->save($user);
+        $this->enterOrganization();
+        $this->seatMember($this->subjectId, roleValues: [Role::EDITOR->value]);
         $this->entityManager->clear();
     }
 
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection(
-                $this->entityManager->getConnection()->getParams(),
-            );
+            $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         }
 
         return $this->outside;

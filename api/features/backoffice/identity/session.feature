@@ -268,15 +268,12 @@ Feature: Server-side session registry and admission gate
   # for an installation whose administrator carried the retired role, into a lockout with no administrative
   # unlock to undo it.
   #
-  # The corrupting UPDATE keeps the identity's known roles and only ADDS the unknown one. That is load-bearing,
-  # not incidental: the firewall ejects a session whose refreshed role set differs from the one its token
-  # carries (the scenario below pins that), so replacing the set would refuse the request before the filter
-  # under test ever ran, and this scenario would report the ejection as if it were the filter. The permission
-  # count is what proves the discarded value conceded nothing — it is the same set the uncorrupted identity holds.
+  # The permission count is what proves the discarded value conceded nothing: it is the set the uncorrupted membership
+  # holds.
   Scenario: A role the enum no longer knows is discarded without taking the others with it
     Given I reload the fixtures
-    When I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['AUDIT_READER','MANAGER','GHOST_ROLE']) WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND roles::text LIKE '%GHOST_ROLE%'"
+    When I execute the SQL query "UPDATE membership SET roles = to_json(ARRAY['AUDIT_READER','MANAGER','GHOST_ROLE']) WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
+    And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND roles::text LIKE '%GHOST_ROLE%'"
     And there should have 1 records in SQL result
     And I send a "GET" request to "/me"
     Then the response status code should be 200
@@ -288,58 +285,52 @@ Feature: Server-side session registry and admission gate
     # of its steps run, so a corrupt row left here rides into a request its own reload has already repaired.
     And I reload the fixtures
 
-  # A role change ejects that identity's live sessions: the firewall reloads the user on every request and drops
-  # the token when the refreshed role set no longer matches the one the token carries. That is the property that
-  # makes a revocation bite immediately instead of at the session's TTL, and it is why the scenario above must
-  # not replace the role set. The refusal is `unauthenticated` and NOT the registry gate's `session-expired`,
-  # and the seeded SELECT on the still-ACTIVE registry row is what proves the distinction: the row the gate
-  # reads is untouched, so what refused is the firewall's own refresh.
-  Scenario: Changing the roles of a signed-in identity ejects its live session
+  # The roles and the standing are read with each request, from the membership of the organization the session acts for,
+  # so a change is true on the next one with no revoke behind it. Here by SQL, so none ran.
+  Scenario: The roles of a signed-in member are what the membership says at each request
     Given I reload the fixtures
     And I send a "GET" request to "/me"
     And the response status code should be 200
-    When I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['ADMIN']) WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND roles::text LIKE '%ADMIN%' AND roles::text NOT LIKE '%MANAGER%'"
-    And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT id FROM iam_session WHERE id = '0190d1e2-f3a4-7b5c-8d6e-1f2a3b4c5d01' AND status = 'ACTIVE'"
-    And there should have 1 records in SQL result
+    When I execute the SQL query "UPDATE membership SET roles = to_json(ARRAY['VIEWER']) WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
     And I send a "GET" request to "/me"
-    Then the response status code should be 401
-    And the JSON node "type" should be equal to "unauthenticated"
-    # See the credential scenarios above: the next scenario's session is minted from the database before any
-    # of its steps run, so the rewritten role set would eject it before its own reload repaired the row.
+    Then the response status code should be 200
+    And the JSON node "data.roles" should have 1 elements
+    And the JSON node "data.roles[0]" should be equal to "VIEWER"
+    And I send a "GET" request to "/backoffice/audit/timeline"
+    And the response status code should be 403
     And I reload the fixtures
 
-  # A suspension ejects that identity's live sessions through the same refresh, which is what lets the use case's
-  # post-commit revoke stay best-effort: a status change touches neither credential nor roles, so without the
-  # status in the comparison a revoke that failed after the commit would leave the suspended identity signed in
-  # until its session's TTL. Out-of-band for the reason the scenarios above are — the registry row stays ACTIVE,
-  # so the refusal is the firewall's and not the gate's `session-expired`.
-  Scenario: Suspending a signed-in identity ejects its live session even when no revoke ran
+  # What lets the use case's post-commit revoke stay best-effort: a revoke that failed after the commit leaves the
+  # session's row ACTIVE, and the member is refused all the same.
+  Scenario Outline: A member who is suspended or no longer one is refused at the next request even when no revoke ran
     Given I reload the fixtures
     And I send a "GET" request to "/me"
     And the response status code should be 200
-    When I execute the SQL query "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
+    When I execute the SQL query "<change>"
     And I execute the SQL query "SELECT id FROM iam_session WHERE id = '0190d1e2-f3a4-7b5c-8d6e-1f2a3b4c5d01' AND status = 'ACTIVE'"
     And there should have 1 records in SQL result
     And I send a "GET" request to "/me"
     Then the response status code should be 401
-    And the JSON node "type" should be equal to "unauthenticated"
-    # The suspended identity is the one every later scenario signs in as.
+    And the JSON node "type" should be equal to "session-expired"
+    # The member is the one every later scenario signs in as.
     And I reload the fixtures
+
+    Examples:
+      | change                                                                                                  |
+      | UPDATE membership SET status = 'SUSPENDED' WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' |
+      | DELETE FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'                     |
 
   @anonymous
   Scenario: An identity whose stored roles hold a retired value can still sign in
-    # The ejection above is survivable only if the door still opens afterwards, and that is the whole
-    # anti-lockout argument: were the retired value to refuse the identity, the enum change that retired it
+    # The whole anti-lockout argument: were the retired value to refuse the identity, the enum change that retired it
     # would bar whoever carried it, with no administrative unlock — the administrator being the likeliest
-    # holder of an ADMIN row. Login re-reads the same filtered accessor the session does, so the survivors
+    # holder of an ADMIN row. A sign-in reads the same filtered set a request does, so the survivors
     # come back and the retired value is simply absent.
     Given I reload the fixtures
     And I add "Content-Type" header equal to "application/json"
     And I add "Origin" header equal to "http://localhost"
-    And I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['ADMIN','GHOST_ROLE']) WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND roles::text LIKE '%GHOST_ROLE%'"
+    And I execute the SQL query "UPDATE membership SET roles = to_json(ARRAY['ADMIN','GHOST_ROLE']) WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
+    And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND roles::text LIKE '%GHOST_ROLE%'"
     And there should have 1 records in SQL result
     When I send a POST request to "/backoffice/login" with body:
     """

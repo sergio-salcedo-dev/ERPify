@@ -12,6 +12,7 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Tests\Unit\Iam\Identity\Application\FailingStoredIdentityIntegrity;
 use Erpify\Tests\Unit\Iam\Identity\Application\FixedStoredIdentityIntegrity;
+use Erpify\Tests\Unit\Iam\Identity\Application\FixedStoredMembershipRoles;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -38,14 +39,14 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     public function itSucceedsAndNamesTheColumnsItCheckedWhenNothingHasDrifted(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $tester = $this->tester(new FixedStoredIdentityIntegrity([], 0), $auditLogger);
+        $tester = $this->tester(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(), $auditLogger);
 
         $tester->execute([]);
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
         // The columns BY NAME: a green here is a statement about these two reads and nothing else, and a
         // bare "all clear" would read as a guarantee about the database.
-        $this->assertStringContainsString('identity_user.roles', $tester->getDisplay());
+        $this->assertStringContainsString('membership.roles', $tester->getDisplay());
         $this->assertStringContainsString('identity_user.password_hash', $tester->getDisplay());
         // A trail that gains a row every time a scheduled check finds nothing buries the runs that did.
         $this->assertSame([], $auditLogger->records);
@@ -55,7 +56,7 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     public function itFailsAndRecordsExactlyOneResourcelessSecurityEntryPerRun(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $tester = $this->tester(new FixedStoredIdentityIntegrity(['GHOST_ROLE', 'RETIRED'], 3), $auditLogger);
+        $tester = $this->tester(new FixedStoredIdentityIntegrity(3), new FixedStoredMembershipRoles(['GHOST_ROLE', 'RETIRED']), $auditLogger);
 
         $tester->execute([]);
 
@@ -85,7 +86,8 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     {
         $auditLogger = new RecordingAuditLogger();
         $tester = $this->tester(
-            new FixedStoredIdentityIntegrity([], 0, malformedRoles: 2, admittedWithoutCredential: 5),
+            new FixedStoredIdentityIntegrity(0, admittedWithoutCredential: 5),
+            new FixedStoredMembershipRoles(malformed: 2),
             $auditLogger,
         );
 
@@ -97,7 +99,7 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
         // fixed by different acts, and a merged "something is wrong with identity_user" sends an operator to
         // the wrong query. The counts are what say WHICH, since no identity is ever named.
         $this->assertStringContainsString('not a JSON array', $display);
-        $this->assertStringContainsString('2 identity(ies)', $display);
+        $this->assertStringContainsString('2 membership(s)', $display);
         $this->assertStringContainsString('admitted identities holding no credential', $display);
         $this->assertStringContainsString('5 identity(ies)', $display);
         // Still ONE row, for two faults across seven identities.
@@ -111,7 +113,8 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
         // is the contract — an identity id is a person reference and this output reaches job logs — and only
         // an assertion keeps it from decaying into a listing somebody adds for convenience.
         $tester = $this->tester(
-            new FixedStoredIdentityIntegrity(['GHOST_ROLE'], 1, malformedRoles: 1, admittedWithoutCredential: 1),
+            new FixedStoredIdentityIntegrity(1, admittedWithoutCredential: 1),
+            new FixedStoredMembershipRoles(['GHOST_ROLE'], malformed: 1),
             new RecordingAuditLogger(),
         );
 
@@ -128,7 +131,7 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     public function itReachesNoVerdictWhenAProbeFails(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $tester = $this->tester(new FailingStoredIdentityIntegrity(), $auditLogger);
+        $tester = $this->tester(new FailingStoredIdentityIntegrity(), new FixedStoredMembershipRoles(), $auditLogger);
 
         $tester->execute([]);
 
@@ -140,9 +143,23 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     }
 
     #[Test]
+    public function itReachesNoVerdictWhenTheMembershipsCannotBeRead(): void
+    {
+        $tester = $this->tester(
+            new FixedStoredIdentityIntegrity(0),
+            new FixedStoredMembershipRoles(unreadable: true),
+            new RecordingAuditLogger(),
+        );
+
+        $tester->execute([]);
+
+        $this->assertSame(Command::INVALID, $tester->getStatusCode());
+    }
+
+    #[Test]
     public function itStillReportsTheFindingWhenTheTrailWriteFails(): void
     {
-        $tester = $this->tester(new FixedStoredIdentityIntegrity(['GHOST_ROLE'], 0), new FailingAuditLogger());
+        $tester = $this->tester(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(['GHOST_ROLE']), new FailingAuditLogger());
 
         $tester->execute([]);
 
@@ -153,10 +170,13 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
         $this->assertStringContainsString('could not be recorded in the audit trail', $tester->getDisplay());
     }
 
-    private function tester(StoredIdentityIntegrity $integrity, AuditLogger $auditLogger): CommandTester
-    {
+    private function tester(
+        StoredIdentityIntegrity $integrity,
+        FixedStoredMembershipRoles $roles,
+        AuditLogger $auditLogger,
+    ): CommandTester {
         return new CommandTester(
-            new InspectStoredIdentityIntegrityCommand(new InspectStoredIdentity($integrity), $auditLogger),
+            new InspectStoredIdentityIntegrityCommand(new InspectStoredIdentity($integrity, $roles), $auditLogger),
         );
     }
 }

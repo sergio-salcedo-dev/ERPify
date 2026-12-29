@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
  * Plays a status write racing a login from a SEPARATE PROCESS. It opens a transaction, writes the given status
- * on one `identity_user` row in one of two shapes, says so on stdout, and then keeps the transaction open until
+ * of one person in one of two shapes, says so on stdout, and then keeps the transaction open until
  * another backend is observed WAITING ON A LOCK THIS ONE HOLDS (`pg_blocking_pids()` naming this process's
  * backend) — or until a bounded timeout — before it commits. Asking who is blocked BY this backend, rather than
  * watching a pid the caller passes in, survives the caller's connection being reopened between requests. A
@@ -16,7 +16,7 @@ declare(strict_types=1);
  *    lock takes, and the one `FOR KEY SHARE` does not wait for.
  *
  * Usage: php hold-and-suspend-identity.php <subject-id> <for-update|plain> <status>, with the
- * connection parameters as one JSON object on stdin, so the password never appears in the process list.
+ * parameters of a connection that reads every membership as one JSON object on stdin, so the password never appears in the process list.
  * Prints `locked`, then `waited` or `never-waited`, then `committed <rows>`. Exits 0 once a waiter was seen,
  * 4 when none was (having committed anyway, so the login is never left blocked), and 3, having
  * written nothing, when the server it reaches is not serving a test database.
@@ -78,8 +78,11 @@ if ('for-update' === $shape) {
     $connection->fetchOne('SELECT id FROM identity_user WHERE id = CAST(:id AS UUID) FOR UPDATE', ['id' => $subjectId]);
 }
 
+// A suspension is of the membership, and the identity's row is what serialises it with a sign-in.
 $written = $connection->executeStatement(
-    'UPDATE identity_user SET status = :status, updated_at = NOW() WHERE id = CAST(:id AS UUID)',
+    'SUSPENDED' === $status
+        ? 'UPDATE membership SET status = :status, updated_at = NOW() WHERE user_id = CAST(:id AS UUID)'
+        : 'UPDATE identity_user SET status = :status, updated_at = NOW() WHERE id = CAST(:id AS UUID)',
     ['status' => $status, 'id' => $subjectId],
 );
 

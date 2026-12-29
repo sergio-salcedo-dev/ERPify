@@ -24,19 +24,21 @@ final readonly class OrganizationMembers
 
     /**
      * @throws TenantNotInContext when the unit of work acts for no organization
-     *
-     * @return list<string> in id order
-     */
-    public function ids(): array
-    {
-        return $this->memberships->userIdsOf($this->tenant->organizationId());
-    }
-
-    /**
-     * @throws TenantNotInContext when the unit of work acts for no organization
      */
     public function include(string $userId): bool
     {
         return $this->memberships->includes($this->tenant->organizationId(), $userId);
+    }
+
+    /**
+     * Whether the person is a member of another organization as well, or instead.
+     *
+     * @throws TenantNotInContext when the unit of work acts for no organization
+     */
+    public function belongsElsewhere(string $userId): bool
+    {
+        $here = \strtolower($this->tenant->organizationId());
+
+        return [] !== \array_diff(\array_keys($this->memberships->standingsOf($userId)), [$here]);
     }
 }

@@ -254,10 +254,10 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
     private function persistAdministrator(string $id, string $email): void
     {
         $entityManager = $this->service(EntityManagerInterface::class);
-        $entityManager->persist(UserFixtureFactory::create($id, $email, 'admin-password', [Role::ADMIN->value]));
+        $entityManager->persist(UserFixtureFactory::create($id, $email, 'admin-password'));
         $entityManager->flush();
         $entityManager->clear();
-        $this->seatMember($id);
+        $this->seatMember($id, roleValues: [Role::ADMIN->value]);
     }
 
     private function seat(): void

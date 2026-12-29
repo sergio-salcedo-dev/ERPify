@@ -13,7 +13,6 @@ use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Iam\Session\Fixtures\RevokingOnFirstLockSessionRepository;
@@ -121,7 +120,7 @@ final class RedeemInterruptedRetryFunctionalTest extends WebTestCase
         $userId = Uuid::generate();
         $user = User::register($userId, \sprintf('interrupted-%s@erpify.test', $userId), HashedPassword::fromHash(
             '$2y$04$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012',
-        ), Role::AUDIT_READER);
+        ));
         $user->pullDomainEvents();
 
         $generated = RecoverySecret::mint($userId, $clock->now());

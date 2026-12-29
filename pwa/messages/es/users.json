@@ -171,15 +171,20 @@
   },
   "transition": {
     "self": "No puedes suspender ni desactivar tu propia cuenta. Este cambio tiene que hacerlo otro administrador.",
-    "purpose": "Bloquea el acceso de este miembro y conserva su historial. Suspender es una medida reversible; desactivar retira la cuenta. Ninguna de las dos se puede deshacer desde aquí.",
+    "purpose": "Bloquea el acceso de este miembro y conserva su historial. Una suspensión se puede levantar después; desactivar retira la cuenta y no se puede deshacer desde aquí.",
     "label": "Cambio de estado",
     "save": "Cambiar estado",
     "saveHint": "Cambiar el estado de {email}",
     "done": "Estado actualizado",
+    "reinstate": {
+      "name": "Readmitir",
+      "title": "Readmitir a este miembro",
+      "body": "Introduce tu contraseña para levantar la suspensión de {email}. Podrá volver a iniciar sesión con los roles que tiene."
+    },
     "suspend": {
       "name": "Suspender",
       "title": "Suspender a este miembro",
-      "body": "Introduce tu contraseña para suspender a {email}. Esta acción no se puede deshacer desde aquí."
+      "body": "Introduce tu contraseña para suspender a {email}. Se cierra su sesión y no podrá trabajar aquí hasta que se levante la suspensión."
     },
     "deactivate": {
       "name": "Desactivar",

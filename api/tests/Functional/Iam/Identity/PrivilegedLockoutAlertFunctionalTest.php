@@ -14,7 +14,9 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage;
-use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPrivilegedLockoutDirectory;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalUnreportedLockoutDirectory;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -47,7 +49,7 @@ use Symfony\Component\Mime\Email;
  */
 #[CoversClass(AlertAdministratorsOfLockoutsHandler::class)]
 #[CoversClass(AlertAdministratorsOfLockouts::class)]
-#[CoversClass(DbalPrivilegedLockoutDirectory::class)]
+#[CoversClass(DbalUnreportedLockoutDirectory::class)]
 final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
@@ -73,14 +75,15 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         // Only the identities this test seeds may be owed an alert, so a lockout another suite left behind is marked
         // reported here rather than mailed to the administrators this test counts.
         $this->connection->executeStatement(
-            'UPDATE identity_user SET privileged_lockout_reported_seq = privileged_lockout_seq '
-            . 'WHERE privileged_lockout_seq > privileged_lockout_reported_seq',
+            'UPDATE identity_user SET lockout_reported_seq = lockout_seq '
+            . 'WHERE lockout_seq > lockout_reported_seq',
         );
     }
 
     protected function tearDown(): void
     {
         $subjectColumns = [
+            'identity_owed_administrator_alert' => 'user_id',
             'audit_log' => 'resource_id',
             'event_store' => 'aggregate_id',
             'membership' => 'user_id',
@@ -109,7 +112,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $seeded = [$lockedEmail, $otherEmail, $alsoLockedEmail, $viewerEmail];
 
             $this->assertSame([], $this->alertedAmong($seeded), 'the failing sign-in mailed nothing');
-            $this->assertSame(1, $this->ordinal($lockedId, 'privileged_lockout_seq'), 'the lock counted on the row');
+            $this->assertSame(1, $this->ordinal($lockedId, 'lockout_seq'), 'the lock counted on the row');
 
             $this->tick();
             $this->tick();
@@ -122,7 +125,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             );
             $this->assertInstanceOf(
                 DateTimeImmutable::class,
-                $this->column($lockedId, 'privileged_lockout_alerted_at'),
+                $this->column($lockedId, 'lockout_alerted_at'),
             );
             $this->assertSame(1, $this->alertRows($lockedId), 'the delivered alert is recorded on the locked identity');
         });
@@ -146,7 +149,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $this->entityManager->clear();
 
             $this->assertSame([], $this->mailedAmong([$lockedEmail, $otherEmail]), 'the failing sign-in sent mail');
-            $this->assertSame(1, $this->ordinal($lockedId, 'privileged_lockout_seq'));
+            $this->assertSame(1, $this->ordinal($lockedId, 'lockout_seq'));
 
             $this->tick();
 
@@ -165,8 +168,8 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
             $this->tick();
             $this->connection->executeStatement(
-                'UPDATE identity_user SET privileged_lockout_seq = privileged_lockout_seq + 1, '
-                . "privileged_lockout_alerted_at = privileged_lockout_alerted_at - interval '2 days' "
+                'UPDATE identity_user SET lockout_seq = lockout_seq + 1, '
+                . "lockout_alerted_at = lockout_alerted_at - interval '2 days' "
                 . 'WHERE id = CAST(:id AS uuid)',
                 ['id' => $lockedId],
             );
@@ -208,10 +211,10 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
             $now = $this->service(Clock::class)->now();
             $this->tick();
-            $this->assertSame(1, $this->ordinal($lockedId, 'privileged_lockout_reported_seq'));
+            $this->assertSame(1, $this->ordinal($lockedId, 'lockout_reported_seq'));
             $this->assertSame(
                 $now->format('Y-m-d H:i:s'),
-                $this->column($lockedId, 'privileged_lockout_alerted_at')?->format('Y-m-d H:i:s'),
+                $this->column($lockedId, 'lockout_alerted_at')?->format('Y-m-d H:i:s'),
             );
 
             $user = $this->entityManager->find(User::class, $lockedId);
@@ -222,7 +225,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $this->entityManager->flush();
             $this->entityManager->clear();
 
-            $this->assertSame(2, $this->ordinal($lockedId, 'privileged_lockout_seq'), 'the relock was not counted');
+            $this->assertSame(2, $this->ordinal($lockedId, 'lockout_seq'), 'the relock was not counted');
             $this->assertSame(
                 $now->format('U.u'),
                 $this->service(Clock::class)->now()->format('U.u'),
@@ -234,14 +237,14 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
             $this->connection->executeStatement(
                 'UPDATE identity_user '
-                . "SET privileged_lockout_alerted_at = privileged_lockout_alerted_at - interval '2 days' "
+                . "SET lockout_alerted_at = lockout_alerted_at - interval '2 days' "
                 . 'WHERE id = CAST(:id AS uuid)',
                 ['id' => $lockedId],
             );
             $this->tick();
 
             $this->assertSame([$otherEmail, $otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
-            $this->assertSame(2, $this->ordinal($lockedId, 'privileged_lockout_reported_seq'));
+            $this->assertSame(2, $this->ordinal($lockedId, 'lockout_reported_seq'));
         });
     }
 
@@ -254,13 +257,16 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $this->tick();
 
             $this->assertSame([], $this->alertedAmong([$memberEmail, $adminEmail]));
-            $this->assertSame(0, $this->ordinal($memberId, 'privileged_lockout_seq'));
+            $this->assertSame(1, $this->ordinal($memberId, 'lockout_reported_seq'), 'the lockout is settled and not asked again');
+            $this->assertSame(0, $this->alertRows($memberId));
         });
     }
 
     private function tick(): void
     {
         $this->service(AlertAdministratorsOfLockoutsHandler::class)(new AlertAdministratorsOfLockoutsMessage());
+        $this->entityManager->clear();
+        $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
         $this->entityManager->clear();
     }
 
@@ -284,7 +290,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
     {
         $id = Uuid::generate();
         $email = \sprintf('lockout-alert-%s@erpify.test', \str_replace('-', '', $id));
-        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), $role);
+        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id));
 
         if ($shape instanceof Closure) {
             $shape($user);
@@ -294,7 +300,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
-        $this->seatMember($id);
+        $this->seatMember($id, roleValues: [$role->value]);
         $this->seeded[] = $id;
 
         return [$id, $email];

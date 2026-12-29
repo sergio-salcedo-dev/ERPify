@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
@@ -30,7 +31,6 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -342,6 +342,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $documents ?? $this->service(PersonReferenceErasure::class),
+            $this->service(AccountActPolicy::class),
         );
     }
 
@@ -354,7 +355,6 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             $this->subjectId,
             'lock-order-' . $this->subjectId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::AUDIT_READER,
         );
         // Drained like the other two fixtures: nothing publishes them today, but a fixture whose job is to
         // leave the database as it found it must not be the one carrying a pending event when that changes.

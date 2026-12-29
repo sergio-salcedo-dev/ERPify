@@ -7,9 +7,10 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Persistence\Doctri
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Organization\Membership\Application\OrganizationAdministrators;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +37,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineActiveAdministratorDirectory::class)]
 final class DoctrineAdministratorRoleLockedReadingTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string ADMIN = '0190f200-0000-7000-8000-0000000000a1';
 
     private const string SUSPENDED_ADMIN = '0190f200-0000-7000-8000-0000000000a2';
@@ -59,9 +62,9 @@ final class DoctrineAdministratorRoleLockedReadingTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $members = self::getContainer()->get(OrganizationMembers::class);
-        $this->assertInstanceOf(OrganizationMembers::class, $members);
-        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $members);
+        $administrators = self::getContainer()->get(OrganizationAdministrators::class);
+        $this->assertInstanceOf(OrganizationAdministrators::class, $administrators);
+        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $administrators);
     }
 
     #[Test]
@@ -111,9 +114,10 @@ final class DoctrineAdministratorRoleLockedReadingTest extends KernelTestCase
     private function seed(string $id, array $roleValues, string $status = 'ACTIVE'): void
     {
         $this->entityManager->persist(
-            UserFixtureFactory::create($id, 'locked-reading-' . $id . '@erpify.test', 'seed', $roleValues, $status),
+            UserFixtureFactory::create($id, 'locked-reading-' . $id . '@erpify.test', 'seed'),
         );
         $this->entityManager->flush();
+        $this->seatMember($id, roleValues: $roleValues, status: $status);
     }
 
     private function rowShareLocksHeldOnIdentityUser(): int

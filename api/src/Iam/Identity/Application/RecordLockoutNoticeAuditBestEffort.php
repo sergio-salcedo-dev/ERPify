@@ -88,25 +88,16 @@ final readonly class RecordLockoutNoticeAuditBestEffort
     }
 
     /**
-     * The same evidence for the administrators' alert ({@see AlertAdministratorsOfLockouts}): the row answers "the
-     * other administrators were actually told about this identity's lockout", on the locked identity's own resource,
-     * with no metadata — who was told is the administrator set of the moment, and naming them would put other
-     * people's identities on this subject's row.
-     */
-    public function recordAdministratorsAlerted(string $userId): void
-    {
-        $this->write(self::ADMINISTRATORS_ALERTED_ACTION, $userId, [], 'Administrators alerted of a lockout');
-    }
-
-    /**
-     * The same evidence for an owed alert {@see DeliverOwedAdministratorAlerts} delivered, one action per kind and no
-     * metadata, on the identity the alert is about. Each owed alert is born of one act the trail already records — a
-     * `SECOND_FACTOR_LOCKED` or a `SECOND_FACTOR_RESET` row on the same resource — so more of these rows than of
-     * those is a delivery made twice.
+     * The same evidence for an owed alert {@see DeliverOwedAdministratorAlerts} delivered to the administrators of an
+     * organization, called while acting for that organization, so the row is in the trail of the people who were told.
+     * One action per kind, on the identity the alert is about, with no metadata: who was told is the administrator set
+     * of the moment, and naming them would put other people's identities on this subject's row. More of these rows than
+     * organizations owed is a delivery made twice.
      */
     public function recordAdministratorsAlertedOf(AdministratorAlertKind $kind, string $userId): void
     {
         $action = match ($kind) {
+            AdministratorAlertKind::SignInLock => self::ADMINISTRATORS_ALERTED_ACTION,
             AdministratorAlertKind::SecondStepLock => self::SECOND_STEP_LOCK_ALERTED_ACTION,
             AdministratorAlertKind::FactorReset => self::FACTOR_RESET_ALERTED_ACTION,
         };

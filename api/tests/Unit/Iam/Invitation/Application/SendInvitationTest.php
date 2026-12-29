@@ -94,11 +94,11 @@ final class SendInvitationTest extends TestCase
         $this->assertCount(1, $users->saved);
         $invitedUser = $users->saved[0];
         $this->assertSame(IdentityStatus::INVITED, $invitedUser->status());
-        $this->assertSame([Role::EDITOR], $invitedUser->roles());
         $this->assertNotInstanceOf(\Erpify\Iam\Identity\Domain\HashedPassword::class, $invitedUser->passwordHash());
 
         $this->assertCount(1, $memberships->saved);
         $this->assertSame($invitedUser->getId(), $memberships->saved[0]->userId());
+        $this->assertSame([Role::EDITOR], $memberships->saved[0]->standing()->roles);
 
         $this->assertCount(1, $invitations->saved);
         $invitation = $invitations->saved[0];
@@ -122,11 +122,16 @@ final class SendInvitationTest extends TestCase
     #[Test]
     public function anAddressAnotherOrganizationKnowsIsAnsweredAsAFreshOneAndWritesOnlyTheInvitation(): void
     {
-        $person = UserMother::create(roles: [Role::VIEWER]);
+        $person = UserMother::create();
         $personId = (string) $person->getId();
         $users = new InMemoryUserRepository($person);
         $memberships = new InMemoryMembershipRepository();
-        $memberships->save(Membership::grant(Uuid::generate(), $personId, FixedTenantContext::OTHER_ORGANIZATION_ID));
+        $memberships->save(Membership::grant(
+            Uuid::generate(),
+            $personId,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+            Role::VIEWER,
+        ));
         $invitations = new InMemoryInvitationRepository();
         $emailSender = new SpyInvitationEmailSender();
         $audit = new RecordingAuditLogger();
@@ -136,8 +141,8 @@ final class SendInvitationTest extends TestCase
         ;
 
         $this->assertSame([], $users->saved);
-        $this->assertSame([Role::VIEWER], $person->roles());
         $this->assertCount(1, $memberships->saved, 'the person keeps the one membership they had');
+        $this->assertSame([Role::VIEWER], $memberships->saved[0]->standing()->roles);
         $this->assertSame([], $audit->records, 'a grant nobody made was recorded');
         $this->assertCount(1, $invitations->saved);
         $this->assertSame(self::ORG_ID, $invitations->saved[0]->organizationId());

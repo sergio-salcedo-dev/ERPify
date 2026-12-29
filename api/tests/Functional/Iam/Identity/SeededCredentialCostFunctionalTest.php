@@ -89,7 +89,7 @@ final class SeededCredentialCostFunctionalTest extends KernelTestCase
             $arguments = \reset($factory);
             $this->assertIsArray($arguments);
 
-            if (\in_array($arguments[4] ?? 'ACTIVE', ['INVITED', 'REVOKED'], true)) {
+            if (\in_array($arguments[3] ?? 'ACTIVE', ['INVITED', 'REVOKED'], true)) {
                 continue;
             }
 

@@ -16,7 +16,6 @@ use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -101,10 +100,14 @@ final class LoginRacingAnErasureFunctionalTest extends KernelTestCase
             . '(SELECT id FROM iam_session WHERE user_id = CAST(:u AS UUID)) OR payload::text ILIKE :pattern',
             ['u' => $this->subjectId, 'pattern' => '%' . $this->subjectId . '%'],
         );
-        OwnerConnection::beside($connection)->executeStatement(
-            'DELETE FROM iam_session WHERE user_id = CAST(:u AS UUID)',
-            ['u' => $this->subjectId],
-        );
+
+        foreach (['iam_session', 'membership'] as $table) {
+            OwnerConnection::beside($connection)->executeStatement(
+                \sprintf('DELETE FROM %s WHERE user_id = CAST(:u AS UUID)', $table),
+                ['u' => $this->subjectId],
+            );
+        }
+
         $connection->executeStatement(
             'DELETE FROM identity_user WHERE id = CAST(:u AS UUID)',
             ['u' => $this->subjectId],
@@ -182,10 +185,10 @@ final class LoginRacingAnErasureFunctionalTest extends KernelTestCase
             $this->subjectId,
             'login-race-' . $this->subjectId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
+        $this->seatMember($this->subjectId);
         $this->entityManager->clear();
     }
 

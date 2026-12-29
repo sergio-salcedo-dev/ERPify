@@ -5,92 +5,62 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Domain\Repository;
 
 /**
- * Consumer-owned port over the organization's administrators, answering the two questions the write-side use
- * cases must ask before they change one: does the active-`ADMIN` set survive this identity leaving it, and
- * does this identity carry the role at all?
+ * Consumer-owned port over the administrators of the organization in context, answering what the write-side use cases
+ * must ask before they change one: does the active-`ADMIN` set survive this person leaving it, and does this person
+ * hold the role at all?
  *
- * Both return a bare `bool` — no `Membership` / `User` / `Role[]` crosses the boundary. The set is the one of the
- * organization in context, which is implicit: an administrator of another one keeps nothing alive here. The production
- * adapter reads the role source directly, `identity_user`, which is the only place a role is written. Should tenancy
- * ever move that authority to `Membership`, re-pointing the adapter is not a swap of table: `membership` carries no
- * roles, so the move is a schema change first. The port is what survives it unchanged.
+ * An active administrator is two facts of two owners: a membership that is `ACTIVE` and holds `ADMIN`, and an identity
+ * that is `ACTIVE`. Both answers are a bare `bool`, so neither aggregate crosses the boundary.
  */
 interface ActiveAdministratorDirectory
 {
     /**
-     * Takes the set lock without asking the question, so the caller can acquire it BEFORE the single
-     * `identity_user` row it is about to change.
+     * Holds "who administers this organization" until the caller's transaction ends. Every act that can take an active
+     * administrator away, by role, by suspension or by deactivating the account, takes it before anything else, so two
+     * of them never each find the other's administrator still there.
      *
-     * It exists because the order those two locks are taken in is the whole invariant, and getting it wrong
-     * is silent. {@see survivesRemovalOf()} locks the active-admin set in `id` order; a use case that
-     * has already locked its target row holds one member of that set out of order — the target is a member
-     * whenever it is an ACTIVE administrator, `ADMIN` alone is not enough — so two concurrent transitions on
-     * administrators X and Y (`X.id < Y.id`) each hold one and wait for the other: an ABBA deadlock, surfacing
-     * as `40P01` and a 503 that nothing in the code explains.
+     * It is one row, the organization's, and it is taken before the identity's: whoever holds an identity never waits
+     * for it, so the two cannot close a cycle. Giving somebody the role does not take it. That can only add to the set,
+     * and a set read too small refuses rather than drains.
      *
-     * Taking the set first closes that cycle **between the transitions that take this lock**: each acquires the
-     * whole set before its target, so any two of them serialise on the set and neither can be mid-scan while
-     * the other holds a member.
-     *
-     * **The scope of that guarantee is exactly its wording, and the residual is real.** A writer that makes a
-     * row join the set without taking this lock reopens the window: `Iam\Invitation`'s `AcceptInvitation`
-     * turns an `INVITED` identity carrying `ADMIN` into an `ACTIVE` administrator on an unlocked path, so a
-     * transition whose set statement already ran can find a lower-id member appearing under a third one. It is
-     * deliberately not fixed here: that use case holds its row across a password KDF, and holding the whole
-     * administrator set across a KDF trades a rare deadlock for a routine one. It also means a later
-     * {@see survivesRemovalOf()} is not merely a re-read: it runs its own statement under a new READ
-     * COMMITTED snapshot, so a row that joined the set since is a genuine second acquisition.
-     *
-     * **Must run inside the caller's transaction**, as the first statement that touches `identity_user` — a
-     * lock taken outside one is released at the end of its statement, and one taken after the row lock orders
-     * nothing that has not already happened.
+     * **Must run inside the caller's transaction.**
      */
-    public function lockActiveAdministrators(): void;
+    public function lockAdministration(): void;
 
     /**
-     * Whether the active-`ADMIN` set survives this identity being taken OUT of it. A subject the set does not
-     * hold is removed from nothing and so survives trivially: the answer is `true` however few administrators
-     * there are, the empty set included, and only the set's sole member drains it. Read instead as "is some
-     * OTHER active administrator left", a zero-administrator organization would refuse every caller — a plain
-     * `VIEWER` whose transition has no bearing on the invariant included.
+     * Whether the active-`ADMIN` set survives this person being taken OUT of it. Somebody the set does not hold is
+     * removed from nothing and so survives trivially: the answer is `true` however few administrators there are, the
+     * empty set included, and only the set's sole member drains it. Read instead as "is some OTHER active administrator
+     * left", an organization with none would refuse every caller, a plain `VIEWER` whose change has no bearing on it
+     * included.
      *
-     * Authoritative only over administrators whose backing `User` both exists AND is `ACTIVE`: an identity
-     * that is absent or no longer `ACTIVE` is not in the set, so it can neither keep a phantom administrator
-     * alive nor be drained out of it. Its adapter takes a `FOR UPDATE` lock over the active-admin set so
-     * concurrent transitions serialize — the invariant is set-based, so it must be read inside the caller's
-     * transaction, and the caller must already hold the subject's own row for the membership half of the
-     * answer to still be true at commit.
+     * It takes no lock: it is true at commit only for a caller that holds {@see lockAdministration()}.
      */
     public function survivesRemovalOf(string $userId): bool;
 
     /**
-     * Whether this identity carries `ADMIN`, regardless of its status — a suspended administrator still holds
-     * the role. A per-subject precondition rather than a set invariant, and it takes NO lock, so its answer is
-     * only true of the instant it was asked. That makes it a fast refusal, never a guarantee: use it to reject
-     * early and cheaply, and {@see holdsAdministratorRoleForUpdate()} to decide.
+     * Whether this person holds `ADMIN` in any organization, whatever their status there or the account's. A
+     * per-subject precondition rather than a set invariant, and it takes NO lock, so its answer is only true of the
+     * instant it was asked. That makes it a fast refusal, never a guarantee: use it to reject early and cheaply, and
+     * {@see holdsAdministratorRoleForUpdate()} to decide.
      */
     public function holdsAdministratorRole(string $userId): bool;
 
     /**
-     * The same question asked of the subject's row under `FOR UPDATE`, so the answer still holds at commit.
+     * The same question asked while the identity's row is held `FOR UPDATE`, so the answer still holds at commit: every
+     * writer of a role takes that row first.
      *
      * The unlocked reading cannot carry this precondition: between it and the `DELETE` it guards, a concurrent
      * grant commits and an administrator is erased having never been demoted — with no `USER_ROLES_CHANGED`
      * ahead of it in the trail, which is the whole reason the refusal exists.
      *
-     * **Must run inside the caller's transaction**, like the two locking members above: outside one Postgres
-     * releases the lock at statement end and this silently becomes the unlocked reading again.
+     * **Must run inside the caller's transaction**: outside one Postgres releases the lock at statement end and this
+     * silently becomes the unlocked reading again.
      *
-     * **It takes a single `identity_user` row without the set lock, and that is the second sanctioned
-     * exception to the rule stated above.** It is safe for a reason the accept path's is not: the erasure
-     * acquires exactly one row on this table and never waits on a second, so it can block a set scan but can
-     * never be one end of a cycle.
-     *
-     * Two boundaries it does not cover, stated because the sentence above ("still holds at commit") reads
-     * wider than it is. A `FOR UPDATE` matching NO row takes no lock, so an absent subject is answered
-     * `false` and locked against nothing — harmless only because every creation path mints a server-side
-     * UUID, so no concurrent `INSERT` can claim that id. And the lock is not free on the paths that matter:
-     * on a refusal nothing is deleted, so it is held on a live administrator's row until the rollback.
+     * Two boundaries it does not cover. A `FOR UPDATE` matching NO row takes no lock, so somebody absent is locked
+     * against nothing — harmless only because every creation path mints a server-side UUID, so no concurrent `INSERT`
+     * can claim that id. And on a refusal nothing is deleted, so it is held on a live administrator's row until the
+     * rollback.
      */
     public function holdsAdministratorRoleForUpdate(string $userId): bool;
 }

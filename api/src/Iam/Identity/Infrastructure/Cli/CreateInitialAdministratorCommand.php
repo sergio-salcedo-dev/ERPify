@@ -25,11 +25,10 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Bootstraps the installation's first administrator: creates the identity carrying ADMIN and, in the same
- * transaction, its membership in the already-provisioned organization — so nobody comes into service without
+ * Bootstraps the installation's first administrator: creates the identity and, in the same
+ * transaction, its membership, carrying ADMIN, in the already-provisioned organization — so nobody comes into service without
  * a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start.
- * The role is written to the identity alone, which is where authorization is read from; the membership
- * carries the belonging and nothing else. There is no public sign-up; subsequent members arrive by
+ * There is no public sign-up; subsequent members arrive by
  * invitation. The plaintext password is hashed here in Infrastructure and never printed or logged; prefer
  * the hidden prompt over the visible argument.
  *
@@ -130,10 +129,10 @@ final class CreateInitialAdministratorCommand extends Command
             $hashedPassword = HashedPassword::fromHash($this->passwordHasher->hash($plainPassword));
 
             $this->entityManager->wrapInTransaction(function () use ($email, $hashedPassword): void {
-                $user = $this->createUser->create($email, $hashedPassword, Role::ADMIN);
+                $user = $this->createUser->create($email, $hashedPassword);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $this->grantMembership->grant($userId);
+                $this->grantMembership->grant($userId, Role::ADMIN);
             });
         } catch (Throwable $throwable) {
             $io->error(\sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));

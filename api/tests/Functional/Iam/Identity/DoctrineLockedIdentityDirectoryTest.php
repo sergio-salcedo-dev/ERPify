@@ -12,7 +12,6 @@ use Erpify\Iam\Identity\Application\CorruptIdentityRow;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineLockedIdentityDirectory;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -224,7 +223,6 @@ final class DoctrineLockedIdentityDirectoryTest extends KernelTestCase
             $id,
             \sprintf('locked-%s@erpify.test', $id),
             HashedPassword::fromHash('hashed-' . $id),
-            Role::AUDIT_READER,
         );
     }
 

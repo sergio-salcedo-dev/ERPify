@@ -7,7 +7,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Controller;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\ChangeUserStatusRequest;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
@@ -24,15 +24,18 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
 /**
- * Post-active lifecycle transition surface, gated by `users.changeStatus` — a resource is governed, not a
+ * What an administrator may do to somebody's standing: suspend them in this organization, lift that, or deactivate their
+ * account. Two different things behind one word of the register, and {@see ChangeUserStatus} says which is which.
+ *
+ * The surface is gated by `users.changeStatus` — a resource is governed, not a
  * route, the same string-literal pattern as the read controllers. Mounts under `/api/v1`, resolving to
- * `/api/v1/backoffice/users/{id}/status`. The controller only translates the requested target to the
- * aggregate's intent method; the "keep ≥1 active ADMIN" guard, the `Uuid::ensure`/`UserNotFound` edge and the
+ * `/api/v1/backoffice/users/{id}/status`. The controller only translates the requested target to
+ * the matching act; the "keep ≥1 active ADMIN" guard, the `Uuid::ensure`/`UserNotFound` edge and the
  * transactional publish all live in {@see ChangeUserStatus}, and every error is carried by the RFC 9457
  * pipeline — never a manual body.
  *
  * **Every transition re-proves the CALLER's current password**, whoever the target is: a stolen administrator
- * session could otherwise suspend or deactivate the real owner, and a suspended owner's next redemption is
+ * session could otherwise suspend or deactivate the real owner, and a suspended owner's next sign-in is
  * refused, so evicting the session does not give the access back. It is unconditional for the reason
  * {@see UserPatchRolesController} states, spends the one per-identity budget the credential routes share
  * ({@see CurrentPasswordProofThrottle}), and the password travels in the body. See {@see ProveActorPassword}.
@@ -85,17 +88,17 @@ final readonly class UserPatchStatusController
 
         $this->people->ensureIncludes($id);
 
-        $user = match ($request->status) {
-            IdentityStatus::SUSPENDED => $this->changeUserStatus->suspend($id),
-            IdentityStatus::DEACTIVATED => $this->changeUserStatus->deactivate($id),
-            // The request's #[Assert\Choice] already refused INVITED/ACTIVE with a 422, so these arms are
-            // unreachable from a validated payload; the guard turns a validation regression into a clear
-            // failure rather than a silent wrong transition.
-            default => throw new LogicException('Change-status target must be SUSPENDED or DEACTIVATED.'),
+        match ($request->status) {
+            PersonStatus::ACTIVE => $this->changeUserStatus->reinstate($id),
+            PersonStatus::SUSPENDED => $this->changeUserStatus->suspend($id),
+            PersonStatus::DEACTIVATED => $this->changeUserStatus->deactivate($id),
+            // The request's #[Assert\Choice] already refused the others with a 422, so this arm is unreachable from a
+            // validated payload; it turns a validation regression into a clear failure rather than a silent one.
+            default => throw new LogicException('No such change of status.'),
         };
 
         return $this->resourceResponder->respond(
-            $this->userResourceMapper->toDetailResource($user),
+            $this->userResourceMapper->toDetailResource($this->people->get($id)),
         );
     }
 }

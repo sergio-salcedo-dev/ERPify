@@ -9,6 +9,7 @@ use Erpify\Iam\Identity\Infrastructure\Controller\UserPatchStatusController;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -40,7 +41,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
 
     private KernelBrowser $client;
 
-    private ?string $suspendedActorId = null;
+    private ?string $closedActorId = null;
 
     #[Override]
     protected function setUp(): void
@@ -50,7 +51,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
 
     protected function tearDown(): void
     {
-        $this->reinstateSuspendedActor();
+        $this->reopenTheActorsAccount();
         $this->resetTarget();
         $this->restoreParkedAdministrators();
         parent::tearDown();
@@ -121,7 +122,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
         $actorId = $this->soleActiveAdministratorId();
         $this->resetTarget();
         $this->persistTarget([Role::ADMIN->value]);
-        $this->suspendActorBeneathItsSession($actorId);
+        $this->closeTheActorsAccountBeneathItsSession($actorId);
         $this->assertSame(self::TARGET_ID, $this->soleActiveAdministratorId());
 
         $this->client->request(
@@ -238,11 +239,11 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
     {
         $entityManager = $this->entityManager();
         $entityManager->persist(
-            UserFixtureFactory::create(self::TARGET_ID, self::TARGET_EMAIL, 'target-password', $roles),
+            UserFixtureFactory::create(self::TARGET_ID, self::TARGET_EMAIL, 'target-password'),
         );
         $entityManager->flush();
         $entityManager->clear();
-        $this->seatMember(self::TARGET_ID);
+        $this->seatMember(self::TARGET_ID, roleValues: $roles);
     }
 
     /**
@@ -251,8 +252,9 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
      */
     private function soleActiveAdministratorId(): string
     {
-        $ids = $this->entityManager()->getConnection()->fetchFirstColumn(
-            'SELECT id FROM identity_user WHERE status = \'ACTIVE\' AND roles::jsonb @> \'["ADMIN"]\'::jsonb',
+        $ids = OwnerConnection::beside($this->entityManager()->getConnection())->fetchFirstColumn(
+            "SELECT user_id FROM membership JOIN identity_user u ON u.id = user_id AND u.status = 'ACTIVE' "
+            . "WHERE membership.status = 'ACTIVE' AND roles::jsonb @> '[\"ADMIN\"]'::jsonb",
         );
         $this->assertCount(1, $ids);
         $id = $ids[0];
@@ -262,34 +264,34 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
     }
 
     /**
-     * Takes the seated administrator out of the active-admin pool and re-seats its session from the suspended
-     * row, so the actor stays admitted while no longer counting as an active administrator — the only
+     * Takes the seated administrator out of the active-admin pool and re-seats its session from the closed
+     * account, so the actor stays admitted while no longer counting as an active administrator — the only
      * sequential shape in which another administrator can be the last one, since an actor may not target itself.
      * The re-seat is required: the firewall drops a session whose copy of the identity differs from the stored
      * one, status included. The shape the guard exists for, two administrators acting on each other
      * concurrently, cannot be driven over sequential HTTP.
      */
-    private function suspendActorBeneathItsSession(string $actorId): void
+    private function closeTheActorsAccountBeneathItsSession(string $actorId): void
     {
         $this->entityManager()->getConnection()->executeStatement(
-            "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = CAST(:id AS uuid)",
+            "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = CAST(:id AS uuid)",
             ['id' => $actorId],
         );
-        $this->suspendedActorId = $actorId;
+        $this->closedActorId = $actorId;
         $this->reseatSessionFromStoredIdentity($this->client, $actorId);
     }
 
-    private function reinstateSuspendedActor(): void
+    private function reopenTheActorsAccount(): void
     {
-        if (null === $this->suspendedActorId) {
+        if (null === $this->closedActorId) {
             return;
         }
 
         $this->entityManager()->getConnection()->executeStatement(
             "UPDATE identity_user SET status = 'ACTIVE' WHERE id = CAST(:id AS uuid)",
-            ['id' => $this->suspendedActorId],
+            ['id' => $this->closedActorId],
         );
-        $this->suspendedActorId = null;
+        $this->closedActorId = null;
     }
 
     private function functionalAdministratorId(): string

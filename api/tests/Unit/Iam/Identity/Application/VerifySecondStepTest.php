@@ -232,10 +232,10 @@ final class VerifySecondStepTest extends TestCase
     #[Test]
     public function onlyTheSessionOpeningStepWallsAnIdentityNoLongerActive(): void
     {
-        $suspended = UserMother::create();
-        $suspended->suspend();
+        $deactivated = UserMother::create();
+        $deactivated->deactivate();
 
-        $users = new InMemoryUserRepository($suspended);
+        $users = new InMemoryUserRepository($deactivated);
 
         $this->assertSame(
             SecondStepVerdict::Unavailable,

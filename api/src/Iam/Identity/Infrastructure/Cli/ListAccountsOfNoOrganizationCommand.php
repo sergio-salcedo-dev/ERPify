@@ -59,7 +59,7 @@ final class ListAccountsOfNoOrganizationCommand extends Command
 
         $io->note([
             'None of them can sign in, and no administrator sees them. Decide each one:',
-            'it is of an organization: `identity:membership:grant <id> --organization=<organization id>`;',
+            'it is of an organization: `identity:membership:grant <id> --organization=<organization id> --role=<role>`;',
             'it is of none: `identity:gdpr:erase-subject <id>`.',
         ]);
 

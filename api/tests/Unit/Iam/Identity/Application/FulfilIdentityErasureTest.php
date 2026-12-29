@@ -413,6 +413,7 @@ final class FulfilIdentityErasureTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 

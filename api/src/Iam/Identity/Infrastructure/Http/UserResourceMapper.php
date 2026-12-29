@@ -7,20 +7,16 @@ namespace Erpify\Iam\Identity\Infrastructure\Http;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\Resource\UserDetailResource;
 use Erpify\Iam\Identity\Application\Resource\UserListResource;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Domain\Page;
-use LogicException;
 
 /**
- * Maps the read-side sources of an identity to the per-view resource DTO that is actually serialized. The
- * single place that knows each user wire shape: the register list view maps from the {@see UserRow}
- * projection, the detail view from the {@see User} aggregate. In both, `status` / `roles` resolve to their
- * enum identity `->value` and timestamps to ATOM strings. Neither the User entity nor the projection row
- * reaches the serializer — the credential therefore never leaves the domain.
+ * Maps what an organization's register says of a person ({@see UserRow}) to the resource each view serializes: the
+ * single place that knows each wire shape. `status` resolves to its `->value` and timestamps to ATOM strings. The
+ * account's own aggregate never reaches it, so the credential never leaves the domain.
  *
  * The detail view also states whether the identity holds an enabled second factor and whether it is locked, read from
  * the factor's own table in one unlocked statement: a display hint for the reset action, true only of the instant it
@@ -38,7 +34,7 @@ final readonly class UserResourceMapper
             $row->id,
             $row->email,
             $row->status->value,
-            $row->roles,
+            $this->roles($row),
             $row->createdAt->format(DateTimeInterface::ATOM),
             $row->updatedAt->format(DateTimeInterface::ATOM),
             $row->hasAvatar,
@@ -62,40 +58,34 @@ final readonly class UserResourceMapper
         );
     }
 
-    public function toDetailResource(User $user): UserDetailResource
+    public function toDetailResource(UserRow $row): UserDetailResource
     {
-        $id = $this->requireId($user);
-        $secondFactor = $this->factors->stateOf($id);
+        $secondFactor = $this->factors->stateOf($row->id);
 
         return new UserDetailResource(
-            $id,
-            $user->email(),
-            $user->status()->value,
-            $this->roleValues($user),
-            $user->getCreatedAt()->format(DateTimeInterface::ATOM),
-            $user->getUpdatedAt()->format(DateTimeInterface::ATOM),
-            null !== $user->getAvatarImageId(),
+            $row->id,
+            $row->email,
+            $row->status->value,
+            $this->roles($row),
+            $row->createdAt->format(DateTimeInterface::ATOM),
+            $row->updatedAt->format(DateTimeInterface::ATOM),
+            $row->hasAvatar,
             SecondFactorState::NotEnabled !== $secondFactor,
             SecondFactorState::Locked === $secondFactor,
         );
     }
 
     /**
+     * Without the stored values that are no role: they grant nothing, so a register that showed them would say that
+     * somebody may do what they may not.
+     *
      * @return list<string>
      */
-    private function roleValues(User $user): array
+    private function roles(UserRow $row): array
     {
-        return \array_map(static fn (Role $role): string => $role->value, $user->roles());
-    }
-
-    private function requireId(User $user): string
-    {
-        $id = $user->getId();
-
-        if (null === $id) {
-            throw new LogicException('Cannot map a User without an assigned id to a resource.');
-        }
-
-        return $id;
+        return \array_values(\array_filter(
+            $row->roles,
+            static fn (string $role): bool => Role::tryFrom($role) instanceof Role,
+        ));
     }
 }

@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -25,11 +24,11 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 #[CoversClass(SecurityUser::class)]
 final class SecurityUserEqualityTest extends TestCase
 {
-    public function testIsEqualToAnIdentityCarryingTheSameIdentifierCredentialAndRoles(): void
+    public function testIsEqualToAnIdentityCarryingTheSameIdentifierAndCredential(): void
     {
-        $securityUser = new SecurityUser(UserMother::create(roles: [Role::MANAGER]));
+        $securityUser = new SecurityUser(UserMother::create());
 
-        $this->assertTrue($securityUser->isEqualTo(new SecurityUser(UserMother::create(roles: [Role::MANAGER]))));
+        $this->assertTrue($securityUser->isEqualTo(new SecurityUser(UserMother::create())));
     }
 
     public function testIsNotEqualWhenTheCredentialDiffers(): void
@@ -40,41 +39,15 @@ final class SecurityUserEqualityTest extends TestCase
         $this->assertFalse($securityUser->isEqualTo($reloaded));
     }
 
-    public function testIsNotEqualWhenTheRoleSetDiffers(): void
-    {
-        $securityUser = new SecurityUser(UserMother::create(roles: [Role::MANAGER]));
-
-        $this->assertFalse($securityUser->isEqualTo(new SecurityUser(UserMother::create(roles: [Role::VIEWER]))));
-    }
-
-    public function testIsNotEqualWhenTheReloadedIdentityWasSuspended(): void
-    {
-        // A suspension changes neither credential nor roles, so this clause is what ejects a live session when
-        // the post-commit revoke that should have done it fails.
-        $securityUser = new SecurityUser(UserMother::create());
-        $suspended = UserMother::create();
-        $suspended->suspend();
-
-        $this->assertFalse($securityUser->isEqualTo(new SecurityUser($suspended)));
-    }
-
     public function testIsNotEqualWhenTheReloadedIdentityWasDeactivated(): void
     {
+        // A deactivation leaves the credential as it was, so this clause is what ejects a live session when the
+        // post-commit revoke that should have done it fails.
         $securityUser = new SecurityUser(UserMother::create());
         $deactivated = UserMother::create();
         $deactivated->deactivate();
 
         $this->assertFalse($securityUser->isEqualTo(new SecurityUser($deactivated)));
-    }
-
-    public function testIsEqualWhenTheSameRolesArriveInADifferentOrder(): void
-    {
-        // Role order is a property of the JSON column, not of the identity: ejecting live sessions over a
-        // reordered column would be a denial of service dressed as a security check.
-        $securityUser = new SecurityUser(UserMother::create(roles: [Role::MANAGER, Role::AUDIT_READER]));
-        $reloaded = new SecurityUser(UserMother::create(roles: [Role::AUDIT_READER, Role::MANAGER]));
-
-        $this->assertTrue($securityUser->isEqualTo($reloaded));
     }
 
     public function testIsNotEqualWhenTheIdentifierDiffers(): void

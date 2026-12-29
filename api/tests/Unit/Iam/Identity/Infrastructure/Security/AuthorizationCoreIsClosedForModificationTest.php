@@ -7,7 +7,10 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Infrastructure\Security\AuthorizationPolicy;
 use Erpify\Iam\Identity\Infrastructure\Security\Permission;
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionVoter;
+use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Identity\Infrastructure\Security\StaticAuthorizationPolicy;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security\Fixtures\ListedPublishedPermissions;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -52,36 +55,40 @@ final class AuthorizationCoreIsClosedForModificationTest extends TestCase
 
     #[DataProvider('provideANewResourceIsGovernedByTierVerbsAloneCases')]
     public function testANewResourceIsGovernedByTierVerbsAlone(
-        string $role,
+        Role $role,
         string $action,
         int $expectedVote,
     ): void {
         $permission = self::UNKNOWN_RESOURCE . '.' . $action;
-        $voter = new PermissionVoter(new StaticAuthorizationPolicy(), new ListedPublishedPermissions([$permission]));
+        $voter = new PermissionVoter(
+            new StaticAuthorizationPolicy(),
+            new ListedPublishedPermissions([$permission]),
+            ActiveMemberships::of(UserMother::DEFAULT_ID, $role),
+        );
 
-        $this->assertSame($expectedVote, $voter->vote($this->tokenWithRoles([$role]), null, [$permission]));
+        $this->assertSame($expectedVote, $voter->vote($this->tokenOf(UserMother::DEFAULT_ID), null, [$permission]));
     }
 
     /**
      * Cases carry only the action; the resource is {@see self::UNKNOWN_RESOURCE}, sourced once so the drive-through
      * and {@see self::testTheTestResourceStaysUnknownToThePolicy} can never drift onto different sentinels.
      *
-     * @return iterable<string, array{string, string, int}>
+     * @return iterable<string, array{Role, string, int}>
      */
     public static function provideANewResourceIsGovernedByTierVerbsAloneCases(): iterable
     {
-        yield 'viewer reads' => ['ROLE_VIEWER', 'read', self::GRANTED];
-        yield 'viewer does not write' => ['ROLE_VIEWER', 'write', self::DENIED];
-        yield 'viewer does not delete' => ['ROLE_VIEWER', 'delete', self::DENIED];
-        yield 'editor writes' => ['ROLE_EDITOR', 'write', self::GRANTED];
-        yield 'editor does not delete' => ['ROLE_EDITOR', 'delete', self::DENIED];
-        yield 'manager deletes' => ['ROLE_MANAGER', 'delete', self::GRANTED];
-        yield 'admin reads' => ['ROLE_ADMIN', 'read', self::GRANTED];
+        yield 'viewer reads' => [Role::VIEWER, 'read', self::GRANTED];
+        yield 'viewer does not write' => [Role::VIEWER, 'write', self::DENIED];
+        yield 'viewer does not delete' => [Role::VIEWER, 'delete', self::DENIED];
+        yield 'editor writes' => [Role::EDITOR, 'write', self::GRANTED];
+        yield 'editor does not delete' => [Role::EDITOR, 'delete', self::DENIED];
+        yield 'manager deletes' => [Role::MANAGER, 'delete', self::GRANTED];
+        yield 'admin reads' => [Role::ADMIN, 'read', self::GRANTED];
         // The ADMIN wildcard reaches an action no tier verb and no explicit grant covers.
-        yield 'admin performs an unlisted domain op' => ['ROLE_ADMIN', 'approve', self::GRANTED];
+        yield 'admin performs an unlisted domain op' => [Role::ADMIN, 'approve', self::GRANTED];
         // A domain op is not a tier verb, so without an explicit grant no non-admin tier reaches it: the new
         // resource needs zero policy rows for its CRUD and stays closed beyond them.
-        yield 'manager does not perform an unlisted domain op' => ['ROLE_MANAGER', 'approve', self::DENIED];
+        yield 'manager does not perform an unlisted domain op' => [Role::MANAGER, 'approve', self::DENIED];
     }
 
     public function testTheAuthorizationPolicyPortContractIsClosed(): void
@@ -135,13 +142,10 @@ final class AuthorizationCoreIsClosedForModificationTest extends TestCase
         return ($type->allowsNull() ? '?' : '') . $type->getName();
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function tokenWithRoles(array $roles): TokenInterface
+    private function tokenOf(string $userId): TokenInterface
     {
         $token = $this->createStub(TokenInterface::class);
-        $token->method('getRoleNames')->willReturn($roles);
+        $token->method('getUser')->willReturn(new SecurityUser(UserMother::create(id: $userId)));
 
         return $token;
     }

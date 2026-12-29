@@ -5,55 +5,64 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Applies a post-active lifecycle transition (`suspend` / `deactivate`) to an identity.
+ * Stops a person from working, or lets them again: `suspend` and `reinstate` in the organization in context, by way of
+ * their membership of it, and `deactivate` for the whole account, for good.
  *
- * The "keep ≥1 active ADMIN" invariant is a cross-aggregate rule the {@see User} cannot know about, so it is
- * enforced here — the single point every status change funnels through. The guard runs inside the write
- * transaction and takes a row-level lock on the active-admin set ({@see ActiveAdministratorDirectory}), so two
- * concurrent last-two-admin transitions serialize instead of both passing a stale snapshot and draining every
- * administrator: the loser re-reads the committed state and is rejected before it mutates. Persist and publish
- * commit in that same transaction (through the framework-free {@see TransactionManager} seam, keeping the ORM
- * out of Application) so the aggregate, its event-store rows and the outbox land atomically.
+ * The three answer the one question an administrator asks and share its two rules, so they are one use case although
+ * they write two aggregates of two contexts. What a suspension writes, and the fact it records, stay with the context
+ * that owns memberships ({@see ChangeMembership}).
  *
- * That set lock protects the invariant, not the target: it covers the rows that are active administrators, so
- * it neither re-hydrates the aggregate already loaded in the identity map nor touches the target's row at all
- * when the target is not an active administrator. The aggregate is therefore read through
- * {@see UserRepository::findByIdForUpdate()}, which locks and refreshes it, so the state machine
- * ({@see User::suspend()} / {@see User::deactivate()}, both requiring `ACTIVE`) decides against committed state
- * rather than a snapshot a rival transaction has already superseded. Without it two concurrent transitions both
- * read `ACTIVE`, both pass their guard, and the loser writes its terminal state over the winner's — recording a
- * transition the state machine forbids, and appending its event to a log that cannot be rewritten.
+ * The "keep ≥1 active ADMIN" invariant is a cross-aggregate rule neither aggregate can know about, so it is enforced
+ * here for the two acts that can break it. The guard runs inside the write transaction behind the organization's own
+ * lock ({@see ActiveAdministratorDirectory::lockAdministration()}), so two concurrent last-two-admin acts serialize
+ * instead of both passing a stale reading and draining every administrator: the loser re-reads the committed state and
+ * is rejected before it mutates. Persist and publish commit in that same transaction, so the aggregate, its event-store
+ * rows and the outbox land atomically.
  *
- * A successful transition then revokes the identity's live sessions ({@see RevokeSessionsBestEffort},
- * post-commit, best-effort). Suspending is an access control that must cut live access at once, and the
- * fail-closed session gate only walls the suspended identity once its registry rows are gone. Swallowing a
- * revoke failure (logged for ops) mirrors {@see CompletePasswordReset}: the change already committed, and the
- * firewall's session comparison includes the lifecycle status, so the next request carrying an old session is
- * de-authenticated natively even when this revoke failed.
+ * That lock protects the invariant, not the target, so the identity is read through
+ * {@see UserRepository::findByIdForUpdate()}, which locks and refreshes it, and the membership after it: each state
+ * machine decides against committed state rather than a snapshot a rival transaction has already superseded. The order
+ * is organization, identity, membership, for everybody. Lifting a suspension takes no organization lock: it only adds
+ * to the administrators.
  *
- * **An administrator may never transition their own identity.** The refusal reads the trusted actor from
+ * Suspending or reinstating somebody asks that their account be in service. A person who never accepted or whose
+ * account is retired is shown as that and refused as that, and a suspension nobody could see would be waiting for them.
+ *
+ * Whoever is stopped then loses their live sessions ({@see RevokeSessionsBestEffort}, post-commit, best-effort).
+ * Swallowing a revoke failure (logged for ops) mirrors {@see CompletePasswordReset}: the change already committed, and
+ * every request asks again whether the account and the membership are active, so a session that survived opens nothing.
+ *
+ * **An administrator may never do any of it to themselves.** The refusal reads the trusted actor from
  * {@see ActorContextFactory} and runs before the transaction opens, so a self-targeted call touches no row and
  * takes no lock. That teardown revokes every session of the target without re-checking the caller's own
  * session, so a self-targeted suspension fired by a stolen administrator session admitted before a
- * recovery-secret redemption evicted it would sign out the session that redemption has just established. An
- * identity cannot reinstate itself either, so no legitimate self-targeted transition is lost.
+ * recovery-secret redemption evicted it would sign out the session that redemption has just established. Nobody
+ * suspended can call this either, so no legitimate self-targeted act is lost.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary; the
+ *                                                   rest are the ports of one atomic act
  */
 final readonly class ChangeUserStatus
 {
     public function __construct(
         private UserRepository $users,
+        private ChangeMembership $changeMembership,
         private ActiveAdministratorDirectory $administrators,
+        private AccountActPolicy $accountActs,
         private RevokeSessionsBestEffort $revokeSessions,
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
@@ -64,60 +73,88 @@ final readonly class ChangeUserStatus
     /**
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
+     * @throws InvalidIdentityTransition        when the account is not in service (409)
      * @throws UserNotFound                     when the id resolves to no identity (404)
      */
-    public function suspend(string $userId): User
+    public function suspend(string $userId): void
     {
-        return $this->transition($userId, static function (User $user): void {
-            $user->suspend();
+        $this->refuseSelf($userId);
+
+        $this->transactionManager->transactional(function () use ($userId): void {
+            $this->administrators->lockAdministration();
+            $this->ensureInService($this->hold($userId));
+            $this->ensureAdministratorsSurvive($userId);
+            $this->changeMembership->suspend($userId);
+        });
+
+        $this->revokeSessions->revoke($userId);
+    }
+
+    /**
+     * @throws SelfStatusChangeForbidden when the acting administrator targets their own identity (409)
+     * @throws InvalidIdentityTransition when the account is not in service (409)
+     * @throws UserNotFound              when the id resolves to no identity (404)
+     */
+    public function reinstate(string $userId): void
+    {
+        $this->refuseSelf($userId);
+
+        $this->transactionManager->transactional(function () use ($userId): void {
+            $this->ensureInService($this->hold($userId));
+            $this->changeMembership->reinstate($userId);
         });
     }
 
     /**
+     * @throws AccountNotManageable             when the account is not only this organization's (409)
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
+     * @throws InvalidIdentityTransition        when the account is not in service (409)
      * @throws UserNotFound                     when the id resolves to no identity (404)
      */
-    public function deactivate(string $userId): User
+    public function deactivate(string $userId): void
     {
-        return $this->transition($userId, static function (User $user): void {
+        $this->refuseSelf($userId);
+
+        $this->transactionManager->transactional(function () use ($userId): void {
+            $this->administrators->lockAdministration();
+            $user = $this->hold($userId);
+            $this->accountActs->ensureSoleOrganization($userId);
+            $this->ensureAdministratorsSurvive($userId);
+
             $user->deactivate();
+            $this->users->save($user);
+            $this->eventBus->publish(...$user->pullDomainEvents());
         });
+
+        $this->revokeSessions->revoke($userId);
     }
 
-    /**
-     * @param callable(User): void $applyTransition
-     */
-    private function transition(string $userId, callable $applyTransition): User
+    private function refuseSelf(string $userId): void
     {
         Uuid::ensure($userId);
 
         if ($this->actorContext->current()->isUser($userId)) {
             throw SelfStatusChangeForbidden::forActor($userId);
         }
+    }
 
-        $user = $this->transactionManager->transactional(function () use ($userId, $applyTransition): User {
-            // Before the target row, never after: the guard below locks the active-admin set in `id` order,
-            // and a target that is an ACTIVE administrator is a member of it. Locking the row first would hold
-            // one member out of that order, so two concurrent transitions on administrators X and Y
-            // (X.id < Y.id) would each hold one and wait for the other.
-            $this->administrators->lockActiveAdministrators();
+    private function hold(string $userId): User
+    {
+        return $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+    }
 
-            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+    private function ensureInService(User $user): void
+    {
+        if (!$user->isActive()) {
+            throw InvalidIdentityTransition::notInService($user->status());
+        }
+    }
 
-            if (!$this->administrators->survivesRemovalOf($userId)) {
-                throw LastActiveAdministratorProtected::forUser($userId);
-            }
-
-            $applyTransition($user);
-            $this->users->save($user);
-            $this->eventBus->publish(...$user->pullDomainEvents());
-
-            return $user;
-        });
-
-        $this->revokeSessions->revoke($userId);
-
-        return $user;
+    private function ensureAdministratorsSurvive(string $userId): void
+    {
+        if (!$this->administrators->survivesRemovalOf($userId)) {
+            throw LastActiveAdministratorProtected::forUser($userId);
+        }
     }
 }

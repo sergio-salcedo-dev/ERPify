@@ -5,15 +5,14 @@ import { apiBaseURL } from "../fixtures/api";
 
 /**
  * Write-side real-API E2E for the identity status transition: an ADMIN opens an ACTIVE member's detail and
- * suspends them, and the detail reflects the new status. This is the one layer that exercises the wired
+ * suspends them, then lifts the suspension, and the detail reflects each status. This is the one layer that exercises the wired
  * PWA→API round trip end to end — the gated `<UserStatusControl>` rendering for an ADMIN on an ACTIVE row, the
- * real `PATCH /users/{id}/status`, and the badge flipping after the reload. The 409/422/403/401/404 matrix is
+ * real `PATCH /users/{id}/status`, and the badge flipping after each reload. The 409/422/403/401/404 matrix is
  * owned by the Behat suite; this is a single happy-path smoke.
  *
  * Its target is a dedicated ACTIVE non-admin (`e2e-suspendable@erpify.test`) — NOT the admin, whose suspension
  * the API refuses (409 `self-status-change-forbidden`) and whose detail offers no control. The
- * `make pwa.test.e2e` seed re-activates it before every run, so the unidirectional lifecycle (no reinstate)
- * never leaves it un-reseedable.
+ * `make pwa.test.e2e` seed re-activates it before every run, so a run that stopped half way leaves nothing behind.
  *
  * The button only opens a confirmation: the signed-in administrator's own password is what lets the write
  * leave, and it spends a unit of the per-identity password-proof budget shared with mint and revoke.
@@ -67,12 +66,12 @@ test.describe("BackOffice - Change user status (real API)", () => {
     await api.dispose();
   });
 
-  test("an admin suspends an active member and the detail reflects the new status", async ({
+  test("an admin suspends an active member, lifts the suspension, and the detail reflects both", async ({
     page,
   }, testInfo) => {
     testInfo.skip(
       testInfo.repeatEachIndex > 0,
-      "the suspension is unidirectional and each save spends a password proof of the 10 per 15 minutes; a repetition would find the member already suspended and lock out the run",
+      "each save spends a password proof of the 10 per 15 minutes; repetitions would lock out the run",
     );
     // The seed re-activates the target each run, so it starts ACTIVE and the control renders.
     expect(target.status).toBe("ACTIVE");
@@ -82,7 +81,7 @@ test.describe("BackOffice - Change user status (real API)", () => {
       timeout: COLD_ROUTE_TIMEOUT_MS,
     });
 
-    // The control is gated on users.changeStatus (only ADMIN reaches it) and only shown for an ACTIVE identity.
+    // The control is gated on users.changeStatus (only ADMIN reaches it) and only shown for a member who can work or was suspended.
     const control = page.getByTestId("user-status");
     await expect(control).toBeVisible();
 
@@ -93,7 +92,12 @@ test.describe("BackOffice - Change user status (real API)", () => {
 
     // reload() re-fetches after the mutation, so the detail badge flips to Suspended…
     await expect(page.getByTestId("users-detail__status-badge")).toContainText("Suspended");
-    // …and, the lifecycle being unidirectional (no reinstate), the control is gone.
-    await expect(control).toHaveCount(0);
+
+    // …and the control now offers the way back first.
+    await expect(control.getByTestId("user-status__select")).toHaveValue("ACTIVE");
+    await control.getByTestId("user-status__save").click();
+    await page.getByTestId("user-status__password").fill(E2E_USER_PASSWORD);
+    await page.getByTestId("user-status__confirm").click();
+    await expect(page.getByTestId("users-detail__status-badge")).toContainText("Active");
   });
 });

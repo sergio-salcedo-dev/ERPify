@@ -8,7 +8,6 @@ use Closure;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
@@ -85,7 +84,6 @@ final readonly class CompletePasswordReset
      *                                                   it holds an enabled one
      *
      * @throws InvalidResetToken    when the token is malformed, unknown, expired or already consumed (uniform)
-     * @throws AccountSuspended     when the identity is suspended between request and complete (403)
      * @throws AccountDeactivated   when the identity is deactivated between request and complete (403)
      * @throws SecondFactorRequired when the identity holds an enabled factor and no code came (401); the link is
      *                              not consumed and the password is not changed

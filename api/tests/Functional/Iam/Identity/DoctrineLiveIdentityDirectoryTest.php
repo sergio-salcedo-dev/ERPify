@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Application\CorruptIdentityRow;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineLiveIdentityDirectory;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 use Override;
@@ -203,7 +202,6 @@ final class DoctrineLiveIdentityDirectoryTest extends KernelTestCase
             $id,
             \sprintf('live-%s@erpify.test', $id),
             HashedPassword::fromHash('hashed-' . $id),
-            Role::AUDIT_READER,
         ));
         $this->entityManager->flush();
 

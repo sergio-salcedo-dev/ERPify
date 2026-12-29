@@ -33,7 +33,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * The lookup-then-create is idempotent because this suite manages its own isolation (manual TRUNCATE, no DAMA
  * rollback), so the `identity_user` row survives between tests — creating it once and reusing it keeps a second
- * `setUp` from colliding on the unique email. A stored row missing either role is replaced, so a user left
+ * `setUp` from colliding on the unique email. Its roles are written on its membership each time, so a user left
  * under-privileged never turns a gated route into a phantom 403.
  */
 trait AuthenticatesFunctionalRequests
@@ -53,7 +53,7 @@ trait AuthenticatesFunctionalRequests
     private const string FUNCTIONAL_ORGANIZATION_ID = FixedTenantContext::ORGANIZATION_ID;
 
     /**
-     * Role sets of the administrators {@see demoteEveryAdministrator} parked, keyed by id.
+     * Role sets of the administrators {@see demoteEveryAdministrator} parked, keyed by the id of their membership.
      *
      * @var array<string, string>
      */
@@ -77,34 +77,30 @@ trait AuthenticatesFunctionalRequests
      */
     private function demoteEveryAdministrator(): void
     {
-        $connection = $this->functionalConnection();
+        $connection = OwnerConnection::beside($this->functionalConnection());
 
-        $administrators = $connection->fetchAllAssociative(
-            'SELECT id, roles FROM identity_user WHERE roles::jsonb @> \'["ADMIN"]\'::jsonb',
+        $administrators = $connection->fetchAllKeyValue(
+            'SELECT id, roles FROM membership WHERE roles::jsonb @> \'["ADMIN"]\'::jsonb',
         );
 
-        foreach ($administrators as $administrator) {
-            self::assertArrayHasKey('id', $administrator);
-            self::assertArrayHasKey('roles', $administrator);
-            $id = $administrator['id'];
-            $roles = $administrator['roles'];
+        foreach ($administrators as $id => $roles) {
             self::assertIsString($id);
             self::assertIsString($roles);
             $this->parkedAdministratorRoles[$id] = $roles;
         }
 
         $connection->executeStatement(
-            'UPDATE identity_user SET roles = \'["VIEWER"]\' WHERE roles::jsonb @> \'["ADMIN"]\'::jsonb',
+            'UPDATE membership SET roles = \'["VIEWER"]\' WHERE roles::jsonb @> \'["ADMIN"]\'::jsonb',
         );
     }
 
     private function restoreParkedAdministrators(): void
     {
-        $connection = $this->functionalConnection();
+        $connection = OwnerConnection::beside($this->functionalConnection());
 
         foreach ($this->parkedAdministratorRoles as $id => $roles) {
             $connection->executeStatement(
-                'UPDATE identity_user SET roles = CAST(:roles AS json) WHERE id = CAST(:id AS uuid)',
+                'UPDATE membership SET roles = CAST(:roles AS json) WHERE id = CAST(:id AS uuid)',
                 ['roles' => $roles, 'id' => $id],
             );
         }
@@ -131,12 +127,11 @@ trait AuthenticatesFunctionalRequests
     }
 
     /**
-     * Ensures a user with exactly the required roles exists and logs it in via `loginUser` (no HTTP round
-     * trip, no password verification). The User aggregate has no role mutator by design, so a stored row
-     * missing any required role — which would turn a gated route into a phantom 403 — or no longer `ACTIVE` is
-     * dropped and recreated rather than reused.
+     * Ensures an active user exists, is an active member of the organization with exactly those roles, and logs it in
+     * via `loginUser` (no HTTP round trip, no password verification). A stored identity no longer `ACTIVE` is dropped and
+     * recreated rather than reused.
      *
-     * @param list<string> $roleValues the roles the seated user must carry
+     * @param list<string> $roleValues what the seated user may do in the organization
      */
     private function authenticateAs(
         KernelBrowser $client,
@@ -154,16 +149,16 @@ trait AuthenticatesFunctionalRequests
 
         $user = $users->findByEmail(Email::from($email));
 
-        // A row left SUSPENDED by a run killed before its tearDown would otherwise be reused for ever, and every
+        // A row left DEACTIVATED by a run killed before its tearDown would otherwise be reused for ever, and every
         // later test seated on it would start from an identity that is not in the active-admin pool.
-        if (null !== $user && (!$user->isActive() || !$this->carriesAllRoles($user, $roleValues))) {
+        if (null !== $user && !$user->isActive()) {
             $entityManager->remove($user);
             $entityManager->flush();
             $user = null;
         }
 
         if (null === $user) {
-            $user = UserFixtureFactory::create(Uuid::v7()->toRfc4122(), $email, 'functional-password', $roleValues);
+            $user = UserFixtureFactory::create(Uuid::v7()->toRfc4122(), $email, 'functional-password');
             $entityManager->persist($user);
             $entityManager->flush();
         }
@@ -173,13 +168,14 @@ trait AuthenticatesFunctionalRequests
             $client,
             $user->getId() ?? throw new RuntimeException('Functional user has no id.'),
             $organizationId,
+            $roleValues,
         );
     }
 
     /**
      * Seats a fresh session from the identity row AS STORED, for a test that rewrote that row out-of-band and
      * needs the caller to stay admitted. The firewall compares the identity it reloads with the copy the session
-     * carries — credential, roles and lifecycle status — and drops the token on any difference, so a row changed
+     * carries — credential and lifecycle status — and drops the token on any difference, so a row changed
      * beneath a live session signs that session out on its next request.
      */
     private function reseatSessionFromStoredIdentity(KernelBrowser $client, string $userId): void
@@ -201,25 +197,17 @@ trait AuthenticatesFunctionalRequests
     }
 
     /**
-     * @param list<string> $roleValues
-     */
-    private function carriesAllRoles(User $user, array $roleValues): bool
-    {
-        return \array_all(
-            $roleValues,
-            static fn (string $roleValue): bool => \in_array(Role::from($roleValue), $user->roles(), true),
-        );
-    }
-
-    /**
      * The Session Admission Gate requires a live registry session for every authenticated request; mint one for
      * the functional user and stash its correlation in the session the login seated the token in — the same
      * coupling real login's minting writes.
+     *
+     * @param list<string>|null $roleValues what the member may do, or `null` to leave a member already there as they are
      */
     private function seatRegistrySession(
         KernelBrowser $client,
         string $userId,
         string $organizationId = self::FUNCTIONAL_ORGANIZATION_ID,
+        ?array $roleValues = null,
     ): void {
         $container = static::getContainer();
         $sessions = $container->get(SessionRepository::class);
@@ -232,7 +220,7 @@ trait AuthenticatesFunctionalRequests
         $clock = $container->get(Clock::class);
         self::assertInstanceOf(Clock::class, $clock);
 
-        $this->seatMember($userId, $organizationId);
+        $this->seatMember($userId, $organizationId, $roleValues);
 
         $sessionId = SessionId::generate();
         $session = Session::start(

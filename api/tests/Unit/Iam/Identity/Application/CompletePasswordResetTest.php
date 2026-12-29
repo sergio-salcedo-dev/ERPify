@@ -12,7 +12,6 @@ use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
@@ -104,16 +103,6 @@ final class CompletePasswordResetTest extends TestCase
         );
     }
 
-    public function testSuspendedIdentityIsWalledWithoutConsumingTheToken(): void
-    {
-        $user = UserMother::create();
-        $user->suspend();
-        $user->pullDomainEvents();
-        [$token, $secret] = $this->mintToken(UserMother::DEFAULT_ID);
-
-        $this->assertRejectedWithoutMutating(AccountSuspended::class, self::TOKEN_ID . '.' . $secret, $user, $token);
-    }
-
     public function testDeactivatedIdentityIsWalledWithoutConsumingTheToken(): void
     {
         $user = UserMother::create();
@@ -139,7 +128,7 @@ final class CompletePasswordResetTest extends TestCase
         $this->assertSame([UserMother::DEFAULT_ID], $users->forUpdateCalls);
     }
 
-    public function testASuspensionCommittedAtTheLockMomentWallsTheResetWithoutConsuming(): void
+    public function testADeactivationCommittedAtTheLockMomentWallsTheResetWithoutConsuming(): void
     {
         // The sequential shape of the TOCTOU guard: the status is re-sampled from the locked row, so an
         // admin write landing between the unlocked load and the transaction walls the reset. The real
@@ -148,7 +137,7 @@ final class CompletePasswordResetTest extends TestCase
         [$token, $secret] = $this->mintToken(UserMother::DEFAULT_ID);
         $users = new InMemoryUserRepository($user);
         $users->onFindByIdForUpdate = static function () use ($user): void {
-            $user->suspend();
+            $user->deactivate();
             $user->pullDomainEvents();
         };
         $tokens = new InMemoryPasswordResetTokenRepository($token);
@@ -159,12 +148,12 @@ final class CompletePasswordResetTest extends TestCase
             $this->useCase($users, $tokens, new InMemorySessionRepository(), $eventBus, $emails)
                 ->complete(self::TOKEN_ID . '.' . $secret, $this->precomputedHash())
             ;
-            $this->fail('Expected ' . AccountSuspended::class);
+            $this->fail('Expected ' . AccountDeactivated::class);
         } catch (Throwable $throwable) {
-            $this->assertInstanceOf(AccountSuspended::class, $throwable);
+            $this->assertInstanceOf(AccountDeactivated::class, $throwable);
         }
 
-        // The wall does NOT consume: the token stays live for a later attempt if the account is reactivated.
+        // The wall does NOT consume: the token is left as it was, to lapse on its own.
         $this->assertSame([], $tokens->consumed);
         $this->assertSame([], $users->saved);
         $this->assertSame([], $eventBus->publishedEvents);

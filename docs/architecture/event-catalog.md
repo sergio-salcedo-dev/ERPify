@@ -116,9 +116,9 @@ attributing that eviction to the recovery channel.
 | `erpify.iam.identity.recovery-secret-redeemed` | 1 | `RedeemRecoverySecret` (recorded by `RecoverySecret::redeem()`) | *empty* `{}` |
 | `erpify.iam.identity.recovery-secret-revoked` | 1 | `RevokeRecoverySecret` (recorded by `RecoverySecret::revoke()`) | *empty* `{}` |
 | `erpify.iam.identity.locked` | 1 | `LoginAttemptRegistrar` (recorded by `User::recordFailedAttempt()`) | `lockedUntil` |
-| `erpify.iam.identity.suspended` | 1 | `ChangeUserStatus` (recorded by `User::suspend()`) | *empty* `{}` |
+| `erpify.iam.identity.suspended` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.suspended` replaces it | *empty* `{}` |
 | `erpify.iam.identity.deactivated` | 1 | `ChangeUserStatus` (recorded by `User::deactivate()`) | *empty* `{}` |
-| `erpify.iam.identity.roles-changed` | 1 | `ChangeUserRoles` (recorded by `User::changeRoles()`) | `roles` (the resulting set) |
+| `erpify.iam.identity.roles-changed` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.roles-changed` replaces it | `roles` (the resulting set) |
 | `erpify.iam.identity.invitation-revoked` | 1 | `RevokeInvitation` (`Iam/Invitation`, recorded by `User::revokeInvitation()`) | *empty* `{}` |
 
 A change of a user's avatar records **no event**: `User::changeAvatar()` is a decision, no identity event carries an
@@ -136,6 +136,18 @@ transaction — the shape every unrouted event in the app already has. The notif
 one of those handlers: `CompletePasswordReset` sends it itself, after the commit and after the session
 revocation, best-effort. A blocking mailer must be able neither to roll the reset back nor to delay the
 teardown this flow exists to perform.
+
+### Organization.Membership (`aggregateType: Organization.Membership`)
+
+What an organization decides about one of its members. The aggregate id is the **membership's**, not the person's, and
+the person is `userId` in the payload, where an erasure's rewrite of the log finds it by value. Each is an
+`OrganizationDomainEvent`, so its row names the organization. Unrouted: handled in process, never queued.
+
+| `eventName` | ver | Producer (use case) | Payload |
+|-------------|:---:|---------------------|---------|
+| `erpify.organization.membership.suspended` | 1 | `ChangeUserStatus` (recorded by `Membership::suspend()`) | `userId` |
+| `erpify.organization.membership.reinstated` | 1 | `ChangeUserStatus` (recorded by `Membership::reinstate()`) | `userId` |
+| `erpify.organization.membership.roles-changed` | 1 | `ChangeUserRoles` (recorded by `Membership::changeRoles()`) | `userId`, `roles` (the resulting set) |
 
 ### Iam.Session (`aggregateType: Iam.Session`)
 
@@ -348,7 +360,7 @@ What a `DomainEvent` becomes in the `event_store` (raw DBAL; full rationale in
 | `event_name`, `event_version` | the canonical key. |
 | `payload` | JSONB object — `toPrimitives()` (domain state only), `{}` when empty (top-level coercion only). Rows written before the coercion hold `[]` and are accepted without backfill, as for `metadata`. |
 | `metadata` | JSONB object, `{}` when empty (top-level coercion only) — `correlation_id` (the id of the unit of work that published the event; absent on rows written before it was recorded on rows a person's erasure rewrote, and on events declared `StoredUncorrelated`); `causation_id` and actor stay reserved. Rows written before the coercion hold `[]` and are accepted without backfill (a backfill would be another sanctioned mutation, ADR D12); a reader treating it as an object bounds by `jsonb_typeof(metadata) = 'object'`. |
-| `tenant_id` | UUID — the organization of an `OrganizationDomainEvent`, `NULL` for the rest. A `CHECK` per aggregate type (`event_store_bank_has_organization`, `event_store_bank_account_has_organization`) refuses one that should name it and does not. |
+| `tenant_id` | UUID — the organization of an `OrganizationDomainEvent`, `NULL` for the rest. A `CHECK` per aggregate type (`event_store_bank_has_organization`, `event_store_bank_account_has_organization`, `event_store_membership_has_organization`) refuses one that should name it and does not. |
 | `occurred_on` | TIMESTAMPTZ — **domain** time (envelope). |
 | `recorded_on` | TIMESTAMPTZ — **system** time (when persisted). |
 

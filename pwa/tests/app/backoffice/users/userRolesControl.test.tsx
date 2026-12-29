@@ -316,6 +316,13 @@ describe("UserRolesControl", () => {
     expect(await screen.findByTestId("user-roles")).toBeInTheDocument();
   });
 
+  it("offers nothing where the invitation was withdrawn: there is no membership to hold a role", async () => {
+    renderControl(user([Role.VIEWER], UserStatus.REVOKED));
+
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    expect(screen.queryByTestId("user-roles")).not.toBeInTheDocument();
+  });
+
   it("hides the control when the session lacks users.changeRoles", async () => {
     me.mockResolvedValue(VIEWER);
     renderControl(user([Role.VIEWER]));

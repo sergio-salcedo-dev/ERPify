@@ -126,16 +126,13 @@ trait DrivesTheOrganizationReadSurface
     ): void {
         $userId = Uuid::generate();
         $entityManager = $this->entityManager();
-        $entityManager->persist(UserFixtureFactory::create($userId, $email, 'seed-password', $roles, $status));
+        // Suspended is what an organization makes of a member; the other states are the account's own.
+        $suspended = 'SUSPENDED' === $status;
+        $entityManager->persist(
+            UserFixtureFactory::create($userId, $email, 'seed-password', $suspended ? 'ACTIVE' : $status),
+        );
         $entityManager->flush();
-        $this->rowSecurity()->actingFor($organizationId, static function () use (
-            $entityManager,
-            $userId,
-            $organizationId,
-        ): void {
-            $entityManager->persist(Membership::grant(Uuid::generate(), $userId, $organizationId));
-            $entityManager->flush();
-        });
+        $this->seatMember($userId, $organizationId, $roles, $suspended ? 'SUSPENDED' : 'ACTIVE');
     }
 
     private function userIdOf(string $email): string

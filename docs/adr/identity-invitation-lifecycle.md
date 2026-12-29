@@ -26,6 +26,8 @@ The domain is born knowing tenancy: every aggregate carries an `organizationId` 
 
 > **Continued in** [`tenancy-model.md`](./tenancy-model.md) — 2026-12-28: the dedicated tenancy ADR this decision defers to. It answers several organizations per installation, several memberships per person, roles per membership, removal of a member while their identity survives, and row-level enforcement; public self-signup stays out.
 
+> **Superseded in part** — 2026-12-29: `Membership` carries `roles` and `status` again, and `identity_user.roles` is gone. The membership is the one role authority, so the argument of #549 (two copies that can disagree) does not return with it. The sentence "a user is never global and roles are always org-scoped" is now what the schema says. [`tenancy-model.md`](./tenancy-model.md) D4.
+
 ### D3 — Two parallel state machines force `User` to be born `INVITED`
 
 The identity machine (`INVITED → ACTIVE`, then `ACTIVE → SUSPENDED` or `ACTIVE → DEACTIVATED`, plus the terminal `INVITED → REVOKED`; no `PENDING` — `SUSPENDED` is the reversible wall by intent, but no transition back to `ACTIVE` is implemented yet) and the invitation machine (`CREATED → SENT → …`) are **live simultaneously** (the accept surface projects `Invitation=SENT ∧ Identity=INVITED`). For both to hold state at once — and for roles to be assigned before acceptance (a user is never active without already belonging to the org) — the `User` and its `Membership` must exist in `INVITED` before the token is accepted. Consequences: `User.status` is an enum with those cases — `REVOKED` was added later, when invitation revocation gained a console surface: withdrawing the delivery record has to withdraw the identity it provisioned, or the register keeps a person at `INVITED`, carrying the roles that were being granted, for as long as the installation lives. It is deliberately distinct from `DEACTIVATED` (a withdrawn invitation is not a retired member) and deliberately a state rather than a deletion (the invitation already put that person's id in the reproducible log, so removing the row would strand references whose erasure has a declared owner); `HashedPassword` is **nullable until `ACTIVE`** (`INVITED` = identity + membership provisioned, credential not yet set); assigned roles live on `Membership`, leaving `Invitation` a pure token/delivery aggregate.
@@ -33,6 +35,8 @@ The identity machine (`INVITED → ACTIVE`, then `ACTIVE → SUSPENDED` or `ACTI
 *Discarded:* creating the `User` only on acceptance (always-complete User) — cannot hold the pre-assigned membership/roles the model requires, nor the two machines in parallel.
 
 > **Superseded in part** — 2026-08-19, [#549](https://github.com/sergio-salcedo-dev/ERPify/issues/549): the roles pre-assigned to an `INVITED` identity live on that identity, not on its `Membership`. The rest of D3 stands — both machines still require `User` and `Membership` to exist before acceptance.
+
+> **Superseded in part** — 2026-12-29: the identity machine is `INVITED → ACTIVE → DEACTIVATED`, plus `INVITED → REVOKED`. `SUSPENDED` left it: a suspension is one organization's decision about one member, so it is a status of the `Membership` (`ACTIVE ⇄ SUSPENDED`, and the way back exists), while `DEACTIVATED` stays the end of the account. The roles pre-assigned to an invited person live on their membership, as this decision first said.
 
 ### D4 — Admission is a `UserChecker` that makes the three-moments rule mechanical
 
@@ -46,6 +50,8 @@ One refusal still lands after verification, by construction: a suspension or dea
 
 *Discarded:* minting the session then checking status — violates the three-moments rule and leaks a partial-auth artifact. *Discarded:* the post-verification walls this decision first specified — the oracle above.
 
+> **Superseded in part** — 2026-12-29: a suspension is no longer an account status, so `checkPreAuth` does not refuse it. `SuspendedMemberLoginRefusalListener` does, beside the lockout's and for the same reason: it reads the person's memberships before the password is verified, and refuses when no organization lets them work. The rule of this decision, that no refusal follows a verified password, is unchanged. *Discarded:* leaving the refusal to the mint, which knows the organization already and costs no second read — the right password would then answer differently, first in the body (403) and, with the body made uniform, in the `Set-Cookie` of the session the login had started.
+
 ### D5 — `Invitation` aggregate; acceptance mints identity + first session under CSRF + session regeneration
 
 `Iam/Invitation` owns `Invitation` (`organizationId`, `invitedUserId`, `tokenHash`, `expiresAt`, `status: CREATED→SENT→ACCEPTED|REVOKED|EXPIRED`). The raw token never persists — only its hash (D6). Acceptance is a **net-new POST outside the login firewall** that validates the token, flips `User INVITED→ACTIVE`, sets the password, marks `Invitation ACCEPTED`, **regenerates the session id** (anti-fixation on the privilege jump), and mints the first `Session`. As an unauthenticated state-changing POST that mints a session, it carries a same-origin `Origin` check (the `LoginOriginListener` pattern) **and** a CSRF token — it is the first consumer that wires the stateless double-submit token the sibling ADR left `wire-on-consumer`. Resend invalidates the prior token and issues a new one (in place, on the same row); revoke → `REVOKED`, in one transaction with the identity's own `INVITED → REVOKED` and the removal of its membership (D15), so a pulled invitation cannot leave a live-looking member behind. A TTL lapse changes no status: the token is refused by its date, and `EXPIRED` is a state of the aggregate that nothing writes yet.
@@ -53,6 +59,8 @@ One refusal still lands after verification, by construction: a suspension or dea
 *Discarded:* carrying roles on the `Invitation` — roles belong to `Membership` (D3); the invitation is delivery only.
 
 > **Superseded in part** — 2026-08-19, [#549](https://github.com/sergio-salcedo-dev/ERPify/issues/549): the alternative stands, its reason does not. Roles are not on `Membership` either; the invitation is delivery only because the identity it provisions carries them.
+
+> **Superseded in part** — 2026-12-29: they are on `Membership` (D2 above), so the reason first given here holds: the invitation is delivery only because the membership it provisions carries the roles.
 
 ### D6 — A shared `SingleUseToken` building block in `Shared/Token`
 
@@ -98,6 +106,8 @@ Error specificity is a function of the trust level attained, not of the error ki
 - **Infrastructure:** when the admission gate cannot decide (store down/timeout), a distinct **operational** type (503-family) — never reusing an identity type, so an availability failure never projects as an identity outcome.
 
 The cost is real and accepted: a suspended or deactivated member typing the right password sees the same message as a stranger, and learns why only from their administrator or by redeeming a recovery secret they saved — not from the reset flow, which mints no token for a non-`ACTIVE` identity, so only a link issued before the status changed reaches the wall. *Discarded:* keeping the 403 walls after verification — the oracle. *Discarded:* answering 403 without verifying — it names the status of any account to anyone holding its address. *Discarded:* verifying and then always answering 401 — it spends the KDF on every attempt against a walled account and still needs the timing floor, for no difference on the wire.
+
+> **Superseded in part** — 2026-12-29: a suspended person's account is `ACTIVE`, so two sentences above change for them. The reset flow mints them a token and the reset succeeds without opening a session (the password is theirs, not the organization's), and their attempts count towards the lockout, the right password like a wrong one. The mapping stands: the uniform 401 at login, the specific 403 for a recovery secret.
 
 Adding the `invalid-token` marker and the account-status types updates [`../api-error-contract.md`](../api-error-contract.md) (NFR26).
 

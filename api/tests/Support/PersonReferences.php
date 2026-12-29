@@ -7,6 +7,7 @@ namespace Erpify\Tests\Support;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping\Column;
 use Doctrine\ORM\Mapping\Entity;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\OrganizationPerson;
 use Erpify\Shared\Privacy\Domain\PersonSubjectReference;
 use Error;
 use ReflectionAttribute;
@@ -54,6 +55,16 @@ final class PersonReferences
         \Doctrine\ORM\Mapping\OneToOne::class,
     ];
 
+    /**
+     * The classes mapped over a view, each with the view. A view holds no row, so nobody's id rests in one: the tables
+     * it reads are classified on their own. The gate asks the migrations that each is one.
+     *
+     * @var array<class-string, string>
+     */
+    public const array MAPPED_VIEWS = [
+        OrganizationPerson::class => OrganizationPerson::VIEW,
+    ];
+
     /** @var list<string>|null */
     private ?array $universe = null;
 
@@ -89,7 +100,7 @@ final class PersonReferences
     }
 
     /**
-     * Every persisted identifier column in the tree, as `<Fqcn>::$<property>`.
+     * Every persisted identifier column in the tree, as `<Fqcn>::$<property>`, but those of {@see MAPPED_VIEWS}.
      *
      * The key is the property, not the entity: the lesson the persistent-transport registry paid for is that
      * a key coarser than the fact it classifies gives a green light to whatever the key averages over. The
@@ -273,7 +284,9 @@ final class PersonReferences
             // Only the UNIVERSE is restricted to concrete entities — an abstract class backs no table. The
             // declaration sweep deliberately covers every class, because an attribute on something that is
             // not a persisted column has to surface as a failure rather than fall silently outside it.
-            $isEntity = !$reflection->isAbstract() && [] !== $reflection->getAttributes(Entity::class);
+            $isEntity = !$reflection->isAbstract()
+                && [] !== $reflection->getAttributes(Entity::class)
+                && !\array_key_exists($fqcn, self::MAPPED_VIEWS);
 
             foreach ($this->propertiesOf($reflection) as $property) {
                 $key = \sprintf('%s::$%s', $fqcn, $property->getName());

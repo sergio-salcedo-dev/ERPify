@@ -3634,8 +3634,9 @@
                 "type": "object",
                 "properties": {
                     "status": {
-                        "$ref": "#/components/schemas/IdentityStatus",
+                        "$ref": "#/components/schemas/PersonStatus",
                         "enum": [
+                            "ACTIVE",
                             "SUSPENDED",
                             "DEACTIVATED"
                         ]
@@ -4346,16 +4347,6 @@
                 ],
                 "additionalProperties": false
             },
-            "IdentityStatus": {
-                "type": "string",
-                "enum": [
-                    "INVITED",
-                    "ACTIVE",
-                    "SUSPENDED",
-                    "DEACTIVATED",
-                    "REVOKED"
-                ]
-            },
             "InviteUserRequest": {
                 "type": "object",
                 "properties": {
@@ -4600,6 +4591,16 @@
                 "enum": [
                     "detailed",
                     "light"
+                ]
+            },
+            "PersonStatus": {
+                "type": "string",
+                "enum": [
+                    "INVITED",
+                    "ACTIVE",
+                    "SUSPENDED",
+                    "DEACTIVATED",
+                    "REVOKED"
                 ]
             },
             "ProblemDetails": {

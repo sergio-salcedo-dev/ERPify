@@ -9,7 +9,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\Directory\IdentitySummaries;
 use Erpify\Iam\Identity\Application\Directory\IdentitySummary;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalIdentitySummaries;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Override;
@@ -62,31 +61,29 @@ final class DbalIdentitySummariesTest extends KernelTestCase
      */
     public function testItSummarisesEachIdentityAskedForWhateverItsStatus(): void
     {
-        $active = $this->seed('summaries-active@erpify.test', [Role::ADMIN->value, Role::VIEWER->value], 'ACTIVE');
-        $invited = $this->seed('summaries-invited@erpify.test', [], 'INVITED');
-        $suspended = $this->seed('summaries-suspended@erpify.test', [Role::EDITOR->value], 'SUSPENDED');
-        $this->seed('summaries-unasked@erpify.test', [Role::VIEWER->value], 'ACTIVE');
+        $active = $this->seed('summaries-active@erpify.test', 'ACTIVE');
+        $invited = $this->seed('summaries-invited@erpify.test', 'INVITED');
+        $closed = $this->seed('summaries-closed@erpify.test', 'DEACTIVATED');
+        $this->seed('summaries-unasked@erpify.test', 'ACTIVE');
 
-        $summaries = $this->summaries()->forIds([$active, $invited, $suspended]);
+        $summaries = $this->summaries()->forIds([$active, $invited, $closed]);
 
-        $this->assertEqualsCanonicalizing([$active, $invited, $suspended], \array_keys($summaries));
+        $this->assertEqualsCanonicalizing([$active, $invited, $closed], \array_keys($summaries));
         $this->assertSame(
             [
                 'userId' => $active,
                 'email' => 'summaries-active@erpify.test',
                 'status' => 'ACTIVE',
-                'roles' => [Role::ADMIN->value, Role::VIEWER->value],
             ],
             \get_object_vars($this->summaryOf($summaries, $active)),
         );
         $this->assertSame('INVITED', $this->summaryOf($summaries, $invited)->status);
-        $this->assertSame([], $this->summaryOf($summaries, $invited)->roles);
-        $this->assertSame('SUSPENDED', $this->summaryOf($summaries, $suspended)->status);
+        $this->assertSame('DEACTIVATED', $this->summaryOf($summaries, $closed)->status);
     }
 
     public function testAnIdWithNoIdentityIsAbsentRatherThanAnError(): void
     {
-        $known = $this->seed('summaries-known@erpify.test', [], 'ACTIVE');
+        $known = $this->seed('summaries-known@erpify.test', 'ACTIVE');
 
         $summaries = $this->summaries()->forIds([Uuid::generate(), $known]);
 
@@ -99,7 +96,7 @@ final class DbalIdentitySummariesTest extends KernelTestCase
      */
     public function testAnIdSpelledInUpperCaseStillMatches(): void
     {
-        $known = $this->seed('summaries-cased@erpify.test', [], 'ACTIVE');
+        $known = $this->seed('summaries-cased@erpify.test', 'ACTIVE');
 
         $summaries = $this->summaries()->forIds([\strtoupper($known)]);
 
@@ -111,25 +108,11 @@ final class DbalIdentitySummariesTest extends KernelTestCase
         $this->assertSame([], $this->summaries()->forIds([]));
     }
 
-    public function testARoleThatIsNotATokenIsDroppedAsTheIdentityItselfDropsIt(): void
-    {
-        $id = $this->seed('summaries-corrupt@erpify.test', [], 'ACTIVE');
-        $this->connection->executeStatement(
-            'UPDATE identity_user SET roles = CAST(:roles AS JSON) WHERE id = CAST(:id AS UUID)',
-            ['id' => $id, 'roles' => '[7, "VIEWER"]'],
-        );
-
-        $this->assertSame(['VIEWER'], $this->summaryOf($this->summaries()->forIds([$id]), $id)->roles);
-    }
-
-    /**
-     * @param list<string> $roles
-     */
-    private function seed(string $email, array $roles, string $status): string
+    private function seed(string $email, string $status): string
     {
         $id = Uuid::generate();
         $this->connection->executeStatement('DELETE FROM identity_user WHERE email = :email', ['email' => $email]);
-        $this->entityManager->persist(UserFixtureFactory::create($id, $email, 'seed-password', $roles, $status));
+        $this->entityManager->persist(UserFixtureFactory::create($id, $email, 'seed-password', $status));
         $this->entityManager->flush();
 
         return $id;

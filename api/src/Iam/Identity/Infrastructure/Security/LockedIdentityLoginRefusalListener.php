@@ -7,7 +7,6 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Application\PreIdentityTimingFloor;
 use Erpify\Shared\Clock\Domain\Clock;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
 use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
 /**
@@ -22,7 +21,7 @@ use Symfony\Component\Security\Http\Event\CheckPassportEvent;
  * follow a reset, a change of password and a recovery-secret redemption log in through `Security::login()`,
  * which dispatches no passport event, so they never reach this listener — and the redemption signs in BEFORE it
  * clears the lock it exists to lift, which is why the lock is not refused in `checkPreAuth`, which
- * `Security::login()` does run. It acts only on a passport carrying unresolved {@see PasswordCredentials}, so an
+ * `Security::login()` does run. It acts only on an {@see UnverifiedPasswordLogin}, so an
  * authenticator added later that proves identity by other means is left to decide the lock for itself.
  */
 #[AsEventListener(event: CheckPassportEvent::class, priority: self::PRIORITY)]
@@ -38,19 +37,7 @@ final readonly class LockedIdentityLoginRefusalListener
 
     public function __invoke(CheckPassportEvent $event): void
     {
-        $passport = $event->getPassport();
-
-        if (!$passport->hasBadge(PasswordCredentials::class)) {
-            return;
-        }
-
-        $credentials = $passport->getBadge(PasswordCredentials::class);
-
-        if (!$credentials instanceof PasswordCredentials || $credentials->isResolved()) {
-            return;
-        }
-
-        $user = $passport->getUser();
+        $user = UnverifiedPasswordLogin::user($event);
 
         if (!$user instanceof SecurityUser || !$user->isLockedAt($this->clock->now())) {
             return;

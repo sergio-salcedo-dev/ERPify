@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Doctrine\ORM\Mapping\Entity;
+use Doctrine\ORM\Mapping\Table;
 use Erpify\Tests\Support\CapturedPersonReferences;
 use Erpify\Tests\Support\PersonReferences;
 use Erpify\Tests\Support\UndeclaredPersonReferences;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 /**
  * Static gate over `api/.person-reference-policy`: the declared classification of every persisted identifier
@@ -74,6 +77,30 @@ final class PersonReferenceGateTest extends TestCase
             . ".person-reference-policy:\n  %s",
             \implode("\n  ", $unclassified),
         ));
+    }
+
+    /**
+     * What keeps the exemption from covering a table: a migration creates each as a view, none creates it as a table, and
+     * nothing can be written through the class mapped over it.
+     */
+    #[Test]
+    public function everyClassLeftOutAsAViewIsMappedOverOneAndIsReadOnly(): void
+    {
+        $migrations = '';
+
+        foreach (\glob(\dirname(__DIR__, 3) . '/migrations/*/*.php') ?: [] as $file) {
+            $migrations .= (string) \file_get_contents($file);
+        }
+
+        foreach (PersonReferences::MAPPED_VIEWS as $class => $view) {
+            $reflection = new ReflectionClass($class);
+            $entity = $reflection->getAttributes(Entity::class)[0] ?? null;
+
+            $this->assertTrue($entity?->newInstance()->readOnly, \sprintf('%s can be written through.', $class));
+            $this->assertSame($view, ($reflection->getAttributes(Table::class)[0] ?? null)?->newInstance()->name);
+            $this->assertMatchesRegularExpression(\sprintf('/\bCREATE VIEW %s\b/', $view), $migrations);
+            $this->assertDoesNotMatchRegularExpression(\sprintf('/\bCREATE TABLE %s\b/i', $view), $migrations);
+        }
     }
 
     #[Test]

@@ -10,9 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Organization\Membership\Application\OrganizationAdministrators;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -24,7 +22,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Drives the read of who else must hear about an administrator's locked second step, against real Postgres: every
- * other `ACTIVE` identity holding `ADMIN`, and nobody else — **a password lockout included**. An administrator whose
+ * other active account whose membership is active and holds `ADMIN`, and nobody else — **a password lockout included**. An administrator whose
  * password is locked can still read mail, and dropping them from the alert would let an attacker silence every
  * other administrator by locking their passwords first, so the read must never filter `locked_until`.
  *
@@ -71,13 +69,14 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
 
                 $this->assertTrue($user->isLockedAt($now), 'the aggregate really locked before it was written');
             });
-            $suspended = $this->seed(Role::ADMIN, static function (User $user): void {
-                $user->suspend();
+            $suspended = $this->seed(Role::ADMIN, status: 'SUSPENDED');
+            $closed = $this->seed(Role::ADMIN, static function (User $user): void {
+                $user->deactivate();
             });
             $viewer = $this->seed(Role::VIEWER);
             $elsewhere = $this->seed(Role::ADMIN, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
 
-            $recipients = (new DbalAdministratorAddressBook($this->connection, $this->members()))
+            $recipients = (new DbalAdministratorAddressBook($this->connection, $this->administrators()))
                 ->activeAdministratorsOtherThan($subject[0])
             ;
             // By id, so an address paired with another administrator's id is a failure.
@@ -87,6 +86,7 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
             $this->assertContains($passwordLocked[1], $addresses, 'a password lockout never silences the alert');
             $this->assertNotContains($subject[1], $addresses, 'the locked identity is told as the owner, not here');
             $this->assertNotContains($suspended[1], $addresses);
+            $this->assertNotContains($closed[1], $addresses);
             $this->assertNotContains($viewer[1], $addresses);
             $this->assertNotContains($elsewhere[1], $addresses, 'an administrator of another organization');
         });
@@ -101,10 +101,11 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
         Role $role,
         ?callable $shape = null,
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+        string $status = 'ACTIVE',
     ): array {
         $id = Uuid::generate();
         $email = \sprintf('admin-book-%s@erpify.test', \str_replace('-', '', $id));
-        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), $role);
+        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id));
 
         if (null !== $shape) {
             $shape($user);
@@ -113,22 +114,17 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
         $user->pullDomainEvents();
         $this->entityManager->persist($user);
         $this->entityManager->flush();
-        $this->memberships()->save(Membership::grant(Uuid::generate(), $id, $organizationId));
+        $this->seatMember($id, $organizationId, [$role->value], $status);
 
         return [$id, $email];
     }
 
-    private function memberships(): MembershipRepository
+    private function administrators(): OrganizationAdministrators
     {
-        $memberships = self::getContainer()->get(MembershipRepository::class);
-        $this->assertInstanceOf(MembershipRepository::class, $memberships);
+        $administrators = self::getContainer()->get(OrganizationAdministrators::class);
+        $this->assertInstanceOf(OrganizationAdministrators::class, $administrators);
 
-        return $memberships;
-    }
-
-    private function members(): OrganizationMembers
-    {
-        return new OrganizationMembers($this->memberships(), new FixedTenantContext());
+        return $administrators;
     }
 
     private function now(): DateTimeImmutable

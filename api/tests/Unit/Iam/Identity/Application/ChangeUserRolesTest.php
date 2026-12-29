@@ -11,15 +11,20 @@ use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Organization\Membership\Application\ChangeMembership;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Exception\NotAMember;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -45,183 +50,197 @@ use Psr\Log\NullLogger;
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(ChangeUserRoles::class)]
+#[CoversClass(ChangeMembership::class)]
 final class ChangeUserRolesTest extends TestCase
 {
     private const string OTHER_ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70';
 
+    private const array ONLY_ADMINISTRATOR = [UserMother::DEFAULT_ID => true];
+
+    private const array ONE_OF_TWO_ADMINISTRATORS = [UserMother::DEFAULT_ID => true, self::OTHER_ADMIN_ID => true];
+
+    private InMemoryUserRepository $users;
+
+    private InMemoryMembershipRepository $memberships;
+
+    private InMemoryActiveAdministratorDirectory $directory;
+
+    private RecordingEventBus $eventBus;
+
+    private InMemorySessionRepository $sessions;
+
+    private RecordingAuditLogger $audit;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->users = new InMemoryUserRepository(UserMother::create());
+        $this->memberships = new InMemoryMembershipRepository();
+        $this->directory = new InMemoryActiveAdministratorDirectory([]);
+        $this->eventBus = new RecordingEventBus();
+        $this->sessions = new InMemorySessionRepository();
+        $this->audit = new RecordingAuditLogger();
+    }
+
     public function testReplacingTheSetSavesPublishesAndRevokesSessions(): void
     {
-        $user = UserMother::create(roles: [Role::VIEWER]);
-        $repository = new InMemoryUserRepository($user);
-        $eventBus = new RecordingEventBus();
-        $sessions = new InMemorySessionRepository();
-        $directory = new InMemoryActiveAdministratorDirectory([]);
+        $membership = $this->member(Role::VIEWER);
 
-        $changed = $this->makeUseCase($repository, $directory, $eventBus, $sessions)
-            ->run(UserMother::DEFAULT_ID, Role::EDITOR, Role::MANAGER)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR, Role::MANAGER);
 
-        $this->assertSame([Role::EDITOR, Role::MANAGER], $changed->roles());
-        $this->assertSame([$user], $repository->saved);
-        $this->assertCount(1, $eventBus->publishedEvents);
-        $this->assertSame([UserMother::DEFAULT_ID], $sessions->revokeAllCalls);
+        $this->assertSame([Role::EDITOR, Role::MANAGER], $membership->standing()->roles);
+        $this->assertSame(1, $this->memberships->saves);
+        $this->assertCount(1, $this->eventBus->publishedEvents);
+        $this->assertSame([UserMother::DEFAULT_ID], $this->sessions->revokeAllCalls);
+        $this->assertSame([], $this->users->saved, 'the account holds no role, so it is not written');
+    }
+
+    /**
+     * The roles are what the person may do in one organization, so what they may do in another is out of reach.
+     */
+    public function testWhatThePersonMayDoInAnotherOrganizationIsLeftAsItWas(): void
+    {
+        $this->member(Role::VIEWER);
+        $elsewhere = $this->memberships->join(
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+            Role::MANAGER,
+        );
+
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
+
+        $this->assertSame([Role::MANAGER], $elsewhere->standing()->roles);
     }
 
     public function testEditingANonAdministratorNeverConsultsTheAdministratorDirectory(): void
     {
-        $user = UserMother::create(roles: [Role::VIEWER]);
-        $directory = new InMemoryActiveAdministratorDirectory([]);
+        $this->member(Role::VIEWER);
 
-        $this->makeUseCase(new InMemoryUserRepository($user), $directory)
-            ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
 
-        $this->assertSame([], $directory->askedWithout);
+        $this->assertSame([], $this->directory->askedWithout);
     }
 
     public function testWideningTheSoleAdministratorsRolesIsAllowedAndSkipsTheGuard(): void
     {
         // The directory holds this user as the ONLY active administrator, so an unconditional guard would
         // refuse here. Keeping ADMIN removes nobody from the pool, so the question is never put.
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
+        $membership = $this->member(Role::ADMIN);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
 
-        $changed = $this->makeUseCase(new InMemoryUserRepository($user), $directory)
-            ->run(UserMother::DEFAULT_ID, Role::ADMIN, Role::EDITOR)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::ADMIN, Role::EDITOR);
 
-        $this->assertSame([Role::ADMIN, Role::EDITOR], $changed->roles());
-        $this->assertSame([], $directory->askedWithout);
+        $this->assertSame([Role::ADMIN, Role::EDITOR], $membership->standing()->roles);
+        $this->assertSame([], $this->directory->askedWithout);
     }
 
-    public function testDemotingANonActiveAdministratorSkipsTheGuard(): void
+    /**
+     * Somebody suspended here, or whose account is out of service, is in no pool of active administrators, so dropping
+     * their `ADMIN` drains nothing.
+     */
+    #[DataProvider('provideDemotingAnAdministratorWhoCannotWorkSkipsTheGuardCases')]
+    public function testDemotingAnAdministratorWhoCannotWorkSkipsTheGuard(bool $accountOutOfService): void
     {
-        // A suspended identity is not in the active-administrator pool, so dropping its ADMIN drains nothing.
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $user->suspend();
-        $user->pullDomainEvents();
+        $membership = $this->member(Role::ADMIN);
 
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
+        if ($accountOutOfService) {
+            $user = UserMother::create();
+            $user->deactivate();
+            $user->pullDomainEvents();
+            $this->users = new InMemoryUserRepository($user);
+        } else {
+            $membership->suspend();
+            $membership->pullDomainEvents();
+        }
 
-        $changed = $this->makeUseCase(new InMemoryUserRepository($user), $directory)
-            ->run(UserMother::DEFAULT_ID, Role::VIEWER)
-        ;
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
 
-        $this->assertSame([Role::VIEWER], $changed->roles());
-        $this->assertSame([], $directory->askedWithout);
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::VIEWER);
+
+        $this->assertSame([Role::VIEWER], $membership->standing()->roles);
+        $this->assertSame([], $this->directory->askedWithout);
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideDemotingAnAdministratorWhoCannotWorkSkipsTheGuardCases(): iterable
+    {
+        yield 'suspended in the organization' => [false];
+        yield 'account deactivated' => [true];
     }
 
     public function testDemotingTheLastActiveAdministratorIsRejectedWithoutMutatingSavingOrRevoking(): void
     {
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $repository = new InMemoryUserRepository($user);
-        $eventBus = new RecordingEventBus();
-        $sessions = new InMemorySessionRepository();
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
+        $membership = $this->member(Role::ADMIN);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
 
         try {
-            $this->makeUseCase($repository, $directory, $eventBus, $sessions)
-                ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-            ;
+            $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
             $this->fail('Expected LastActiveAdministratorProtected.');
         } catch (LastActiveAdministratorProtected) {
             // rejected before any mutation, save, event or revoke
         }
 
-        $this->assertSame([UserMother::DEFAULT_ID], $directory->askedWithout);
-        $this->assertSame([Role::ADMIN], $user->roles());
-        $this->assertSame([], $user->pullDomainEvents());
-        $this->assertSame([], $repository->saved);
-        $this->assertSame([], $eventBus->publishedEvents);
-        $this->assertSame([], $sessions->revokeAllCalls);
-    }
-
-    public function testTheTargetIsReadUnderARowLockEvenWhereTheGuardDoesNotApply(): void
-    {
-        $user = UserMother::create(roles: [Role::VIEWER]);
-        $repository = new InMemoryUserRepository($user);
-        $directory = new InMemoryActiveAdministratorDirectory([]);
-
-        $this->makeUseCase($repository, $directory)->run(UserMother::DEFAULT_ID, Role::EDITOR);
-
-        // The directory is not consulted on this path, so its lock cannot be what protects the write.
-        $this->assertSame([UserMother::DEFAULT_ID], $repository->forUpdateCalls);
-        $this->assertSame([], $directory->askedWithout);
+        $this->assertSame([UserMother::DEFAULT_ID], $this->directory->askedWithout);
+        $this->assertSame([Role::ADMIN], $membership->standing()->roles);
+        $this->assertSame([], $membership->pullDomainEvents());
+        $this->assertNothingHappened();
     }
 
     public function testAGrantLandingBeforeTheLockedReadReclassifiesTheChangeAsADemotion(): void
     {
         // The caller aimed at a set it read as [VIEWER]; ADMIN is granted before the locked re-read resolves,
         // so the change the use case is really about to make is a demotion — and must be judged as one.
-        $user = UserMother::create(roles: [Role::VIEWER]);
-        $repository = new InMemoryUserRepository($user);
-        $repository->onFindByIdForUpdate = static function () use ($user): void {
-            $user->changeRoles(Role::ADMIN);
-            $user->pullDomainEvents();
+        $membership = $this->member(Role::VIEWER);
+        $this->users->onFindByIdForUpdate = static function () use ($membership): void {
+            $membership->changeRoles(Role::ADMIN);
+            $membership->pullDomainEvents();
         };
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
 
         $this->expectException(LastActiveAdministratorProtected::class);
 
-        $this->makeUseCase($repository, $directory)->run(UserMother::DEFAULT_ID, Role::EDITOR);
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
     }
 
     public function testDemotingAnAdministratorWhileOthersRemainIsAllowed(): void
     {
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $directory = new InMemoryActiveAdministratorDirectory([
-            UserMother::DEFAULT_ID => true,
-            self::OTHER_ADMIN_ID => true,
-        ]);
+        $membership = $this->member(Role::ADMIN);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONE_OF_TWO_ADMINISTRATORS);
 
-        $changed = $this->makeUseCase(new InMemoryUserRepository($user), $directory)
-            ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
 
-        $this->assertSame([Role::EDITOR], $changed->roles());
-        $this->assertSame([UserMother::DEFAULT_ID], $directory->askedWithout);
+        $this->assertSame([Role::EDITOR], $membership->standing()->roles);
+        $this->assertSame([UserMother::DEFAULT_ID], $this->directory->askedWithout);
     }
 
     public function testResendingTheSameSetInAnotherOrderChangesNothing(): void
     {
-        $user = UserMother::create(roles: [Role::MANAGER, Role::AUDIT_READER]);
-        $repository = new InMemoryUserRepository($user);
-        $eventBus = new RecordingEventBus();
-        $sessions = new InMemorySessionRepository();
-        $directory = new InMemoryActiveAdministratorDirectory([]);
+        $membership = $this->member(Role::MANAGER, Role::AUDIT_READER);
 
-        $unchanged = $this->makeUseCase($repository, $directory, $eventBus, $sessions)
-            ->run(UserMother::DEFAULT_ID, Role::AUDIT_READER, Role::MANAGER, Role::MANAGER)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::AUDIT_READER, Role::MANAGER, Role::MANAGER);
 
-        $this->assertSame([Role::MANAGER, Role::AUDIT_READER], $unchanged->roles());
-        $this->assertSame([], $repository->saved);
-        $this->assertSame([], $eventBus->publishedEvents);
-        // The point of the short-circuit: a redundant save must not tear down live sessions.
-        $this->assertSame([], $sessions->revokeAllCalls);
+        $this->assertSame([Role::MANAGER, Role::AUDIT_READER], $membership->standing()->roles);
+        // The point of the short-circuit: a redundant save must not tear down live sessions, nor pad the trail
+        // with a change that never happened.
+        $this->assertNothingHappened();
     }
 
     public function testADemotionIsRecordedInTheComplianceTrailWithBothRoleSets(): void
     {
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $audit = new RecordingAuditLogger();
-        $directory = new InMemoryActiveAdministratorDirectory([
-            UserMother::DEFAULT_ID => true,
-            self::OTHER_ADMIN_ID => true,
-        ]);
+        $this->member(Role::ADMIN);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONE_OF_TWO_ADMINISTRATORS);
 
-        $this->makeUseCase(new InMemoryUserRepository($user), $directory, audit: $audit)
-            ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
 
-        // Without this row a role change leaves no attributable evidence anywhere — `User` stays out of the
-        // write-capture CDC to keep `password_hash` out of the trail, the generic hook audits only GET, and
-        // the event-store entry names no actor. The erasure refusal's whole premise is that this row exists.
-        $this->assertCount(1, $audit->records);
-        $this->assertSame('USER_ROLES_CHANGED', $audit->records[0]['action']);
-        $this->assertSame(AuditLevel::SECURITY, $audit->records[0]['level']);
+        // Without this row a role change leaves no attributable evidence anywhere — the generic hook audits only
+        // GET, and the event-store entry names no actor. The erasure refusal's whole premise is that this row exists.
+        $this->assertCount(1, $this->audit->records);
+        $this->assertSame('USER_ROLES_CHANGED', $this->audit->records[0]['action']);
+        $this->assertSame(AuditLevel::SECURITY, $this->audit->records[0]['level']);
 
-        $resource = $audit->records[0]['resource'];
+        $resource = $this->audit->records[0]['resource'];
         $this->assertInstanceOf(AuditResource::class, $resource);
         // The type the identity context declares as denoting a natural person, so the same anonymiser pass
         // that clears the subject's actor axis also clears this row's resource axis.
@@ -231,68 +250,43 @@ final class ChangeUserRolesTest extends TestCase
 
     public function testTheMetadataContractIsFrozenKeyForKeyAndCarriesNoCredentialOrEmail(): void
     {
-        $user = UserMother::create(roles: [Role::MANAGER, Role::VIEWER]);
-        $audit = new RecordingAuditLogger();
+        $this->member(Role::VIEWER, Role::MANAGER);
 
-        $this->makeUseCase(
-            new InMemoryUserRepository($user),
-            new InMemoryActiveAdministratorDirectory([]),
-            audit: $audit,
-        )->run(UserMother::DEFAULT_ID, Role::EDITOR, Role::AUDIT_READER);
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR, Role::AUDIT_READER);
 
-        // One assertion over the WHOLE array, because there is no central registry of audit-metadata schemas:
-        // the exact keys, in canonical order, with canonical (sorted, deduped) values, are the contract. A
-        // later `oldRoles`/`roles_before` rename, an extra key, or an unsorted set fails here rather than
-        // silently producing a trail nobody can query the same way twice. `User` is not a CDC-audited entity
-        // precisely because a field diff would carry the credential — this row must never reintroduce it.
-        $this->assertCount(1, $audit->records);
+        // One assertion over the WHOLE array: the exact keys, in canonical order, with canonical (sorted,
+        // deduped) values, are the contract. A later rename, an extra key, or an unsorted set fails here rather
+        // than silently producing a trail nobody can query the same way twice.
+        $this->assertCount(1, $this->audit->records);
         $this->assertSame(
             ['previous_roles' => ['MANAGER', 'VIEWER'], 'new_roles' => ['AUDIT_READER', 'EDITOR']],
-            $audit->records[0]['metadata'],
+            $this->audit->records[0]['metadata'],
         );
-    }
-
-    public function testARedundantSetWritesNoComplianceRow(): void
-    {
-        $user = UserMother::create(roles: [Role::EDITOR]);
-        $audit = new RecordingAuditLogger();
-
-        $this->makeUseCase(
-            new InMemoryUserRepository($user),
-            new InMemoryActiveAdministratorDirectory([]),
-            audit: $audit,
-        )->run(UserMother::DEFAULT_ID, Role::EDITOR);
-
-        // The no-op short-circuit returns before mutating, so a redundant request must not pad the trail with
-        // a change that never happened.
-        $this->assertSame([], $audit->records);
-    }
-
-    public function testARefusedDemotionWritesNoComplianceRow(): void
-    {
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $audit = new RecordingAuditLogger();
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
-
-        try {
-            $this->makeUseCase(new InMemoryUserRepository($user), $directory, audit: $audit)
-                ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-            ;
-            $this->fail('Expected LastActiveAdministratorProtected.');
-        } catch (LastActiveAdministratorProtected) {
-            // the guard refuses before the mutation, so nothing is recorded as having changed
-        }
-
-        $this->assertSame([], $audit->records);
     }
 
     public function testChangingTheRolesOfAMissingIdentityIsANotFound(): void
     {
+        $this->users = new InMemoryUserRepository();
+
         $this->expectException(UserNotFound::class);
 
-        $this->makeUseCase(new InMemoryUserRepository(), new InMemoryActiveAdministratorDirectory([]))
-            ->run(UserMother::DEFAULT_ID, Role::EDITOR)
-        ;
+        $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
+    }
+
+    /**
+     * Somebody whose invitation was withdrawn is still one of the organization's people and holds no membership, so
+     * there is nothing to give a role to; and a membership of another organization is not this one's to change.
+     */
+    public function testChangingTheRolesOfSomebodyWhoIsNoMemberHereIsRefused(): void
+    {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::VIEWER);
+
+        try {
+            $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
+            $this->fail('Expected NotAMember.');
+        } catch (NotAMember) {
+            $this->assertNothingHappened();
+        }
     }
 
     /**
@@ -301,38 +295,21 @@ final class ChangeUserRolesTest extends TestCase
     #[DataProvider('provideAnAdministratorCannotChangeTheirOwnRolesCases')]
     public function testAnAdministratorCannotChangeTheirOwnRoles(string $targetId, array $roles): void
     {
-        $user = UserMother::create(roles: [Role::ADMIN]);
-        $repository = new InMemoryUserRepository($user);
-        $directory = new InMemoryActiveAdministratorDirectory([
-            UserMother::DEFAULT_ID => true,
-            self::OTHER_ADMIN_ID => true,
-        ]);
-        $eventBus = new RecordingEventBus();
-        $sessions = new InMemorySessionRepository();
-        $audit = new RecordingAuditLogger();
+        $membership = $this->member(Role::ADMIN);
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONE_OF_TWO_ADMINISTRATORS);
 
         try {
-            $this->makeUseCase(
-                $repository,
-                $directory,
-                $eventBus,
-                $sessions,
-                $audit,
-                ActorContext::forUser(UserMother::DEFAULT_ID),
-            )->run($targetId, ...$roles);
+            $this->useCase(ActorContext::forUser(UserMother::DEFAULT_ID))->run($targetId, ...$roles);
             $this->fail('Expected SelfRoleChangeForbidden.');
         } catch (SelfRoleChangeForbidden) {
             // refused before the transaction opens
         }
 
         // Nothing is touched: no lock (set or row), no write, no event, no compliance row, no teardown.
-        $this->assertSame(0, $directory->setLocksTaken);
-        $this->assertSame([], $repository->forUpdateCalls);
-        $this->assertSame([Role::ADMIN], $user->roles());
-        $this->assertSame([], $repository->saved);
-        $this->assertSame([], $eventBus->publishedEvents);
-        $this->assertSame([], $audit->records);
-        $this->assertSame([], $sessions->revokeAllCalls);
+        $this->assertSame(0, $this->directory->setLocksTaken);
+        $this->assertSame([], $this->users->forUpdateCalls);
+        $this->assertSame([Role::ADMIN], $membership->standing()->roles);
+        $this->assertNothingHappened();
     }
 
     /**
@@ -349,51 +326,47 @@ final class ChangeUserRolesTest extends TestCase
         yield 'own id re-cased' => [\strtoupper(UserMother::DEFAULT_ID), [Role::EDITOR]];
     }
 
-    public function testAnAdministratorMayChangeAnotherIdentitysRoles(): void
+    public function testAnAdministratorMayChangeAnotherPersonsRoles(): void
     {
-        $user = UserMother::create(roles: [Role::VIEWER]);
+        $membership = $this->member(Role::VIEWER);
 
-        $changed = $this->makeUseCase(
-            new InMemoryUserRepository($user),
-            new InMemoryActiveAdministratorDirectory([]),
-            actor: ActorContext::forUser(self::OTHER_ADMIN_ID),
-        )->run(UserMother::DEFAULT_ID, Role::EDITOR);
+        $this->useCase(ActorContext::forUser(self::OTHER_ADMIN_ID))->run(UserMother::DEFAULT_ID, Role::EDITOR);
 
-        $this->assertSame([Role::EDITOR], $changed->roles());
+        $this->assertSame([Role::EDITOR], $membership->standing()->roles);
     }
 
-    private function makeUseCase(
-        InMemoryUserRepository $repository,
-        InMemoryActiveAdministratorDirectory $directory,
-        ?RecordingEventBus $eventBus = null,
-        ?InMemorySessionRepository $sessions = null,
-        ?RecordingAuditLogger $audit = null,
-        ?ActorContext $actor = null,
-    ): ChangeUserRoles {
+    private function member(Role ...$roles): Membership
+    {
+        return $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, ...$roles);
+    }
+
+    private function assertNothingHappened(): void
+    {
+        $this->assertSame(0, $this->memberships->saves);
+        $this->assertSame([], $this->eventBus->publishedEvents);
+        $this->assertSame([], $this->audit->records);
+        $this->assertSame([], $this->sessions->revokeAllCalls);
+    }
+
+    private function useCase(?ActorContext $actor = null): ChangeUserRoles
+    {
         return new ChangeUserRoles(
-            $repository,
-            $directory,
-            $this->revokeSessions($sessions ?? new InMemorySessionRepository()),
-            $eventBus ?? new RecordingEventBus(),
-            $audit ?? new RecordingAuditLogger(),
+            $this->users,
+            new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
+            $this->directory,
+            new RevokeSessionsBestEffort(
+                new RevokeAllSessions(
+                    $this->sessions,
+                    new RecordingEventBus(),
+                    new InlineTransactionManager(),
+                    new FixedClock(SystemClock::now()),
+                    new RecordingSessionSubjectLock(),
+                ),
+                new NullLogger(),
+            ),
+            $this->audit,
             new InlineTransactionManager(),
             new FixedActorContextFactory($actor ?? ActorContext::system()),
-        );
-    }
-
-    private function revokeSessions(InMemorySessionRepository $sessions): RevokeSessionsBestEffort
-    {
-        $clock = new FixedClock(SystemClock::now());
-
-        return new RevokeSessionsBestEffort(
-            new RevokeAllSessions(
-                $sessions,
-                new RecordingEventBus(),
-                new InlineTransactionManager(),
-                $clock,
-                new RecordingSessionSubjectLock(),
-            ),
-            new NullLogger(),
         );
     }
 }

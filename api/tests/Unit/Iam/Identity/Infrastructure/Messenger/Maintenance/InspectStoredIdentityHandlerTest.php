@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdenti
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage;
 use Erpify\Tests\Unit\Iam\Identity\Application\FailingStoredIdentityIntegrity;
 use Erpify\Tests\Unit\Iam\Identity\Application\FixedStoredIdentityIntegrity;
+use Erpify\Tests\Unit\Iam\Identity\Application\FixedStoredMembershipRoles;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,7 +32,7 @@ final class InspectStoredIdentityHandlerTest extends TestCase
     {
         $logger = new RecordingLogger();
 
-        $this->handler(new FixedStoredIdentityIntegrity([], 0), $logger)(new InspectStoredIdentityMessage());
+        $this->handler(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(), $logger)(new InspectStoredIdentityMessage());
 
         // An alarm that speaks on every tick is one nobody reads by the second week.
         $this->assertSame([], $logger->records);
@@ -41,14 +42,10 @@ final class InspectStoredIdentityHandlerTest extends TestCase
     public function itRaisesASingleErrorNamingEveryFactWhenSomethingHasDrifted(): void
     {
         $logger = new RecordingLogger();
-        $integrity = new FixedStoredIdentityIntegrity(
-            ['GHOST_ROLE'],
-            2,
-            malformedRoles: 1,
-            admittedWithoutCredential: 3,
-        );
+        $integrity = new FixedStoredIdentityIntegrity(2, admittedWithoutCredential: 3);
+        $roles = new FixedStoredMembershipRoles(['GHOST_ROLE'], malformed: 1);
 
-        $this->handler($integrity, $logger)(new InspectStoredIdentityMessage());
+        $this->handler($integrity, $roles, $logger)(new InspectStoredIdentityMessage());
 
         $this->assertCount(1, $logger->records);
         // `error` and not `warning`: the level states what the finding is — a divergence to act on — rather
@@ -69,9 +66,10 @@ final class InspectStoredIdentityHandlerTest extends TestCase
         // own retention and no declared owner of its erasure. They belong in the report an operator reaches
         // deliberately, not in a line a scheduler emits unattended.
         $logger = new RecordingLogger();
-        $integrity = new FixedStoredIdentityIntegrity(['GHOST_ROLE', 'RETIRED'], 0);
+        $integrity = new FixedStoredIdentityIntegrity(0);
+        $roles = new FixedStoredMembershipRoles(['GHOST_ROLE', 'RETIRED']);
 
-        $this->handler($integrity, $logger)(new InspectStoredIdentityMessage());
+        $this->handler($integrity, $roles, $logger)(new InspectStoredIdentityMessage());
 
         $emitted = \json_encode($logger->records, JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString('GHOST_ROLE', $emitted);
@@ -90,7 +88,7 @@ final class InspectStoredIdentityHandlerTest extends TestCase
         $this->expectException(StoredIdentityProbeFailed::class);
 
         try {
-            $this->handler(new FailingStoredIdentityIntegrity(), $logger)(new InspectStoredIdentityMessage());
+            $this->handler(new FailingStoredIdentityIntegrity(), new FixedStoredMembershipRoles(), $logger)(new InspectStoredIdentityMessage());
         } finally {
             $this->assertSame([], $logger->records, 'a run that established nothing reports no finding');
         }
@@ -98,8 +96,9 @@ final class InspectStoredIdentityHandlerTest extends TestCase
 
     private function handler(
         FailingStoredIdentityIntegrity|FixedStoredIdentityIntegrity $integrity,
+        FixedStoredMembershipRoles $roles,
         RecordingLogger $logger,
     ): InspectStoredIdentityHandler {
-        return new InspectStoredIdentityHandler(new InspectStoredIdentity($integrity), $logger);
+        return new InspectStoredIdentityHandler(new InspectStoredIdentity($integrity, $roles), $logger);
     }
 }

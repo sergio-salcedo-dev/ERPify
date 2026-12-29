@@ -12,8 +12,8 @@ use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * The organization's own memberships, asked of the identity context a page at a time for who is an active
- * administrator among them.
+ * The organization's own administrators, asked of the identity context a page at a time for where they are reached and
+ * which of their accounts are active.
  */
 #[AsAlias(OrganizationAdministratorMailboxes::class)]
 final readonly class MembershipAdministratorMailboxes implements OrganizationAdministratorMailboxes
@@ -21,8 +21,6 @@ final readonly class MembershipAdministratorMailboxes implements OrganizationAdm
     private const int PAGE = 100;
 
     private const string ACTIVE = 'ACTIVE';
-
-    private const string ADMINISTRATOR = 'ADMIN';
 
     public function __construct(
         private MembershipRepository $memberships,
@@ -38,9 +36,9 @@ final readonly class MembershipAdministratorMailboxes implements OrganizationAdm
     {
         $recipients = [];
 
-        foreach (\array_chunk($this->memberships->userIdsOf($organizationId), self::PAGE) as $page) {
+        foreach (\array_chunk($this->memberships->administratorsOf($organizationId), self::PAGE) as $page) {
             foreach ($this->identities->forIds($page) as $identity) {
-                if (self::ACTIVE === $identity->status && \in_array(self::ADMINISTRATOR, $identity->roles, true)) {
+                if (self::ACTIVE === $identity->status) {
                     $recipients[] = new NotificationRecipient($identity->userId, $identity->email);
                 }
             }

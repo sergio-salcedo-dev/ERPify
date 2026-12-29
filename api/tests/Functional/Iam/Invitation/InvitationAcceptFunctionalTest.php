@@ -17,7 +17,6 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
@@ -231,7 +230,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         // only collision-free local part when a single test seeds several invitees.
         $email = \sprintf('invitee-%s@erpify.test', \str_replace('-', '', $userId));
 
-        $this->service(UserRepository::class)->save(User::invite($userId, $email, Role::VIEWER));
+        $this->service(UserRepository::class)->save(User::invite($userId, $email));
         $this->service(MembershipRepository::class)->save(
             Membership::grant(Uuid::generate(), $userId, $this->organizationId),
         );

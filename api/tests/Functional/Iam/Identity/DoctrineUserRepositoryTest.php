@@ -11,7 +11,6 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -66,7 +65,6 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
             $found = $this->repository->findById($id);
             $this->assertInstanceOf(User::class, $found);
             $this->assertSame('carol@erpify.test', $found->email());
-            $this->assertSame([Role::AUDIT_READER], $found->roles());
             $passwordHash = $found->passwordHash();
             $this->assertInstanceOf(HashedPassword::class, $passwordHash);
             $this->assertTrue($passwordHash->equals(HashedPassword::fromHash('hashed-carol@erpify.test')));
@@ -152,16 +150,16 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
 
             // A rival write lands behind the ORM's back after the aggregate is already managed — the exact
             // TOCTOU window: without the refresh, the locked re-fetch would serve the stale ACTIVE snapshot
-            // from the identity map and the status re-check would miss the suspension.
+            // from the identity map and the status re-check would miss the deactivation.
             $this->connection->executeStatement(
-                "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = :id",
+                "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = :id",
                 ['id' => $id],
             );
 
             $reloaded = $this->repository->findByIdForUpdate($id);
 
             $this->assertInstanceOf(User::class, $reloaded);
-            $this->assertSame(IdentityStatus::SUSPENDED, $reloaded->status());
+            $this->assertSame(IdentityStatus::DEACTIVATED, $reloaded->status());
         });
     }
 
@@ -203,14 +201,14 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
             $this->repository->findByEmail(Email::from('judy@erpify.test'));
 
             $this->connection->executeStatement(
-                "UPDATE identity_user SET status = 'SUSPENDED' WHERE email = :email",
+                "UPDATE identity_user SET status = 'DEACTIVATED' WHERE email = :email",
                 ['email' => 'judy@erpify.test'],
             );
 
             $reloaded = $this->repository->findByEmailForUpdate(Email::from('judy@erpify.test'));
 
             $this->assertInstanceOf(User::class, $reloaded);
-            $this->assertSame(IdentityStatus::SUSPENDED, $reloaded->status());
+            $this->assertSame(IdentityStatus::DEACTIVATED, $reloaded->status());
         });
     }
 
@@ -249,7 +247,6 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
             Uuid::generate(),
             $email,
             HashedPassword::fromHash('hashed-' . \mb_strtolower(\trim($email))),
-            Role::AUDIT_READER,
         );
     }
 

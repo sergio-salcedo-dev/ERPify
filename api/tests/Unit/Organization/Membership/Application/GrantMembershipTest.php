@@ -8,6 +8,7 @@ use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Domain\Exception\OrganizationNotProvisioned;
 use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -32,11 +33,13 @@ final class GrantMembershipTest extends TestCase
         $memberships = new InMemoryMembershipRepository();
         $userId = Uuid::generate();
 
-        $membership = (new GrantMembership($memberships, $organizations))->grant($userId);
+        $membership = (new GrantMembership($memberships, $organizations))->grant($userId, Role::ADMIN);
 
         $this->assertSame([$membership], $memberships->saved);
         $this->assertSame($userId, $membership->userId());
         $this->assertSame($organization->getId(), $membership->organizationId());
+        $this->assertSame([Role::ADMIN], $membership->standing()->roles);
+        $this->assertTrue($membership->standing()->isActive());
     }
 
     public function testRejectsWhenNoOrganizationIsProvisioned(): void
@@ -80,10 +83,11 @@ final class GrantMembershipTest extends TestCase
         $memberships = new InMemoryMembershipRepository();
         $granter = new GrantMembership($memberships, $this->organizationsWith('ACME Corp'));
 
-        $membership = $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, Uuid::generate());
+        $membership = $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, Uuid::generate(), Role::EDITOR);
 
         $this->assertSame([$membership], $memberships->saved);
         $this->assertSame(FixedTenantContext::OTHER_ORGANIZATION_ID, $membership->organizationId());
+        $this->assertSame([Role::EDITOR], $membership->standing()->roles);
     }
 
     public function testRejectsAMembershipForSomebodyWhoBelongsToAnotherOrganization(): void

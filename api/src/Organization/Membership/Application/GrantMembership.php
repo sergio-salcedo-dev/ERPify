@@ -10,6 +10,7 @@ use Erpify\Organization\Membership\Domain\Exception\OrganizationNotProvisioned;
 use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
@@ -17,7 +18,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * Binds a user to an organization — the published entry point both user-onboarding paths, the CLI bootstrap and
  * invitation, funnel through, so a user is never onboarded without exactly one membership. An invitation names the
  * organization that invites; the bootstrap has none to name and gets the installation's only one, so callers in other
- * contexts stay unaware of the organization aggregate and only depend on this one service.
+ * contexts stay unaware of the organization aggregate and only depend on this one service. The roles are what the
+ * person may do there; with none they sign in and may do nothing.
  */
 final readonly class GrantMembership
 {
@@ -35,12 +37,12 @@ final readonly class GrantMembership
      * @throws UserAlreadyMember             when the user already belongs to the organization
      * @throws MembershipCardinalityViolated when the store already holds several memberships for the user
      */
-    public function grant(string $userId): Membership
+    public function grant(string $userId, Role ...$roles): Membership
     {
         Uuid::ensure($userId);
         $organization = $this->organizations->findTheOne() ?? throw new OrganizationNotProvisioned();
 
-        return $this->grantIn($organization->getId() ?? throw new OrganizationNotProvisioned(), $userId);
+        return $this->grantIn($organization->getId() ?? throw new OrganizationNotProvisioned(), $userId, ...$roles);
     }
 
     /**
@@ -48,7 +50,7 @@ final readonly class GrantMembership
      * @throws UserAlreadyMember             when the user already belongs to an organization
      * @throws MembershipCardinalityViolated when the store already holds several memberships for the user
      */
-    public function grantIn(string $organizationId, string $userId): Membership
+    public function grantIn(string $organizationId, string $userId, Role ...$roles): Membership
     {
         Uuid::ensure($userId);
 
@@ -56,7 +58,7 @@ final readonly class GrantMembership
             throw new UserAlreadyMember($userId);
         }
 
-        $membership = Membership::grant(Uuid::generate(), $userId, $organizationId);
+        $membership = Membership::grant(Uuid::generate(), $userId, $organizationId, ...$roles);
 
         $this->memberships->save($membership);
 

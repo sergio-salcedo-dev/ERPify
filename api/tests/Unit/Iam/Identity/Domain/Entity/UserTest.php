@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Domain\AuditedEntity;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -21,18 +20,17 @@ use Symfony\Component\Validator\Validation;
 #[CoversClass(User::class)]
 final class UserTest extends TestCase
 {
-    public function testRegisterExposesTheProvidedIdentityCredentialAndRoles(): void
+    public function testRegisterExposesTheProvidedIdentityAndCredential(): void
     {
         $password = HashedPassword::fromHash('a-precomputed-hash');
 
-        $user = User::register(UserMother::DEFAULT_ID, 'bob@erpify.test', $password, Role::AUDIT_READER);
+        $user = User::register(UserMother::DEFAULT_ID, 'bob@erpify.test', $password);
 
         $this->assertSame(UserMother::DEFAULT_ID, $user->getId());
         $this->assertSame('bob@erpify.test', $user->email());
         $passwordHash = $user->passwordHash();
         $this->assertInstanceOf(HashedPassword::class, $passwordHash);
         $this->assertTrue($passwordHash->equals($password));
-        $this->assertSame([Role::AUDIT_READER], $user->roles());
     }
 
     public function testEmailIsStoredCanonicalisedInLowercase(): void
@@ -51,32 +49,10 @@ final class UserTest extends TestCase
             UserMother::DEFAULT_ID,
             'not-an-email',
             HashedPassword::fromHash('h'),
-            Role::AUDIT_READER,
         );
 
         $this->assertGreaterThan(0, $validator->validateProperty($malformed, 'email')->count());
         $this->assertCount(0, $validator->validateProperty(UserMother::create(), 'email'));
-    }
-
-    public function testRolesRoundTripThroughTheEnum(): void
-    {
-        $user = UserMother::create(roles: [Role::AUDIT_READER]);
-
-        $this->assertSame([Role::AUDIT_READER], $user->roles());
-    }
-
-    public function testDuplicateRolesCollapseToADistinctSet(): void
-    {
-        $user = UserMother::create(roles: [Role::AUDIT_READER, Role::AUDIT_READER]);
-
-        $this->assertSame([Role::AUDIT_READER], $user->roles());
-    }
-
-    public function testAUserWithoutRolesIsLegitimate(): void
-    {
-        $user = UserMother::create(roles: []);
-
-        $this->assertSame([], $user->roles());
     }
 
     public function testIdentifierSatisfiesActorContextAttribution(): void

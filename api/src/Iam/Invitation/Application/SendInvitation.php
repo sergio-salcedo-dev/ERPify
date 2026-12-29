@@ -114,7 +114,7 @@ final readonly class SendInvitation
 
         $user = $this->inviteUser->invite($email, ...$roles);
         $userId = $user->getId() ?? throw InvitedIdentityUnavailable::withoutId();
-        $this->grantMembership->grantIn($organizationId, $userId);
+        $this->grantMembership->grantIn($organizationId, $userId, ...$roles);
 
         return [Invitation::create($invitationId, $organizationId, $userId, $token), $user->email()];
     }

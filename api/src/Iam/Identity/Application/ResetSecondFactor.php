@@ -7,6 +7,7 @@ namespace Erpify\Iam\Identity\Application;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
@@ -16,7 +17,7 @@ use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
-use Erpify\Shared\Access\Domain\Role;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
@@ -42,8 +43,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * then the sessions ({@see RevokeAllSessions} takes them under the identity it finds held). Under those locks it reads
  * what the factor's row still owes its owner ({@see UntoldSecondStepFacts}), deletes the row, destroys the key as
  * {@see DestroyReason::CredentialRetired} — nobody was erased, so the subject-erasure reconciler leaves the tombstone
- * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and when the identity holds `ADMIN` owes
- * every other active administrator of the organization an alert of the reset ({@see OwedAdministratorAlert}): the
+ * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and in each organization where the person holds `ADMIN`,
+ * suspended or not, owes every other active administrator an alert of the reset ({@see OwedAdministratorAlert}): the
  * obligation commits with the act, so no fault after the commit can lose it, and the maintenance tick delivers it —
  * to the acting administrator too, since a caller whose session was stolen is the one best placed to notice an act
  * they did not make (owner, 2026-11-30). The revocation is inside rather than after (owner, 2026-11-30): no
@@ -74,12 +75,15 @@ final readonly class ResetSecondFactor
         private ActorContextFactory $actorContext,
         private OwedAdministratorAlertRepository $administratorAlerts,
         private SendSecondStepNoticeEmailBestEffort $notices,
+        private AccountActPolicy $accountActs,
+        private FindMembershipStanding $memberships,
         private TransactionManager $transactionManager,
     ) {
     }
 
     /**
      * @throws SelfSecondFactorResetForbidden when the acting administrator targets their own identity (409)
+     * @throws AccountNotManageable           when the person is a member of another organization too (409)
      * @throws SecondFactorNotEnrolled        when the identity holds no enabled factor (409)
      * @throws LockedFactorResetUnconfirmed   when the factor is locked and the reset was not confirmed (409)
      * @throws UserNotFound                   when the id resolves to no identity (404)
@@ -93,6 +97,7 @@ final readonly class ResetSecondFactor
 
         $outcome = $this->transactionManager->transactional(function () use ($userId, $lockedFactor): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+            $this->accountActs->ensureSoleOrganization($userId);
             $factor = $this->factors->findByUserIdForUpdate($userId);
 
             if (!$factor instanceof TotpFactor || !$factor->isEnabled()) {
@@ -112,10 +117,12 @@ final readonly class ResetSecondFactor
             $this->revokeAllSessions->revoke($userId);
             $this->audit->record(self::RESET_ACTION, $userId);
 
-            if (\in_array(Role::ADMIN, $user->roles(), true)) {
-                $this->administratorAlerts->owe(
-                    OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $userId),
-                );
+            foreach ($this->memberships->allOf($userId) as $organizationId => $standing) {
+                if ($standing->holdsAdministration()) {
+                    $this->administratorAlerts->owe(
+                        OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $userId, $organizationId),
+                    );
+                }
             }
 
             return [new MailRecipient($userId, $user->email()), $untold];

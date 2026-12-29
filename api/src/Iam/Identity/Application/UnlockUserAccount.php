@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -55,12 +56,14 @@ final readonly class UnlockUserAccount
         private AuditLogger $auditLogger,
         private ActorContextFactory $actorContext,
         private TransactionManager $transactionManager,
+        private AccountActPolicy $accountActs,
     ) {
     }
 
     /**
-     * @throws SelfUnlockForbidden when the acting administrator targets their own identity (409)
-     * @throws UserNotFound        when the id resolves to no identity (404)
+     * @throws SelfUnlockForbidden  when the acting administrator targets their own identity (409)
+     * @throws AccountNotManageable when the person is a member of another organization too (409)
+     * @throws UserNotFound         when the id resolves to no identity (404)
      */
     public function run(string $userId): UnlockUserAccountResult
     {
@@ -72,7 +75,10 @@ final readonly class UnlockUserAccount
 
             $unlocked = $user->clearLockout();
 
+            // Asked only when there is something to unlock: this act needs no password, so asking it of everybody would
+            // tell whoever holds a session which people belong to another organization too.
             if ($unlocked) {
+                $this->accountActs->ensureSoleOrganization($userId);
                 $this->users->save($user);
             }
 

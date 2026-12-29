@@ -48,23 +48,36 @@ trait SeatsAnOrganization
     }
 
     /**
-     * Makes somebody a member of an organization, seating it, in the caller's transaction where it holds one.
+     * Makes somebody a member of an organization, seating it, in the caller's transaction where it holds one. Naming the
+     * roles leaves them an active member with exactly those, whatever an earlier test left behind; without, a member
+     * already there stays as they are and a new one holds none.
+     *
+     * @param list<string>|null $roleValues
      */
-    private function seatMember(string $userId, string $organizationId = FixedTenantContext::ORGANIZATION_ID): void
-    {
+    private function seatMember(
+        string $userId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+        ?array $roleValues = null,
+        string $status = 'ACTIVE',
+    ): void {
         $this->seatOrganization($organizationId);
 
         $connection = self::getContainer()->get(Connection::class);
         self::assertInstanceOf(Connection::class, $connection);
 
         $this->rowSecurity()->actingFor($organizationId, static fn (): int|string => $connection->executeStatement(
-            'INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) '
-            . 'VALUES (CAST(:id AS UUID), CAST(:user AS UUID), CAST(:organization AS UUID), :at, :at) '
-            . 'ON CONFLICT DO NOTHING',
+            'INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) '
+            . 'VALUES (CAST(:id AS UUID), CAST(:user AS UUID), CAST(:organization AS UUID), CAST(:roles AS JSON), :status, '
+            . ':at, :at) ON CONFLICT '
+            . (null === $roleValues
+                ? 'DO NOTHING'
+                : '(user_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status'),
             [
                 'id' => Uuid::generate(),
                 'user' => $userId,
                 'organization' => $organizationId,
+                'roles' => \json_encode($roleValues ?? [], JSON_THROW_ON_ERROR),
+                'status' => $status,
                 'at' => SystemClock::now()->format('Y-m-d H:i:s'),
             ],
         ));

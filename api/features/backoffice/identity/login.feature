@@ -81,10 +81,9 @@ Feature: Log in through the session firewall
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "invalid-input"
 
-  # A non-ACTIVE identity is refused before its password is verified, so the correct password answers exactly
-  # like a wrong one: a specific answer to the right password would confirm a guess, and a non-ACTIVE identity
-  # counts no failed attempt to bound the guessing.
-  Scenario: A suspended identity with correct credentials gets the uniform 401, minting no session
+  # The account stands and the organization suspended them, so nothing about the account refuses them. They are refused
+  # before the password is verified, like a deactivated one: a specific answer to the right password would confirm a guess.
+  Scenario: A member suspended by their organization gets the uniform 401 for the right password, minting no session
     When I send a POST request to "/backoffice/login" with body:
     """
     {
@@ -97,7 +96,31 @@ Feature: Log in through the session firewall
     And the JSON node "type" should be equal to "unauthenticated"
     And the JSON node "title" should be equal to "Invalid credentials."
     And the header "Set-Cookie" should not exist
+    And I execute the SQL query "SELECT id FROM iam_session WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61'"
+    And there should have 0 records in SQL result
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'sam@erpify.test' AND failed_attempts = 1"
+    And there should have 1 records in SQL result
+    And I send a "GET" request to "/me"
+    And the response status code should be 401
 
+  # One feature shares its rows, so the count holds the attempt of the scenario before.
+  Scenario: A wrong password for a suspended member is the uniform 401 too, and is counted like the right one
+    When I send a POST request to "/backoffice/login" with body:
+    """
+    {
+      "email": "sam@erpify.test",
+      "password": "not-the-password"
+    }
+    """
+    Then the response status code should be 401
+    And the JSON node "type" should be equal to "unauthenticated"
+    And the JSON node "title" should be equal to "Invalid credentials."
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'sam@erpify.test' AND failed_attempts = 2"
+    And there should have 1 records in SQL result
+
+  # A non-ACTIVE identity is refused before its password is verified, so the correct password answers exactly
+  # like a wrong one: a specific answer to the right password would confirm a guess, and a non-ACTIVE identity
+  # counts no failed attempt to bound the guessing.
   Scenario: A deactivated identity with correct credentials gets the uniform 401, minting no session
     When I send a POST request to "/backoffice/login" with body:
     """
@@ -129,7 +152,7 @@ Feature: Log in through the session firewall
   # confirm a guess instead of stopping it. The wire cannot show that no password was verified (the domain
   # counts nothing while the lock stands either way); LockedIdentityLoginRefusalListenerTest pins that order.
   Scenario: A locked identity with correct credentials gets the uniform 401 and stays locked
-    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2099-01-01 00:00:00' WHERE email = 'leo@erpify.test'"
+    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 20, locked_until = '2099-01-01 00:00:00' WHERE email = 'leo@erpify.test'"
     And I send a POST request to "/backoffice/login" with body:
     """
     {
@@ -142,11 +165,12 @@ Feature: Log in through the session firewall
     And the JSON node "type" should be equal to "unauthenticated"
     And the JSON node "title" should be equal to "Invalid credentials."
     And the header "Set-Cookie" should not exist
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'leo@erpify.test' AND failed_attempts = 10 AND locked_until = '2099-01-01 00:00:00'"
+    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'leo@erpify.test' AND failed_attempts = 20 AND locked_until = '2099-01-01 00:00:00'"
     And there should have 1 records in SQL result
 
+  # One feature shares its rows, so the count holds the attempt of the scenario before.
   Scenario: A wrong password on a locked account stays the uniform 401, never revealing the lock to an anonymous caller
-    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2099-01-01 00:00:00' WHERE email = 'leo@erpify.test'"
+    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 20, locked_until = '2099-01-01 00:00:00' WHERE email = 'leo@erpify.test'"
     And I send a POST request to "/backoffice/login" with body:
     """
     {
@@ -160,7 +184,7 @@ Feature: Log in through the session firewall
     And the header "Set-Cookie" should not exist
 
   Scenario: A suspended identity that also tripped the lockout gets the uniform 401
-    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2099-01-01 00:00:00' WHERE email = 'sam@erpify.test'"
+    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 20, locked_until = '2099-01-01 00:00:00' WHERE email = 'sam@erpify.test'"
     And I send a POST request to "/backoffice/login" with body:
     """
     {
@@ -175,7 +199,7 @@ Feature: Log in through the session firewall
     And the header "Set-Cookie" should not exist
 
   Scenario: A successful login after a lapsed lock is admitted and clears the counter
-    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2000-01-01 00:00:00' WHERE email = 'lena@erpify.test'"
+    When I execute the SQL query "UPDATE identity_user SET failed_attempts = 20, locked_until = '2000-01-01 00:00:00' WHERE email = 'lena@erpify.test'"
     And I send a POST request to "/backoffice/login" with body:
     """
     {

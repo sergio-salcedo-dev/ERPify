@@ -6,6 +6,7 @@ namespace Erpify\Organization\Membership\Domain\Repository;
 
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
+use Erpify\Organization\Membership\Domain\MembershipStanding;
 use UnexpectedValueException;
 
 /**
@@ -14,13 +15,11 @@ use UnexpectedValueException;
  * {@see MembershipRepository::findByUserId()} enforces the one-membership-per-user invariant on both sides:
  * at write time a caller rejects a second grant for a user that already belongs, and at read time it refuses
  * a user the store resolves to more than one membership ({@see MembershipCardinalityViolated}) rather than
- * picking one. {@see userIdsOf()} lists
- * who belongs to an organization; which of them administers it is asked of the identity aggregate, because roles live
- * on `identity_user` and a membership carries no status with which to express liveness.
+ * picking one. {@see administratorsOf()} lists who administers an organization.
+ * It does not say whether the account behind the id may still sign in, which only the identity knows.
  *
  * {@see findByUserId()} reads a membership by its person before anybody knows the organization, because it is what
- * answers that. What
- * writes or deletes one does it for the organization the membership is of.
+ * answers that. What writes or deletes one does it for the organization the membership is of.
  */
 interface MembershipRepository
 {
@@ -61,9 +60,27 @@ interface MembershipRepository
     public function includes(string $organizationId, string $userId): bool;
 
     /**
-     * Everybody who belongs to the organization, by id and in id order.
+     * The person's membership of that organization with its row held until the transaction ends, read again from the
+     * store whatever this unit of work already knew of it.
+     */
+    public function findInForUpdate(string $organizationId, string $userId): ?Membership;
+
+    /**
+     * What the person is in each organization they are a member of, as committed now, keyed by the organization's id in
+     * lower case and in id order. It answers from the columns and never from an entity already loaded, so a caller that
+     * took a lock first reads what the lock protects.
+     *
+     * The person has to be one the caller has proven, by a session or a credential: the rows are read by their id, and
+     * may be read before any organization is in context.
+     *
+     * @return array<string, MembershipStanding>
+     */
+    public function standingsOf(string $userId): array;
+
+    /**
+     * Who may work in the organization and holds `ADMIN` in it, by id and in id order.
      *
      * @return list<string>
      */
-    public function userIdsOf(string $organizationId): array;
+    public function administratorsOf(string $organizationId): array;
 }

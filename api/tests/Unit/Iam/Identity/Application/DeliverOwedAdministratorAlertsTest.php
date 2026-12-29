@@ -9,17 +9,17 @@ use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
+use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\MailRecipient;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
@@ -72,6 +72,8 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
 
     private RecordingSecondStepNoticeEmailSender $emails;
 
+    private RecordingAccountLockedEmailSender $lockedEmails;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -81,10 +83,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->memberships = new InMemoryMembershipRepository();
 
         foreach ([UserMother::DEFAULT_ID, self::POISON_ID] as $userId) {
-            $this->memberships->save(Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID));
+            $this->memberships->join($userId, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
         }
 
         $this->emails = new RecordingSecondStepNoticeEmailSender();
+        $this->lockedEmails = new RecordingAccountLockedEmailSender();
     }
 
     #[Test]
@@ -120,7 +123,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function aFactorResetIsAlertedWithItsOwnMailAndRecordedUnderItsOwnAction(): void
     {
-        $alerts = $this->owed(AdministratorAlertKind::FactorReset);
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
 
         $this->deliver($alerts, Role::VIEWER);
 
@@ -284,7 +291,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function aRowWhoseDeliveryThrowsIsPutOffReportedAndTheSweepGoesOn(): void
     {
-        $poison = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, self::POISON_ID);
+        $poison = $this->poison();
         $alerts = new InMemoryOwedAdministratorAlertRepository($poison);
         $healthy = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID);
         $alerts->owe($healthy);
@@ -307,7 +314,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function aRowThatCannotBePutOffEndsTheTickWithItsOwnFault(): void
     {
-        $poison = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, self::POISON_ID);
+        $poison = $this->poison();
         $alerts = new InMemoryOwedAdministratorAlertRepository($poison);
         $healthy = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID);
         $alerts->owe($healthy);
@@ -335,7 +342,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
         $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
 
-        $this->deliver($alerts, Role::ADMIN);
+        $this->sweep($alerts, new InMemoryUserRepository(UserMother::create()), FixedClock::at(self::NOW))->deliver();
 
         $this->assertSame([], $this->emails->sent);
         $this->assertSame([], $this->scope->entered);
@@ -343,12 +350,102 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->assertSame([], $this->actions());
     }
 
+    #[Test]
+    public function aSignInLockIsAlertedWithItsOwnMailAndRecordedUnderItsOwnAction(): void
+    {
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::SignInLock,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
+
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $this->lockedEmails->alertedTo);
+        $this->assertSame([], $this->emails->sent);
+        $this->assertSame([], $alerts->all());
+        $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], $this->actions());
+    }
+
+    /**
+     * An alert that names no organization becomes one for each it concerns, and each is delivered inside its own. The
+     * person administers two and is a plain member of a third, which hears nothing.
+     */
+    #[Test]
+    public function anAlertThatNamesNoOrganizationIsGivenToEachThePersonAdministers(): void
+    {
+        $third = '0190f500-0000-7000-8000-0000000000d3';
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        $this->memberships->join(UserMother::DEFAULT_ID, $third, Role::MANAGER);
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+
+        $this->sweep($alerts, new InMemoryUserRepository(UserMother::create()), FixedClock::at(self::NOW))->deliver();
+
+        $this->assertSame(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            $this->scope->entered,
+        );
+        $this->assertSame([], $alerts->all());
+        $this->assertCount(2, $this->actions());
+    }
+
+    /**
+     * The budget that ends after the first organization leaves the second its own row, named and untouched.
+     */
+    #[Test]
+    public function aBudgetSpentBetweenTwoOrganizationsLeavesTheSecondItsOwnAlert(): void
+    {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+        $clock = ManualClock::at(self::NOW);
+        $this->emails->onAttempt = $this->spending($clock, 'PT8S');
+
+        $this->sweep($alerts, new InMemoryUserRepository(UserMother::create()), $clock)->deliver();
+
+        $this->assertSame(
+            [[FixedTenantContext::OTHER_ORGANIZATION_ID, 0]],
+            \array_map(
+                static fn (OwedAdministratorAlert $alert): array => [$alert->organizationId(), $alert->attempts()],
+                $alerts->all(),
+            ),
+        );
+        $this->assertCount(2, $this->emails->sent);
+    }
+
+    /**
+     * Its administrators may hear of somebody only while the person is theirs.
+     */
+    #[Test]
+    public function anAlertOfAnOrganizationThePersonLeftIsDischargedUntold(): void
+    {
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::SignInLock,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+        ));
+
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertSame([], $this->lockedEmails->alertedTo);
+        $this->assertSame([], $this->scope->entered);
+        $this->assertSame([], $alerts->all());
+    }
+
+    private function poison(): OwedAdministratorAlert
+    {
+        return OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            self::POISON_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
+    }
+
     private function sweepWithPoison(
         InMemoryOwedAdministratorAlertRepository $alerts,
         RecordingLogger $logger,
     ): DeliverOwedAdministratorAlerts {
-        $users = new InMemoryUserRepository(UserMother::create(roles: [Role::ADMIN]));
-        $users->seeded[] = UserMother::create(self::POISON_ID, 'poisoned@erpify.test', roles: [Role::ADMIN]);
+        $users = new InMemoryUserRepository(UserMother::create());
+        $users->seeded[] = UserMother::create(self::POISON_ID, 'poisoned@erpify.test');
 
         return new DeliverOwedAdministratorAlerts(
             $alerts,
@@ -361,8 +458,10 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                     new MailRecipient(self::SECOND_ADMIN_ID, self::SECOND_ADMIN),
                 ],
             ),
-            new FindUserOrganizationId($this->memberships),
+            new FindMembershipStanding($this->memberships),
             $this->scope,
+            new InlineTransactionManager(),
+            new SendAccountLockedEmailBestEffort($this->lockedEmails, new NullLogger()),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($users),
@@ -396,9 +495,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         ?Clock $clock = null,
         ?array $administrators = null,
     ): void {
+        $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, $subjectRole);
         $this->sweep(
             $alerts,
-            new InMemoryUserRepository(UserMother::create(roles: [$subjectRole])),
+            new InMemoryUserRepository(UserMother::create()),
             $clock ?? FixedClock::at(self::NOW),
             $administrators,
         )->deliver();
@@ -421,8 +522,10 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                 self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
-            new FindUserOrganizationId($this->memberships),
+            new FindMembershipStanding($this->memberships),
             $this->scope,
+            new InlineTransactionManager(),
+            new SendAccountLockedEmailBestEffort($this->lockedEmails, new NullLogger()),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($users),

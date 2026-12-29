@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionVoter;
-use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * Proves the access-decision composition on the real, wired voter set. With the default `affirmative`
@@ -28,6 +25,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(PermissionVoter::class)]
 final class PermissionVoterAccessDecisionTest extends WebTestCase
 {
+    use SignsInHoldingARole;
+
     /**
      * {@see PermissionVoter::supports()} claims every published permission, and the composition is read here as
      * it is wired: the decision manager composes votes `affirmative`ly, and a permission attribute is answered
@@ -42,13 +41,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
     {
         $client = self::createClient();
 
-        $viewer = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'strategy-viewer@erpify.test',
-            'strategy-viewer-password',
-            [Role::VIEWER->value],
-        );
-        $client->loginUser(new SecurityUser($viewer), 'main');
+        $this->signIn($client, Role::VIEWER);
 
         $authorizationChecker = self::getContainer()->get(AuthorizationCheckerInterface::class);
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
@@ -84,13 +77,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
     {
         $client = self::createClient();
 
-        $viewer = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'viewer@erpify.test',
-            'viewer-password',
-            [Role::VIEWER->value],
-        );
-        $client->loginUser(new SecurityUser($viewer), 'main');
+        $this->signIn($client, Role::VIEWER);
 
         $authorizationChecker = self::getContainer()->get(AuthorizationCheckerInterface::class);
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
@@ -112,13 +99,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         $authorizationChecker = self::getContainer()->get(AuthorizationCheckerInterface::class);
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
 
-        $auditReader = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'audit-reader@erpify.test',
-            'audit-reader-password',
-            [Role::AUDIT_READER->value],
-        );
-        $client->loginUser(new SecurityUser($auditReader), 'main');
+        $this->signIn($client, Role::AUDIT_READER);
         $this->assertTrue(
             $authorizationChecker->isGranted('auditTrail.read'),
             'An AUDIT_READER must be granted auditTrail.read.',
@@ -126,13 +107,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
 
         // A MANAGER holds the delete tier (which includes read), yet the trail opts out of tier auto-grant,
         // so a generic business tier is still refused — sensitive access is explicit-only.
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'manager@erpify.test',
-            'manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('auditTrail.read'),
             'A generic MANAGER tier must not be granted auditTrail.read.',
@@ -149,13 +124,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         // auditTrail opts out of tiering, so ADMIN's wildcard tier does not reach it and the explicit grant is
         // what does. This pins the full wired chain (ROLE_ADMIN → bareRoleTokens → policy), which the
         // pure-policy unit test cannot exercise.
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'admin@erpify.test',
-            'admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('auditTrail.read'),
             'An ADMIN must be granted auditTrail.read through the superuser clause.',
@@ -172,25 +141,13 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         // The identity console opts out of tier auto-grant, so a fully-tiered MANAGER is refused users.read —
         // only ADMIN reaches it, through its explicit grant. This pins the wired chain (ROLE_ADMIN →
         // bareRoleTokens → policy), the same admin-only shape as auditTrail but for the users resource.
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'users-manager@erpify.test',
-            'users-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.read'),
             'A generic MANAGER tier must not be granted users.read.',
         );
 
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'users-admin@erpify.test',
-            'users-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.read'),
             'An ADMIN must be granted users.read through the superuser clause.',
@@ -206,13 +163,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
 
         // changeStatus on the identity console is ADMIN-only: users opts out of tier auto-grant and the
         // permission carries no lesser explicit grant, so even a fully-tiered MANAGER is refused...
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'status-users-manager@erpify.test',
-            'status-users-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.changeStatus'),
             'A generic MANAGER tier must not be granted users.changeStatus.',
@@ -220,13 +171,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
 
         // ...while an ADMIN reaches it through its explicit grant, the same admin-only shape as users.read but
         // for the write action the console gates the suspend/deactivate control on.
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'status-users-admin@erpify.test',
-            'status-users-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.changeStatus'),
             'An ADMIN must be granted users.changeStatus through the superuser clause.',
@@ -242,25 +187,13 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
 
         // Assigning roles is the console's most privileged write — it can mint an administrator — so it stays
         // ADMIN-only: users opts out of tier auto-grant and the permission carries no lesser explicit grant.
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'roles-users-manager@erpify.test',
-            'roles-users-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.changeRoles'),
             'A generic MANAGER tier must not be granted users.changeRoles.',
         );
 
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'roles-users-admin@erpify.test',
-            'roles-users-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.changeRoles'),
             'An ADMIN must be granted users.changeRoles through the superuser clause.',
@@ -279,25 +212,13 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         // generic tier reaches it, and an ADMIN does — the row is non-empty on purpose, because both
         // endpoints that can delegate are already ADMIN-only and an empty one would make a second
         // administrator impossible to create.
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'grant-admin-manager@erpify.test',
-            'grant-admin-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.grantAdmin'),
             'A generic MANAGER tier must not be granted users.grantAdmin.',
         );
 
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'grant-admin-admin@erpify.test',
-            'grant-admin-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.grantAdmin'),
             'An ADMIN must be granted users.grantAdmin, or no second administrator could ever be created.',
@@ -313,25 +234,13 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
 
         // Pulling a live invitation back cancels somebody's onboarding, so it stays on the same ADMIN-only
         // footing as the invite that created it.
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'revoke-invitation-manager@erpify.test',
-            'revoke-invitation-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertFalse(
             $authorizationChecker->isGranted('users.revokeInvitation'),
             'A generic MANAGER tier must not be granted users.revokeInvitation.',
         );
 
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'revoke-invitation-admin@erpify.test',
-            'revoke-invitation-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.revokeInvitation'),
             'An ADMIN must be granted users.revokeInvitation through its explicit grant.',
@@ -346,13 +255,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);
 
         // changeStatus is a domain operation reached only by the explicit grant, so a MANAGER holds it...
-        $manager = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'status-manager@erpify.test',
-            'status-manager-password',
-            [Role::MANAGER->value],
-        );
-        $client->loginUser(new SecurityUser($manager), 'main');
+        $this->signIn($client, Role::MANAGER);
         $this->assertTrue(
             $authorizationChecker->isGranted('bankAccount.changeStatus'),
             'A MANAGER must be granted bankAccount.changeStatus through the explicit grant.',
@@ -361,13 +264,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         // ...while an EDITOR, though it clears the write tier, is refused — write does not imply
         // changeStatus. This pins the wired PermissionVoter → policy → explicitGrants chain end to end,
         // not just the pure policy the unit test exercises.
-        $editor = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'status-editor@erpify.test',
-            'status-editor-password',
-            [Role::EDITOR->value],
-        );
-        $client->loginUser(new SecurityUser($editor), 'main');
+        $this->signIn($client, Role::EDITOR);
         $this->assertFalse(
             $authorizationChecker->isGranted('bankAccount.changeStatus'),
             'An EDITOR must not be granted bankAccount.changeStatus despite holding the write tier.',
