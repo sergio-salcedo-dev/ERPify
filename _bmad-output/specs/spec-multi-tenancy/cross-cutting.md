@@ -109,7 +109,7 @@ tenant-owned id. Per-organization quotas are a non-goal.
 ## Realtime
 
 Topics carry the organization (`urn:erpify:org:{organizationId}:backoffice:banks`); the subscriber cookie
-lists only the session organization's topics; the publisher takes the organization from the event, not from
+lists only the session organization's topics, of every feed the caller may read; the publisher takes the organization from the event, not from
 ambient context (mt-10). The organization id appears in a topic IRI, which the Mercure hub logs: an
 organization id is not a person, and the residual is recorded with the existing Mercure log entry in §7.
 

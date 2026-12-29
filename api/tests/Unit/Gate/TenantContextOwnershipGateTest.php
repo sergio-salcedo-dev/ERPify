@@ -50,6 +50,7 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Backoffice/Bank/Infrastructure/Messenger/RefreshRealtimeOnBankChanged.php' => 'the event being told',
         'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document it cleans up',
         'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document it releases',
         'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the row that holds the scope of a ledger entry',

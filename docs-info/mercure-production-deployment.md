@@ -45,7 +45,7 @@ If the two differ, you get **401** on publish or subscribe.
 | Logs / support tickets | Do not log full env dumps, `phpinfo()`, or error pages that echo env in prod (`APP_DEBUG=0`). |
 | Compose files in repos | Use `${CADDY_MERCURE_JWT_SECRET}` references, not literal keys, in committed YAML. |
 | Stale keys after incident | **Rotate** the secret and redeploy Symfony + Caddy together; invalidate old sessions if needed. |
-| Over-broad hub access | Harden Caddy `mercure { }` (e.g. drop **`anonymous`** in production). See §5 below. |
+| Over-broad hub access | `mercure { }` admits no **`anonymous`** stream; only `compose.dev.yaml` adds it. See §4 below. |
 
 ---
 
@@ -59,7 +59,7 @@ Use this before cutover or after any secret or infra change.
 - [ ] `APP_ENV=prod`, `APP_DEBUG=0`; no debug toolbar or stack traces exposing config.
 - [ ] `CORS_ALLOW_ORIGINS` lists **exact** origins (no `*`) and matches real browser origins using credentialed Mercure bootstrap.
 - [ ] HTTPS on the public site; `MERCURE_PUBLIC_URL` uses **https** on that hostname.
-- [ ] Hub `anonymous` reviewed: disabled or acceptable for your threat model.
+- [ ] `MERCURE_EXTRA_DIRECTIVES` unset: a stream with no cookie is answered **401**.
 - [ ] Smoke: a realtime write publishes over the hub (`/.well-known/mercure`) and the PWA receives the SSE after deploy.
 
 ---
@@ -84,7 +84,7 @@ See [Symfony Mercure configuration](https://symfony.com/doc/current/mercure.html
 ## 4. Hub hardening (recommended)
 
 1. Review `mercure { }` in [`api/frankenphp/Caddyfile`](../api/frankenphp/Caddyfile).
-2. In production, **remove or restrict `anonymous`** so subscribers need a valid JWT (e.g. `mercureAuthorization` cookie from bootstrap).
+2. Every subscriber needs the `mercureAuthorization` cookie an authorize route issues. Never add **`anonymous`** through `MERCURE_EXTRA_DIRECTIVES`.
 3. Redeploy and re-test SSE.
 
 ## 5. Smoke tests after deploy

@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Backoffice\Bank\Infrastructure\Controller\BankRealtimeAuthorizeController;
 use Erpify\Iam\Identity\Infrastructure\Security\Permission;
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionCatalog;
+use Erpify\Shared\Realtime\Infrastructure\RealtimeFeed;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\ImperativePermissionChecks;
 use Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security\Fixtures\SubclassGatedFixture;
@@ -81,6 +82,26 @@ final class PermissionCatalogCoversEveryGatedRouteTest extends TestCase
                 $declaredIn,
             ));
         }
+    }
+
+    /** The realtime cookie asks for these and names none, so they are read from the feeds that declare them. */
+    public function testEveryPermissionOfARealtimeFeedIsInTheCatalog(): void
+    {
+        $catalog = new PermissionCatalog();
+        $feeds = 0;
+
+        foreach ($this->classesUnderApiSrc() as $class) {
+            if (!$class->implementsInterface(RealtimeFeed::class)) {
+                continue;
+            }
+
+            $feed = $class->newInstance();
+            $this->assertInstanceOf(RealtimeFeed::class, $feed);
+            $this->assertTrue($catalog->contains($feed->permission()), $class->getName());
+            ++$feeds;
+        }
+
+        $this->assertGreaterThan(0, $feeds, 'No realtime feed was found: the sweep is not reaching src.');
     }
 
     /**

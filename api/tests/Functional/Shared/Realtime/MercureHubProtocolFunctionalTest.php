@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Realtime;
 
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\MercureClaims;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Mercure\Debug\TraceableHub;
 use Symfony\Component\Mercure\HubRegistry;
 use Symfony\Component\Mercure\Jwt\Grant;
 use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
@@ -60,6 +62,19 @@ final class MercureHubProtocolFunctionalTest extends KernelTestCase
             $claims,
             'the protocol 1.0 claim this application does not speak',
         );
+    }
+
+    /** The hub refuses a topic with no organization even from this application, and never lets it listen. */
+    public function testTheApplicationMayOnlyPublishAndOnlyInsideAnOrganization(): void
+    {
+        self::bootKernel();
+
+        $hub = $this->service(HubRegistry::class)->getHub();
+        $this->assertInstanceOf(TraceableHub::class, $hub);
+        $claims = MercureClaims::of($hub->getProvider()->getJwt());
+
+        $this->assertSame(['urn:erpify:org:{organization}:{+topic}'], $claims->publish);
+        $this->assertSame([], $claims->subscribe);
     }
 
     /**

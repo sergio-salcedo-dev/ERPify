@@ -127,7 +127,7 @@ backoffice_bank_update                     => tenant-scoped :: path id=bank :: a
 backoffice_bank_delete                     => tenant-scoped :: path id=emptyBank,bank
 backoffice_bank_logo_set                   => tenant-scoped :: path id=bank
 backoffice_bank_logo_remove                => tenant-scoped :: path id=bank,emptyBank
-backoffice_bank_realtime_authorize         => tenant-scoped :: method theBankTopicsAreTheCallersOwn until mt-10
+backoffice_bank_realtime_authorize         => tenant-scoped :: method theBankTopicsAreTheCallersOwn
 
 # —— bank accounts ——
 backoffice_bank_account_search             => tenant-scoped :: path id=bank :: collection bankAccount,closedBankAccount by holderName,createdAt,updatedAt :: count :: cursor
@@ -140,7 +140,7 @@ backoffice_bank_account_delete             => tenant-scoped :: path id=closedBan
 backoffice_bank_account_iban_lookup        => tenant-scoped :: body iban=iban
 backoffice_bank_account_evidence_list      => tenant-scoped :: path id=bankAccount
 backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount :: body documentId=document answers 422
-backoffice_bank_account_realtime_authorize => tenant-scoped :: method theBankAccountTopicsAreTheCallersOwn until mt-10
+backoffice_bank_account_realtime_authorize => tenant-scoped :: method theBankAccountTopicsAreTheCallersOwn
 
 # —— documents ——
 documents_list                             => tenant-scoped :: collection document,evidenceDocument,renewedDocument,failedDocument by createdAt :: count :: cursor

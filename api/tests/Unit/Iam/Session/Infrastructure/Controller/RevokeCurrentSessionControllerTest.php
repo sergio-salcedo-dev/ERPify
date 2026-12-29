@@ -12,7 +12,6 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
-use Erpify\Tests\Double\Mercure\LegacyProtocolAuthorization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -25,6 +24,8 @@ use Symfony\Component\HttpFoundation\Session\SessionInterface;
  * still invalidates the native session (dropping the cookie) and answers 204.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the controller and every collaborator it is built from
  */
 #[CoversClass(RevokeCurrentSessionController::class)]
 final class RevokeCurrentSessionControllerTest extends TestCase
@@ -51,30 +52,6 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         $this->assertSame(self::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
     }
 
-    public function testItExpiresTheMercureSubscriberCookie(): void
-    {
-        $store = $this->createStub(SessionRepository::class);
-        $store->method('findActiveById')->willThrowException(SessionStoreUnavailable::storeUnreachable());
-
-        $request = Request::create('/api/v1/sessions/revoke-current', Request::METHOD_POST);
-        $request->setSession($this->createStub(SessionInterface::class));
-
-        $response = ($this->controller($store))($request);
-
-        $cookies = [];
-
-        foreach ($response->headers->getCookies() as $cookie) {
-            if ('mercureAuthorization' === $cookie->getName()) {
-                $cookies[] = $cookie;
-            }
-        }
-
-        $this->assertCount(1, $cookies);
-        $this->assertNull($cookies[0]->getValue());
-        $this->assertTrue($cookies[0]->isCleared(), 'the cookie must be expired so the browser drops it');
-        $this->assertSame('/.well-known/mercure', $cookies[0]->getPath());
-    }
-
     private function controller(SessionRepository $store): RevokeCurrentSessionController
     {
         $currentSession = $this->createStub(CurrentSessionReference::class);
@@ -90,7 +67,6 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         return new RevokeCurrentSessionController(
             $currentSession,
             $revokeSession,
-            LegacyProtocolAuthorization::create(),
             new NullLogger(),
         );
     }

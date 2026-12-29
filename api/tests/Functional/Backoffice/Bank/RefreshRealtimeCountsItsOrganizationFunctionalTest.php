@@ -63,6 +63,8 @@ final class RefreshRealtimeCountsItsOrganizationFunctionalTest extends KernelTes
         $em->flush();
         $this->plantLoggedAccount($em, Uuid::generate(), FixedTenantContext::ORGANIZATION_ID, $bankId);
 
+        // The delivery acts for another one, which must not decide whose row is told.
+        $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
         $this->service(RefreshRealtimeOnBankChanged::class)->onBankUpdated(
             BankUpdatedDomainEventMother::create($bankId),
         );

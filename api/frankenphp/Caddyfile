@@ -116,11 +116,16 @@
 		# `issuer` block, the bundle to protocol 1.0 and the PWA subscriber in one change. A half-move need not
 		# fail loudly — this mode also takes a 1.0 token whose `aud` names the hub — so whether publish and
 		# subscribe survive it depends on the `aud` the bundle mints (PRODUCTION_SECURITY_CHECKLIST.md §7).
+		# Never 7: there, a token whose publish claim is empty publishes in public on any topic, and a
+		# subscriber's cookie is such a token.
 		protocol_version_compatibility 8
-		# Allow anonymous subscribers (double-check that it's what you want)
-		anonymous
-		# Enable the subscription API (double-check that it's what you want)
-		subscriptions
+		# Streams open at once: in all, for one cookie, for one address (0, none). A tab holds one and every tab of a
+		# browser shows the same cookie, so 50 is more tabs than a person keeps. 1000 is hundreds of people with
+		# several tabs each, under what the process may hold in open files. Not by address: an office shares one.
+		# The hub answers 429 over it, and the PWA asks again later.
+		subscription_limits 1000 50 0
+		# `anonymous` is not here: a stream with no cookie is a 401. Hot reload publishes in public and needs it, so
+		# compose.dev.yaml adds it below.
 		# Extra directives
 		{$MERCURE_EXTRA_DIRECTIVES}
 	}
