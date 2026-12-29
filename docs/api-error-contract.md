@@ -270,7 +270,9 @@ re-proves the current password and answers **201** with the secret (`secret`, ba
 session of the identity has been revoked and the asking device signed back in, and the owner is mailed, both after
 the commit and best effort, so neither can turn the 200 into an error. `reason` is null, or `access-suspended` when the
 organization suspended the person meanwhile: the factor is on, the codes are the only ones they will be shown, and no
-session was opened. Rationale: ADR
+session was opened. Null does not promise a session: a re-login that fails for any other cause is logged and answered
+null too, as it is answered 204 by the other routes that replace a credential, and the client learns it from
+`GET /api/v1/me`. Rationale: ADR
 [`two-step-verification.md`](adr/two-step-verification.md).
 
 | Outcome | Wire result | Why |
@@ -433,12 +435,12 @@ answers **204** with the cookie of a new session. Neither exception adds a marke
 |---------|-------------|-----|
 | The membership is suspended, somebody else's, or none | **404 `membership-not-found`** | [`MembershipNotFound`](../api/src/Organization/Membership/Domain/Exception/MembershipNotFound.php), a `NotFound`: one answer for the three, so an id says nothing about whether it exists. The session stays as it was. The same answer when the session ended while the switch waited for it; the next request says `session-expired`. |
 | `membershipId` missing or malformed, or any other member in the body | **422 `validation-failed`** | `#[StrictRequestPayload]`. An organization's id is never accepted in its place. |
-| Any request under the cookie of the session that a switch, a password change or a second-factor confirmation replaced | **401**, with no session cookie in it | A browser sends requests side by side, and one answered last would put its cookie over the good one. True of every 401: [`RefusalKeepsTheBrowsersCookie`](../api/src/Iam/Session/Infrastructure/Security/RefusalKeepsTheBrowsersCookie.php). |
+| Any request under the cookie of the session that a switch, a password change or a second-factor confirmation replaced | **401**, with no session cookie in it | A browser sends requests side by side, and one answered last would put its cookie over the good one. No answer carries the cookie unless its request opened, moved or ended a session on purpose: [`SessionCookieLeavesOnPurpose`](../api/src/Iam/Session/Infrastructure/Security/SessionCookieLeavesOnPurpose.php). |
 | Any request whose `X-Session-Tag` is not the tag of the session the cookie names | **409 `active-membership-changed`** | [`ActiveMembershipChanged`](../api/src/Iam/Session/Domain/Exception/ActiveMembershipChanged.php), a `Conflict`: the page was drawn for another session, usually before another tab changed the organization. Decided before the controller, on a read as on a write, so nothing of it was done. The client loads the page again; repeating the request would be refused again. |
 | A request that writes with no `X-Session-Tag`, by somebody with more than one active membership | **409 `active-membership-changed`** | The page cannot say which organization it shows. Admitted for everybody else, and for a read. |
 
-Signing in, signing out and changing organization are never refused by the tag: of two tabs that change it, the last one
-wins. `GET /me` carries it as `sessionTag`, and a response that opens a
+Signing out, changing organization and every route the access map opens to anybody (signing in, the links of a mail, the
+state of the service) are never refused by the tag: of two tabs that change it, the last one wins. `GET /me` carries it as `sessionTag`, and a response that opens a
 session the page may go on with carries it as `X-Session-Tag`. The one thing the 409 cannot tell apart is an ordinary new
 sign-in in another tab, and the answer to both is the same.
 

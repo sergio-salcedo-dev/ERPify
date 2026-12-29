@@ -68,7 +68,7 @@ final readonly class DbalOrganizationSessions implements OrganizationSessions
     }
 
     #[Override]
-    public function lastUsedBy(string $userId): array
+    public function lastOpenedBy(string $userId): array
     {
         /** @var list<string> */
         return $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->provenBy(
@@ -76,7 +76,7 @@ final readonly class DbalOrganizationSessions implements OrganizationSessions
             fn (): array => $this->connection->fetchFirstColumn(
                 <<<'SQL'
                     SELECT organization_id FROM iam_session
-                    WHERE user_id = CAST(:userId AS UUID)
+                    WHERE user_id = CAST(:userId AS UUID) AND NOT choice_owed
                     GROUP BY organization_id
                     ORDER BY MAX(created_at) DESC, MAX(id::text) DESC
                     SQL,

@@ -680,6 +680,7 @@ deptrac:
         Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener:
             - Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
             - Erpify\Iam\Session\Application\StartSession
+            - Erpify\Iam\Session\Domain\Entity\Session
             - Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
             - Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable
             - Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible
@@ -724,12 +725,9 @@ deptrac:
         Erpify\Iam\Identity\Application\RecordIdentityAudit:
             - Erpify\Organization\Membership\Application\FindMembershipStanding
         Erpify\Iam\Identity\Application\ChooseSignInOrganization:
-            - Erpify\Iam\Session\Application\OrganizationsLastUsed
+            - Erpify\Iam\Session\Application\OrganizationsLastOpened
             - Erpify\Organization\Membership\Application\HeldMembership
             - Erpify\Organization\Membership\Application\PersonMemberships
-        Erpify\Iam\Identity\Application\AdministeredOrganizations:
-            - Erpify\Organization\Membership\Application\FindMembershipStanding
-            - Erpify\Organization\Membership\Domain\MembershipStanding
         Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand:
             - Erpify\Organization\Membership\Application\FindMembershipStanding
             - Erpify\Organization\Membership\Domain\MembershipStanding
@@ -771,6 +769,7 @@ deptrac:
             - Erpify\Organization\Membership\Application\PersonMemberships
         Erpify\Iam\Identity\Infrastructure\Controller\SwitchOrganizationController:
             - Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+            - Erpify\Iam\Session\Infrastructure\Security\SessionCookieLeavesOnPurpose
         Erpify\Iam\Identity\Infrastructure\Security\SessionTagHeader:
             - Erpify\Iam\Session\Domain\SessionId
             - Erpify\Iam\Session\Domain\SessionTag

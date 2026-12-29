@@ -11,6 +11,7 @@ import {
   RedeemRecoverySecretProblemType,
   type RedeemRecoverySecretOutcome,
 } from "../domain/RedeemRecoverySecretOutcome";
+import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/sessionChange";
 
 /**
  * Maps the recovery-redeem HTTP contract to a {@link RedeemRecoverySecretOutcome}:
@@ -46,9 +47,11 @@ export class ApiRedeemRecoverySecretRepository implements RedeemRecoverySecretRe
       ? { secret, code: trimmed }
       : { secret };
     try {
-      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.RECOVERY_REDEEM, request, undefined, {
-        headers: { "X-CSRF-Token": uuidV7() },
-      });
+      await oneSessionChangeAtATime(() =>
+        this.httpClient.post(API_ENDPOINTS.BACKOFFICE.RECOVERY_REDEEM, request, undefined, {
+          headers: { "X-CSRF-Token": uuidV7() },
+        }),
+      );
       return { kind: RedeemRecoverySecretOutcomeKind.REDEEMED };
     } catch (error) {
       if (error instanceof HttpError) {

@@ -60,6 +60,7 @@ By the director under the owner's delegation, 2026-12-29.
 | Every stream closes once the switch is asked for and before it is answered, stays closed on a page that waits, and opens again after a gap when the page stays | `useMercureRealtime.test.ts` |
 | 404, 401, no network, answer lost with the session, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts`; the lost answer in `organization-switcher-real-api.spec.ts` |
 | A 401 around the switch, in both orders, takes no tab to sign in | `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("401 before") |
+| A sign-out or a second switch, from any tab, waits for the switch; the chooser says signed out only when it is so | `sessionChange.test.ts`; `ApiSessionsRepository.test.ts`; `chooseOrganization.test.tsx`; `organization-switcher.spec.ts` ("two of them switch at once") |
 | Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
 | A draft survives a refused save, a 409 nobody clicked for and an open dialog | `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs"); `organization-switcher-real-api.spec.ts` |
 | The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher-real-api.spec.ts`; two at once in `organization-switcher.spec.ts` |

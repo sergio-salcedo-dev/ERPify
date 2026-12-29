@@ -75,4 +75,18 @@ final readonly class MoveSessionToOrganization
 
         return $moved;
     }
+
+    /**
+     * They named the organization they are already in: the session stays, and nobody has to ask them again.
+     */
+    public function stay(SessionId $current): void
+    {
+        $this->transactionManager->transactional(function () use ($current): void {
+            $session = $this->sessions->lockActiveById($current);
+
+            if ($session instanceof Session && $session->settleChoice()) {
+                $this->sessions->save($session);
+            }
+        });
+    }
 }

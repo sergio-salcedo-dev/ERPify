@@ -35,7 +35,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  * repository (→ 503) — the gate never swallows it, so it fails closed rather than open.
  *
  * **Refusing also drops the native session** ({@see refuse()}), the same way explicit sign-out does, and the browser
- * keeps the cookie it came with ({@see RefusalKeepsTheBrowsersCookie}). That cookie names a session that is gone, so
+ * keeps the cookie it came with ({@see SessionCookieLeavesOnPurpose}). That cookie names a session that is gone, so
  * its next request is anonymous: a `PUBLIC_ACCESS` route serves it, any other answers 401 at `access_control`, and
  * neither reaches `findActiveById`.
  *

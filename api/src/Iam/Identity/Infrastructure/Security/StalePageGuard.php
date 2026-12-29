@@ -9,10 +9,13 @@ use Erpify\Iam\Session\Domain\Exception\ActiveMembershipChanged;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Domain\SessionTag;
 use Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Security\Core\Authorization\Voter\AuthenticatedVoter;
+use Symfony\Component\Security\Http\AccessMapInterface;
 
 /**
  * Keeps a page that was drawn for one session from acting in another. Two tabs share one cookie: one of them changes
@@ -28,7 +31,11 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * or a script. Reads without one are admitted, because the browser makes some by itself and can add no header to them:
  * the pictures of a page and a file opened by its link. None of those writes.
  *
- * Three routes are left out. A sign-in is asked for with the tag of the session before it. Signing out ends the session
+ * **What the firewall serves to anybody is left out**, as its access map says it: a sign-in, an invitation, a reset.
+ * They act for whoever proves something in the request, not for whoever the browser is signed in as, and their pages
+ * hold the token of a link, which a reload would lose.
+ *
+ * Two more routes are left out by name. Signing out ends the session
  * of the browser whichever it is: refused, somebody who meant to leave would still be signed in. And a change of
  * organization names where to go and not where it is: of two tabs that ask, the last one wins, and the membership it
  * names has to be the person's own whatever the page believes. No other is, and least of all the one that tells a page
@@ -40,11 +47,13 @@ final readonly class StalePageGuard
 {
     public const int PRIORITY = ActiveMembershipListener::PRIORITY - 1;
 
-    public const array ROUTES_LEFT_OUT = [
-        'iam_revoke_current_session',
-        'iam_switch_organization',
-        'identity_login',
-    ];
+    public const array ROUTES_LEFT_OUT = ['iam_revoke_current_session', 'iam_switch_organization'];
+
+    public function __construct(
+        #[Autowire(service: 'security.access_map')]
+        private AccessMapInterface $accessMap,
+    ) {
+    }
 
     public function __invoke(RequestEvent $event): void
     {
@@ -55,7 +64,7 @@ final readonly class StalePageGuard
             !$event->isMainRequest()
             || !$session instanceof Session
             || !ActiveMembership::isBoundTo($request)
-            || \in_array($request->attributes->get('_route'), self::ROUTES_LEFT_OUT, true)
+            || $this->isLeftOut($request)
         ) {
             return;
         }
@@ -63,6 +72,12 @@ final readonly class StalePageGuard
         if (!$this->isOfThePage($request, $session)) {
             throw new ActiveMembershipChanged();
         }
+    }
+
+    private function isLeftOut(Request $request): bool
+    {
+        return \in_array($request->attributes->get('_route'), self::ROUTES_LEFT_OUT, true)
+            || \in_array(AuthenticatedVoter::PUBLIC_ACCESS, $this->accessMap->getPatterns($request)[0] ?? [], true);
     }
 
     private function isOfThePage(Request $request, Session $session): bool

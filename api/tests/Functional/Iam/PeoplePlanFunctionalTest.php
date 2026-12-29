@@ -110,7 +110,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             'findByIdForUpdate' => ['iam_invitation_pkey'],
             'hasInvited' => [self::INVITATIONS_OF_A_PERSON],
             'findSentByInvitedUserForUpdate' => [self::INVITATIONS_OF_A_PERSON],
-            'lastUsedBy' => ['idx_iam_session_user_id_status'],
+            'lastOpenedBy' => ['idx_iam_session_user_id_status'],
             'of the memberships a person may switch to' => [
                 'uniq_membership_user_id_organization_id',
                 'organization_pkey',
@@ -134,11 +134,11 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
                 $this->organizationId,
                 $this->userId,
             ),
-            'lastUsedBy' => fn (): mixed => (new DbalOrganizationSessions(
+            'lastOpenedBy' => fn (): mixed => (new DbalOrganizationSessions(
                 $this->connection,
                 $this->service(Clock::class),
                 $this->rowSecurity(),
-            ))->lastUsedBy($this->userId),
+            ))->lastOpenedBy($this->userId),
             'of the memberships a person may switch to' => fn (): mixed => (new DbalPersonMemberships(
                 $this->connection,
                 $this->rowSecurity(),

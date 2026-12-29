@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 use Erpify\Iam\Identity\Application\Resource\ActiveSessionView;
 use Erpify\Iam\Identity\Application\Resource\MembershipResource;
 use Erpify\Iam\Identity\Infrastructure\Http\ActiveSessionViewFactory;
-use Erpify\Iam\Identity\Infrastructure\Security\OrganizationChoice;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Domain\SessionTag;
 use Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider;
@@ -30,7 +29,6 @@ use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the real collaborators over in-memory stores
  */
 #[CoversClass(ActiveSessionViewFactory::class)]
-#[CoversClass(OrganizationChoice::class)]
 final class ActiveSessionViewFactoryTest extends TestCase
 {
     private const string HERE = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
@@ -77,15 +75,13 @@ final class ActiveSessionViewFactoryTest extends TestCase
     {
         $request = new Request();
         $request->setSession(new Session(new MockArraySessionStorage()));
-        OrganizationChoice::owe($request);
+        $session = SessionMother::active(organizationId: FixedTenantContext::ORGANIZATION_ID);
 
-        if (!$owed) {
-            OrganizationChoice::settle($request);
+        if ($owed) {
+            $session->oweChoice();
         }
 
-        $sessions = new InMemorySessionRepository(
-            SessionMother::active(organizationId: FixedTenantContext::ORGANIZATION_ID),
-        );
+        $sessions = new InMemorySessionRepository($session);
         $current = new RecordingCurrentSessionReference(SessionId::fromString(SessionMother::DEFAULT_ID));
 
         return (new ActiveSessionViewFactory(

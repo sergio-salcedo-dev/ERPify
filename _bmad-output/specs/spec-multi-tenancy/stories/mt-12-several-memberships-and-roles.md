@@ -16,8 +16,9 @@ context:
 
 ## State of this file
 
-The first of the two pull requests is built: roles and status on the membership, and the read on every request. The rest is
-the plan of the second, which nothing below has built. The story ends with the second, so its status goes to `done` with it.
+Three pull requests. The first is merged (#1479): roles and status on the membership, and the read on every request. The
+second, 2A, is #1481: several memberships, the switch, the sign-in and the open tab. The third, 2B, is not built: it is the
+plan of sections 2 and 6 and of every row marked 2B below. The story ends with it, so its status goes to `done` with it.
 
 ### Answers to the open questions
 
@@ -114,25 +115,62 @@ Built as sections 3, 4 and 5 say, with what each review left to it closed. Where
 - **`DbalOrganizationSessions` is a port of its own**: the interface of the sessions had no room for two more methods.
 - **`RevokeSessionsBestEffort` ends the sessions of one organization** for a change of roles and a suspension, and of all for a
   deactivation, a password and a second factor.
-- **The operator's deactivation holds every organization the person administers**, ascending, and refuses naming those it would leave
-  with nobody, to the console alone. The erasure's command says where the role is held.
+- **No command deactivates an account**, so a deactivation asks about the organization in context alone, which is the person's
+  only one. The erasure's command refuses whoever administers any organization and says where the role is held.
 - **The unlock asks the policy only of a locked account**, because it needs no password.
 - **An audit row about a person of several organizations** goes to the one in context, and to nobody's when there is none.
 - **Confirming a second factor while suspended** answers 200 with the codes and `reason: access-suspended`; the page shows them and the way to sign in.
 - **The reload after the 409 drops the query** and waits while a credential shown once is on the screen.
-- **No 401 says anything of the session cookie** (`RefusalKeepsTheBrowsersCookie`): a request sent beside a switch or a password change is
-  answered after it, and the cookie it brought took the place of the good one. A refused browser is anonymous on its next request.
+- **The session cookie leaves only in the answer of a request that opened, moved or ended a session on purpose**
+  (`SessionCookieLeavesOnPurpose`), and the realtime cookie is taken away by the same rule, or by the 401 of a session that ended. A
+  request sent beside a switch or a password change is answered after it, and the cookie it brought took the place of the good one.
+- **Signing out says so only when the server confirmed it**, waits for a pending change of session (`sessionChange.ts`) and is asked
+  again once after a 401.
+- **`choice_owed` is a column of the session**, and a session that owes the choice is no sign of where the person works.
+  "Last" is the last session opened, not the last used.
 - The switch answers `membership-not-found` too when the session ended while it waited for it.
 
 | What is proven | Where |
 | --- | --- |
-| switch, choice, tag, 404s, same expiry, sign-out from an old page, the picture in both | `SwitchOrganizationFunctionalTest` |
-| switch against suspension, revocation and deactivation in both orders; a request admitted before; an act against a membership granted meanwhile | `SwitchOrganizationRaceFunctionalTest`, two processes |
-| suspension here only, the four refused acts and their row, the operator's refusal | `PersonOfTwoOrganizationsFunctionalTest` |
+| switch, choice until answered, tag, 404s, same expiry a day later, the realtime cookie gone, sign-out from an old page and beside a change, the picture in both | `SwitchOrganizationFunctionalTest` |
+| switch against suspension, revocation and deactivation in both orders, and against another switch; a request admitted before; the four acts against a membership granted meanwhile | `SwitchOrganizationRaceFunctionalTest`, two processes |
+| suspension and change of roles here only, the four refused acts and their row | `PersonOfTwoOrganizationsFunctionalTest` |
+| one person, administrator of A and viewer of B, over every tenant-scoped route, signed in to each | `OnePersonOfTwoOrganizationsIsolationTest` |
+| last opened, by its instant and not its id, without the unanswered ones | `OrganizationsLastOpenedFunctionalTest` |
+| the migration down and up over rows; its two refusals | `SeveralMembershipsMigrationFunctionalTest` |
+| a lock of an administrator of two is told in each, in its own trail | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
+| nothing tells the memberships before the code | `LoginSecondStepFunctionalTest` |
+| the tag is left out where anybody may call | `StalePageGuardRoutesFunctionalTest` |
+| a late 200 over a replaced session leaves the cookie alone | `UserAvatarThroughCaddyTest`, the running stack |
 | a request under the cookie left behind, after a switch and after a password change; two tabs that switch | `SwitchOrganizationFunctionalTest` |
 | suspended while confirming the factor | `TotpEnrolmentFunctionalTest` |
 | the two reads of a sign-in come from an index | `PeoplePlanFunctionalTest` |
 | a logo the browser holds is not shown after a switch; without `Vary: Cookie` it is | `switch-organization-real-api.spec.ts`, real browser |
+
+### Falsified, in part A
+
+| Removed or changed | Red |
+| --- | --- |
+| `NOT choice_owed` in the reading of the last one opened | 2 tests, the sign-in and the statement |
+| ordering by the instant, leaving the id | `OrganizationsLastOpenedFunctionalTest` |
+| the answer of who confirms where they are; the question a renewed session inherits | 2 tests each |
+| the person's row held by a switch; the current session read without its lock | the race with a suspension; with another switch and with the end of the sessions |
+| both locks of `RevokeAllSessions` (one is enough) | the race where it arrives second |
+| the policy asked before the person's row is held, for a reset and for an unlock | its case of the race |
+| the old expiry, for a new week | `SwitchOrganizationFunctionalTest`, whose clock moves a day |
+| the switch declaring that it changes the session | 9 cases of the same class |
+| alerts for the first organization alone | `PrivilegedLockoutAlertFunctionalTest`; `OwedAdministratorAlertFunctionalTest` |
+| the roles of whichever membership has most, for those of the session's | 37 of the 48 cases signed in to the second organization; the harness of two people stays green |
+| the public routes left out of the tag guard | 3 functional tests and the pinned list |
+| the organization left, when the session was another person's | the listener's test, and those of the acceptance, the reset and the recovery |
+| the lock around one change of session; the second question of a sign-out | `sessionChange.test.ts`, `ApiSessionsRepository.test.ts` |
+
+`RevokeAllSessions` without its hold on the person stays green: the ordered lock of the rows is enough alone.
+
+### Where the reviews ran, in part A
+
+Four reviews, launched by the coordinating session and not by the author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
+Their 13 findings are applied in the same pull request.
 
 ## Intent
 
@@ -277,10 +315,11 @@ denies a person the list shows.
 ## 4. Sign-in with several, and the open tab
 
 - Password and code first, as today. Then, among the **active** memberships: the only one; else that of the person's latest session, if still
-  active; else the oldest. In the last case `/me` says `chooseOrganization: true` until a switch, and mt-13 shows the chooser.
+  active; else the oldest. In the last case `/me` says `chooseOrganization: true` until they switch or confirm, and mt-13 shows the chooser.
   Discarded: a sign-in that stops half way to ask, because it is a second kind of session to defend, or it asks for the password and a single-use
   code twice.
-- "Latest" is read from `iam_session`, by the proven person; no new column. Once those rows are pruned it falls to the chooser.
+- "Latest" is the latest opened, read from `iam_session` by the proven person. A session that still owes the choice
+  (`choice_owed`) does not count. Once those rows are pruned it falls to the chooser.
 - No active membership: the uniform 401 before the password is verified; `account-suspended` is told only to who redeems a recovery
   secret. An account of no organization keeps the refusal of today.
 - **The tab guard.** The HTTP client sends `X-Session-Tag` with the tag its `/me` answered, a digest of the session's id. A request whose session is another answers 409
@@ -439,9 +478,9 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 | Process | Connection | Organization | Test to write, as the runtime role |
 | --- | --- | --- | --- |
 | admission and its membership | application | proven session, then the session's own | `ActiveMembershipFunctionalTest` |
-| sign-in, reset, recovery | application | memberships of the proven person | `SignInWithSeveralMembershipsFunctionalTest` |
+| sign-in, reset, recovery | application | memberships of the proven person | `SwitchOrganizationFunctionalTest`, `RecoverUnderAnotherSessionFunctionalTest` |
 | the switch | application | proven person, then each of the two | `SwitchOrganizationFunctionalTest` |
-| acceptance | application | the invitation's | `AcceptAsKnownPersonFunctionalTest` |
+| acceptance | application | the invitation's | 2B, to write |
 | both alert sweeps | application | each one of the person | `WorkWithNobodyInContextFunctionalTest` |
 | the end of expired invitations | sweep | all, one statement | the same |
 | `identity:gdpr:erase-subject` and its re-sweep | application | each, ascending; by address too | `InvitingAPersonBeingErasedFunctionalTest` |
@@ -450,33 +489,37 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 
 ## Acceptance criteria and their tests
 
-| Criterion | Test |
-| --- | --- |
-| roles copied and restored; `up`, `down`, `up`; each refusal of `down()` | a migration test for each |
-| the previous image cannot read an identity over the new schema | its `SELECT` names a column that is gone; the image was not run |
-| a demotion, suspension and removal act on the next request, with the session alive | `ActiveMembershipFunctionalTest` |
-| no permission without a bound membership | `PermissionVoterTest` |
-| roles of the active membership in each organization | the third seed of G3 |
-| absent, foreign and suspended answer the same bytes to a switch | `SwitchOrganizationFunctionalTest` |
-| a switch keeps the expiry, retires the old row, changes the cookie's id, clears the realtime cookie | the same |
-| a switch against a revocation of the session, and against a suspension | two processes, both orders |
-| last used, chooser, only active ones | `SignInWithSeveralMembershipsFunctionalTest` |
-| nothing lists memberships before the second factor | the same |
-| a stale tab is refused, and reloads | functional, Vitest and one e2e |
-| two last administrators of one organization, both orders; a demotion against a suspension; whoever acts loses `ADMIN` while waiting | `AdministratorsOfTwoOrganizationsRaceFunctionalTest`, two processes |
-| a suspended person's new password is saved, and they read why they are not signed in | `password_reset.feature`, `resetWithoutAccess.test.tsx` |
-| administrator of A and B: demoted in A, B is untouched | `ChangeMembershipRolesFunctionalTest` |
-| an act on the account against an acceptance elsewhere | two processes, both orders |
-| the refusal names no organization and is audited | `AccountActPolicyFunctionalTest` |
-| one person with two memberships does not end the alerts of the others; each organization hears | `WorkWithNobodyInContextFunctionalTest` |
-| list, trail, time | section 7, one each |
-| the link alone changes nothing on a known account; wrong password; wrong code; spent budget | `AcceptAsKnownPersonFunctionalTest` |
-| A erases or withdraws while B's invitation is live, and B's is accepted | the same |
-| the address is gone after each of the four ends | `InvitationAddressErasureFunctionalTest` |
-| plans: person's memberships, administrators, latest session, register by each sort | exact index, two organizations, analyzed, runtime role |
-| each new predicate, removed, turns its test red with the policies off, and each policy with the predicate removed | recorded under Falsified |
+In the first column, the pull request that owes it.
 
-## Two pull requests
+| | Criterion | Test |
+| --- | --- | --- |
+| 1 | roles copied and restored; `up`, `down`, `up`; each refusal of `down()` | `MembershipRolesMigrationTest` |
+| 1 | the previous image cannot read an identity over the new schema | its `SELECT` names a column that is gone; the image was not run |
+| 1 | a demotion, suspension and removal act on the next request, with the session alive | `ActiveMembershipFunctionalTest` |
+| 1 | no permission without a bound membership | `PermissionVoterTest` |
+| 1 | two last administrators of one organization, both orders; a demotion against a suspension; whoever acts loses `ADMIN` while waiting | `AdministratorsOfTwoOrganizationsRaceFunctionalTest`, two processes |
+| 1 | a suspended person's new password is saved, and they read why they are not signed in | `password_reset.feature`, `resetWithoutAccess.test.tsx` |
+| 2A | roles of the active membership in each organization | `OnePersonOfTwoOrganizationsIsolationTest` |
+| 2A | absent, foreign and suspended answer the same bytes to a switch; a switch keeps the expiry, retires the old row, changes the cookie's id, clears the realtime cookie | `SwitchOrganizationFunctionalTest` |
+| 2A | a switch against a revocation, a suspension, a deactivation and another switch | `SwitchOrganizationRaceFunctionalTest`, two processes |
+| 2A | last opened, chooser, only active ones | `SwitchOrganizationFunctionalTest`, `ChooseSignInOrganizationTest`, `OrganizationsLastOpenedFunctionalTest` |
+| 2A | nothing lists memberships before the second factor | `LoginSecondStepFunctionalTest` |
+| 2A | a stale tab is refused, and reloads | `SwitchOrganizationFunctionalTest`, `FetchHttpClient.sessionTag.test.ts` |
+| 2A | a logo the browser holds is not shown in the other organization | `switch-organization-real-api.spec.ts`, in a browser |
+| 2A | administrator of A and B: demoted in A, B is untouched | `PersonOfTwoOrganizationsFunctionalTest` |
+| 2A | the refusal names no organization and is audited; the four acts against a membership granted meanwhile | `PersonOfTwoOrganizationsFunctionalTest`, `SwitchOrganizationRaceFunctionalTest` |
+| 2A | one person with two memberships does not end the alerts of the others; each organization hears | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
+| 2A | plans: person's memberships, latest session | `PeoplePlanFunctionalTest` |
+| 2B | an act on the account against an acceptance elsewhere | two processes, both orders |
+| 2B | list, trail, time | section 7, one each |
+| 2B | the link alone changes nothing on a known account; wrong password; wrong code; spent budget | to write |
+| 2B | A erases or withdraws while B's invitation is live, and B's is accepted | to write |
+| 2B | the address is gone after each of the four ends | to write |
+| 2B | the end of expired invitations; `iam:invitation:*` with `--organization` | to write |
+| 2B | plans of the register over pending invitations, by each sort | to write |
+| 2B | the `until mt-12` marks of the isolation registry are gone | `TenantIsolationPolicyGateTest` |
+
+## Two pull requests, as planned; the second became 2A and 2B
 
 1. **Roles and status on the membership**: first migration, sections 1, 2 and 5, the per-request read. Membership stays unique by person and invitations stay as
    they are, with their roles written on the membership they already create. The policy is there and always allows. `main` is correct with one organization.

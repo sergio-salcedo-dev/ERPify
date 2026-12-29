@@ -165,8 +165,8 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     }
 
     /**
-     * A client chooses its correlation id and may send a person's. Without the key such a row would name nobody, and
-     * the policy takes only one that names somebody of the erasure.
+     * The server mints that id, so such a row is one imported or written by hand. Without the key it would name nobody,
+     * and the policy takes only one that names somebody of the erasure.
      */
     #[Test]
     public function aCorrelationIdThatIsThePersonsBecomesThePseudonymInARowOfAnybody(): void

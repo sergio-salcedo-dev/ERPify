@@ -24,12 +24,12 @@ interface OrganizationSessions
     public function revokeActiveIn(string $organizationId, string $userId): int;
 
     /**
-     * The organizations the user has worked in, the one whose session was opened last first. A session that ended
-     * counts as long as its row is kept.
+     * The organizations of the user's sessions, the one opened last first. A session that ended counts as long as its
+     * row is kept. One whose organization was a guess they never confirmed does not.
      *
      * @throws SessionStoreUnavailable when the store is unreachable
      *
      * @return list<string>
      */
-    public function lastUsedBy(string $userId): array;
+    public function lastOpenedBy(string $userId): array;
 }

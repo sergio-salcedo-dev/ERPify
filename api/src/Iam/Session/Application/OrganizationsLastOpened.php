@@ -10,10 +10,11 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Published read use case for where a person has been working, the latest first. It is about the person themselves, who
+ * Published read use case for where a person opened a session, the latest first, of those they chose or
+ * that needed no choosing. It is about the person themselves, who
  * has just proven who they are, and says nothing of whether they may still work there.
  */
-final readonly class OrganizationsLastUsed
+final readonly class OrganizationsLastOpened
 {
     public function __construct(private OrganizationSessions $sessions)
     {
@@ -29,6 +30,6 @@ final readonly class OrganizationsLastUsed
     {
         Uuid::ensure($userId);
 
-        return $this->sessions->lastUsedBy($userId);
+        return $this->sessions->lastOpenedBy($userId);
     }
 }

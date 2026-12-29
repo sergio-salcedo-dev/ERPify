@@ -12,7 +12,7 @@ use Erpify\Shared\Event\Domain\DomainEvent;
  * ({@see EventStoreSubjectAnonymiser}); everything else is append. `append()` joins the
  * use-case write transaction so the aggregate row, this row and the outbox enqueue commit together.
  * `stream()` is the replay read path: everything after a sequence, narrowed to the event names a
- * projector subscribes to, ordered by the global `sequence`.
+ * projector subscribes to, ordered by the global `sequence`, as far as no event can appear later among them.
  */
 interface EventStore
 {

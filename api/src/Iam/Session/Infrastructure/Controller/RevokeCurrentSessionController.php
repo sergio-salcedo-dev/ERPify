@@ -8,6 +8,7 @@ use Erpify\Iam\Session\Application\CurrentSessionReference;
 use Erpify\Iam\Session\Application\RevokeSession;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Security\RealtimeCookieListener;
+use Erpify\Iam\Session\Infrastructure\Security\SessionCookieLeavesOnPurpose;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -48,6 +49,7 @@ final readonly class RevokeCurrentSessionController
             $this->revokeCurrentSession($currentSessionId);
         }
 
+        SessionCookieLeavesOnPurpose::declare($request);
         $request->getSession()->invalidate();
 
         return new Response(status: Response::HTTP_NO_CONTENT);

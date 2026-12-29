@@ -11,7 +11,8 @@ export interface SessionsRepository {
   /** Revoke every session except the current one. */
   revokeOthers(): Promise<void>;
   /**
-   * Revoke the current session (sign out this device); the server also drops the cookie.
+   * Revoke the current session (sign out this device); the server also drops the cookie. It resolves only once the
+   * server said that the cookie of this browser opens no session, and rejects when it did not say so.
    *
    * `budgetMs` is how long the caller is prepared to wait for the server to answer. It is a
    * number rather than a transport option so this port keeps speaking in intent: the adapter

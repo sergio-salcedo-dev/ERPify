@@ -41,6 +41,18 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
     }
 
     #[Override]
+    public function lockAndReadIfFree(string $name): ?int
+    {
+        // Without the insert of the other, which waits for whoever is creating the row.
+        $lastSequence = $this->connection->fetchOne(
+            'SELECT last_sequence FROM projection_checkpoint WHERE name = :name FOR UPDATE SKIP LOCKED',
+            ['name' => $name],
+        );
+
+        return \is_numeric($lastSequence) ? (int) $lastSequence : null;
+    }
+
+    #[Override]
     public function advance(string $name, int $sequence): void
     {
         $this->connection->executeStatement(

@@ -21,6 +21,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Security\Http\AccessMap;
 
 /**
  * @internal
@@ -74,7 +75,7 @@ final class StalePageGuardTest extends TestCase
         yield 'it writes and says nothing, of somebody of several' => ['POST', null, true];
     }
 
-    public function testSigningOutAndSigningInAreNeverRefused(): void
+    public function testSigningOutAndChangingOrganizationAreNeverRefused(): void
     {
         $this->expectNotToPerformAssertions();
 
@@ -140,6 +141,7 @@ final class StalePageGuardTest extends TestCase
 
     private function guard(Request $request, int $type = HttpKernelInterface::MAIN_REQUEST): void
     {
-        (new StalePageGuard())(new RequestEvent($this->createStub(HttpKernelInterface::class), $request, $type));
+        $event = new RequestEvent($this->createStub(HttpKernelInterface::class), $request, $type);
+        (new StalePageGuard(new AccessMap()))($event);
     }
 }

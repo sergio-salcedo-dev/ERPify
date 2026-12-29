@@ -61,7 +61,6 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
-        'Iam/Identity/Application/AdministeredOrganizations.php' => 'the memberships of the person the operator named',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
@@ -132,7 +131,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             'organizationOf',
             'organizationsThatInvited',
         ],
-        'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['lastUsedBy'],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['lastOpenedBy'],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
             'findActiveById',
             'lockActiveById',
@@ -159,8 +158,8 @@ final class TenantContextOwnershipGateTest extends TestCase
         'ImageRepository' => ['findOfNobody'],
         'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
         'MembershipRepository' => ['standingsOf', 'deleteAllForUser'],
-        'OrganizationSessions' => ['lastUsedBy'],
-        'OrganizationsLastUsed' => ['by'],
+        'OrganizationSessions' => ['lastOpenedBy'],
+        'OrganizationsLastOpened' => ['by'],
         'PersonMemberships' => ['of'],
         'SessionRepository' => [
             'findActiveById',
@@ -183,8 +182,6 @@ final class TenantContextOwnershipGateTest extends TestCase
      * body of a request is none of these until something compared it with the organization in context.
      */
     private const array CALLS_A_READ_BY_A_PROVEN_KEY = [
-        'Iam/Identity/Application/AdministeredOrganizations.php' => 'the person the operator named; asked for no '
-            . 'other caller',
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
         'Iam/Identity/Application/ChooseSignInOrganization.php' => 'whoever just signed in',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
@@ -207,7 +204,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Invitation/Infrastructure/Mail/CurrentTokenInvitationEmailSender.php' => 'the link this request minted',
         'Iam/Session/Application/EvictOtherSessions.php' => self::THE_CALLER,
         'Iam/Session/Application/MoveSessionToOrganization.php' => 'the session of the cookie',
-        'Iam/Session/Application/OrganizationsLastUsed.php' => 'its own callers, listed here',
+        'Iam/Session/Application/OrganizationsLastOpened.php' => 'its own callers, listed here',
         'Iam/Session/Application/PurgeUserSessions.php' => self::THE_ERASED,
         'Iam/Session/Application/RevokeAllSessions.php' => 'the person whose credential or status an act changed, once '
             . 'the act reached them',

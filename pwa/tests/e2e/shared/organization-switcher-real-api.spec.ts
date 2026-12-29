@@ -23,7 +23,7 @@ const BANKS = "/backoffice/banks";
 const SECOND = E2E_SECOND_ORGANIZATION_NAME;
 
 interface WhoAmI {
-  readonly memberships: readonly { readonly organizationName: string }[];
+  readonly memberships: readonly { readonly organizationName: string; readonly active: boolean }[];
   readonly chooseOrganization: boolean;
   readonly sessionTag: string;
 }
@@ -163,6 +163,12 @@ test("a choice that is owed is asked, and answered goes on to the page asked for
 }) => {
   const me = await signIn(page.context(), E2E_CHOOSER_USER_EMAIL, E2E_CHOOSER_USER_PASSWORD);
   test.skip(!me.chooseOrganization, "Already answered: the seed asks once in a run.");
+  const signInAgain = async (): Promise<WhoAmI> => {
+    await page.context().clearCookies();
+    return signIn(page.context(), E2E_CHOOSER_USER_EMAIL, E2E_CHOOSER_USER_PASSWORD);
+  };
+  // Signing in is no answer, so the question comes back until there is one.
+  expect((await signInAgain()).chooseOrganization).toBe(true);
 
   const asked: string[] = [];
   page.on("request", (sent) => {
@@ -187,4 +193,7 @@ test("a choice that is owed is asked, and answered goes on to the page asked for
   await expect(page.getByTestId(TOPBAR)).toContainText(SECOND);
   await page.reload();
   await expect(page.getByTestId(TOPBAR)).toContainText(SECOND);
+  const after = await signInAgain();
+  expect(after.chooseOrganization).toBe(false);
+  expect(after.memberships.find(({ active }) => active)?.organizationName).toBe(SECOND);
 });

@@ -247,7 +247,8 @@ Dos especies de consumidor, **separación dura**:
 ```
 ProjectionRunner.catchUp(projectionName):
   SELECT … FROM projection_checkpoint WHERE name = ? FOR UPDATE          -- serializa runs concurrentes
-  SELECT … FROM event_store WHERE sequence > checkpoint
+  límite = min(último sequence entregado, suelo más bajo de las transacciones abiertas que han anexado)
+  SELECT … FROM event_store WHERE sequence > checkpoint AND sequence <= límite
            AND event_name = ANY(subscribedTo) ORDER BY sequence LIMIT batch
   por cada fila:  deserialize → projector.project(event)
   UPDATE projection_checkpoint SET last_sequence = <última> WHERE name = ?
@@ -275,12 +276,70 @@ suscritos durante su única sentencia, y la política de lectura los muestra sea
 - Descartado: la conexión de barrido, que una petición no tiene y que no vería la transacción en curso; no proyectar dentro de
   una petición, que quita la reconciliación de D11; un checkpoint por organización, que rompe el orden global.
 
-**Defecto conocido y sin corregir: un commit tardío queda por debajo del checkpoint.** `sequence` se toma al insertar y se ve al
-hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
-checkpoint pasa a 11 y la 10 no se proyecta nunca: `bank_count` queda mal hasta un `event:projection:rebuild`. Reproducido, es
-anterior a las políticas y no depende de ellas; más organizaciones escribiendo a la vez lo hacen más probable. Lo corrige una
-historia propia de la misma épica (mt-19), que compara dos remedios: guardar en la fila el id de su transacción y detener la
-página en el `xmin` de la instantánea, o un advisory lock compartido al anexar. Incluye un catch-up programado.
+*Enmienda (2026-12-29, el commit tardío; decision by director under the owner's delegation).* `sequence` se toma al insertar y se
+ve al hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
+checkpoint pasaba a 11 y la 10 no se proyectaba nunca. En una muestra con las clases de la aplicación, diez escritores y un lector durante
+12 s: **9.572 eventos perdidos de 17.662 sin el remedio, ninguno de 4.214 con él.** Es una muestra; lo que sostiene el remedio son las
+condiciones de abajo.
+
+**El `INSERT` de `append()` toma, antes de numerar el evento, un advisory lock compartido cuya clave es el último `sequence`
+entregado (su suelo), y la transacción lo conserva hasta el final. `stream()` lee el último `sequence`, después el suelo más bajo de
+las demás sesiones en `pg_locks`, y en otra sentencia la página hasta el menor de los dos** (`DbalEventLogBound`). Un escritor cuyo
+suelo no aparece, o ha terminado y sus eventos ya se ven, o no ha insertado y tomará un número mayor. Los suelos no hacen esperar a
+nadie. Se apoya en:
+
+- **El último `sequence` sale de `pg_sequence_last_value()`, nunca de un `SELECT` sobre la secuencia.** Para registrarlo en el WAL,
+  `nextval_internal()` (`sequence.c`) escribe en la página un número hasta 32 por delante y luego repone el bueno, protegido por el
+  lock de la página. La función toma ese lock; un `SELECT last_value` lee la fila sin él. Medido con sesiones en bucle de `nextval`: 368
+  lecturas adelantadas de 8,5 millones, de hasta 32. La primera versión de este remedio leía así: con esa carga, 30 suelos malos en
+  14.116 eventos, y en la pasada adversarial un evento perdido en cada una de dos ejecuciones; con la función, 0 de 10.262. Ningún test
+  puede esperar esa carrera: `EventLogWriterGateTest` rechaza cualquier lectura de la secuencia en `api/src`. Tras un
+  `RESTART WITH n` la función no da número y el límite es 0 hasta el siguiente evento: no se lee nada y no se pasa nada.
+
+- **La transacción se ve antes de soltar sus locks.** En `CommitTransaction()` (`xact.c`), PostgreSQL la retira de las que están
+  en curso (`ProcArrayEndTransaction`) antes de `ResourceOwnerRelease(…, RESOURCE_RELEASE_LOCKS, …)`.
+- **READ COMMITTED**: la página necesita una instantánea posterior a la lectura de los suelos. `read()` rechaza otro aislamiento.
+- **El suelo antes que el número, en una sentencia.** El lock es una fuente más de la fila (`CROSS JOIN` de una subconsulta con
+  `OFFSET 0`), y PostgreSQL calcula el `IDENTITY` de una fila cuando ya tiene la de sus fuentes. Un test exige que el suelo sea el
+  número anterior al del evento, y `EventLogWriterGateTest`, que nada más inserte en el log desde `api/src`.
+- **El último `sequence` antes que los suelos, en una sentencia.** La búsqueda de suelos va en un `LATERAL` que se compara con ese
+  número, así que no puede empezar sin él. Un test lo lee en el plan.
+- **`CACHE 1` en la secuencia**, fijado por `EventLogBoundConditionsFunctionalTest`. `EventLogBoundFunctionalTest` tiene los demás
+  casos: secuencia reiniciada, savepoint deshecho, otros advisory locks y otras bases de datos del servidor. Una transacción preparada
+  no tiene proceso en `pg_locks` y su suelo cuenta; no hay test, porque el servidor las trae desactivadas.
+
+Coste: ninguna sentencia más al anexar (mediana de ocho rondas, de 1,01 a 1,25 ms) y una por página leída. La página no puede ir en esa
+misma sentencia: usaría una instantánea anterior a los suelos. Cada evento toma su suelo aunque su transacción ya tenga uno más
+bajo: recordarlo no ahorraría ninguna sentencia y fallaría al deshacer el savepoint del primero. Un rebuild tiene el mismo límite:
+lo que siga abierto queda pendiente.
+
+**Un lock por evento hasta el final de la transacción**, y otro por agregado con organización (el turno). La tabla de locks es de todo el
+servidor: con 128 por transacción y 100 conexiones, una sola transacción falla con `out of shared memory` cerca del evento 8.700 si
+cada uno es de un agregado distinto, y del 17.400 si solo toma suelos. El trabajo masivo confirma por lotes.
+
+**Lo retenido lo proyecta un catch-up cada minuto** (`CatchUpProjectionsMessage`, calendario `maintenance`): su entrega ya pasó y sin él
+esperaría al siguiente evento de cualquiera. Mientras tanto, una página abierta antes del tick enseña el número de bancos anterior
+hasta el siguiente evento o la siguiente lectura (aceptado: es raro y se corrige al volver a leer; decision by director under the
+owner's delegation). El tick no espera: una proyección que alguien tiene cogida (`SKIP LOCKED`) queda para el minuto siguiente.
+Esperarla pararía al único worker de los calendarios, y con él la alarma.
+
+**Una transacción que ha anexado y no termina detiene todas las proyecciones.** Si el evento va al worker, ninguna escritura espera. Si
+se proyecta dentro de la propia transacción (sesiones, roles, invitaciones), esta conserva además el checkpoint, y las demás que
+proyectan así esperan por ella, los inicios de sesión incluidos. Cada cinco minutos se registra un `error` si la más antigua lleva
+más de cinco, con su proceso. PostgreSQL enseña esa edad
+solo para las sesiones del mismo rol, así que una del propietario detiene las proyecciones sin aviso. No hay
+`idle_in_transaction_session_timeout`: cortaría también a quien trabaja fuera de la base con una transacción abierta.
+
+Descartado:
+- **Guardar el id de la transacción y parar en el `xmin` de la instantánea.** Pierde más: el id se asigna en la primera escritura y la
+  `sequence` después, así que la 11 puede ser de una transacción anterior a la de la 10 (19.103 perdidos de 24.652, en SQL). Ordenar
+  por (transacción, `sequence`) lo evita e invierte los eventos de un agregado: reproducido, `deleted` antes que `created`. Además, un
+  dump restaurado en otro servidor trae ids de otro contador.
+- **Un lock exclusivo al anexar**: con 20 ms de trabajo tras el evento y 32 clientes, 724 ms de mediana frente a 23.
+- **Esperar a que se llene el hueco**: un rollback deja uno para siempre, así que pide un plazo a ojo.
+
+**La imagen anterior no toma suelo**, y lo que anexe mientras convive con esta puede perderse todavía. Lo perdido, entonces o antes, vuelve
+con `event:projection:rebuild --all` cuando ya no quede ninguna; está en la guía de despliegue y no en una migración, que corre antes de que paren.
 
 ### D7 — `bank_count`: el proyector de referencia
 
@@ -530,8 +589,9 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
 `reachingRowsNaming([sujeto, seudónimo])`, que abre las filas que nombran a la persona en cualquier organización y en
 ninguna (D4). Fuera de un borrado la política de `UPDATE` lanza en vez de responder cero filas: la imagen anterior, que no
 nombra a nadie, daría a la persona por borrada con su id todavía en el log.
-La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` era el id de la persona —lo elige el
-cliente— se quedaba sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ahí la sentencia deja el
+La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` fuera el id de la persona
+se quedaría sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ningún camino la produce hoy, porque
+`CorrelationIdListener` acuña el id e ignora la cabecera; una fila importada o escrita a mano sí puede serlo. Ahí la sentencia deja el
 seudónimo en vez de quitarla; no es el id de ninguna petición y `DbalCorrelatedErasureEntries` no lo cuenta. Descartado:
 relajar la comprobación de la política, porque la fila nueva también pasa por la de lectura, que tendría que mostrar todos los
 eventos a cualquier sentencia de un borrado.

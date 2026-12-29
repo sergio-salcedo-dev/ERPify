@@ -43,12 +43,14 @@ export function ChooseOrganization() {
 function Question() {
   const t = useTranslations("auth.chooseOrganization");
   const switching = useTranslations("shell.organization");
+  const signingOut = useTranslations("shell.signOut");
   const router = useRouter();
   const destination = backOfficePath(useSearchParams().get("next"));
   const { session, logout } = useSession();
   const { phase, target, problem, switchTo, load, dismissProblem } =
     useOrganizationSwitch(destination);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isUnconfirmed, setIsUnconfirmed] = useState(false);
   const owed = session !== null && owesOrganizationChoice(session.user);
 
   // Stable, so React calls it once per heading: it takes the focus when it appears, and never again.
@@ -81,8 +83,16 @@ function Question() {
   const signOut = async (): Promise<void> => {
     if (isLeaving) return;
     setIsLeaving(true);
+    setIsUnconfirmed(false);
     const departure = beginSignOutDeparture();
-    await logout(SIGN_OUT_BUDGET_MS);
+    try {
+      await logout(SIGN_OUT_BUDGET_MS);
+    } catch {
+      departure.stay();
+      setIsLeaving(false);
+      setIsUnconfirmed(true);
+      return;
+    }
     departure.leave(Routes.HOME, () => setIsLeaving(false));
   };
 
@@ -124,6 +134,15 @@ function Question() {
       >
         {t("signOut")}
       </Button>
+      {isUnconfirmed ? (
+        <p
+          role="alert"
+          className="text-destructive text-sm"
+          data-testid="choose-organization__sign-out-unconfirmed"
+        >
+          {signingOut("unconfirmed")}
+        </p>
+      ) : null}
     </div>
   );
 }

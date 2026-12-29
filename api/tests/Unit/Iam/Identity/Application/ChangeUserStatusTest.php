@@ -421,7 +421,6 @@ final class ChangeUserStatusTest extends TestCase
                 $this->directory,
                 new FixedActorContextFactory($actor ?? ActorContext::system()),
             ),
-            AdministrationHolds::by($actor ?? ActorContext::system(), $this->directory, $this->memberships),
         );
     }
 

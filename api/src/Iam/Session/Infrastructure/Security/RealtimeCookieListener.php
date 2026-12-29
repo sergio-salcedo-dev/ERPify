@@ -7,6 +7,7 @@ namespace Erpify\Iam\Session\Infrastructure\Security;
 use Erpify\Iam\Session\Domain\Exception\SessionEvictedBeforeRevocation;
 use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\Security\Http\Event\TokenDeauthenticatedEvent;
@@ -14,9 +15,12 @@ use Symfony\Component\Security\Http\Event\TokenDeauthenticatedEvent;
 /**
  * Takes the realtime cookie away from a browser whose session ended, in the response to the request that ended it.
  *
- * What ends a session gives the browser another one: signing in, signing out, a sign-in withheld and every refusal of
- * {@see SessionAdmissionGate}. Two endings leave the native session in place and are listened to by name: the firewall
- * dropping an identity that changed or is gone, and a registry session evicted by another request.
+ * A request that set out to change the session does ({@see SessionCookieLeavesOnPurpose}), and so does a refusal of one
+ * that had ended. An answer that merely arrives late, to a request the session was replaced under, does not: the
+ * browser may hold the cookie of the new one by then. Such a refusal cannot be told from any other, and costs the page
+ * one more request: it asks for the cookie again when the hub refuses it. Two endings leave the native session in place
+ * and are listened to by name: the firewall dropping an identity that changed or is gone, and a registry session
+ * evicted by another request.
  */
 final readonly class RealtimeCookieListener
 {
@@ -39,11 +43,18 @@ final readonly class RealtimeCookieListener
             return;
         }
 
-        $session = $request->getSession();
-
-        if ($session->isStarted() && $request->cookies->get($session->getName()) !== $session->getId()) {
+        if (SessionCookieLeavesOnPurpose::isDeclared($request) || $this->isARefusalOfAnEndedSession($event)) {
             $this->subscription->end($request);
         }
+    }
+
+    private function isARefusalOfAnEndedSession(ResponseEvent $event): bool
+    {
+        $session = $event->getRequest()->getSession();
+
+        return Response::HTTP_UNAUTHORIZED === $event->getResponse()->getStatusCode()
+            && $session->isStarted()
+            && $event->getRequest()->cookies->get($session->getName()) !== $session->getId();
     }
 
     #[AsEventListener]

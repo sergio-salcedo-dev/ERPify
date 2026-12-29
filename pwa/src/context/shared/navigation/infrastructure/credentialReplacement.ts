@@ -45,10 +45,13 @@ export function rememberCredentialReplacement(mark: number | null): void {
 }
 
 /**
- * Called by the flows that replace the session under every tab: change password, complete a reset, enable a second
- * factor, and go on in another organization. Each ends the session in use and mints a new one onto the requesting tab.
- * The cookie is shared, so every other tab keeps working with the new one — except for requests that were already in
- * flight with the old one, whose 401 is not "the session ended".
+ * Called by the flows that put another session cookie in this browser while its tabs are open: a password change, a
+ * completed reset, a second factor enabled, another organization. The cookie is shared, so a request another tab had in flight with the old one
+ * is answered 401, and that is not "the session ended": the marker is what tells the tab.
+ *
+ * What another tab sends afterwards leaves with the new cookie and the tag of the session it was drawn for. A write, and
+ * any request that carries a tag, is then refused as stale with a 409, which loads that tab again, or holds it while it
+ * has something unsaved. It happens to somebody of one organization too.
  *
  * Only an instant is written: nothing about who, or why, and nothing a reader could use. Storage
  * that is unavailable (private mode, blocked) degrades to the login screen for a stale tab.

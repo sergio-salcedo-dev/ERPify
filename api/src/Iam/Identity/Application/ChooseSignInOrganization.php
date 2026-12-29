@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
-use Erpify\Iam\Session\Application\OrganizationsLastUsed;
+use Erpify\Iam\Session\Application\OrganizationsLastOpened;
 use Erpify\Organization\Membership\Application\HeldMembership;
 use Erpify\Organization\Membership\Application\PersonMemberships;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
@@ -12,15 +12,16 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 /**
  * Which of their organizations somebody who has just proven who they are starts to work in.
  *
- * The one the browser was already working in, when the sign-in only renews that session; else the one they used last;
- * else their oldest, and then it is a guess and they are asked. Only where they may work now counts. Somebody suspended
- * everywhere is given one of them all the same, and it is the opening of the session that refuses them.
+ * The one the browser was already working in, when the sign-in only renews that session; else the one they opened last;
+ * else their oldest, and then it is a guess and they are asked, at every sign-in until they answer. Only where they may
+ * work now counts. Somebody suspended everywhere is given one of them all the same, and it is the opening of the
+ * session that refuses them.
  *
  * Ask it once every step of the sign-in has been passed, never before: where somebody works is told to nobody else.
  */
 final readonly class ChooseSignInOrganization
 {
-    public function __construct(private PersonMemberships $memberships, private OrganizationsLastUsed $lastUsed)
+    public function __construct(private PersonMemberships $memberships, private OrganizationsLastOpened $lastOpened)
     {
     }
 
@@ -45,7 +46,7 @@ final readonly class ChooseSignInOrganization
         $preferred = null === $current ? [] : [$current];
 
         if ([] === $this->among($open, $preferred)) {
-            $preferred = $this->lastUsed->by($userId);
+            $preferred = $this->lastOpened->by($userId);
         }
 
         $known = $this->among($open, $preferred);

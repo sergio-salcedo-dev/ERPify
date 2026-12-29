@@ -92,6 +92,30 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     expect(currentSessionTag()).toBe("fedcba9876543210");
   });
 
+  // The page of a link holds its token and nothing else does, so a reload would leave "invalid link" behind. It was
+  // opened while somebody else was signed in, and what it is answered opens a session of its own.
+  it.each(["/accept", "/reset-password", "/recovery/redeem", "/login"])(
+    "keeps the page that asked for %s, and goes on as whoever it signed in",
+    async (path) => {
+      const { client, rememberSessionTag } = await fresh();
+      rememberSessionTag("0123456789abcdef");
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, { status: 204, headers: { "X-Session-Tag": "fedcba9876543210" } }),
+      );
+      // The server refuses a request that carries another tag than the one it announced last.
+      fetchMock.mockImplementation(async (_input, init) =>
+        new Headers(init?.headers).get("X-Session-Tag") === "fedcba9876543210"
+          ? Response.json({ data: {} })
+          : Response.json(STALE, { status: 409 }),
+      );
+
+      await client.post(`/api/v1/backoffice${path}`, {});
+      await expect(client.get("/api/v1/me")).resolves.toEqual({ data: {} });
+
+      expect(replace).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["get", "delete", "download"] as const)(
     "loads the page again, once, when a %s is refused as stale",
     async (verb) => {

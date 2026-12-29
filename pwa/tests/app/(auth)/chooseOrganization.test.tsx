@@ -29,7 +29,10 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 
 import { ChooseOrganization } from "@/app/(auth)/_components/ChooseOrganization";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
-import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import {
+  currentDeparture,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
 import { renderWithIntl } from "../../_intl";
 import { memberOf, sessionIn } from "../_organizations";
 
@@ -121,6 +124,21 @@ describe("ChooseOrganization", () => {
 
     expect(logout).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(hardNavigate).toHaveBeenCalledWith("/", expect.any(Function)));
+  });
+
+  it("stays and says that somebody may still be signed in when nobody confirmed the sign-out", async () => {
+    logout.mockRejectedValueOnce(new Error("offline"));
+    renderWithIntl(<ChooseOrganization />);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("you may still be signed in");
+    expect(hardNavigate).not.toHaveBeenCalled();
+    expect(currentDeparture()).toBeNull();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Sign out" })));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(hardNavigate).toHaveBeenCalledWith("/", expect.any(Function));
   });
 
   it.each([

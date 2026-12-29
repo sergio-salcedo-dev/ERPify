@@ -1675,8 +1675,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       session; a session that really ended answers the page's own `/me` with a 401 and reaches the login screen
       by the ordinary route. The server-side alternative, `revoke-others`, would have needed three new
       cross-context seams to know which session is the caller's own, and bought nothing this does not.
-      **Not covered, and why that is acceptable:** (1) the reload discards the stale tab's in-memory state, so
-      an unsaved form there is lost — the same loss the login bounce caused; (2) the in-flight request that
+      **Not covered, and why that is acceptable:** (1) a stale tab in the back office with
+      something unsaved is not reloaded: it keeps showing it, under a notice that nothing can be saved from
+      there, until the person loads it again, and anything typed is then lost; (2) the in-flight request that
       raised the 401 still fails, and its error may paint for the instant before the reload (the
       `credential-replaced` reason deliberately raises no curtain, so the message is not "session expired");
       (3) with storage blocked the marker cannot be written, and the previous behaviour — a login screen —
@@ -3826,7 +3827,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The refusal of an act on somebody's whole account tells one bit.** An
       administrator who tries to deactivate, unlock, reset or erase them is answered 409 `account-not-manageable`: the
       person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Each refusal is a
-      row of the trail that says who asked and not about whom. An unlock tells it only of an account that is locked.
+      row of the trail that says who asked and not about whom. An unlock tells it only of an account that is locked,
+      and **an administrator can lock any member on purpose**: ten wrong passwords at the public sign-in, which anybody who
+      knows the address can send, and then the unlock answers the bit. It also leaves the person out of every organization
+      for the 15 minutes of the lock, and mails them.
       **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
       cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
       organization ends their sessions in that one and no other; their password change, or the operator, ends all.
@@ -3839,6 +3843,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds an
       address. Stated for the invitation that carries one, which is still to come; no organization can read another's, so the
       administrator cannot be told of it either.
+      **A browser without Web Locks can keep a session after a sign-out in another tab.** A sign-out waits for a change of
+      session of its own page, and with Web Locks for one of any tab. Without them, a password change another tab has in
+      flight can leave its new cookie after the sign-out was confirmed.
+      **A sign-out that is not confirmed leaves the session alive**, and the page says so and stays. With no network the
+      cookie cannot be deleted either, because no script can read it.
       **A suspended person costs a sign-in one read more than an unknown address does**, and so does everybody whose account
       is in service: their memberships are read before the password is. The floor of one password hashing hides the rest;
       this is the difference of store work every uniform 401 here already carries.

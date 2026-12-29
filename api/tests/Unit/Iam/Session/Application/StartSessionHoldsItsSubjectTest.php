@@ -49,6 +49,7 @@ final class StartSessionHoldsItsSubjectTest extends TestCase
             SessionMother::DEFAULT_ORG_ID,
             SessionMother::DEFAULT_DEVICE,
             null,
+            false,
         );
 
         $this->assertSame(
@@ -84,6 +85,7 @@ final class StartSessionHoldsItsSubjectTest extends TestCase
                 SessionMother::DEFAULT_ORG_ID,
                 SessionMother::DEFAULT_DEVICE,
                 null,
+                false,
             );
             $this->fail('a login for an identity that no longer admits one must fail closed');
         } catch (SessionSubjectNotAdmissible $sessionSubjectNotAdmissible) {

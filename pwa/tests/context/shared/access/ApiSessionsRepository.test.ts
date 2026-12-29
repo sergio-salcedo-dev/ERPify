@@ -1,8 +1,8 @@
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { isReplacementUnconfirmed } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { SessionSummary } from "@/context/shared/access/domain/SessionSummary";
 
@@ -117,6 +117,24 @@ describe("ApiSessionsRepository", () => {
       expect(localStorage.getItem(ANNOUNCEMENT)).toBeNull();
     });
 
+    it("announces nothing while another change of session is under way", async () => {
+      let answer!: () => void;
+      const post = vi
+        .fn()
+        .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
+        .mockResolvedValue(undefined);
+      const repository = answering(post);
+
+      const signedOut = repository.revokeCurrent();
+      const switched = repository.switchOrganization(elsewhere);
+      await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(localStorage.getItem(ANNOUNCEMENT)).toBeNull();
+
+      answer();
+      await Promise.all([signedOut, switched]);
+      expect(localStorage.getItem(MARK)).not.toBeNull();
+    });
+
     it.each([400, 401, 404, 409])("takes the news back when refused with %d", async (status) => {
       const refusal = failure(status);
 
@@ -139,6 +157,44 @@ describe("ApiSessionsRepository", () => {
 
       expect(localStorage.getItem(MARK)).not.toBeNull();
       expect(isReplacementUnconfirmed()).toBe(true);
+    });
+  });
+
+  describe("when the cookie the sign-out left with opens nothing any more", () => {
+    const refused = (status: number): HttpError =>
+      new HttpError({ type: "x", title: "x", status, instance: "i", "correlation-id": "c" });
+
+    it("asks once more, with the cookie the browser holds by then", async () => {
+      const post = vi.fn().mockRejectedValueOnce(refused(401)).mockResolvedValue(undefined);
+
+      await new ApiSessionsRepository(httpClient({ post })).revokeCurrent(1_500);
+
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    });
+
+    it("is signed out when that one opens nothing either", async () => {
+      const post = vi.fn().mockRejectedValue(refused(401));
+
+      await new ApiSessionsRepository(httpClient({ post })).revokeCurrent();
+
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([0, 403, 503])("does not call a %i signed out", async (status) => {
+      const first = vi.fn().mockRejectedValue(refused(status));
+      await expect(
+        new ApiSessionsRepository(httpClient({ post: first })).revokeCurrent(),
+      ).rejects.toBeInstanceOf(HttpError);
+      expect(first).toHaveBeenCalledTimes(1);
+
+      const second = vi
+        .fn()
+        .mockRejectedValueOnce(refused(401))
+        .mockRejectedValueOnce(refused(status));
+      await expect(
+        new ApiSessionsRepository(httpClient({ post: second })).revokeCurrent(),
+      ).rejects.toBeInstanceOf(HttpError);
     });
   });
 });

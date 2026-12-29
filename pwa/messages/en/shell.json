@@ -30,7 +30,8 @@
   },
   "signOut": {
     "leaving": "Signing out…",
-    "unfinished": "Sign-out didn't finish. Please try again."
+    "unfinished": "Sign-out didn't finish. Please try again.",
+    "unconfirmed": "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it."
   },
   "recovery": {
     "label": "Account recovery",

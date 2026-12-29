@@ -13,6 +13,9 @@ use Override;
  *
  * The new index leads with the person, so it also serves the reads that ask for every membership of one.
  *
+ * A session says whether the person has still to choose where to work. The default is what an image that never asks
+ * writes, and it asks nobody.
+ *
  * `down()` refuses while somebody has several memberships: the previous version works for one organization and would
  * have to pick which of them a person loses. It asks as a role no policy filters, since any other would find nobody.
  */
@@ -21,7 +24,7 @@ final class Version20261229130000 extends AbstractMigration
     #[Override]
     public function getDescription(): string
     {
-        return 'Allow a person one membership in each organization.';
+        return 'Allow a person one membership in each organization, and record the choice a session owes.';
     }
 
     #[Override]
@@ -31,6 +34,7 @@ final class Version20261229130000 extends AbstractMigration
         $this->addSql(
             'CREATE UNIQUE INDEX uniq_membership_user_id_organization_id ON membership (user_id, organization_id)',
         );
+        $this->addSql('ALTER TABLE iam_session ADD choice_owed BOOLEAN DEFAULT false NOT NULL');
     }
 
     #[Override]
@@ -56,6 +60,7 @@ final class Version20261229130000 extends AbstractMigration
             ),
         );
 
+        $this->addSql('ALTER TABLE iam_session DROP choice_owed');
         $this->addSql('DROP INDEX uniq_membership_user_id_organization_id');
         $this->addSql('CREATE UNIQUE INDEX uniq_86ffd285a76ed395 ON membership (user_id)');
     }

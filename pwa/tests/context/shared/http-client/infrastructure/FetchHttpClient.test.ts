@@ -776,7 +776,7 @@ describe("FetchHttpClient", () => {
         expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
-      it("bounces a 401 that arrives after the replacement window, even while the reload is held", async () => {
+      it("bounces a 401 that arrives after the replacement window once the surface lets go of the page", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
           localStorage.setItem(MARKER_KEY, String(Date.now()));
@@ -784,15 +784,19 @@ describe("FetchHttpClient", () => {
           const client = await freshClient();
           const { holdCredentialReplacementReload } =
             await import("@/context/shared/navigation/infrastructure/credentialReplacement");
-          holdCredentialReplacementReload();
+          const release = holdCredentialReplacementReload();
 
           await client.get("/api/v1/backoffice/banks").catch(() => undefined);
           expect(replace).not.toHaveBeenCalled();
 
           // No request sent under the old cookie can still be in flight: this 401 is the session
-          // itself being gone, and holding it back would leave a revoked session looking signed in.
+          // itself being gone. The page shows nothing the user had not been given, and the server
+          // refuses whatever else it asks for, so what is shown once is not taken away.
           await vi.advanceTimersByTimeAsync(30_001);
           await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+          expect(replace).not.toHaveBeenCalled();
+
+          release();
 
           expect(replace).toHaveBeenCalledTimes(1);
           expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
@@ -800,6 +804,21 @@ describe("FetchHttpClient", () => {
           vi.useRealTimers();
         }
       });
+    });
+
+    it("leaves the codes it showed once to somebody who has no session any more", async () => {
+      respond401();
+      const client = await freshClient();
+      const { holdCredentialReplacementReload } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      const release = holdCredentialReplacementReload();
+
+      await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+      expect(replace).not.toHaveBeenCalled();
+
+      release();
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
     });
 
     // Three callers reach the one navigation sink: the expiry bounce and the credential-replaced

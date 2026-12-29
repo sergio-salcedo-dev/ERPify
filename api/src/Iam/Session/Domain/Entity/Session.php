@@ -29,6 +29,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * Deliberately NOT an `AuditedEntity`: `ip`/`device` are short-lived operational PII that must never enter the
  * five-year audit trail — the session's observability comes from its domain events, not the audit table.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") what may happen to a session, and one read for each thing it records
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'iam_session')]
@@ -45,6 +47,10 @@ final class Session extends AggregateRoot
 
     #[ORM\Column(name: 'revoked_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $revokedAt = null;
+
+    /** Whether the sign-in that opened it had to guess the organization, and the person has not said yet. */
+    #[ORM\Column(name: 'choice_owed', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $choiceOwed = false;
 
     private function __construct(
         string $id,
@@ -108,7 +114,7 @@ final class Session extends AggregateRoot
 
     /**
      * Retires this session and answers the one that takes its place in another organization, on the same device and
-     * ending at the same instant.
+     * ending at the same instant. Going there answers where they want to work.
      *
      * @throws InvalidSessionTransition when this session is not `ACTIVE`
      */
@@ -117,6 +123,34 @@ final class Session extends AggregateRoot
         $this->revoke();
 
         return self::start($id, $this->userId, $organizationId, $this->device, $this->ip, $this->expiresAt);
+    }
+
+    /** Opened where the person was not asked. Until they say, it is no sign of where they work. */
+    public function oweChoice(): void
+    {
+        $this->choiceOwed = true;
+    }
+
+    /**
+     * The person wants to work where this session is.
+     *
+     * @return bool whether that was still to be said
+     */
+    public function settleChoice(): bool
+    {
+        if (!$this->choiceOwed) {
+            return false;
+        }
+
+        $this->choiceOwed = false;
+        $this->updatedAt = SystemClock::now();
+
+        return true;
+    }
+
+    public function isChoiceOwed(): bool
+    {
+        return $this->choiceOwed;
     }
 
     /**

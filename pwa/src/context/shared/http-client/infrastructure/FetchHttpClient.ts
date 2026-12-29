@@ -178,6 +178,9 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // replacement is recent enough for this 401 to be the same stale cookie. Bouncing it would put a
   // login screen saying the session expired over the content the hold protects.
   if (credentialReplacementReloadIsOwed()) return;
+  // What a surface shows once is lost with the document here too, so the bounce waits for it to be acknowledged. Whoever
+  // was left without access by the very change that issued it has no other session to load.
+  if (deferCredentialReplacementReload(() => redirectToLoginOnSessionExpiry(input))) return;
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.

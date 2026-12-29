@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Infrastructure\Http;
 
 use Erpify\Iam\Identity\Application\Resource\ActiveSessionView;
 use Erpify\Iam\Identity\Application\Resource\MembershipResource;
-use Erpify\Iam\Identity\Infrastructure\Security\OrganizationChoice;
 use Erpify\Iam\Session\Domain\SessionTag;
 use Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider;
 use Erpify\Organization\Membership\Application\HeldMembership;
@@ -42,7 +41,7 @@ final readonly class ActiveSessionViewFactory
                 ),
                 $active,
             ),
-            chooseOrganization: \count($active) > 1 && OrganizationChoice::isOwed($request),
+            chooseOrganization: \count($active) > 1 && $current->session->isChoiceOwed(),
             sessionTag: SessionTag::of($current->id),
         );
     }

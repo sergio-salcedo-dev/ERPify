@@ -6,7 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SignInOrganization;
-use Erpify\Iam\Session\Application\OrganizationsLastUsed;
+use Erpify\Iam\Session\Application\OrganizationsLastOpened;
 use Erpify\Organization\Membership\Application\HeldMembership;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -36,13 +36,13 @@ final class ChooseSignInOrganizationTest extends TestCase
     public function testWhereASignInOpens(
         array $held,
         ?string $renewing,
-        ?string $lastUsed,
+        ?string $lastOpened,
         ?SignInOrganization $expected,
     ): void {
-        $sessions = new InMemorySessionRepository(...null === $lastUsed ? [] : [
-            SessionMother::active(userId: UserMother::DEFAULT_ID, organizationId: $lastUsed),
+        $sessions = new InMemorySessionRepository(...null === $lastOpened ? [] : [
+            SessionMother::active(userId: UserMother::DEFAULT_ID, organizationId: $lastOpened),
         ]);
-        $choose = new ChooseSignInOrganization(new HeldMemberships(...$held), new OrganizationsLastUsed($sessions));
+        $choose = new ChooseSignInOrganization(new HeldMemberships(...$held), new OrganizationsLastOpened($sessions));
 
         $chosen = $choose->choose(UserMother::DEFAULT_ID, $renewing);
 

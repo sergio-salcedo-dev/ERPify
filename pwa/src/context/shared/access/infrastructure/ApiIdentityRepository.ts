@@ -23,6 +23,7 @@ import {
   type CredentialReplacedBody,
 } from "@/context/shared/access/infrastructure/sessionNotOpened";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
+import { oneSessionChangeAtATime } from "./sessionChange";
 
 type MeResponse = Tolerant<
   ApiResponseBody<"iam_me", 200>["data"],
@@ -158,9 +159,11 @@ export class ApiIdentityRepository implements IdentityRepository {
       ...passwordProofBody(command),
       newPassword: command.newPassword,
     };
-    const answer = await this.httpClient.post<typeof body, CredentialReplacedBody>(
-      API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
-      body,
+    const answer = await oneSessionChangeAtATime(() =>
+      this.httpClient.post<typeof body, CredentialReplacedBody>(
+        API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
+        body,
+      ),
     );
     if (leftWithoutAccess(answer)) return PasswordChange.ACCESS_SUSPENDED;
     markCredentialReplaced();

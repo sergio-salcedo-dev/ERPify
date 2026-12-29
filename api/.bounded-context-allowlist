@@ -321,9 +321,11 @@ src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Iam\
 src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Organization\Membership\Application\HeldMembership
 src/Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php => Erpify\Organization\Membership\Application\PersonMemberships
 src/Iam/Identity/Infrastructure/Controller/SwitchOrganizationController.php => Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider
+src/Iam/Identity/Infrastructure/Controller/SwitchOrganizationController.php => Erpify\Iam\Session\Infrastructure\Security\SessionCookieLeavesOnPurpose
 src/Iam/Identity/Infrastructure/Security/SessionTagHeader.php => Erpify\Iam\Session\Domain\SessionId
 src/Iam/Identity/Infrastructure/Security/SessionTagHeader.php => Erpify\Iam\Session\Domain\SessionTag
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
+src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\Entity\Session
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\Entity\Session
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\Exception\ActiveMembershipChanged
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\SessionId
@@ -332,13 +334,11 @@ src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Sessio
 
 # Where a sign-in starts. Which organizations a person belongs to is the membership's, and where they worked last is the
 # session's; choosing among them is part of admitting the identity, so ChooseSignInOrganization asks both.
-src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Iam\Session\Application\OrganizationsLastUsed
+src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Iam\Session\Application\OrganizationsLastOpened
 src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Organization\Membership\Application\HeldMembership
 src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Organization\Membership\Application\PersonMemberships
 
 # An account act of the operator reaches every organization the person administers, so each is asked for by the published
 # standing of the person there.
-src/Iam/Identity/Application/AdministeredOrganizations.php => Erpify\Organization\Membership\Application\FindMembershipStanding
-src/Iam/Identity/Application/AdministeredOrganizations.php => Erpify\Organization\Membership\Domain\MembershipStanding
 src/Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php => Erpify\Organization\Membership\Application\FindMembershipStanding
 src/Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php => Erpify\Organization\Membership\Domain\MembershipStanding

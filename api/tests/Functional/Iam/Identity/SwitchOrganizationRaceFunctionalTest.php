@@ -108,6 +108,14 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
             static fn (self $test, string $userId) => $test->service(ChangeUserStatus::class)->suspend($userId),
             [self::FIRST],
         ];
+        yield 'behind the end of the account' => [
+            static fn (self $test, string $userId) => $test->service(ChangeUserStatus::class)->deactivate($userId),
+            [],
+        ];
+        yield 'behind the other switch of a double click' => [
+            static fn (self $test, string $userId) => $test->openSessionInTheSecond($userId),
+            [self::SECOND],
+        ];
         yield 'behind the end of their sessions' => [
             static fn (self $test, string $userId) => $test->service(RevokeAllSessions::class)->revoke($userId),
             [],
@@ -134,6 +142,7 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
     {
         yield 'a suspension there' => ['suspend', self::SECOND];
         yield 'the operator closing the account' => ['deactivate', self::SECOND];
+        yield 'the end of their sessions' => ['end-sessions', self::FIRST];
     }
 
     /**
@@ -178,7 +187,7 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
         $subject = Uuid::generate();
         $this->connection->executeStatement(
             'INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) '
-            . "VALUES (CAST(:id AS uuid), :email, NULL, 'ACTIVE', 0, NOW(), NOW())",
+            . "VALUES (CAST(:id AS uuid), :email, NULL, 'ACTIVE', 1, NOW(), NOW())",
             ['id' => $subject, 'email' => $subject . '@erpify.test'],
         );
         $this->seatMember($subject, self::FIRST, [Role::VIEWER->value]);
@@ -199,8 +208,11 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
 
         $this->assertSame('account-not-manageable', $this->outcomeOf($rival));
         $this->assertSame(
-            ['ACTIVE'],
-            $this->column('SELECT status FROM identity_user WHERE id = CAST(? AS uuid)', [$subject]),
+            ['ACTIVE 1'],
+            $this->column(
+                "SELECT concat_ws(' ', status, failed_attempts) FROM identity_user WHERE id = CAST(? AS uuid)",
+                [$subject],
+            ),
         );
     }
 
@@ -209,6 +221,8 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
     {
         yield 'deactivate' => ['deactivate'];
         yield 'erase' => ['erase'];
+        yield 'unlock' => ['unlock'];
+        yield 'reset the second factor' => ['reset-second-factor'];
     }
 
     /**

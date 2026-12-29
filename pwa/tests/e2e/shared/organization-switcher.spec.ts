@@ -313,8 +313,10 @@ test.describe("The other tabs", () => {
     const release = api.holdSwitches();
     await choose(page, "Sur");
     await choose(other, "Este");
-    await expect.poll(() => api.switches).toBe(2);
+    // One session change at a time in a browser: the second is asked for once the first is answered.
+    await expect.poll(() => api.switches).toBe(1);
     release();
+    await expect.poll(() => api.switches).toBe(2);
 
     for (const tab of [page, other]) {
       await expect.poll(() => tab.getByTestId(TOPBAR).textContent()).toContain(api.activeName);
@@ -324,7 +326,7 @@ test.describe("The other tabs", () => {
         await expect(bankOf(tab, api.activeName)).toBeVisible({ timeout: 3_000 });
       }).toPass();
     }
-    expect(["Sur", "Este"]).toContain(api.activeName);
+    expect(api.activeName).toBe("Este");
   });
 });
 
@@ -340,6 +342,17 @@ test.describe("A choice that is owed", () => {
     await expect(error).toBeFocused();
     expect(await error.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
     await expect(error).toBeInViewport({ ratio: 1 });
+  });
+
+  test("does not say signed out when nobody confirmed it", async ({ page, context }) => {
+    await serve(context, ["Norte", "Sur"], { owesChoice: true });
+    await page.goto("/backoffice");
+    await page.route("**/sessions/revoke-current", (route) => route.abort("internetdisconnected"));
+
+    await page.getByTestId("choose-organization__sign-out").click();
+
+    await expect(page.getByTestId("choose-organization__sign-out-unconfirmed")).toBeVisible();
+    await expect(page).toHaveURL(/\/choose-organization/);
   });
 
   test("is settled by the organization the session is already in", async ({ page, context }) => {

@@ -229,6 +229,8 @@ const LEAVING_MESSAGE = "Signing out…";
  * resolve to the same string is the point, and a rename back to one constant would hide it.
  */
 const UNFINISHED_MESSAGE = "Sign-out didn't finish. Please try again.";
+const UNCONFIRMED_MESSAGE =
+  "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it.";
 const REFUSED_MESSAGE = UNFINISHED_MESSAGE;
 const STALLED_MESSAGE = UNFINISHED_MESSAGE;
 const SUPERSEDED_MESSAGE = UNFINISHED_MESSAGE;
@@ -760,15 +762,53 @@ describe("BackOfficeLayoutClient", () => {
     expect(logout).toHaveBeenCalledWith(SIGN_OUT_BUDGET_MS);
   });
 
-  it("recovers the menu when the navigation is refused", async () => {
-    // The revoke is held open so the BUDGET wins the race. That ordering is not a convenience:
-    // it is the only one in which a recovery exists to be seen. When logout() settles first it
-    // clears the session, RequireAuth returns null, and menu, entry and status region are gone
-    // before the navigation is even attempted — so a case whose logout resolves immediately
-    // *without* clearing the session proves the recovery works in a world the app never enters.
+  it("stays and says so when nobody confirmed that the session is over", async () => {
+    logout.mockRejectedValueOnce(new Error("the server did not answer"));
+    renderLayout();
+    await openAccountMenu();
+
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+    // The public landing reads as "signed out": over a live session, the next person at this
+    // computer would have it.
+    const status = screen.getByTestId("bo-layout__leaving-status");
+    await waitFor(() => expect(status).toHaveTextContent(UNCONFIRMED_MESSAGE));
+    expect(status).toHaveAttribute("aria-live", "assertive");
+    expect(status).not.toHaveClass("sr-only");
+    expect(toastError).toHaveBeenCalledWith(UNCONFIRMED_MESSAGE);
+    expect(replace).not.toHaveBeenCalled();
+    // A departure still claimed would swallow every later 401 of this page.
+    expect(currentDeparture()).toBeNull();
+
+    await openAccountMenu();
+    fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(Routes.HOME));
+  });
+
+  it("says that nobody confirmed it once its budget is spent, instead of leaving", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       logout.mockImplementationOnce(() => new Promise<void>(() => {}));
+      renderLayout();
+      await openAccountMenu();
+      fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+      await act(() => vi.advanceTimersByTimeAsync(SIGN_OUT_BUDGET_MS));
+
+      const status = screen.getByTestId("bo-layout__leaving-status");
+      await waitFor(() => expect(status).toHaveTextContent(UNCONFIRMED_MESSAGE));
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("recovers the menu when the navigation is refused", async () => {
+    // The mocked logout() leaves the session in place, so the region can be read. In the app it
+    // clears the session and the region usually goes with it: the toast is the channel that is left,
+    // and the case of its own below holds that.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
       replace.mockImplementationOnce(() => {
         throw new Error("navigation refused");
       });
@@ -809,7 +849,6 @@ describe("BackOfficeLayoutClient", () => {
     // for the life of the document — every menu-driven navigation dropped from then on.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
@@ -843,7 +882,6 @@ describe("BackOfficeLayoutClient", () => {
     // caller has. A bare Event would assert nothing about that distinction.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
@@ -868,7 +906,6 @@ describe("BackOfficeLayoutClient", () => {
     // the ordering the case above cannot: the budget elapses FIRST, pagehide arrives after.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      logout.mockImplementationOnce(() => new Promise<void>(() => {}));
       renderLayout();
       await openAccountMenu();
       fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));

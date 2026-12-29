@@ -30,7 +30,8 @@
   },
   "signOut": {
     "leaving": "Cerrando sesión…",
-    "unfinished": "No se ha completado el cierre de sesión. Inténtalo de nuevo."
+    "unfinished": "No se ha completado el cierre de sesión. Inténtalo de nuevo.",
+    "unconfirmed": "No hemos podido confirmar el cierre de sesión, así que puede que tu sesión siga abierta en este ordenador. Comprueba la conexión y vuelve a cerrar sesión antes de dejarlo."
   },
   "recovery": {
     "label": "Recuperación de la cuenta",

@@ -88,7 +88,7 @@ Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReference
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationOf => answers which organization an invitation is of, so there is none to name yet
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationsThatInvited => lists the organizations that invited a person, so the erasure can act for each
-Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php::lastUsedBy => tells where a person who has just signed in was working, before there is an organization to name
+Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php::lastOpenedBy => tells where a person who has just signed in was working, before there is an organization to name
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::deleteRetired => housekeeping by date over the sessions of every organization, one nobody signs in to any more included
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::sweep connection => housekeeping by date over the sessions of every organization, in one statement
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalSessionPersonReferences.php::sweep connection => the reconciler compares the people of every organization's sessions with the identities left

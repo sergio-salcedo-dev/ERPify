@@ -11,8 +11,9 @@ use SensitiveParameter;
  * the recovery codes the activation issued — shown in this one response and never again, since only their digests
  * are kept. It carries nothing about the secret.
  *
- * `reason` is there only when nobody was signed back in, with the vocabulary of {@see SessionNotOpenedResource}: the
- * codes are shown all the same, because they are shown once.
+ * `reason` says why nobody was signed back in, with the vocabulary of {@see SessionNotOpenedResource}: the codes are
+ * shown all the same, because they are shown once. Without one the device was signed in, or the re-login failed for a
+ * cause that is logged and not told.
  */
 final readonly class TotpFactorEnabledResource
 {

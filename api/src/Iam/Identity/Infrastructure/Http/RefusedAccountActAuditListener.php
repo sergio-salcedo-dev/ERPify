@@ -23,13 +23,13 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * needs, and somebody going through the people of an organization to learn who works elsewhere is seen by the number of
  * these rows.
  *
- * **One listener on {@see SelfTargetedActForbidden}, not four calls in four use cases.** The refusal happens
- * before any lock or row write, and it must keep happening there; a write inside each use case would have to be
- * placed between the check and the throw in four places, and a fifth refusal would be unrecorded until somebody
- * remembered. Matching the marker makes the record a property of the refusal itself. The two siblings that
- * record a refusal — {@see InvalidCurrentPasswordAuditListener} and
- * {@see \Erpify\Shared\Audit\Infrastructure\Http\EventListener\AccessDeniedAuditListener} — made the same
- * choice for the same reason.
+ * **One listener on the refusals, {@see SelfTargetedActForbidden} and {@see AccountNotManageable}, and no call in each
+ * use case.** The first is thrown before any lock, and the second inside the transaction that holds the person's row,
+ * whose rollback would take with it a row written there. A write in each place would also leave the next refusal
+ * unrecorded until somebody remembered. Matching the exception makes the record a property of the refusal itself. The
+ * two siblings that record a refusal — {@see InvalidCurrentPasswordAuditListener} and {@see
+ * \Erpify\Shared\Audit\Infrastructure\Http\EventListener\AccessDeniedAuditListener} — made the same choice for the same
+ * reason.
  *
  * **One action for each kind, the refusal in `metadata`.** `action` is `SELF_TARGETED_ACT_REFUSED` or
  * `ACCOUNT_ACT_REFUSED`, so "every refusal of the kind" is one indexed equality an alert can aggregate over, while
@@ -62,7 +62,7 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Priority above the Problem Details responder, which stops propagation once it sets the response; this
  * listener never sets one. A written refusal leaves the event untouched, so the 409 body is the responder's
  * own; a refused or failed write is the one case where the throwable changes, and the 5xx above is the point.
- * The throwable is matched directly: the four use cases throw it unwrapped.
+ * The throwable is matched directly: the use cases throw it unwrapped.
  */
 final readonly class RefusedAccountActAuditListener
 {

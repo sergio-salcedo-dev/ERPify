@@ -128,6 +128,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'ReportDocumentNamesHandler.php',
         'ReportDocumentScansHandler.php',
         'ReportDocumentStorageHandler.php',
+        'ReportEventLogHoldHandler.php',
         'ReportTombstonedDocumentsHandler.php',
         'ResticErasureLedger.php',
         'RevokeCurrentSessionBestEffort.php',

@@ -169,8 +169,8 @@
   spec_checkpoint: true
   invoke_dev_with: >-
     Needs mt-18; mt-11 does not wait for it. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-19).
-    Compare in the plan the transaction id kept in the row, with the page stopping at the snapshot's xmin, against a
-    shared advisory lock on append. The persistence strategy does not change and no event is rewritten.
+    The page stops at the lowest floor held by an open append (a shared advisory lock); the snapshot's xmin was
+    measured and loses events. The persistence strategy does not change and no event is rewritten.
 - id: "mt-11"
   title: Provision further organizations, two-organization fixtures and the operations record
   description: >-

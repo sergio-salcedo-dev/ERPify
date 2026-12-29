@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\StalePageGuard;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalOrganizationSessions;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DbalPersonMemberships;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -28,6 +29,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie as BrowserCookie;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -37,6 +40,8 @@ use Symfony\Component\HttpFoundation\Request;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same person and browser in every case
+ * @SuppressWarnings("PHPMD.TooManyMethods")
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each thing a switch may not do
  */
 #[CoversClass(SwitchOrganizationController::class)]
@@ -61,6 +66,8 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
     private const string OF_ADMINISTRATORS = '/api/v1/backoffice/users';
 
     private const string OF_ANYBODY = '/api/v1/sessions';
+
+    private const string SIGN_OUT = '/api/v1/sessions/revoke-current';
 
     private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ'
         . 'AAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -92,12 +99,14 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
     }
 
     #[Test]
-    public function theFirstSignInOpensTheOldestAndAsksAndTheNextOneGoesWhereTheyWorkedLast(): void
+    public function theFirstSignInOpensTheOldestAndAsksUntilTheyAnswerAndThenItGoesWhereTheyWentLast(): void
     {
+        $this->signIn();
+        $this->client->getCookieJar()->clear();
         $this->signIn();
         $asked = $this->me();
         $this->assertTrue($asked['chooseOrganization']);
-        $this->assertSame([self::FIRST], $this->organizationsOf('ACTIVE'));
+        $this->assertSame([self::FIRST, self::FIRST], $this->organizationsOf('ACTIVE'));
         $this->assertSame([true, false], \array_column($asked['memberships'], 'active'));
 
         $this->switchTo($this->membership($asked, 1), $asked['sessionTag']);
@@ -147,6 +156,46 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $this->assertSame([$bySwitching ? 'VIEWER' : 'ADMIN'], $this->me()['roles']);
     }
 
+    /**
+     * Somebody presses "sign out" while a change is on its way. Answered after it, signing out does not know the cookie
+     * it came with, says so and touches none: asked again with the one the browser holds then, it ends that one.
+     * Answered before it, the change finds no session and opens none.
+     */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    #[Test]
+    public function signingOutBesideAChangeEndsSignedOutInEitherOrder(bool $changeFirst): void
+    {
+        $this->signIn();
+        $me = $this->me();
+        $jar = $this->client->getCookieJar();
+        $left = $jar->get($this->client->getSession()?->getName() ?? '');
+        $this->assertInstanceOf(BrowserCookie::class, $left);
+
+        if ($changeFirst) {
+            $this->switchTo($this->membership($me, 1), $me['sessionTag']);
+            $good = $jar->get($left->getName());
+            $this->assertInstanceOf(BrowserCookie::class, $good);
+            $jar->set($left);
+            $this->send(Request::METHOD_POST, self::SIGN_OUT);
+            self::assertResponseStatusCodeSame(401);
+            $jar->set($good);
+        }
+
+        $this->send(Request::METHOD_POST, self::SIGN_OUT);
+        self::assertResponseStatusCodeSame(204);
+
+        if (!$changeFirst) {
+            $jar->set($left);
+            $this->switchTo($this->membership($me, 1), $me['sessionTag']);
+            self::assertResponseStatusCodeSame(401);
+        }
+
+        $this->send(Request::METHOD_GET, '/api/v1/me');
+        self::assertResponseStatusCodeSame(401);
+        $this->assertSame([], $this->organizationsOf('ACTIVE'));
+    }
+
     #[Test]
     public function ofTwoTabsThatChangeOrganizationTheLastOneWins(): void
     {
@@ -171,9 +220,13 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $this->send(Request::METHOD_GET, self::OF_ADMINISTRATORS, $before['sessionTag']);
         self::assertResponseIsSuccessful();
 
+        Clock::set(new MockClock(SystemClock::now()->modify('+1 day')));
         $this->switchTo($this->membership($before, 1), $before['sessionTag']);
 
         self::assertResponseStatusCodeSame(204);
+        $realtime = $this->client->getResponse()->headers->getCookies();
+        $realtime = \array_find($realtime, static fn (Cookie $one): bool => 'mercureAuthorization' === $one->getName());
+        $this->assertTrue($realtime?->isCleared(), 'it goes on hearing the organization it left');
         $this->assertTrue($this->client->getResponse()->headers->has('Set-Cookie'));
         $this->assertFalse($this->client->getResponse()->headers->has(SessionTagHeader::NAME));
         $this->assertNotSame($cookie, $this->sessionCookie(), 'the old cookie opens nothing any more');
@@ -200,6 +253,24 @@ final class SwitchOrganizationFunctionalTest extends WebTestCase
         $this->assertFalse($now['chooseOrganization']);
         $this->assertSame($asked['sessionTag'], $now['sessionTag']);
         $this->assertCount(1, $this->rows('SELECT id FROM iam_session'));
+
+        $this->client->getCookieJar()->clear();
+        $this->signIn();
+        $this->assertFalse($this->me()['chooseOrganization'], 'where they are is where they said they work');
+    }
+
+    #[Test]
+    public function aPasswordChangeCarriesTheQuestionIntoTheSessionItOpens(): void
+    {
+        $this->signIn();
+
+        $this->send(Request::METHOD_POST, '/api/v1/me/password', $this->me()['sessionTag'], [
+            'currentPassword' => self::PASSWORD,
+            'newPassword' => 'an' . self::PASSWORD,
+        ]);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertTrue($this->me()['chooseOrganization']);
     }
 
     /**

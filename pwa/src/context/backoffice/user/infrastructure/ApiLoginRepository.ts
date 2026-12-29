@@ -6,6 +6,7 @@ import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient"
 import type { LoginCredentials } from "../domain/LoginCredentials";
 import type { LoginRepository } from "../domain/LoginRepository";
 import { LoginOutcomeKind, LoginProblemType, type LoginOutcome } from "../domain/LoginOutcome";
+import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/sessionChange";
 
 /**
  * Whether the server — or a gateway in front of it — failed rather than refused: every 5xx, whatever its
@@ -48,9 +49,11 @@ export class ApiLoginRepository implements LoginRepository {
 
   async login(credentials: LoginCredentials): Promise<LoginOutcome> {
     try {
-      await this.httpClient.post<LoginCredentials, void>(
-        API_ENDPOINTS.BACKOFFICE.LOGIN,
-        this.body(credentials),
+      await oneSessionChangeAtATime(() =>
+        this.httpClient.post<LoginCredentials, void>(
+          API_ENDPOINTS.BACKOFFICE.LOGIN,
+          this.body(credentials),
+        ),
       );
       return { kind: LoginOutcomeKind.AUTHENTICATED };
     } catch (error) {
