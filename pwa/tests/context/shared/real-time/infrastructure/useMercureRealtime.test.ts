@@ -21,7 +21,7 @@ import {
   DepartureReason,
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
-import { forgetHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
+import { endHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
 import { useOrganizationSwitch } from "@/context/shared/access/application/useOrganizationSwitch";
 import type { ReactNode } from "react";
 import { BANK_READER, WithSession } from "../../../../app/backoffice/banks/_session";
@@ -150,7 +150,7 @@ describe("useMercureRealtime", () => {
 
     expect(close).toHaveBeenCalledTimes(1);
     expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
-    act(() => forgetHeldMove());
+    act(() => endHeldMove());
   });
 
   it("keeps its stream through any other departure", async () => {

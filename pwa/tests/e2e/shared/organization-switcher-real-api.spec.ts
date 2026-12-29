@@ -224,6 +224,7 @@ test("a choice that is owed is asked, and answered goes on to the page asked for
   page,
 }) => {
   const me = await signIn(page.context(), E2E_CHOOSER_USER_EMAIL, E2E_CHOOSER_USER_PASSWORD);
+  // The seed asks once in a run, so a second attempt of this test finds the question already answered.
   test.skip(!me.chooseOrganization, "Already answered: the seed asks once in a run.");
   const signInAgain = async (): Promise<WhoAmI> => {
     await page.context().clearCookies();

@@ -12,6 +12,7 @@ import {
   serverFieldError,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
+import { noteSessionGone } from "@/context/shared/navigation/application/heldMove";
 import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import {
   currentDeparture,
@@ -47,6 +48,7 @@ import {
   SecondStepCodeSchema,
   type SecondStepCodeFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import { ConcealedSecret } from "@/app/backoffice/_components/ConcealedSecret";
 import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
@@ -210,6 +212,7 @@ export function SecondFactorPanel() {
     setEnrolment(null);
     clearNotices();
     setSignedOut(accessSuspended);
+    if (accessSuspended) noteSessionGone();
     setRecoveryCodes(codes);
     markEnabled(true);
     toastNotifier.success(t("factor.enrol.done"));
@@ -495,22 +498,24 @@ function EnrolmentStep({
         <li>{t("factor.setup.enter")}</li>
       </ol>
 
-      <SecretRow
-        label={t("factor.setup.key")}
-        value={enrolment.secret}
-        copyLabel={t("factor.setup.keyCopy")}
-        copiedLabel={t("factor.setup.keyCopied")}
-        copyTitle={t("factor.setup.keyHint")}
-        testId="second-factor__secret"
-      />
-      <SecretRow
-        label={t("factor.setup.link")}
-        value={enrolment.provisioningUri}
-        copyLabel={t("factor.setup.linkCopy")}
-        copiedLabel={t("factor.setup.linkCopied")}
-        copyTitle={t("factor.setup.linkHint")}
-        testId="second-factor__uri"
-      />
+      <ConcealedSecret testId="second-factor__show-secret">
+        <SecretRow
+          label={t("factor.setup.key")}
+          value={enrolment.secret}
+          copyLabel={t("factor.setup.keyCopy")}
+          copiedLabel={t("factor.setup.keyCopied")}
+          copyTitle={t("factor.setup.keyHint")}
+          testId="second-factor__secret"
+        />
+        <SecretRow
+          label={t("factor.setup.link")}
+          value={enrolment.provisioningUri}
+          copyLabel={t("factor.setup.linkCopy")}
+          copiedLabel={t("factor.setup.linkCopied")}
+          copyTitle={t("factor.setup.linkHint")}
+          testId="second-factor__uri"
+        />
+      </ConcealedSecret>
       <p className="text-muted-foreground text-sm leading-relaxed">{t("factor.setup.secrecy")}</p>
 
       <form
@@ -645,17 +650,17 @@ function RecoveryCodesNotice({
         />
         {t("factor.codes.once")}
       </output>
-      <ol
-        className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
-        data-testid="second-factor__codes-list"
-      >
-        {codes.map((code) => (
-          <li key={code}>
-            <code className="text-foreground font-mono text-sm select-all">{code}</code>
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap gap-2">
+      <ConcealedSecret testId="second-factor__show-codes">
+        <ol
+          className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
+          data-testid="second-factor__codes-list"
+        >
+          {codes.map((code) => (
+            <li key={code}>
+              <code className="text-foreground font-mono text-sm select-all">{code}</code>
+            </li>
+          ))}
+        </ol>
         <CopyButton
           value={codes.join("\n")}
           label={t("factor.codes.copy")}
@@ -663,6 +668,8 @@ function RecoveryCodesNotice({
           title={t("factor.codes.copyHint")}
           testId="second-factor__codes-copy"
         />
+      </ConcealedSecret>
+      <div>
         <Button
           type="button"
           variant="outline"

@@ -256,7 +256,7 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       saved();
       await client.get("/api/v1/x").catch(() => undefined);
       expect(replace.mock.calls).toEqual([
-        [`/login?next=${encodeURIComponent(`${HERE}?page=2`)}&reason=session-expired`],
+        [`/login?next=${encodeURIComponent(HERE)}&reason=session-expired`],
       ]);
     });
 
@@ -305,6 +305,65 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       expect(replace.mock.calls).toEqual([[HERE]]);
     });
   });
+
+  it("says why somebody has to sign in when a change nobody confirmed took the session long ago", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 });
+    try {
+      const { client } = await fresh();
+      const { announceCredentialReplacement, rememberCredentialReplacement, ReplacementOutcome } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      rememberCredentialReplacement(null, true);
+      announceCredentialReplacement()(ReplacementOutcome.UNKNOWN);
+      vi.setSystemTime(1_000_000 + 10 * 60_000);
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(replace.mock.calls).toEqual([
+        [`/login?next=${encodeURIComponent(HERE)}&reason=access-unconfirmed`],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes on in the session its own request opened, though the one before was known to be gone", async () => {
+    const { client } = await fresh();
+    const { isSessionGone, noteSessionGone } =
+      await import("@/context/shared/navigation/application/heldMove");
+    noteSessionGone();
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 204, headers: { "X-Session-Tag": "fedcba9876543210" } }),
+    );
+
+    await client.post("/api/v1/x", {});
+
+    expect(isSessionGone()).toBe(false);
+  });
+
+  it.each([
+    ["a 401", () => new Response(null, { status: 401 }), true],
+    ["a refusal as stale", () => Response.json(STALE, { status: 409 }), true],
+    ["a 401 right after a change in another tab", () => new Response(null, { status: 401 }), false],
+  ])(
+    "knows after %s, on a page that shows a credential once, whether its session is gone",
+    async (what, answer, gone) => {
+      const { client } = await fresh();
+      const { isMoveHeld, isSessionGone } =
+        await import("@/context/shared/navigation/application/heldMove");
+      const { holdCredentialReplacementReload } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      holdCredentialReplacementReload();
+      if (what.endsWith("another tab")) localStorage.setItem(MARK, String(Date.now()));
+      fetchMock.mockImplementation(async () => answer());
+
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(isSessionGone()).toBe(gone);
+      expect(isMoveHeld()).toBe(false);
+      expect(replace).not.toHaveBeenCalled();
+    },
+  );
 
   describe("while another tab changes the organization", () => {
     const answer401 = async (): Promise<Response> => new Response(null, { status: 401 });

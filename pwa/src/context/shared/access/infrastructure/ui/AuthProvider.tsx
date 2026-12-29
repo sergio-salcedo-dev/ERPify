@@ -26,10 +26,13 @@ import {
   rememberCredentialReplacement,
   watchCredentialReplacedElsewhere,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
-import { rememberSessionTag } from "@/context/shared/http-client/infrastructure/sessionTag";
+import {
+  onSessionLeftBehind,
+  rememberSessionTag,
+} from "@/context/shared/http-client/infrastructure/sessionTag";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
 import { worksElsewhere } from "../../domain/memberships";
 import { clearSessionRedeemed } from "../redeemedSession";
-import { onSessionLeftBehind } from "@/context/shared/http-client/infrastructure/sessionTag";
 import { SignOutWaitsForRecoveryCodes } from "../../domain/SignOutWaitsForRecoveryCodes";
 
 const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
@@ -189,7 +192,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const applyProbe = useCallback((probe: Probe): void => {
     if (probe.decided) {
       rememberSessionTag(probe.session?.user.sessionTag);
-      rememberCredentialReplacement(probe.seen);
+      rememberCredentialReplacement(probe.seen, probe.session !== null);
+      endHeldMove();
     }
     const outageKnown = unavailableAtRef.current !== null;
     const unavailable = probe.unavailable || (!probe.decided && outageKnown);
@@ -250,7 +254,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
       }
       // Without a session the guard takes the page away, and what somebody typed on it. It keeps what it already shows
       // and gets nothing more: the server refuses whatever is asked from it.
-      if (!probe.session && isPageKept(reloadForMovedSession)) return false;
+      if (!probe.session && isPageKept(reloadForMovedSession)) {
+        noteSessionGone();
+        return false;
+      }
     }
     applyProbe(probe);
     return true;

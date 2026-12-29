@@ -116,6 +116,7 @@ export function ChangePasswordForm() {
     formState: { errors, isSubmitting },
   } = useZodForm<ChangePasswordFormValues>(ChangePasswordSchema, {
     defaultValues: { currentPassword: "", newPassword: "", code: "" },
+    losesNothing: true,
   });
 
   const failField = (field: ChangePasswordFieldName, problemDetails: ProblemDetails): void => {

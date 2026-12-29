@@ -37,7 +37,8 @@ import {
 
 // Literal rather than `Routes.MAINTENANCE`: a test compared against the constant it imports stays
 // green over a renamed route, which is the regression it is here to catch.
-const MAINTENANCE_WITH_NEXT = `/maintenance?next=${encodeURIComponent("/backoffice/users?page=2")}`;
+// The query stays behind: it may name a record of an organization the next session is not in.
+const MAINTENANCE_WITH_NEXT = `/maintenance?next=${encodeURIComponent("/backoffice/users")}`;
 
 function guarded() {
   return (
@@ -66,7 +67,6 @@ describe("RequireAuth", () => {
     render(guarded());
 
     expect(replace).toHaveBeenCalledWith(
-      // The query may name a record of the organization that was left.
       `/login?next=${encodeURIComponent("/backoffice/users")}&reason=access-unconfirmed`,
     );
   });
@@ -87,9 +87,7 @@ describe("RequireAuth", () => {
 
     render(guarded());
 
-    expect(replace).toHaveBeenCalledWith(
-      `/login?next=${encodeURIComponent("/backoffice/users?page=2")}`,
-    );
+    expect(replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/backoffice/users")}`);
   });
 
   it("neither redirects nor renders while hydrating", () => {

@@ -92,6 +92,7 @@ export function MintRecoverySecretForm({
     formState: { errors, isSubmitting },
   } = useZodForm<MintRecoverySecretFormValues>(MintRecoverySecretSchema, {
     defaultValues: { currentPassword: "", code: "" },
+    losesNothing: true,
   });
 
   const focusCode = useCallback(() => setFocus("code"), [setFocus]);

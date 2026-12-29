@@ -14,7 +14,7 @@ import {
   loadForMovedSession,
   reloadForMovedSession,
 } from "@/context/shared/navigation/infrastructure/movedSession";
-import { forgetHeldMove, isMoveHeld } from "@/context/shared/navigation/application/heldMove";
+import { endHeldMove, isMoveHeld } from "@/context/shared/navigation/application/heldMove";
 import {
   holdCredentialReplacementReload,
   resetCredentialReplacementForTests,
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   releaseDeparture();
-  forgetHeldMove();
+  endHeldMove();
   resetCredentialReplacementForTests();
 });
 
@@ -53,6 +53,15 @@ describe("isPageKept", () => {
     expect(isPageKept(vi.fn())).toBe(true);
     expect(isMoveHeld()).toBe(false);
     saved();
+  });
+
+  it("goes on keeping a page it already held, for as long as something is unsaved", () => {
+    const saved = registerUnsavedWork(() => true);
+    isPageKept(vi.fn());
+
+    expect(isPageKept(vi.fn())).toBe(true);
+    saved();
+    expect(isPageKept(vi.fn())).toBe(false);
   });
 
   it("lets go of a page with nothing to lose", () => {
@@ -83,7 +92,7 @@ describe("reloadForMovedSession", () => {
     expect(isMoveHeld()).toBe(true);
     expect(hardNavigate).not.toHaveBeenCalled();
 
-    forgetHeldMove();
+    endHeldMove();
     globalThis.history.replaceState(null, "", "/reset-password?token=x");
     reloadForMovedSession();
     expect(hardNavigate).toHaveBeenCalledWith("/reset-password?token=x", expect.any(Function));

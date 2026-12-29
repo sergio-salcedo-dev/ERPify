@@ -27,12 +27,15 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: () => ({ switchOrganization }) },
 }));
 
+import { SIGN_OUT_WAITS_AFTER_MS } from "@/context/shared/access/application/signOutInTime";
 import { ChooseOrganization } from "@/app/(auth)/_components/ChooseOrganization";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import {
   currentDeparture,
+  DepartureReason,
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
+import shell from "../../../messages/en/shell.json";
 import { renderWithIntl } from "../../_intl";
 import { memberOf, sessionIn } from "../_organizations";
 
@@ -164,12 +167,78 @@ describe("ChooseOrganization", () => {
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "Sur" }));
 
+    // Claimed before the server answers: what is refused meanwhile must not say that the session expired.
+    expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+    expect(logout).toHaveBeenCalledWith(3_000);
     expect(screen.getByRole("status")).toHaveTextContent("Signing out…");
     expect(button).toHaveFocus();
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Sur" })).toHaveAttribute("aria-disabled", "true");
     expect(logout).toHaveBeenCalledTimes(1);
     expect(switchOrganization).not.toHaveBeenCalled();
+    await act(async () => settle());
+  });
+
+  it("says that the sign-out waits its turn once the server's time is over", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let settle!: () => void;
+      logout.mockReturnValueOnce(new Promise<void>((resolve) => (settle = resolve)));
+      renderWithIntl(<ChooseOrganization />);
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+      await act(() => vi.advanceTimersByTimeAsync(SIGN_OUT_WAITS_AFTER_MS));
+
+      expect(screen.getByRole("status")).toHaveTextContent(shell.signOut.waiting);
+      expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+      await act(async () => settle());
+      expect(hardNavigate).toHaveBeenCalledWith("/", expect.any(Function));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("can be used again when it did not leave after signing out", async () => {
+    hardNavigate.mockImplementationOnce((_url, onStayed) => onStayed("not-committed"));
+    renderWithIntl(<ChooseOrganization />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+
+    await act(async () => fireEvent.click(button));
+
+    expect(button).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(currentDeparture()).toBeNull();
+  });
+
+  it("does not sign out while an organization is being opened, nor go on about a sign-out that failed", async () => {
+    logout.mockRejectedValueOnce(new Error("offline"));
+    renderWithIntl(<ChooseOrganization />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    await act(async () => fireEvent.click(button));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    let settle!: () => void;
+    switchOrganization.mockReturnValueOnce(new Promise<void>((resolve) => (settle = resolve)));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sur" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(logout).toHaveBeenCalledTimes(1);
+    await act(async () => settle());
+  });
+
+  it("keeps the search as it is while an organization is being opened", async () => {
+    auth.session = owed(Array.from({ length: 9 }, (_, n) => `Obra ${n + 1}`));
+    let settle!: () => void;
+    switchOrganization.mockReturnValueOnce(new Promise<void>((resolve) => (settle = resolve)));
+    renderWithIntl(<ChooseOrganization />);
+    const filter = screen.getByTestId("organization-list__filter");
+    expect(filter).not.toHaveAttribute("readonly");
+
+    fireEvent.click(screen.getByRole("button", { name: "Obra 2" }));
+
+    expect(filter).toHaveAttribute("readonly");
     await act(async () => settle());
   });
 

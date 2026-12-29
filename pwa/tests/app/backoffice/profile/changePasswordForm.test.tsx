@@ -117,7 +117,8 @@ describe("<ChangePasswordForm>", () => {
 
     renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
-    expect(hasUnsavedWork()).toBe(true);
+    // A password typed again is no loss.
+    expect(hasUnsavedWork()).toBe(false);
 
     await waitFor(() =>
       expect(changePassword).toHaveBeenCalledWith({

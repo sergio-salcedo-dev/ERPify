@@ -6,7 +6,9 @@ import {
 import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { copies } from "../../../_copies";
 import { renderWithIntl } from "../../../_intl";
 
 const me = vi.hoisted(() => vi.fn());
@@ -98,6 +100,7 @@ describe("<SecondFactorPanel>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetCredentialReplacementForTests();
+    endHeldMove();
     me.mockResolvedValue(ME);
     factors.enrol.mockResolvedValue({ secret: SECRET, provisioningUri: URI });
     factors.confirm.mockResolvedValue({
@@ -152,6 +155,35 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__disable")).toBeInTheDocument();
   });
 
+  it("puts the setup's secret out of sight once the session is gone, until it is asked for", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByTestId("second-factor__enable"));
+    await prove("enrol");
+    await screen.findByTestId("second-factor__secret");
+
+    act(() => noteSessionGone());
+    expect(document.body).not.toHaveTextContent(SECRET);
+    expect(screen.queryByTestId("second-factor__uri-copy")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("second-factor__show-secret"));
+    expect(screen.getByTestId("second-factor__uri")).toHaveTextContent(URI);
+    await copies("second-factor__secret-copy", SECRET);
+  });
+
+  it("puts the codes out of sight once the session is gone, until they are asked for", async () => {
+    renderPanel();
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes-list");
+
+    act(() => noteSessionGone());
+    for (const code of CODES) expect(document.body).not.toHaveTextContent(code);
+    expect(screen.queryByTestId("second-factor__codes-copy")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("second-factor__show-codes"));
+    expect(screen.getByTestId("second-factor__codes-list")).toHaveTextContent(CODES[9]);
+    await copies("second-factor__codes-copy", CODES.join("\n"));
+  });
+
   it("shows the codes and the way to sign in to somebody suspended meanwhile", async () => {
     factors.confirm.mockResolvedValueOnce({
       enabledAt: "2026-12-01T10:00:00+00:00",
@@ -161,7 +193,8 @@ describe("<SecondFactorPanel>", () => {
     renderPanel();
     await enrolAndConfirm();
 
-    expect(await screen.findByTestId("second-factor__codes-list")).toHaveTextContent(CODES[0]);
+    fireEvent.click(await screen.findByTestId("second-factor__show-codes"));
+    expect(screen.getByTestId("second-factor__codes-list")).toHaveTextContent(CODES[0]);
     expect(screen.getByTestId("second-factor__sign-in")).toHaveAttribute("href", "/login");
 
     fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));

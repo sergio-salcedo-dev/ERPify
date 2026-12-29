@@ -9,6 +9,7 @@ import {
   useOrganizationSwitch,
 } from "@/context/shared/access/application/useOrganizationSwitch";
 import { NotSignedOut, whyNotSignedOut } from "@/context/shared/access/application/whyNotSignedOut";
+import { signOutInTime } from "@/context/shared/access/application/signOutInTime";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { owesOrganizationChoice } from "@/context/shared/access/domain/memberships";
 import {
@@ -20,8 +21,6 @@ import { isInBackOffice } from "@/context/shared/navigation/domain/backOfficePat
 import { safeInternalPathname } from "@/context/shared/navigation/domain/safeInternalPath";
 import { beginSignOutDeparture } from "@/context/shared/navigation/infrastructure/signOutDeparture";
 import { Routes } from "@/context/shared/routing/domain/Routes";
-
-const SIGN_OUT_BUDGET_MS = 3_000;
 
 /**
  * Where to go on from here: the back-office page that was asked for, by its path alone. Its query stays behind, because
@@ -50,7 +49,8 @@ function Question() {
   const { session, logout } = useSession();
   const { phase, target, problem, switchTo, load, dismissProblem } =
     useOrganizationSwitch(destination);
-  const [isLeaving, setIsLeaving] = useState(false);
+  // What the sign-out is doing, as the status says it, or `null` while none is under way.
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [notSignedOut, setNotSignedOut] = useState<NotSignedOut | null>(null);
   const owed = session !== null && owesOrganizationChoice(session.user);
 
@@ -87,22 +87,22 @@ function Question() {
     [NotSignedOut.NOT_BY_THE_SERVER]: signingOut("notByTheServer"),
     [NotSignedOut.CODES_UNREAD]: signingOut("codesUnread"),
   };
-  const isOutOfReach = isLeaving || phase !== SwitchPhase.IDLE;
+  const isOutOfReach = leaving !== null || phase !== SwitchPhase.IDLE;
 
   const signOut = async (): Promise<void> => {
     if (isOutOfReach) return;
-    setIsLeaving(true);
+    setLeaving(signingOut("leaving"));
     setNotSignedOut(null);
     const departure = beginSignOutDeparture();
     try {
-      await logout(SIGN_OUT_BUDGET_MS);
+      await signOutInTime(logout, () => setLeaving(signingOut("waiting")));
     } catch (error) {
       departure.stay();
-      setIsLeaving(false);
+      setLeaving(null);
       setNotSignedOut(whyNotSignedOut(error));
       return;
     }
-    departure.leave(Routes.HOME, () => setIsLeaving(false));
+    departure.leave(Routes.HOME, () => setLeaving(null));
   };
 
   return (
@@ -131,8 +131,11 @@ function Question() {
         memberships={session.user.memberships ?? []}
         marksCurrent={false}
         opening={target}
-        busyWith={isLeaving ? signingOut("leaving") : null}
-        onChoose={(membership) => void switchTo(membership)}
+        busyWith={leaving}
+        onChoose={(membership) => {
+          setNotSignedOut(null);
+          void switchTo(membership);
+        }}
       />
       <Button
         type="button"

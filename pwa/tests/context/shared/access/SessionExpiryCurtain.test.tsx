@@ -4,6 +4,7 @@ import { renderWithIntl } from "../../../_intl";
 import { SessionExpiryCurtain } from "@/context/shared/access/infrastructure/ui/SessionExpiryCurtain";
 import {
   claimDeparture,
+  currentDeparture,
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
@@ -21,11 +22,15 @@ vi.mock("@/context/shared/notification/infrastructure/Toast", () => ({
   toastNotifier: { dismissAll, success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
+const route = vi.hoisted(() => ({ pathname: "/backoffice" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+
 const CHILD = "session-expiry-test__child";
 
 describe("SessionExpiryCurtain", () => {
   beforeEach(() => {
     releaseDeparture();
+    route.pathname = "/backoffice";
     resetExpiryBounceBudget();
     dismissAll.mockClear();
   });
@@ -107,6 +112,28 @@ describe("SessionExpiryCurtain", () => {
     // navigation would leave the application blanked, permanently, with no route away.
     expect(screen.getByTestId(CHILD)).toBeInTheDocument();
     expect(screen.queryByTestId("session-expiry__curtain")).toBeNull();
+  });
+
+  it("lifts once its link has led to the sign-in page, and is not there for whoever signs in", () => {
+    const tree = () => (
+      <SessionExpiryCurtain>
+        <p data-testid={CHILD}>Section content</p>
+      </SessionExpiryCurtain>
+    );
+    const { rerender } = renderWithIntl(tree());
+    act(() => {
+      claimDeparture(DepartureReason.SESSION_EXPIRED);
+    });
+    expect(screen.queryByTestId(CHILD)).toBeNull();
+
+    route.pathname = "/login";
+    rerender(tree());
+    expect(screen.getByTestId(CHILD)).toBeInTheDocument();
+
+    route.pathname = "/backoffice";
+    rerender(tree());
+    expect(screen.getByTestId(CHILD)).toBeInTheDocument();
+    expect(currentDeparture()).toBeNull();
   });
 
   it("goes up on a real 401 travelling through the transport", async () => {

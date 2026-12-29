@@ -4,7 +4,7 @@ import {
   DepartureReason,
   releaseDeparture,
 } from "../application/departure";
-import { holdMove, isMoveHeld } from "../application/heldMove";
+import { holdMove, isMoveHeld, noteSessionGone } from "../application/heldMove";
 import { hasUnsavedWork } from "../application/unsavedWork";
 import { isInBackOffice } from "../domain/backOfficePath";
 import { safeInternalPath } from "../domain/safeInternalPath";
@@ -51,7 +51,7 @@ export function waitsForThePerson(): boolean {
  * not saved, and says so, until the person loads it; only the back office can say so.
  */
 export function isPageKept(onceFree: () => void): boolean {
-  if (currentDeparture() !== null || waitsForThePerson()) return true;
+  if (currentDeparture() !== null) return true;
   if (deferCredentialReplacementReload(onceFree)) return true;
   if (!isInBackOffice(globalThis.location.pathname) || !hasUnsavedWork()) return false;
   holdMove();
@@ -75,5 +75,6 @@ export function loadForMovedSession(
 
 /** The browser's session is not the one this page was drawn for: loads the page again, unless it is kept. */
 export function reloadForMovedSession(): void {
-  if (!isPageKept(reloadForMovedSession)) loadForMovedSession();
+  if (isPageKept(reloadForMovedSession)) noteSessionGone();
+  else loadForMovedSession();
 }

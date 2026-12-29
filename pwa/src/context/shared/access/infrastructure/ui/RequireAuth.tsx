@@ -19,7 +19,8 @@ import { useDeparture } from "@/context/shared/navigation/application/useDepartu
  * cannot tell whether anyone is signed in) is replaced by /maintenance, since
  * /login would be refused by the same outage; anything else is redirected to
  * /login. Both carry the blocked target in `?next=`, so sign-in can return there
- * and the maintenance page's retry can go back to it.
+ * and the maintenance page's retry can go back to it — without its query inside the
+ * back office, since the session found there may be another ({@link pathForMovedSession}).
  * Protected content therefore never flashes on the strength of a default session.
  */
 export function RequireAuth({ children }: Readonly<{ children: ReactNode }>) {
@@ -43,13 +44,7 @@ export function RequireAuth({ children }: Readonly<{ children: ReactNode }>) {
     // guard. safeInternalPath keeps a tampered target from becoming an open
     // redirect even though this one originates from our own routing.
     const isUnconfirmed = isReplacementUnconfirmed();
-    // Nobody confirmed a change of organization, so the next session may be in the other one.
-    const target = safeInternalPath(
-      isUnconfirmed
-        ? pathForMovedSession()
-        : `${globalThis.location.pathname}${globalThis.location.search}`,
-      Routes.BACKOFFICE,
-    );
+    const target = safeInternalPath(pathForMovedSession(), Routes.BACKOFFICE);
     const destination = status === AuthStatus.UNAVAILABLE ? Routes.MAINTENANCE : Routes.LOGIN;
     const why =
       status === AuthStatus.UNAUTHENTICATED && isUnconfirmed

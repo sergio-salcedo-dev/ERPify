@@ -43,6 +43,7 @@ import {
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
+import { ConcealedSecret } from "@/app/backoffice/_components/ConcealedSecret";
 import { MintRecoverySecretForm } from "./MintRecoverySecretForm";
 
 /** An account holds at most one secret; a second mint is refused with this problem type. */
@@ -206,21 +207,23 @@ export function MintedSecretNotice({
         {t("secret.minted.once")}
       </output>
 
-      <div className="recovery-secret__value-row flex flex-wrap items-center gap-2">
-        <code
-          className="recovery-secret__value border-border bg-muted text-foreground min-w-0 flex-1 rounded-md border px-2 py-1.5 font-mono text-xs break-all select-all"
-          data-testid="recovery-secret__value"
-        >
-          {minted.secret}
-        </code>
-        <CopyButton
-          value={minted.secret}
-          label={t("secret.minted.copy")}
-          copiedLabel={t("secret.minted.copied")}
-          title={t("secret.minted.copyHint")}
-          testId="recovery-secret__copy"
-        />
-      </div>
+      <ConcealedSecret testId="recovery-secret__show">
+        <div className="recovery-secret__value-row flex flex-wrap items-center gap-2">
+          <code
+            className="recovery-secret__value border-border bg-muted text-foreground min-w-0 flex-1 rounded-md border px-2 py-1.5 font-mono text-xs break-all select-all"
+            data-testid="recovery-secret__value"
+          >
+            {minted.secret}
+          </code>
+          <CopyButton
+            value={minted.secret}
+            label={t("secret.minted.copy")}
+            copiedLabel={t("secret.minted.copied")}
+            title={t("secret.minted.copyHint")}
+            testId="recovery-secret__copy"
+          />
+        </div>
+      </ConcealedSecret>
 
       <p className="text-muted-foreground text-sm leading-relaxed">{t("secret.minted.keep")}</p>
 
@@ -353,6 +356,7 @@ function RevokeRecoverySecretDialog({
     formState: { errors, isSubmitting },
   } = useZodForm<RevokeRecoverySecretFormValues>(RevokeRecoverySecretSchema, {
     defaultValues: { currentPassword: "", code: "" },
+    losesNothing: true,
   });
 
   // `revoking` is the owner's flag and it is raised only once the async resolver has settled

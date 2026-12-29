@@ -15,6 +15,9 @@ let actedOn: number | null = null;
 // Per document: the last marker of whose replacement this page has seen the outcome, so it is not asked about again.
 let known: number | null = null;
 
+// Per document: the last marker there was when this page last had a session. `undefined` while it has had none.
+let livedWith: number | null | undefined;
+
 function readInstant(key: string): number | null {
   try {
     const raw = globalThis.localStorage.getItem(key);
@@ -39,9 +42,10 @@ export function lastCredentialReplacement(): number | null {
   return readInstant(STORAGE_KEY);
 }
 
-/** Says that this page has seen the session as it is after `mark`, so only a later one is news to it. */
-export function rememberCredentialReplacement(mark: number | null): void {
+/** Says that this page has seen what the browser holds after `mark`, so only a later marker is news to it. */
+export function rememberCredentialReplacement(mark: number | null, hasSession: boolean): void {
   known = mark;
+  if (hasSession) livedWith = mark;
 }
 
 /**
@@ -167,11 +171,17 @@ function outcomeOrTimeout(): Promise<void> {
   });
 }
 
-/** Whether the last replacement got no answer, so the browser may hold no session for having asked for another. */
+/**
+ * Whether the last replacement got no answer, so the browser may hold no session for having asked for another.
+ *
+ * A page that had a session before it and has had none since is still owed the outcome, however long the network takes
+ * to come back. For any other page an old marker explains nothing, so there it counts only while it is recent.
+ */
 export function isReplacementUnconfirmed(now: number = Date.now()): boolean {
   const mark = lastCredentialReplacement();
   const announced = readInstant(ANNOUNCEMENT_KEY);
-  return mark !== null && announced !== null && announced <= mark && isInsideWindow(mark, now);
+  if (mark === null || announced === null || announced > mark) return false;
+  return (livedWith !== undefined && livedWith !== mark) || isInsideWindow(mark, now);
 }
 
 /** What makes a tab look: the news itself, and each return of somebody, of the page or of the network. */
@@ -250,6 +260,7 @@ export function credentialReplacementReloadIsOwed(now: number = Date.now()): boo
 export function resetCredentialReplacementForTests(): void {
   actedOn = null;
   known = null;
+  livedWith = undefined;
   holds = 0;
   deferredReload = null;
 }

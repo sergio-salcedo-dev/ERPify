@@ -31,10 +31,12 @@ import {
   isOnACredentialPage,
   isPageKept,
   loadForMovedSession,
+  pathForMovedSession,
 } from "@/context/shared/navigation/infrastructure/movedSession";
 import {
   credentialReplacedSince,
   credentialReplacementReloadIsOwed,
+  isReplacementUnconfirmed,
   takeCredentialReplacement,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
@@ -42,6 +44,8 @@ import {
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { SignInReason } from "@/context/shared/access/domain/SignInReason";
 import { API_ENDPOINTS } from "./ApiEndpoints";
 import {
   ACTIVE_MEMBERSHIP_CHANGED,
@@ -74,10 +78,10 @@ function trimBase(url: string): string {
 // curtain stays up, its `Link` still routes client-side, and no further bounce is ever attempted,
 // which is what stops the flapping without spending the affordance.
 //
-// Kept, not merely bounded: once this cap is reached the claim stays SESSION_EXPIRED for the
-// rest of the document's life, and with it RequireAuth's own redirect effect (gated on the same
-// claim) never fires again either — the curtain's `Link` is the only route out from that point
-// on. Accepted, since the alternative was flapping the whole app blank/usable; a document reaching
+// Kept, not merely bounded: once this cap is reached the claim stays SESSION_EXPIRED, and with it
+// RequireAuth's own redirect effect (gated on the same claim) never fires again either — the
+// curtain's `Link` is the only route out from that point on, and arriving at /login by it is what
+// releases the claim. The alternative was flapping the whole app blank/usable, and a document reaching
 // the cap is rare enough (two DEMONSTRABLY failed navigations in a navigable that drops them) that
 // the manual link is a reasonable floor rather than a dead end.
 const MAX_EXPIRY_BOUNCES = 2;
@@ -176,7 +180,7 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // The page is kept, and owed the reload an earlier 401 of this replacement asked for, whose place this one would take.
   if (!wasReplaced && credentialReplacementReloadIsOwed()) return;
   const answeredAt = Date.now();
-  leaveUnlessKept((wasKept) => {
+  const isKept = leaveUnlessKept((wasKept) => {
     // Kept for a change of session still on its way, the outcome of the change is what says what this 401 was.
     if (wasReplaced || (wasKept && credentialReplacedSince(answeredAt))) {
       loadForMovedSession(undefined, DepartureReason.CREDENTIAL_REPLACED);
@@ -184,16 +188,19 @@ function redirectToLoginOnSessionExpiry(input: string): void {
       goToSignIn();
     }
   });
+  if (isKept && !wasReplaced) noteSessionGone();
 }
 
 // Asks again once what kept the page is over, unless the page goes on in another session by then: the change was its
-// own, and what the session before was refused says nothing about it.
-function leaveUnlessKept(leave: (wasKept: boolean) => void, wasKept = false): void {
+// own, and what the session before was refused says nothing about it. Answers whether the page is kept.
+function leaveUnlessKept(leave: (wasKept: boolean) => void, wasKept = false): boolean {
   const tag = currentSessionTag();
   const onceFree = (): void => {
     if (tag === null || tag === currentSessionTag()) leaveUnlessKept(leave, true);
   };
-  if (!isPageKept(onceFree)) leave(wasKept);
+  if (isPageKept(onceFree)) return true;
+  leave(wasKept);
+  return false;
 }
 
 function goToSignIn(): void {
@@ -201,8 +208,8 @@ function goToSignIn(): void {
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
   if (!claimDeparture(DepartureReason.SESSION_EXPIRED)) return;
-  const current = `${globalThis.location.pathname}${globalThis.location.search}`;
-  const next = encodeURIComponent(safeInternalPath(current, Routes.BACKOFFICE));
+  const next = encodeURIComponent(safeInternalPath(pathForMovedSession(), Routes.BACKOFFICE));
+  const reason = isReplacementUnconfirmed() ? SignInReason.ACCESS_UNCONFIRMED : "session-expired";
   // A router is unreachable from here: this is a module-level function inside an
   // infrastructure adapter, so there is no render phase for redirect() and no React
   // context for useRouter(). A full-document navigation is also what this path wants —
@@ -215,7 +222,7 @@ function goToSignIn(): void {
   // wedge this adapter — every later 401 in the document swallowed, no bounce and no signal.
   //
   // Except on the last attempt, where the claim is deliberately kept — see MAX_EXPIRY_BOUNCES.
-  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, (failure) => {
+  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=${reason}`, (failure) => {
     if (BOUNCE_DEMONSTRABLY_STAYED[failure]) bouncesGivenUpOn += 1;
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
@@ -229,7 +236,7 @@ function goToSignIn(): void {
 function reloadForTheCurrentSession(): void {
   if (globalThis.window === undefined) return;
   if (isOnACredentialPage()) askWhoIsSignedIn();
-  else leaveUnlessKept(() => loadForMovedSession());
+  else if (leaveUnlessKept(() => loadForMovedSession())) noteSessionGone();
 }
 
 function isRefusedAsStale(res: Response, raw: string): boolean {
@@ -370,6 +377,22 @@ function send(
   return fetch(input, { ...init, signal });
 }
 
+function headersFor(init: RequestInit, tag: string | null): Headers {
+  const headers = new Headers(init.headers);
+  const locale = documentLocale();
+  if (locale !== null) headers.set("Accept-Language", locale);
+  if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
+  return headers;
+}
+
+// Only an answer that opened a session for this page names one, so the page goes on in it.
+function adoptSessionOpenedBy(res: Response): void {
+  const tag = res.headers.get(SESSION_TAG_HEADER);
+  if (tag === null) return;
+  rememberSessionTag(tag);
+  endHeldMove();
+}
+
 @injectable()
 export class FetchHttpClient implements HttpClient, FileDownloader {
   // Optional + defaulted so the ~20 direct `new FetchHttpClient()` call sites in
@@ -405,11 +428,8 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     options?: RequestOptions,
     readBody: (res: Response) => Promise<string> = (res) => res.text(),
   ): Promise<ReadResponse> {
-    const locale = documentLocale();
-    const headers = new Headers(init.headers);
-    if (locale !== null) headers.set("Accept-Language", locale);
     const tag = currentSessionTag();
-    if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
+    const headers = headersFor(init, tag);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // An AbortController rather than `AbortSignal.timeout()`: the abort has to be
     // distinguishable from an offline/DNS failure once fetch rejects, and reading the
@@ -432,11 +452,8 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       );
       // Sent for the session this page had before it changed its own, whose end says nothing about the page now.
       const isOfAnEarlierSession = tag !== null && tag !== currentSessionTag();
-      rememberSessionTag(res.headers.get(SESSION_TAG_HEADER));
-      const token = res.headers.get("X-Debug-Token");
-      if (token) {
-        this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
-      }
+      adoptSessionOpenedBy(res);
+      this.publishDebugToken(res);
       if (res.status === HttpStatus.UNAUTHORIZED && !isOfAnEarlierSession) {
         // The 401 still travels back to its caller and still throws: the HTTP contract is
         // unchanged, so no caller has to learn a second failure shape. What stops the error UI
@@ -481,6 +498,12 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private publishDebugToken(res: Response): void {
+    const token = res.headers.get("X-Debug-Token");
+    if (token === null) return;
+    this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
   }
 
   async get<T>(url: string, validate?: ResponseGuard<T>, options?: RequestOptions): Promise<T> {

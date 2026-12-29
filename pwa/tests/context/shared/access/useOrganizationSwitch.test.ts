@@ -24,6 +24,7 @@ import {
   DepartureReason,
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
+import { registerUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 
 const NORTH = {
@@ -109,13 +110,29 @@ describe("useOrganizationSwitch", () => {
     expect(result.current.problem).toBeNull();
   });
 
-  it("shows no error of its own over a session that ended", async () => {
+  it("loads the page over a session that ended, though something on it is not saved", async () => {
+    globalThis.history.replaceState(null, "", "/backoffice/banks/new?after=0190");
+    const saved = registerUnsavedWork(() => true);
+    switchOrganization.mockRejectedValue(refused(401, "session-expired"));
+    const { result } = renderHook(() => useOrganizationSwitch("/backoffice"));
+
+    await act(() => result.current.switchTo(SOUTH));
+    saved();
+
+    expect(result.current).toMatchObject({ phase: SwitchPhase.IDLE, problem: null });
+    expect(hardNavigate).toHaveBeenCalledWith("/backoffice/banks/new", expect.any(Function));
+    expect(currentDeparture()).toBe(DepartureReason.SESSION_MOVED);
+    expect(revalidate).not.toHaveBeenCalled();
+  });
+
+  it("asks what the session is when that page did not load", async () => {
+    hardNavigate.mockImplementationOnce((_url, onStayed) => onStayed("not-committed"));
     switchOrganization.mockRejectedValue(refused(401, "session-expired"));
     const { result } = renderHook(() => useOrganizationSwitch("/backoffice"));
 
     await act(() => result.current.switchTo(SOUTH));
 
-    expect(result.current.problem).toBeNull();
+    expect(currentDeparture()).toBeNull();
     expect(revalidate).toHaveBeenCalledTimes(1);
   });
 

@@ -75,7 +75,7 @@ describe("a session replaced in another tab", () => {
   );
 
   it("is followed though it happened after the session was read and before anybody watched", async () => {
-    rememberCredentialReplacement(null);
+    rememberCredentialReplacement(null, true);
     localStorage.setItem(KEY, "1000");
     const follow = vi.fn(async () => true);
 
@@ -103,7 +103,7 @@ describe("a session replaced in another tab", () => {
 
   it("is not a mark the session was read after, nor the page's own", async () => {
     localStorage.setItem(KEY, "1000");
-    rememberCredentialReplacement(1_000);
+    rememberCredentialReplacement(1_000, true);
     const follow = vi.fn(async () => true);
     stop = watchCredentialReplacedElsewhere(follow);
 

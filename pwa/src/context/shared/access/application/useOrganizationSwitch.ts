@@ -11,6 +11,7 @@ import {
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
 import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
+import { loadForMovedSession } from "@/context/shared/navigation/infrastructure/movedSession";
 import type { Membership } from "../domain/Identity";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 import { useSession } from "./useSession";
@@ -71,8 +72,12 @@ export function useOrganizationSwitch(destination: string): OrganizationSwitch {
       const refusal = problemOf(error);
       setPhase(SwitchPhase.IDLE);
       setTarget(null);
-      // The session is over: the check below sends the person to sign in, which says it better.
-      if (refusal.status !== HttpStatus.UNAUTHORIZED) setProblem(refusal);
+      if (refusal.status === HttpStatus.UNAUTHORIZED) {
+        // The session is over, and what was unsaved was given up to come here: nothing keeps the page.
+        loadForMovedSession(() => void revalidate());
+        return;
+      }
+      setProblem(refusal);
       await revalidate();
       return;
     }

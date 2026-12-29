@@ -44,7 +44,7 @@ import BackOfficeLayoutClient from "@/app/backoffice/BackOfficeLayoutClient";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
-import { forgetHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
+import { endHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
 import { registerUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { resetCredentialReplacementForTests } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { renderWithIntl } from "../../_intl";
@@ -90,7 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  forgetHeldMove();
+  endHeldMove();
   cleanups.splice(0).forEach((cleanup) => cleanup());
   releaseDeparture();
 });
