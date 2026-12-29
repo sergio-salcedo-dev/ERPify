@@ -22,9 +22,9 @@ use Erpify\Iam\Identity\Domain\Exception\SelfRemovalForbidden;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserRemoveController;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
-use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -334,33 +334,79 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(503);
         $this->assertStringContainsString('"removal-timed-out"', (string) $this->client->getResponse()->getContent());
-        $this->assertSame([new TimeBound(5_000, 10_000, 20_000)], $asked);
+        $this->assertCount(1, $asked);
+        $this->assertSame(20_000, $asked[0]->wholeMilliseconds);
         $this->assertSame($before, $this->rowsOutside(null, ['audit_log', 'event_store']));
     }
 
-    /** The invitation of another organization goes with the account it was for, and its link names nobody. */
+    /** It is to an address and names nobody, so it is that organization's: whoever has the address may still accept it. */
     #[Test]
-    public function anInvitationOfAnotherOrganizationRevivesNobodyOnceTheAccountIsGone(): void
+    public function anInvitationThatWaitsElsewhereOutlivesTheAccountAndLetsSomebodyNewIn(): void
     {
         $this->seatOrganization(self::SECOND);
-        $token = $this->plantInvitation($this->person, self::SECOND);
+        $token = $this->plantPendingInvitation($this->addressOf($this->person), self::SECOND);
 
         $this->remove($this->person);
 
         self::assertResponseStatusCodeSame(204);
-        $this->assertSame([], $this->tablesNaming($this->person, self::SECOND));
+        $this->assertSame([], $this->tablesNaming($this->person, null));
+        $this->assertSame([self::SECOND], $this->organizationsWaitingFor($this->addressOf($this->person)));
+        $this->assertSame(1, $this->soleEvidence()['counts']['invitations_deleted'] ?? null);
 
-        try {
-            $this->service(AcceptInvitation::class)->accept(
-                $token,
-                static fn (): HashedPassword => HashedPassword::fromHash('a-hash'),
-            );
-            $this->fail('The link still let somebody in.');
-        } catch (InvalidToken $invalidToken) {
-            $this->assertSame('invalid-token', $invalidToken->type());
-        }
+        $this->service(AcceptInvitation::class)->accept($token, AcceptanceProof::withNewPassword(
+            static fn (): HashedPassword => HashedPassword::fromHash('a-hash'),
+        ));
 
         $this->assertSame([], $this->tablesNaming($this->person, null));
+        $admitted = $this->owner()->fetchOne(
+            'SELECT u.id FROM identity_user u JOIN membership m ON m.user_id = u.id '
+            . 'WHERE u.email = ? AND m.organization_id = ?',
+            [$this->addressOf($this->person), self::SECOND],
+        );
+        $this->assertIsString($admitted);
+        $this->assertNotSame($this->person, $admitted);
+    }
+
+    /** One of this organization that waits for whoever it removes would let them back in. */
+    #[Test]
+    #[DataProvider('provideAnInvitationThatWaitsHereGoesWithThemCases')]
+    public function anInvitationThatWaitsHereGoesWithThem(bool $alsoElsewhere): void
+    {
+        $this->seatOrganization(self::SECOND);
+
+        if ($alsoElsewhere) {
+            $this->join($this->person, self::SECOND, Role::VIEWER);
+        }
+
+        $this->plantPendingInvitation($this->addressOf($this->person), self::FIRST);
+        $this->plantPendingInvitation($this->addressOf($this->person), self::SECOND);
+
+        $this->remove($this->person);
+
+        self::assertResponseStatusCodeSame(204);
+        $this->assertSame([self::SECOND], $this->organizationsWaitingFor($this->addressOf($this->person)));
+        $this->assertSame(2, $this->soleEvidence()['counts']['invitations_deleted'] ?? null);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function provideAnInvitationThatWaitsHereGoesWithThemCases(): iterable
+    {
+        yield 'who keeps the account' => [true];
+        yield 'whose account goes' => [false];
+    }
+
+    /** The register shows a pending row by an id that is nobody's: withdrawing the invitation is the act for it. */
+    #[Test]
+    public function aPendingRowOfTheRegisterIsNobodyToRemove(): void
+    {
+        $this->plantPendingInvitation('invited@erpify.test', self::FIRST);
+        $shownBy = $this->owner()->fetchOne("SELECT invited_user_id FROM iam_invitation WHERE status = 'SENT'");
+        $this->assertIsString($shownBy);
+
+        $this->remove($shownBy);
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertSame([self::FIRST], $this->organizationsWaitingFor('invited@erpify.test'));
     }
 
     /**

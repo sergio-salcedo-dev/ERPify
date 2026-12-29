@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MailX, MoreHorizontal, Send } from "lucide-react";
 import { CopyButton } from "@/components/erpify";
@@ -37,7 +37,7 @@ const REVEAL_CLASS: Record<UserRowActionsReveal, string> = {
 interface UserRowActionsProps {
   id: string;
   email: string;
-  /** Lifecycle status of the row — only an INVITED identity has an invitation to resend or withdraw. */
+  /** Status of the row — only an INVITED one is a pending invitation, to resend or withdraw. */
   status: UserStatus;
   /** Drives the testid prefix (`users-table__…` / `users-cards__…`). */
   surface: UserRowActionsSurface;
@@ -47,6 +47,8 @@ interface UserRowActionsProps {
   onInvitationChanged: () => void;
   /** Failed resend or revocation → the list anchors the problem in its persistent error surface. */
   onInvitationActionFailed: (problem: ProblemDetails) => void;
+  /** Takes the focus after a revocation: the row it was confirmed on leaves the list. */
+  focusOnRevoked: RefObject<HTMLElement | null>;
   className?: string;
 }
 
@@ -65,14 +67,12 @@ interface UserRowActionsProps {
  * Each menu item renders only for an INVITED row whose session holds its own permission
  * (`users.resendInvitation`, `users.revokeInvitation`), and the menu only when one of them does. Both
  * conditions are rendering convenience: the API enforces each permission and answers 404 when nothing is
- * resendable or revocable, and that remains the only control. The status condition also retires the actions
- * without any client-side bookkeeping — a revocation withdraws the identity to REVOKED, so the re-read that
- * follows removes the menu on its own.
+ * resendable or revocable, and that remains the only control. Neither needs client-side bookkeeping: the row of
+ * a revoked invitation is absent from the re-read that follows.
  *
- * That retirement is why the cluster is the dialog's closing focus target on success: the control the dialog
- * would normally return to has just stopped existing, and nothing else would catch the focus, leaving a
- * keyboard user at the top of the document. The cluster survives every status, sits where the operator was
- * acting, and holds the row's remaining control.
+ * That absence is why a revocation hands the focus to its owner's `focusOnRevoked` and not to anything in this
+ * cluster, which goes with the row and would leave a keyboard user at the top of the document. A resend keeps
+ * the row, so its dialog returns the focus to the cluster, where the operator was acting.
  */
 export function UserRowActions({
   id,
@@ -82,6 +82,7 @@ export function UserRowActions({
   reveal = "none",
   onInvitationChanged,
   onInvitationActionFailed,
+  focusOnRevoked,
   className,
 }: Readonly<UserRowActionsProps>) {
   const t = useTranslations("users");
@@ -176,7 +177,7 @@ export function UserRowActions({
               onOpenChange={setRevokeOpen}
               onRevoked={onInvitationChanged}
               onError={onInvitationActionFailed}
-              focusOnRevoked={clusterRef}
+              focusOnRevoked={focusOnRevoked}
             />
           ) : null}
         </>

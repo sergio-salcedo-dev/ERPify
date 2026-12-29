@@ -562,9 +562,50 @@ ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migra
 A page that was open during the deployment sends no `X-Session-Tag`. It goes on working for whoever belongs to one
 organization, and is loaded again on its first write for anybody else.
 
+### The release whose invitations carry the address
+
+`Version20261229170000` gives `iam_invitation` the address and the roles, takes `provisions_identity` away, and removes the
+membership of everybody who has not accepted. **Links already sent go on working**, with the roles they offered. What it
+ends: a pending invitation whose person was withdrawn or is in service already, and, of two pending for one person in one
+organization, the older one. Identities left at `INVITED` or `REVOKED` stay in their table and no
+organization sees them: `identity:membership:missing` lists them, and so exits 1 until none is left. The
+operator erases one with `identity:gdpr:erase-subject <userId>`. It leaves out those whose address has a pending invitation: they may still
+accept it, so wait for those, and run it again a month later.
+
+**A link sent to somebody who already had an account carries no roles**, because the previous version never wrote which ones it offered.
+Withdraw each and invite again, or whoever accepts it can do nothing. As the owner (`ENV=prod make db.shell`), before anybody accepts:
+
+```sql
+SELECT id, organization_id FROM iam_invitation WHERE status = 'SENT' AND roles::text = '[]';
+```
+
+Stop the previous image first. On the migrated schema:
+
+- inviting, accepting, sending again and withdrawing answer 500, and so does `iam:invitation:revoke`; everything else goes on;
+- **erase nobody with it.** It deletes the account and reports success with no invitation, and a pending one to that address stays,
+  address included. It was run and seen. The repair, on this release, is `identity:gdpr:erase-subject --by-address`, which asks for the address of
+  the person and ends what is left in every organization. There is no account left to find the address by, so take
+  it from the request to erase.
+
+`down()` refuses with more than one organization, and while an invitation is pending for an address with no identity
+waiting for it, which is every one sent by this release. Withdraw those first, **with this release and not with the previous one**, and invite
+again afterwards. As the owner, which ones and of which organization:
+
+```sql
+SELECT i.id, i.organization_id FROM iam_invitation i
+WHERE i.status IN ('CREATED', 'SENT')
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.email = i.address AND u.status = 'INVITED');
+```
+
+Then, for each, `ENV=prod make sf c='iam:invitation:revoke <id> --organization=<organization_id>'`. The `down()` goes before that of `Version20261229130000`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170000" --down --no-interaction'
+```
+
 ### The release that removes somebody from one organization
 
-`Version20261229170533` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
+`Version20261229224500` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
 subject and the organization. The table holds the erasures being swept, those of the last hour, so it takes no time.
 
 **Deploying.** Stop the workers of the previous image first; the usual deploys do. One that runs over the migrated table reads
@@ -577,13 +618,14 @@ previous image:
 
 ```bash
 ENV=prod make docker.workers.stop
-ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170533" --down --no-interaction'
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229224500" --down --no-interaction'
 ```
 
 It refuses while somebody who left an organization is still being swept: until the first tick that works after their hour is
 over. Start the workers of this release, wait and ask again. A sweep that fails on every tick never ends, and then `down()`
 refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
-scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of `Version20261229130000`.
+scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
+`Version20261229170702`.
 
 ### The release that waits for a late commit
 
@@ -785,10 +827,10 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   all if both administrators are locked at once. The channel that does not depend on a peer is the recovery
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
-  administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account
-  (a later lockout that day is reported once the day is over); for a **second-step lock**, once per lock; and
-  for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
-  organization names the account
+  administrator gets a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
+  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for and when the latest
+  was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per
+  reset. The audit trail of that administrator's organization names the account
   (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
@@ -796,7 +838,11 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   it. Make sure each administrator's address is a mailbox someone reads. An owed alert whose delivery fails for a
   reason other than the mail server writes `An administrators' owed alert could not be delivered; it is put off to
   a later tick.` on the `observability` stream, with the exception's class only, and is retried on the same backoff;
-  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every mail
+  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every notice
+  that has reached nobody for a day, whatever the reason — one of these alerts, or a lockout or second-step notice
+  mailed to the owner of an account — is counted in one `error` line there, `Security notices have reached nobody for a
+  day or more.`, with the age in hours and the attempts of the oldest, and is reported again each time its own age
+  doubles, so an old one never hides a new one: alert on that line, and look at the mail server first. Every mail
   sweep stops sending after 15 seconds of its tick and leaves the rest for the next one, so a slow mail server delays
   these notices rather than holding the maintenance worker.
 
@@ -1044,10 +1090,8 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: several memberships for one person
-    (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
+    Coming back from a later release, the order is newest first: the organization of a re-sweep
+    (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
+    (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
     event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
-  - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
-    creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
-    default would turn each invitation of that writer into a 500.

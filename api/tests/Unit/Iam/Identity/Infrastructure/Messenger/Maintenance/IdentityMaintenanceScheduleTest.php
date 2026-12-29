@@ -6,12 +6,14 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Messenger\Maintenance;
 
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\IdentityMaintenanceSchedule;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesMessage;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueNoticesMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsMessage;
 use Erpify\Tests\Support\ScheduledTicks;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -21,6 +23,8 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one message for each recurring job
  */
 #[CoversClass(IdentityMaintenanceSchedule::class)]
 final class IdentityMaintenanceScheduleTest extends TestCase
@@ -49,11 +53,13 @@ final class IdentityMaintenanceScheduleTest extends TestCase
                 // Sorted by the helper, so the order here is alphabetical and not the declaration order.
                 AlertAdministratorsOfLockoutsMessage::class . ' @ every 5 minutes',
                 DeliverOwedAdministratorAlertsMessage::class . ' @ every 5 minutes',
+                EndExpiredInvitationsMessage::class . ' @ every 1 day',
                 InspectStoredIdentityMessage::class . ' @ every 1 day',
                 NotifyLockedIdentitiesMessage::class . ' @ every 5 minutes',
                 NotifySecondStepNoticesMessage::class . ' @ every 5 minutes',
                 PruneRetiredSessionsMessage::class . ' @ every 1 day',
                 ReconcilePersonReferencesMessage::class . ' @ every 1 day',
+                ReportOverdueNoticesMessage::class . ' @ every 1 hour',
                 ResweepErasedSubjectsMessage::class . ' @ every 5 minutes',
             ],
             ScheduledTicks::describe($schedule),

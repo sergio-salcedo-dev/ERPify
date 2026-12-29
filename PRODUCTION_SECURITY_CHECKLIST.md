@@ -510,7 +510,10 @@ you change anything here.
       `<invitationId>.<secret>` token is **never rendered, logged, or persisted raw** — only its SHA-256 digest is
       stored (`iam_invitation.token_hash`). Every dead-token case (used, revoked, expired, already-accepted,
       non-existent) collapses to one **byte-identical `400 invalid-token`** (token opacity, `docs/adr/identity-invitation-lifecycle.md` D11); the invited email is
-      never surfaced. **CSRF is defence-in-depth, not the primary control:** the primary same-origin gate is
+      never surfaced. A live link that ran out of attempts is the exception, told only to whoever holds the whole of it: 429 `rate-limited`
+      with `Retry-After`, because calling it dead would make them throw it away. A selector with a wrong secret goes on hearing `invalid-token`.
+      **So that budget does not cap guesses at the secret here**: it is compared past the budget too, to tell the two apart. The 256 random bits of the secret are what stops them.
+      **CSRF is defence-in-depth, not the primary control:** the primary same-origin gate is
       `AcceptInvitationOriginListener` (403, mirror of the login guard) plus the opaque single-use token; the
       **stateless CSRF token** (`framework.csrf_protection.stateless_token_ids: [invitation_accept]` +
       `#[IsCsrfTokenValid]`, session-free) is the second layer, with `check_header` off/deferred. Be precise
@@ -537,7 +540,8 @@ you change anything here.
       Password hashing is Infrastructure (the DTO enforces the 8..128 policy at the boundary) and is **deferred
       behind the token check**: a dead accept link never pays an argon2id run (no unauthenticated KDF
       amplification). The accept is capped **per selector** (`token_action_per_selector` limiter); exhaustion
-      folds into the same opaque `invalid-token`, never a per-selector 429.
+      folds into the same opaque `invalid-token`, and is a 429 only to whoever presents the whole live link. It bounds the hashing
+      and the proof an accept costs, not the guesses at the secret.
 - [x] **Every payload-mapping endpoint accepts JSON only, and it is the type's default that says so.**
       `StrictRequestPayload::__construct` defaults `acceptFormat` to `['json']`, so a form-encoded or
       `multipart/form-data` body is refused with 415 at the argument resolver, before any controller or
@@ -633,6 +637,10 @@ you change anything here.
       attacker it records. Still **no CDC row**: `User` stays out of `AuditedEntity`, because a field-level diff
       is the one thing that could carry `password_hash` into the trail. The durable record of a _successful_
       change remains the `event_store` row.
+      **The refusal of whoever accepts an invitation is another row**, written by the acceptance and not by that listener, because nobody is
+      signed in there and the browser may hold somebody else's session. It names the account whose password it was not and goes to the trail of
+      that person's organization, with no actor; of somebody with several, or none, it is nobody's, as every row about them is. The organization that invited is never shown it: it would learn that the address has an account.
+      With no account it is nobody's, and carries the invitation (`RecordRefusedAccountProof`).
 - [ ] **Recovery-throttle exhaustion is observed internally, and the observation is budgeted.**
       A throttled `POST /forgot-password` answers the uniform 202 with the work silenced, which is
       deliberate and unchanged — a per-account 429 would be an existence oracle and would let an
@@ -828,19 +836,28 @@ you change anything here.
       already holds and mails a new one, so an unbounded resend let one administrator session — stolen or
       scripted — keep a person's link permanently dead and flood their mailbox. `InvitationResendThrottle`
       spends `invitation_resend_per_invitee` (5 / day between deploys — the limiter state lives in the `app`
-      cache pool, which a deploy resets — keyed by an HMAC of the case-folded invitee id under `kernel.secret`,
-      so the stored bucket names nobody, and shared by every administrator)
+      cache pool, which a deploy resets — keyed by an HMAC of the organization and the address under `kernel.secret`,
+      so the stored bucket names nobody, taking an invitation back and sending another does not refill it, and every administrator shares it)
       after the id is validated and before any row is touched, and answers a visible 429. Each caller may spend
       at most its own share of it (`invitation_resend_per_actor_invitee`, 2 / day per invitee, spent first), so
       one session cannot drain it for the others. The cost is that a drained bucket blocks every administrator's
       HTTP resend of that person until it refills (§7); the console command `iam:invitation:resend`, which
-      neither budget covers, is the way round it. Each act writes a `security` row naming the invitee (`INVITATION_RESENT`,
-      `INVITATION_REVOKED`), because the event store records the transition and never who caused it. The row is
-      written by `Iam/Identity`'s `RecordInvitationAudit` — the context that owns and erases the person — under
-      the invitee's `identity_user` row lock, nested in the lever's transaction after the invitation rows: the
-      order `FulfilIdentityErasure` takes them in, so the row either commits before the erasure's pass over the
-      trail or finds the identity gone and is never written (`SubjectAuditWriteSerialisationGateTest`,
-      `PersonResourceErasureGateTest`).
+      neither budget covers, is the way round it. Each act writes a `security` row naming the
+      invitation and nobody (`INVITATION_RESENT`, `INVITATION_REVOKED`, and `INVITATION_CREATED` with
+      `USER_ROLES_REQUESTED` when it is sent), because the event store records the transition and never who caused it.
+      There is no person to name yet: the row carries the id of the invitation, and the ones written at the acceptance
+      (`USER_JOINED`, `USER_ROLES_GRANTED`) name the person and tie the two together.
+- [ ] **Inviting is bounded, and tells nothing of the address.** `POST /backoffice/invitations` reads no account: the
+      same statements run for an address that some other organization knows and for a fresh one, and what the organization can
+      look at afterwards is the same (`InvitingOneAddressFromTwoOrganizationsFunctionalTest`, and the exact statement budget of
+      `invitation_create.feature`, asserted for both). `InvitationCreateThrottle` bounds how often one address can be
+      mailed, and answers a visible 429.
+- [ ] **Accepting asks an account for its own credentials.** An address that has one is never given a new password: the
+      page asks for the password it has, and for the second factor when it holds one. The guesses are bounded for each account by a budget of this route's own
+      (`InvitationAccountProofThrottle`, 5 / 15 minutes) and not by the one its owner proves their password with, which a link could otherwise
+      drain in every organization. Holding the link alone opens no existing account. The 409
+      `invitation-for-existing-account` tells whoever holds the link that the address has one, and only its mailbox
+      received the link.
 - [ ] **The recovery secret (`identity_recovery_secret`): the lockout edge that depends on no peer.** A
       `<selector>.<secret>` credential in its own aggregate, one row per identity (UNIQUE on `user_id`).
       **Minted** from a live session against a re-proof of the current password and shown in clear exactly
@@ -1169,7 +1186,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       _aggregate_, not the payload — a non-person aggregate carrying a person's id (`Iam.Session`'s
       `userId`) is out of its reach — and it says nothing about `event_store`, which keeps the real
       `aggregate_id` forever regardless of routing (below). `Iam.Invitation` left that first limit by
-      becoming a `person` aggregate: its six events now name the invited user and carry an empty payload,
+      becoming a `person` aggregate: its six events carry an empty payload and name an id, the person's once they accept and
+      nobody's until then,
       because their previous `aggregate_id` was the **selector** of the acceptance link and this log has no
       TTL. The classification is `person` on what the id denotes, not on what the type is called — reading
       the name `Iam.Invitation` and correcting it back to `non-person` would file a person's id as safe to
@@ -1224,8 +1242,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `PasswordResetCompleted`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
       `PasswordResetRequested`, plus `AllSessionsRevoked` and `OtherSessionsRevoked` — those last two are
       coarse facts about the USER, so their `aggregate_id` is the `userId` and their payload is empty, the
-      same shape as the leak this entry closes, and so are the six `Invitation*`, whose envelope names the
-      invited user. In the payload: `SessionStarted` and `SessionRevoked` (`userId`) — and, in rows written
+      same shape as the leak this entry closes, and so is `InvitationAccepted`, whose envelope names who joined. The other
+      `Invitation*` name the id a pending invitation was shown by, which is nobody's. In the payload: `SessionStarted` and `SessionRevoked` (`userId`) — and, in rows written
       before the invitation envelope moved, `Invitation*`'s `invitedUserId`. Those rows are deliberately not
       migrated, which is why the erasure matches **by value across both axes** rather than by a remembered
       list of columns or keys.
@@ -1349,10 +1367,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       conditional stamp ahead of the SMTP exchange) was weighed and declined: it replaces a duplicate with a
       lost notice when the process dies between the claim and the send, and the notice's whole job is to
       tell a person about a live lock. **Reopen when** a duplicate is observed — more than one
-      `ACCOUNT_LOCKOUT_NOTIFIED` rows, or more than one `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row, for one
-      `resource_id` within one day (a re-notification after a fresh lock comes a day later, so two rows a day apart
-      are not one, and the row is dated after the send, so two rows under a day apart are a signal to read the mails,
-      not proof; one row of each action is the normal pair) — or, on one `resource_id`, more
+      `ACCOUNT_LOCKOUT_NOTIFIED` row for one `resource_id` within one day (a re-notification after a fresh lock comes a
+      day later, and the row is dated after the send, so two rows under a day apart are a signal to read the mails, not
+      proof), or two `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` rows for one `resource_id` in one organization less than
+      four minutes apart — or, on one `resource_id`, more
       `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` rows than `SECOND_FACTOR_LOCKED` rows, or more
       `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED` rows than `SECOND_FACTOR_RESET` rows (each owed alert is one row
       of `identity_owed_administrator_alert` born of one such act, and the delivery that deletes it writes one;
@@ -1361,7 +1379,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       `…_ALERTED` row, both rows are written best effort, and the retention prune can remove the act's row before the
       delivery's — or a duplicated mail is reported — or a deployment scales that consumer past
       one, or the send-then-stamp race this rides on is picked up for a fix, which closes the audit duplicate
-      with it.
+      with it. **The part about `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` was reworded on 2026-12-29** (director under
+      the owner's delegation): the condition accepted on 2026-11-05 counted a second row within one day, which is now
+      normal, since an attack that lasts is alerted up to five times in a day (ADR `two-step-verification.md` D11). One
+      clock delivers at most one alert for a person and an organization in a five-minute tick, while two clocks that
+      read the same owed row deliver it within the same one. The acceptance itself is the owner's as given; **the owner
+      has not yet seen the reworded condition.**
 - [x] **`api/storage-test/` was outside `.gitignore` — closed 2026-11-25.** The path is now ignored beside
       `api/storage/`, so a `git add -A` cannot commit whatever a test last wrote into a **public**
       repository. The directory does not exist in a clean checkout and no test, config or compose file names
@@ -1478,7 +1501,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       per-invitee budget on `POST /backoffice/users/{userId}/invitation/resend` (`invitation_resend_per_invitee`,
       5 / day, shared by every administrator — §6) is what stops the lever from killing a person's link for ever,
       and sharing it means it can be drained. One identity cannot drain it alone: each caller may spend at most
-      its own share (`invitation_resend_per_actor_invitee`, 2 / day per invitee), spent first, so a single stolen
+      its own share (`invitation_resend_per_actor_invitee`, 2 / day per invitee), spent first. Both count the address in the organization, so
+      withdrawing and inviting again refills neither, so a single stolen
       session — or one operator retrying through a mail outage — kills at most two of a person's links a day and
       leaves the rest to the other administrators. Three distinct administrator identities can still spend all
       five, and then nobody resends that person over HTTP until the window refills. The invitee keeps the last
@@ -1675,15 +1699,30 @@ mitigated state. Accepting one means recording who accepted it and against which
       session; a session that really ended answers the page's own `/me` with a 401 and reaches the login screen
       by the ordinary route. The server-side alternative, `revoke-others`, would have needed three new
       cross-context seams to know which session is the caller's own, and bought nothing this does not.
-      **Not covered, and why that is acceptable:** (1) the reload discards the stale tab's in-memory state, so
-      an unsaved form there is lost — the same loss the login bounce caused; (2) the in-flight request that
-      raised the 401 still fails, and its error may paint for the instant before the reload (the
+      **Not covered, and why that is acceptable:** (1) a stale tab in the back office with
+      something unsaved is not reloaded: it keeps showing it, under a notice that nothing can be saved from
+      there, until the person loads it again, and anything typed is then lost;
+      (2) the in-flight request that raised the 401 still fails, and its error may paint for the instant before the reload (the
       `credential-replaced` reason deliberately raises no curtain, so the message is not "session expired");
       (3) with storage blocked the marker cannot be written, and the previous behaviour — a login screen —
       returns; (4) a request that meets a 401 more than 30 s after the change is not attributed to it; (5) a
       second browser or device, whose sessions are genuinely revoked, correctly goes to the login screen.
       **Both flows are named on purpose:** the reset surface carried the identical window. History: accepted
       2026-08-05 (Sergio) while it cost three seams; closed once a client-only fix made it cheap.
+- [ ] **A back-office page kept for something unsaved stays readable after its session ended.** When the
+      session expires, or ends or changes in another tab, a page that holds something unsaved, or a
+      credential shown once, is not taken to sign in (`isPageKept()`): whoever is in front of the screen goes on
+      reading what it already showed, which may name people and accounts. It gets nothing more from the API, and
+      its session tag has whatever is sent from it refused, whoever signs in afterwards. **Why:** taking the page
+      away loses what somebody typed for as long as they were away. **What bounds it:** nothing, until somebody
+      acts: it has no limit of time, and it ends when the page is loaded again, signed out of or closed, or when
+      nothing on it is unsaved any more and a later request is refused. **What is covered:** the recovery secret, the
+      secret of an authenticator being set up and the recovery codes leave the screen once the page knows that its session is
+      gone, and come back only behind "Show", which whoever is there can press; and a form that holds
+      only a password keeps no page. **What is left:** everything else on the page; those three credentials for as
+      long as the page has made no request and heard of no change, so it does not know yet; and a password typed in a
+      dialog over a page that is kept for another draft, which stays in its field, masked unless it was revealed.
+      Discarded: leaving those credentials in sight with no limit. Accepted by: nobody yet.
 - [x] **The security stack's four person-data carriers do not reach the buffered application log.** The
       console `command` key is a fifth reach, closed separately and by a separate rule — see the entry below
       for [#788](https://github.com/sergio-salcedo-dev/ERPify/issues/788). The security stack
@@ -3443,8 +3482,9 @@ mitigated state. Accepting one means recording who accepted it and against which
 
 - [x] **Two-step verification is asked for on every path that mints a session or re-proves a password — closed
       by mfa-2 (2026-11-29).** Sign-in, reset-password completion and recovery redemption take the code in the same
-      request as their credential (no pending state), invitation accept states that an `INVITED` identity holds no
-      factor, the enrolment confirmation takes its proof from the confirming code, and every route that re-proves a
+      request as their credential (no pending state), invitation accept takes it from an address that has an account and
+      states "not required" only for whoever has just set a first password, the enrolment confirmation takes its proof
+      from the confirming code, and every route that re-proves a
       password requires the acting identity's code after it. One login-success gate fails closed on a programmatic
       login without a statement, and `ReauthenticateDevice` refuses a "not required" statement for an identity whose
       factor is enabled. ADR `two-step-verification.md` D5.
@@ -3472,24 +3512,34 @@ mitigated state. Accepting one means recording who accepted it and against which
       disable's or a reset's commit any more. ADR `two-step-verification.md` D9, D10.
 - [ ] **The administrators' alert about a locked administrator is bounded, coarse and per-row.** A sign-in lockout of
       an identity holding `ADMIN` is reported to every other `ACTIVE` administrator (a locked one included,
-      `locked_until` never filtered) at most once a day per locked identity, each delivery recorded
-      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`; a second-step lock once per lock, each delivery recorded
-      `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` (mfa-7). What follows from that shape:
-      (1) **a decoy lockout opens the window** — anyone holding an administrator's address can trip the cheap sign-in
-      lockout so that a later one that day is reported only once the day is over, and the held alert carries no time,
-      so the administrators learn that it happened, not when; the second-step lock, the one that means the password is
-      known, is not windowed and cannot be silenced this way; (2) **volume** is bounded by N·(N−1) mails a day for N
-      administrators from sign-in lockouts, plus one per second-step lock, which needs a recovery code or a reset to
-      re-arm; (3) **privilege is read when the alert is delivered**, from the person's active membership: an administrator
-      demoted, suspended or gone between the lock and the tick is not reported, and each of those acts needs a
-      re-proven administrator; (4) **one tick serves the sign-in
-      lockouts in a fresh random order** (mfa-7 review), so a row whose processing keeps failing ends the tick it is
-      reached in, not every tick — a persistence fault still ends the tick, as the owners' lockout notice accepts; the
-      owed alerts are served earliest due first, a failed or throwing delivery putting its row off, and every send of
-      every mail sweep is within a 15-second budget (mfa-7); (5) **an identity erasure drops every owed alert** with the rows that held it — nothing is said about
-      someone being erased; (6) with no other active administrator the alert is discharged, not kept for one appointed
-      later. **Accepted — director under the owner's delegation, 2026-12-01 (ADR `two-step-verification.md` D9);
-      reopen if a deployment needs per-lockout alerts or a lockout's time in the mail.**
+      `locked_until` never filtered) at the pace of `LockoutAlertPace`: the first at once, then after a wait of 1, 2, 4,
+      8 and 16 hours and of a day from there on, starting again after two days without an alert. Each delivery is
+      recorded `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` and its mail says how many lockouts it stands for and when the
+      latest was. A second-step lock is reported once per lock, each delivery recorded
+      `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`. What follows from that shape:
+      (1) **a decoy lockout still delays the news of a real one** — anyone holding an administrator's address can trip
+      the cheap sign-in lockout. Behind one decoy the next lockout is held for an hour at most; behind an attack that
+      lasts, for up to a day from its sixth alert on, which is the price of the bound in (2). Six alerts take about 31
+      hours, and from there one lockout every 47 hours keeps the wait at a day, since only 48 quiet hours end a run. The
+      alert that ends a wait dates the latest lockout only, not each one it stands for. The second-step lock, the one
+      that means the password is known, has no wait and cannot be silenced this way; (2) **volume**: at most 5 alerts in
+      any 24 hours for each locked person and each organization they administer, one mail to each of its other
+      administrators. There is no ceiling for an organization, so it grows with the number of administrators locked:
+      5·N·(N−1) mails in the worst day when all N are, N·(N−1) a day once every run is at its slowest; plus one per
+      second-step lock, which needs a recovery code or a reset to re-arm (`LockoutAlertPaceTest`). A ceiling per
+      organization was discarded: it would merge people and hide who was locked; (3) **privilege is read when the alert
+      is delivered**, from the person's active membership: an administrator demoted, suspended or gone between the lock
+      and the tick is not reported, and each of those acts needs a re-proven administrator; (4) **one tick serves the
+      sign-in lockouts in a fresh random order** (mfa-7 review), so a row whose processing keeps failing ends the tick
+      it is reached in, not every tick — a persistence fault still ends the tick, as the owners' lockout notice accepts;
+      the owed alerts are served earliest due first, a failed or throwing delivery putting its row off, and every send
+      of every mail sweep is within a 15-second budget (mfa-7); (5) **an identity erasure drops every owed alert** with
+      the rows that held it — nothing is said about someone being erased; (6) with no other active administrator the
+      alert is discharged, not kept for one appointed later; (7) **somebody who comes to administer a second
+      organization while the wait runs** is not reported there until it is over: the wait belongs to the person, not to
+      each organization. **The pace is a decision by the director under the owner's delegation, 2026-12-29 (ADR
+      `two-step-verification.md` D11). Accepted by: nobody yet; it is the owner's to accept. Reopen** if a deployment
+      needs an alert for every lockout or the time of each.
 - [x] **Seven limits of the administrators' alert found by review (#1335, 2026-12-01): two accepted, one worded away, four closed by mfa-7.**
       (1) **The second-step lock is stamped told when the owner OR any administrator was reached**: if every
       administrator's send fails while the owner's succeeds, the administrators are never alerted; if the owner's fails
@@ -3498,11 +3548,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       the alert is already deleted, so an unreadable address book or a failed send loses the alert, and the second-step
       alerts leave no `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row to show whether it went. (3) **Delivery is final once
       anyone was reached**: an administrator whose send failed while another's succeeded is not alerted about that
-      lockout, and a discharge for want of recipients also opens the day's window, so one appointed within it is first
-      alerted when the day is over. (4) **The replica pin's acceptance names only the owners' notice**: a second clock
-      also duplicates the administrators' mail and its audit row, so its reopen condition should count
-      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` beside `ACCOUNT_LOCKOUT_NOTIFIED`. (5) **A tick that has read an owed
-      alert and a disable or reset that commits before it stamps can both send**: a duplicate mail to the
+      lockout, and a discharge for want of recipients also starts the wait before the next alert, so one appointed
+      within it is first alerted when that wait is over. (4) **The replica pin's acceptance names only the owners'
+      notice**: a second clock also duplicates the administrators' mail and its audit row, so its reopen condition
+      should count `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` beside `ACCOUNT_LOCKOUT_NOTIFIED`. (5) **A tick that has
+      read an owed alert and a disable or reset that commits before it stamps can both send**: a duplicate mail to the
       administrators and to the owner (a loss needs the post-commit send to fail too, which is (2)). (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
       recipients times the socket timeout, in a process that also runs the audit prune and the erasure re-sweep. (7)
       **The instants are one-second columns**: a lockout re-tripped within the stored second of the one an alert is
@@ -3514,9 +3564,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       administrators is (1), not this. And (5), the read-then-stamp race with a disable or reset: the cost accepted
       is a **duplicate** mail, never a loss; the loss is (2). Closing the race would be a claim-before-send, declined
       at the replica pin for losing the notice when the process dies between the claim and the send.
-      *Closed here:* (4), the replica pin's reopen condition now counts a second row of EITHER action,
-      `ACCOUNT_LOCKOUT_NOTIFIED` or `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, for one `resource_id` within a day;
-      one row of each is the normal pair. Both rows are written best effort, so a duplicated mail reported by a
+      *Closed here:* (4), the replica pin's reopen condition now counts both actions, `ACCOUNT_LOCKOUT_NOTIFIED` and
+      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`; what counts as a second row of the latter was reworded on 2026-12-29,
+      and the pin's own entry says how. Both rows are written best effort, so a duplicated mail reported by a
       recipient reopens it too. *To close, open until their story merges:* (1) one stamp per audience for the
       second-step lock; (2) an obligation row written in the transaction of a disable or reset, retried and deleted
       per subject, so a lost post-commit alert is neither lost nor unrecorded; (6) a wall-clock budget for the mail
@@ -3538,27 +3588,32 @@ mitigated state. Accepting one means recording who accepted it and against which
       the worker the audit prune and the erasure re-sweep share for at most four budgets plus one send's overrun each
       (a send is several SMTP operations, each bounded by `MAILER_SMTP_TIMEOUT`, 3 s by default), and the owed rows'
       backoff keeps a dead mailer from costing a timeout per row per tick. Isolation in a separate worker was replaced
-      by this per-send budget on the owner's decision of 2026-12-02. The sweeps that back off nothing — the
-      administrators' lockout alert and the second-step notices — serve their candidates in a fresh random order, so
-      one hanging mailbox spends a tick now and then rather than every tick. (7)
-      `privileged_lockout_at`/`privileged_lockout_reported_at` are replaced by the ordinals
+      by this per-send budget on the owner's decision of 2026-12-02. The administrators' lockout alert and the owners'
+      two notices serve their candidates in a fresh random order, so one hanging mailbox does not go first on every
+      tick. (7) `privileged_lockout_at`/`privileged_lockout_reported_at` are replaced by the ordinals
       `lockout_seq`/`lockout_reported_seq` (every lockout is counted; who is an administrator is read at the tick), pinned against Postgres with two lockouts at one
       frozen instant (`PrivilegedLockoutAlertFunctionalTest`). *What stays open:* (3) and (5) as accepted above —
       (5) now only for the owner's notice, since no disable or reset sends the administrators anything — and the
       residuals of the item below.
-- [ ] **What the mfa-7 closure leaves open in the administrators' alert and the mail sweeps.** (a) **An owed row that
-      the mail server keeps refusing is retried every six hours for ever**, with no alarm on the age of the oldest
-      row: nothing tells an operator that an administrators' alert has been owed for days. A row whose delivery
-      throws leaves an `observability` line per attempt, a refused one leaves nothing. (b) **The owner's second-step
-      notice still compares one-second instants**: a lock re-tripped after a recovery code inside the stored second
-      of the one being told is told to the owner as one lock (the administrators' rows count both). (c) **A sign-in
-      lockout notice whose lock lapses before a budget reaches it is lost**: the obligation lives only while
-      `locked_until` is in the future, the candidates come lock-nearest-to-lapsing first, and under sustained mailer
-      slowness — every tick's 15 seconds spent before the lock's turn — the notice is never sent and nothing records
-      that it was owed. **Accepted — director under the owner's delegation, 2026-12-02 (ADR
-      `two-step-verification.md` D10; the owner's "retried, never dropped" excludes an attempt cap). Reopen** if an
-      owed row is ever observed older than a day, if a deployment's mail server is slow enough that a maintenance
-      tick routinely spends its budget, or if a person reports a sign-in lockout they were never told of.
+- [ ] **What stays open in the security mails sent from the maintenance tick.** Three gaps the mfa-7 closure left are
+      closed (director under the owner's delegation, 2026-12-29). Every notice that has reached nobody for a day — an
+      alert owed to administrators, an owner's sign-in lockout notice, an owner's second-step notices — is in one
+      `error` line on `observability`, *Security notices have reached nobody for a day or more*, with how many there are
+      and the age and attempts of the oldest; each is reported again when its age doubles, and none hides another
+      (`ReportOverdueNoticesHandler`). The owners' notices are now put off after a failure as the administrators' alerts
+      are, 5 minutes doubling to 6 hours, and still have no cap, as the owner decided. The owner's second-step notice
+      tells locks apart by an ordinal, so two in one stored second are two. The owner's sign-in notice is owed by the
+      lockout counted and not by the lock, so one that lapsed or was lifted first is told in the past tense, with when
+      the latest was. What is left: (a) **an owner's notice counts as failing from its first failed send**, so one the
+      15-second budget never reaches is not in the alarm; and a new notice of an owner whose mailbox was failing waits
+      with the others, up to 6 hours. (b) **The alarm is a line in a stream**: it reaches somebody only where the
+      deployment alerts on `observability`, as with the dead-letter alarm, and it says nothing of whom the notices are
+      about. (c) **An owner is told of one lockout a day**: the later ones of that day are one mail when it is over,
+      which does not say how many they were. (d) **A deactivation discharges what its owner was not yet told of a
+      sign-in lockout.** (e) **The owner's second-step notice tells the latest lock**: of several lifted untold between
+      two ticks it is one mail. **Accepted by: nobody yet; they are the owner's to accept. Reopen** if a person reports
+      a lockout they were never told of, or if a deployment's mail server is slow enough that a maintenance tick
+      routinely spends its budget.
 - [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
       `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
       kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step
@@ -3606,7 +3661,14 @@ mitigated state. Accepting one means recording who accepted it and against which
 - [ ] **The command-line reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
       `system`, asks for no secret (the operator holds root) and writes `SECOND_FACTOR_RESET` with no actor id, so the
       trail says the installation's operator acted, never which person. It is governance, not continuity (ADR
-      `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **Accepted — by design.**
+      `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **A name given at the
+      console is not recorded, for want of a place that is both erasable and true.** `audit_log.actor_id` is the one
+      column an erasure rewrites for whoever acted; it holds an identity's id with actor type `user`, so writing a
+      claimed one there would present the claim as the proof a session gives, and let whoever holds root sign with a
+      colleague's name. A `system` actor carries no id by construction (`ActorContext`), an operator need hold no
+      identity in the installation at all, and a name in `metadata` is a person's data no erasure rewrites. Who holds
+      root when is answered by the host's own access log, outside the application. **Left open by design.
+      Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **A key destroyed as `credential-retired` on a second-factor scope is left out of the subject-erasure
       reconciliation.** A disable (and mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because
       nobody was erased; the reconciler skips only that label on that scope type, so the label on any other scope is
@@ -3801,9 +3863,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
       exports are running" tells the third to ask that others are.
-      **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
-      secret in a browser where somebody else is signed in writes the row in the trail of the person it is about,
-      with the signed-in one as its actor: an id that organization cannot resolve to anybody.
+      **An actor of another organization can stand in a row.** A refused sign-in that locks an account, sent from a
+      browser where somebody else is signed in, writes the row in the trail of the person it is about, with the
+      signed-in one as its actor: an id that organization cannot resolve to anybody. The other public routes over a
+      person (accepting, resetting, redeeming a recovery secret) write no actor.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
@@ -3824,12 +3887,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **`identity_user` has no policy and will have none**: an identity belongs to a person and not to an organization.
       The console's routes over people are held by the code, which asks for the members of the organization in context
       before it reads anybody, and by the harness that sends each one another organization's person.
-      **An organization can tell an address another one knows from a fresh one**, once a second organization exists. The
-      answer and the mail are the same, and what it can look at afterwards is not: its list does not show the person,
-      its trail has no `USER_ROLES_GRANTED` for them, and the answer is about 4 ms faster (medians of 92.0 and 96.4 ms;
-      of a pair, the known one is the faster 70 times in 100). It learns that somebody else knows the address and not who. No second
-      organization can be registered before the story that closes the three (mt-12).
-      **What reopens it:** a second organization before mt-12; a new caller of a read by a proven key.
+      **What reopens it:** a new caller of a read by a proven key.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 - [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
       **The refusal of an act on somebody's whole account tells one bit.** An
@@ -3848,9 +3906,24 @@ mitigated state. Accepting one means recording who accepted it and against which
       write when its person has one organization.
       **Realtime updates of the organization left behind can arrive for 15 minutes** to a browser that kept that cookie on
       purpose: the switch takes it away, and the hub asks nobody whether it was.
-      **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds an
-      address. Stated for the invitation that carries one, which is still to come; no organization can read another's, so the
-      administrator cannot be told of it either.
+      **Another organization's pending invitation survives the erasure an administrator makes of an account**, and it holds the
+      person's address and the roles offered, until 33 days after it was last sent: the 3 of the link and the 30 it is kept after. No organization can
+      read another's, so the administrator is not told of it. The operator's erasure ends them all: by the person's id, by the id one of
+      the invitations is shown by, or by the address (`identity:gdpr:erase-subject --by-address`), which is the only one left once an
+      administrator has erased the account.
+      **An id says when it was made.** Nobody is told whether an invited address had an account: whoever joins has another id than the
+      pending invitation had, in either case. But ids are UUIDv7, so the id of somebody who joined is newer than the invitation
+      when they were nobody and older when they had an account, and the organization sees both.
+      **A link admits guesses of its own.** Whoever reads the mail of an account that is invited has 5 more attempts at its password every 15
+      minutes, on top of the 10 of a stolen session, and each refusal is in the trail of the person's organization, or in nobody's when they have several. They do not count towards the lockout, because
+      whoever holds a link could then lock the owner out. A second factor bounds them as everywhere.
+      **A refusal there has no actor.** An administrator who finds it in the trail of a member's account can guess that somebody tried to join
+      another organization with it. The row does not say which, and no wording avoids it while the attempt is recorded at all.
+      **An account is not told apart by its lock when it accepts.** Accepting with the right password neither clears a lockout
+      nor is refused by one: whoever holds the link and the password is the person, and the lock guards the public sign-in.
+      **Identities that earlier versions left at `INVITED` or `REVOKED` stay, address included, until the operator
+      erases them.** No organization sees them and `identity:membership:missing` lists them, except while their address has a
+      pending invitation, which puts them in service if it is accepted.
       **A browser without Web Locks can keep a session after a sign-out in another tab.** A sign-out waits for a change of
       session of its own page, and with Web Locks for one of any tab. Without them, a password change another tab has in
       flight can leave its new cookie after the sign-out was confirmed.

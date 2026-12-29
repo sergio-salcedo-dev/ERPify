@@ -12,7 +12,6 @@ namespace Erpify\Tests\Support;
  *    `->whileHeldByEmail(`;
  *  - `locking-read` — the write, or every call of the method holding it, sits inside a `->transactional(` argument
  *    list, after a `->…ForUpdate(` call in that same list;
- *  - `creates-subject` — every call of it follows a `User::invite(` in the same method;
  *  - `erasure-pass` — no write at all: the resource is assigned to a variable handed to `->beginForSubject(`,
  *    the target of an anonymising pass over the trail, and that variable reaches no `->log(` in the file;
  *  - `unserialised` — none of these.
@@ -30,8 +29,6 @@ final class SubjectAuditWriteMechanisms
     public const string ROW_LOCK = 'row-lock';
 
     public const string LOCKING_READ = 'locking-read';
-
-    public const string CREATES_SUBJECT = 'creates-subject';
 
     public const string ERASURE_PASS = 'erasure-pass';
 
@@ -77,13 +74,11 @@ final class SubjectAuditWriteMechanisms
 
         $underLock = static fn (int $call): bool => self::within($call, $lockSpans);
         $afterLockingRead = static fn (int $call): bool => self::afterALockingRead($tokens, $call);
-        $afterInvite = static fn (int $call): bool => self::afterAnInvite($tokens, $call);
 
         return match (true) {
             [] === $callers => self::UNSERIALISED,
             \array_all($callers, $underLock) => self::ROW_LOCK,
             \array_all($callers, $afterLockingRead) => self::LOCKING_READ,
-            \array_all($callers, $afterInvite) => self::CREATES_SUBJECT,
             default => self::UNSERIALISED,
         };
     }
@@ -99,17 +94,6 @@ final class SubjectAuditWriteMechanisms
                 if (self::isLockingReadAt($tokens, $index)) {
                     return true;
                 }
-            }
-        }
-
-        return false;
-    }
-
-    private static function afterAnInvite(SignificantPhpTokens $tokens, int $call): bool
-    {
-        for ($index = $tokens->enclosingFunctionAt($call); $index < $call; ++$index) {
-            if (self::isInviteAt($tokens, $index)) {
-                return true;
             }
         }
 
@@ -199,13 +183,6 @@ final class SubjectAuditWriteMechanisms
     {
         return $tokens->isMethodCallAt($index)
             && \str_ends_with(\strtolower($tokens->textAt($index + 1)), 'forupdate');
-    }
-
-    private static function isInviteAt(SignificantPhpTokens $tokens, int $index): bool
-    {
-        return 'User' === $tokens->textAt($index)
-            && T_DOUBLE_COLON === $tokens->idAt($index + 1)
-            && 0 === \strcasecmp('invite', $tokens->textAt($index + 2));
     }
 
     private static function isSubjectWriteAt(SignificantPhpTokens $tokens, int $index): bool

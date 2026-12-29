@@ -6,14 +6,19 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Closure;
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\IdentityAddressLock;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\ReturnedSubjects;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
+use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
 use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -55,7 +60,6 @@ use Symfony\Component\Process\Process;
  * @SuppressWarnings("PHPMD.UnusedPrivateMethod") called by the closures of the data providers
  */
 #[CoversClass(RemoveFromOrganization::class)]
-#[CoversClass(PurgeUserInvitations::class)]
 #[CoversClass(ReturnedSubjects::class)]
 #[CoversClass(ResweepErasedSubjects::class)]
 final class RemovalRacesFunctionalTest extends KernelTestCase
@@ -76,6 +80,9 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
     private string $administrator;
 
     private string $session = '';
+
+    /** Of the invitation another organization has waiting for the person, while they are not of it. */
+    private string $token = '';
 
     #[Override]
     protected function setUp(): void
@@ -118,6 +125,10 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
             $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
         }
 
+        if (!$alsoInTheSecond) {
+            $this->token = $this->plantPendingInvitation($this->addressOf($this->person), self::SECOND);
+        }
+
         $this->session = Uuid::generate();
         $this->service(SessionRepository::class)->save(Session::start(
             $this->session,
@@ -135,7 +146,12 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
                 $rival = $this->rival(
                     $second,
                     $organizationId,
-                    'switch' === $second ? $this->session : $this->person,
+                    match ($second) {
+                        'switch' => $this->session,
+                        'accept-with-the-account' => $this->token,
+                        'invite-administrator' => $this->addressOf($this->person),
+                        default => $this->person,
+                    },
                     'remove' === $second && self::FIRST === $organizationId ? $this->administrator : null,
                 );
                 $this->untilItWaitsFor($this->connection, $rival);
@@ -180,6 +196,16 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         yield 'a grant behind the removal that ended the account' => [
             false, $removal, 'join', self::SECOND, 'user-not-found', $gone,
         ];
+        yield 'a removal behind their acceptance elsewhere, which keeps the account' => [
+            false, static fn (self $test) => $test->acceptElsewhere(), 'remove', self::FIRST, 'done',
+            [true, [$theirs], []],
+        ];
+        yield 'their acceptance elsewhere behind the removal that ended the account' => [
+            false, $removal, 'accept-with-the-account', self::SECOND, 'invalid-current-password', $gone,
+        ];
+        yield 'an invitation back as administrator behind the removal' => [
+            true, $removal, 'invite-administrator', self::FIRST, 'done', [true, [$theirs], [$theirs]],
+        ];
         yield 'a removal behind a sign-in here' => [
             true, static fn (self $test) => $test->signInHere(), 'remove', self::FIRST, 'done',
             [true, [$theirs], [$theirs]],
@@ -214,21 +240,21 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         ];
     }
 
-    /** Accepting an invitation holds it before the person, so the other way round the two would wait for each other. */
+    /**
+     * Inviting an administrator holds the address and then the organization, so the other way round the two would wait
+     * for each other. Waiting for the address, a removal holds neither of the rows that come after.
+     */
     #[Test]
-    public function theInvitationIsHeldBeforeThePerson(): void
+    public function theAddressIsHeldBeforeTheOrganizationAndThePerson(): void
     {
-        $this->seatMember($this->person, self::SECOND, [Role::VIEWER->value]);
-        $this->plantInvitation($this->person, self::FIRST);
         $this->enterOrganization();
         $this->connection->beginTransaction();
-        $this->connection->executeStatement(
-            'SELECT id FROM iam_invitation WHERE invited_user_id = ? FOR UPDATE',
-            [$this->person],
-        );
+        $this->service(IdentityAddressLock::class)->hold(Email::from($this->addressOf($this->person)));
 
         $rival = $this->rival('remove', self::FIRST, $this->person, $this->administrator);
         $this->untilItWaitsFor($this->connection, $rival);
+        $this->connection->executeStatement("SET LOCAL lock_timeout = '2s'");
+        $this->service(AdministrationLock::class)->take();
         $held = $this->connection->fetchFirstColumn(
             'SELECT id FROM identity_user WHERE id = ? FOR UPDATE SKIP LOCKED',
             [$this->person],
@@ -276,6 +302,13 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
         $this->service(SwitchOrganization::class)
             ->to($here->id, SessionId::fromString($this->session), $this->person, self::SECOND)
         ;
+    }
+
+    private function acceptElsewhere(): void
+    {
+        $this->service(AcceptInvitation::class)->accept($this->token, AcceptanceProof::ofAccount(
+            static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
+        ));
     }
 
     private function joinTheSecond(): void

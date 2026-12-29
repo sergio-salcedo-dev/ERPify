@@ -60,7 +60,7 @@ enum AuditMetadataShape
             self::RouteName => null === $value || self::matches($value, self::ROUTE_NAME_PATTERN),
             self::AuditEntryId => null === $value || self::isUuid($value),
             self::Slug => self::matches($value, self::SLUG_PATTERN),
-            self::Pseudonym => self::isUuid($value),
+            self::Pseudonym, self::RecordId => self::isUuid($value),
             self::EncryptionScope => self::isEncryptionScope($value),
             self::RoleNames => self::isListOf(
                 $value,
@@ -213,6 +213,9 @@ enum AuditMetadataShape
 
     /** A UUID minted by an erasure to stand in for a person, with no link back to them. */
     case Pseudonym;
+
+    /** The id of a business record that names no person, such as the invitation somebody joined through. */
+    case RecordId;
 
     /**
      * An `<AggregateType>:<uuid>` crypto-shredding scope. Narrower than the scope type itself, which leaves its

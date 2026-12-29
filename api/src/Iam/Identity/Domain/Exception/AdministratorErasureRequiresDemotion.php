@@ -31,12 +31,22 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  */
 final class AdministratorErasureRequiresDemotion extends DomainException implements Conflict
 {
-    public static function forUser(string $userId): self
+    private function __construct(private readonly string $userId)
     {
-        return new self(
+        parent::__construct(
             type: 'administrator-erasure-requires-demotion',
             title: 'Cannot erase an identity that still holds the administrator role; remove the role first.',
             context: ['userId' => $userId],
         );
+    }
+
+    public static function forUser(string $userId): self
+    {
+        return new self($userId);
+    }
+
+    public function userId(): string
+    {
+        return $this->userId;
     }
 }

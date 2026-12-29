@@ -35,6 +35,11 @@ function baseField(field: string): string {
   return field.split(/[.[]/)[0];
 }
 
+/** In the order of the checkboxes, so ticking one off and on again leaves the form as it was. */
+function renderable(roles: readonly Role[]): Role[] {
+  return ALL_ROLES.filter((role) => roles.includes(role));
+}
+
 interface UserRolesControlProps {
   user: User;
   /** Hands the re-granted identity back; the detail decides how it refreshes from there. */
@@ -76,13 +81,14 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     mayGrantAdmin || user.roles.includes(Role.ADMIN)
       ? ALL_ROLES
       : ALL_ROLES.filter((role) => role !== Role.ADMIN);
-  const renderableRoles = user.roles.filter((role) => ALL_ROLES.includes(role));
+  const renderableRoles = renderable(user.roles);
   const unrenderableRoles = user.roles.filter((role) => !ALL_ROLES.includes(role));
 
   const {
     register,
     handleSubmit,
     setError,
+    reset,
     formState: { errors, isSubmitting },
   } = useZodForm<ChangeUserRolesFormValues>(ChangeUserRolesSchema, {
     defaultValues: { roles: renderableRoles },
@@ -114,6 +120,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
       const useCase = container.get<ChangeUserRoles>("BackOfficeChangeUserRoles");
       const updated = await useCase.run(user.id, [...pendingRoles, ...unrenderableRoles], proof);
       setProblem(null);
+      reset({ roles: renderable(updated.roles) });
       toastNotifier.success(t("roles.done"), {
         description: updated.roles.map((role) => labels.role(role).text).join(", "),
       });

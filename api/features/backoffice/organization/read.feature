@@ -66,7 +66,7 @@ Feature: Read the organization and its members
     Given I am logged in as an administrator
     When I send a "GET" request to "/organization/members?limit=100"
     Then the response status code should be 200
-    And the JSON node "data" should have 13 elements
+    And the JSON node "data" should have 11 elements
     And the JSON nodes matching "data[*]" should have 5 children
     And the JSON nodes matching "data[*].userId" should exist
     And the JSON nodes matching "data[*].email" should exist

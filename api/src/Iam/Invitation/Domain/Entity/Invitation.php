@@ -11,42 +11,51 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationAccepted;
 use Erpify\Iam\Invitation\Domain\Event\InvitationCreated;
 use Erpify\Iam\Invitation\Domain\Event\InvitationEvent;
-use Erpify\Iam\Invitation\Domain\Event\InvitationExpired;
 use Erpify\Iam\Invitation\Domain\Event\InvitationResent;
 use Erpify\Iam\Invitation\Domain\Event\InvitationRevoked;
 use Erpify\Iam\Invitation\Domain\Event\InvitationSent;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidInvitationTransition;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Erpify\Shared\Privacy\Domain\PersonSubjectReference;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use LogicException;
 use SensitiveParameter;
 
 /**
- * Invitation aggregate: the delivery record of a pending onboarding. It carries the org it belongs to, the
- * identity it will activate, the at-rest {@see SingleUseToken} digest (never the raw token) and its
- * {@see InvitationStatus} lifecycle `CREATED → SENT → ACCEPTED|REVOKED|EXPIRED`.
+ * Invitation aggregate: an organization asks the holder of an address to join it with some roles. It carries the
+ * organization, the address as somebody typed it, the roles, the at-rest {@see SingleUseToken} digest (never the raw
+ * token) and its {@see InvitationStatus} lifecycle `CREATED → SENT → ACCEPTED|REVOKED|EXPIRED`.
  *
- * Cross-module references are by id, `Uuid::ensure()`d at the edge: `organizationId` is the organization that invites,
- * for as long as the invitation exists, and a foreign key holds it to one that exists; `invitedUserId` points at an
- * `Iam\Identity\User` with none. Roles are NOT modelled here
- * (delivery only): `SendInvitation` writes them onto the identity it provisions, which is where authorization
- * reads them from.
+ * **It names no person until one accepts it.** An organization cannot be told whether the address already belongs to
+ * somebody, so nothing is looked up when it is sent and nothing here depends on it. While it is pending `invitedUserId`
+ * is an id of its own, which the register shows the row by; accepting replaces it with that of the person who joined,
+ * which is another one even when nobody knew them: the same id would say that the address had no account.
+ *
+ * The address and the roles are there for as long as the invitation is pending and go with it, however it ends: they
+ * are the personal data of somebody who may never have heard of the organization. `organizationId` is the organization
+ * that invites, for as long as the invitation exists, and a foreign key holds it to one that exists.
  *
  * State-oriented persistence (ADR D5): the business needs the current snapshot of the invitation's lifecycle,
  * not its history as a ledger — auditability is event emission, not event sourcing. Single-use is
  * enforced by the consumer as the `ACCEPTED` status (the token value object itself never blocks a replay);
- * the accept use case retires the invitation in the same transaction as the identity activation.
+ * the accept use case retires the invitation in the same transaction as the person joins.
  *
  * Deliberately NOT an `AuditedEntity`: the `token_hash` is a security-sensitive credential digest that must
  * never enter the five-year audit trail — the invitation's observability is its domain events.
  *
- * @SuppressWarnings("PHPMD.TooManyPublicMethods") two births, six transitions and the reads of one row
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one event per transition
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one act per transition and one read per fact it carries
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'iam_invitation')]
+#[ORM\UniqueConstraint(
+    name: 'uniq_iam_invitation_pending_address',
+    columns: ['organization_id', 'address'],
+    options: ['where' => "((status)::text = 'SENT'::text)"],
+)]
 #[ORM\Index(name: 'idx_iam_invitation_invited_user_id', columns: ['invited_user_id'])]
 #[ORM\Index(name: 'idx_iam_invitation_organization_invited_user', columns: ['organization_id', 'invited_user_id'])]
 final class Invitation extends AggregateRoot
@@ -64,22 +73,24 @@ final class Invitation extends AggregateRoot
     #[PersonSubjectReference(erasedBy: 'src/Iam/Invitation/Application/PurgeUserInvitations.php')]
     private string $invitedUserId;
 
+    /**
+     * @param list<string>|null $roles
+     */
     private function __construct(
         string $id,
         string $organizationId,
         string $invitedUserId,
+        #[ORM\Column(length: 255, nullable: true)]
+        #[SensitiveParameter]
+        private ?string $address,
+        #[ORM\Column(type: Types::JSON, nullable: true)]
+        private ?array $roles,
         #[ORM\Column(name: 'token_hash', length: 64)]
         private string $tokenHash,
         #[ORM\Column(name: 'expires_at', type: Types::DATETIME_IMMUTABLE)]
         private DateTimeImmutable $expiresAt,
         #[ORM\Column(enumType: InvitationStatus::class)]
         private InvitationStatus $status,
-        /**
-         * Whether the identity this invitation is for was created with it, by the organization that invites. False when
-         * the address already had an identity, which then is not this organization's to withdraw or to look at.
-         */
-        #[ORM\Column(name: 'provisions_identity', options: ['default' => false])]
-        private readonly bool $provisionsIdentity,
     ) {
         parent::__construct();
 
@@ -92,47 +103,34 @@ final class Invitation extends AggregateRoot
     }
 
     /**
-     * Mints a `CREATED` invitation for the identity its organization creates with it, from an already-minted
-     * {@see SingleUseToken} (its hash + absolute expiry). The raw token never reaches the aggregate — only its digest
-     * is persisted.
+     * Mints a `CREATED` invitation from an already-minted {@see SingleUseToken} (its hash + absolute expiry). The raw
+     * token never reaches the aggregate — only its digest is persisted.
+     *
+     * @param string $address in its canonical spelling, since one organization has one pending invitation to each
      */
     public static function create(
         string $id,
         string $organizationId,
-        string $invitedUserId,
+        #[SensitiveParameter]
+        string $address,
         SingleUseToken $token,
+        Role ...$roles,
     ): self {
-        return self::mint($id, $organizationId, $invitedUserId, $token, provisionsIdentity: true);
-    }
+        $values = \array_values(\array_unique(\array_column($roles, 'value')));
+        \sort($values);
 
-    /** The same for an address that already had an identity: the invitation is all its organization has of them. */
-    public static function toKnownIdentity(
-        string $id,
-        string $organizationId,
-        string $invitedUserId,
-        SingleUseToken $token,
-    ): self {
-        return self::mint($id, $organizationId, $invitedUserId, $token, provisionsIdentity: false);
-    }
-
-    private static function mint(
-        string $id,
-        string $organizationId,
-        string $invitedUserId,
-        SingleUseToken $token,
-        bool $provisionsIdentity,
-    ): self {
         $invitation = new self(
             $id,
             $organizationId,
-            $invitedUserId,
+            Uuid::generate(),
+            $address,
+            $values,
             $token->toHash(),
             $token->expiresAt(),
             InvitationStatus::CREATED,
-            $provisionsIdentity,
         );
         $invitation->recordOfOrganization(
-            new InvitationCreated($invitedUserId, occurredOn: $invitation->getCreatedAt()),
+            new InvitationCreated($invitation->invitedUserId, occurredOn: $invitation->getCreatedAt()),
         );
 
         return $invitation;
@@ -151,13 +149,16 @@ final class Invitation extends AggregateRoot
 
     /**
      * Consumes the invitation `SENT → ACCEPTED` — the retire step of the accept flow, run in the same
-     * transaction as the identity activation so the single-use guarantee holds.
+     * transaction that makes the person a member so the single-use guarantee holds. From here on it names them.
      *
      * @throws InvalidInvitationTransition when the invitation is not `SENT`
      */
-    public function accept(): void
+    public function accept(string $personId): void
     {
-        $this->transitionTo(InvitationStatus::ACCEPTED, InvitationStatus::SENT);
+        Uuid::ensure($personId);
+
+        $this->end(InvitationStatus::ACCEPTED);
+        $this->invitedUserId = $personId;
         $this->recordOfOrganization(new InvitationAccepted($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
@@ -168,21 +169,8 @@ final class Invitation extends AggregateRoot
      */
     public function revoke(): void
     {
-        $this->transitionTo(InvitationStatus::REVOKED, InvitationStatus::SENT);
+        $this->end(InvitationStatus::REVOKED);
         $this->recordOfOrganization(new InvitationRevoked($this->invitedUserId, occurredOn: $this->updatedAt));
-    }
-
-    /**
-     * TTL-lapse `SENT → EXPIRED`, terminal. Materialising expiry as a status is a future sweeper's job; today
-     * temporal validity is enforced by {@see verify()} returning false past the TTL, so this transition has no
-     * scheduled caller yet (wire-on-consumer).
-     *
-     * @throws InvalidInvitationTransition when the invitation is not `SENT`
-     */
-    public function expire(): void
-    {
-        $this->transitionTo(InvitationStatus::EXPIRED, InvitationStatus::SENT);
-        $this->recordOfOrganization(new InvitationExpired($this->invitedUserId, occurredOn: $this->updatedAt));
     }
 
     /**
@@ -223,9 +211,27 @@ final class Invitation extends AggregateRoot
         return $this->organizationId;
     }
 
-    public function provisionsIdentity(): bool
+    /**
+     * @throws LogicException when the invitation is not pending, since it keeps no address then
+     */
+    public function address(): string
     {
-        return $this->provisionsIdentity;
+        return $this->address ?? throw new LogicException('An invitation that ended keeps no address.');
+    }
+
+    /**
+     * What the person is asked in for, in a stable order.
+     *
+     * @throws LogicException when the invitation is not pending, since it keeps no roles then
+     *
+     * @return list<Role>
+     */
+    public function roles(): array
+    {
+        return \array_map(
+            Role::from(...),
+            $this->roles ?? throw new LogicException('An invitation that ended keeps no roles.'),
+        );
     }
 
     public function status(): InvitationStatus
@@ -236,6 +242,14 @@ final class Invitation extends AggregateRoot
     private function recordOfOrganization(InvitationEvent $event): void
     {
         $this->record($event->ofOrganization($this->organizationId));
+    }
+
+    private function end(InvitationStatus $status): void
+    {
+        $this->transitionTo($status, InvitationStatus::SENT);
+
+        $this->address = null;
+        $this->roles = null;
     }
 
     /**

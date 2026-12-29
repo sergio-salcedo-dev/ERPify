@@ -78,7 +78,7 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
         $userId = $input->getArgument('userId');
 
         if (!\is_string($userId) || null === $input->getOption(OrganizationOption::NAME)) {
-            $io->error(\sprintf('Name the account and its organization (--%s=<id>).', OrganizationOption::NAME));
+            $this->fail($io, \sprintf('Name the account and its organization (--%s=<id>).', OrganizationOption::NAME));
 
             return Command::INVALID;
         }
@@ -91,18 +91,19 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
         try {
             $this->removeFromOrganization->run($userId);
         } catch (UserNotFound) {
-            $io->error(
+            $this->fail(
+                $io,
                 'Nobody was removed: there is no such account, or no organization has it, or the one named neither has '
                 . 'the person nor holds a row that names them. Nothing was recorded.',
             );
 
             return Command::INVALID;
         } catch (AdministratorRemovalRequiresDemotion|InvalidUuidException $refused) {
-            $io->error(\sprintf('Nobody was removed: %s', ThrowableSummary::of($refused)));
+            $this->fail($io, \sprintf('Nobody was removed: %s', ThrowableSummary::of($refused)));
 
             return Command::INVALID;
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('The removal failed and was undone: %s', ThrowableSummary::of($throwable)));
+            $this->fail($io, \sprintf('The removal failed and was undone: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }

@@ -10,18 +10,17 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -29,7 +28,7 @@ use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -196,14 +195,14 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
             $this->service(ActiveAdministratorDirectory::class),
             $this->service(PurgeUserSessions::class),
             $this->service(PurgeUserMembership::class),
-            $this->service(PurgeUserInvitations::class),
+            $this->service(EraseSubjectInvitations::class),
             new RecordingAuditLogger(),
             $this->service(ActorContextFactory::class),
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $this->service(PersonReferenceErasure::class),
             $this->service(AccountActPolicy::class),
-            new FixedTenantContext(),
+            new NoTenantContext(),
         );
     }
 

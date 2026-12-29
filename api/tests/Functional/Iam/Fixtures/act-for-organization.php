@@ -6,10 +6,11 @@ declare(strict_types=1);
  * The other side of a race between two units of work: runs ONE real use case from a SEPARATE PROCESS, for the
  * organization it is told, on its own connection, and prints how it ended.
  *
- * Usage: php act-for-organization.php <act>, with {"organization": <id>, "subject": <email or id>, "actor": <id|null>}
- * on stdin, where the subject of `switch` is a session. With an actor it acts as a request of that person, and without
- * one as the console. The PHPUnit bootstrap supplies the environment and refuses to go on unless it names a test
- * database.
+ * Usage: php act-for-organization.php <act>, with
+ * {"organization": <id|null>, "subject": <email or id>, "actor": <id|null>} on stdin, where the subject
+ * of `switch` is a session and that of `accept` and `accept-with-the-account` is a token.
+ * With an actor it acts as a request of that person, and without one as the console. The PHPUnit bootstrap supplies the
+ * environment and refuses to go on unless it names a test database.
  *
  * Prints "done", or the problem type the use case refused with.
  */
@@ -20,12 +21,17 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
+use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Application\EndExpiredInvitations;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
@@ -52,6 +58,7 @@ use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 require dirname(__DIR__, 4) . '/tools/phpunit/bootstrap.php';
 
@@ -62,7 +69,7 @@ $organizationId = is_array($told) ? ($told['organization'] ?? null) : null;
 $subject = is_array($told) ? ($told['subject'] ?? null) : null;
 $actorId = is_array($told) ? ($told['actor'] ?? null) : null;
 
-if (!is_string($act) || !is_string($organizationId) || !is_string($subject)) {
+if (!is_string($act) || !is_string($subject)) {
     fwrite(STDERR, "usage: act-for-organization.php <act>, organization and subject on stdin\n");
 
     exit(2);
@@ -75,7 +82,13 @@ $services = $kernel->getContainer()->get('test.service_container');
 assert($services instanceof ContainerInterface);
 
 $container = new TypedServices($services);
-$container->service(ScopedTenantContext::class)->enter($organizationId);
+
+if (is_string($organizationId)) {
+    $container->service(ScopedTenantContext::class)->enter($organizationId);
+}
+
+// What an act that needs one asks for, and the one that is for none never does.
+$organizationId = is_string($organizationId) ? $organizationId : '';
 
 if (is_string($actorId)) {
     $actor = $container->service(UserRepository::class)->findById($actorId);
@@ -121,6 +134,15 @@ $signIn = static function (string $userId) use ($container, $organizationId): vo
 try {
     match ($act) {
         'invite' => $container->service(SendInvitation::class)->invite($subject, Role::EDITOR),
+        'accept' => $container->service(AcceptInvitation::class)->accept($subject, AcceptanceProof::withNewPassword(
+            static fn (): HashedPassword => HashedPassword::fromHash('chosen-elsewhere'),
+        )),
+        'accept-with-the-account' => $container->service(AcceptInvitation::class)->accept(
+            $subject,
+            AcceptanceProof::ofAccount(
+                static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
+            ),
+        ),
         'invite-administrator' => $container->service(SendInvitation::class)->invite($subject, Role::ADMIN),
         'promote' => $container->service(ChangeUserRoles::class)->run($subject, Role::ADMIN),
         'demote' => $container->service(ChangeUserRoles::class)->run($subject, Role::EDITOR),
@@ -142,10 +164,13 @@ try {
         ),
         'sign-in' => $signIn($subject),
         'switch' => $switchTheSession($subject),
+        'end-expired-invitations' => $container->service(EndExpiredInvitations::class)->end(),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };
 
     fwrite(STDOUT, "done\n");
 } catch (DomainException $refusal) {
     fwrite(STDOUT, $refusal->type() . "\n");
+} catch (ValidationFailedException) {
+    fwrite(STDOUT, "validation-failed\n");
 }

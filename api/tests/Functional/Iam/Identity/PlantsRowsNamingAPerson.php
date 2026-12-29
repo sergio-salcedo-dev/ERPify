@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -37,7 +38,7 @@ trait PlantsRowsNamingAPerson
         $this->owner()->executeStatement(
             'INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) '
             . "VALUES (:id, :email, NULL, 'ACTIVE', 0, NOW(), NOW())",
-            ['id' => $personId, 'email' => \substr($personId, -12) . '@erpify.test'],
+            ['id' => $personId, 'email' => $this->addressOf($personId)],
         );
     }
 
@@ -67,19 +68,55 @@ trait PlantsRowsNamingAPerson
         );
     }
 
-    /** @return string the token its mail would carry */
-    private function plantInvitation(string $personId, string $organizationId): string
+    /** One they accepted, which is the state that names them. */
+    private function plantInvitation(string $personId, string $organizationId): void
     {
-        $row = $this->row($personId, $organizationId);
-        $secret = Uuid::generate();
         $this->owner()->executeStatement(
             'INSERT INTO iam_invitation (id, organization_id, invited_user_id, token_hash, expires_at, status, '
             . 'created_at, updated_at) '
-            . "VALUES (:id, :organization, :person, :hash, TIMESTAMP '2100-01-01', 'SENT', NOW(), NOW())",
-            [...$row, 'hash' => \hash('sha256', $secret)],
+            . "VALUES (:id, :organization, :person, :hash, TIMESTAMP '2100-01-01', 'ACCEPTED', NOW(), NOW())",
+            [...$this->row($personId, $organizationId), 'hash' => \hash('sha256', $personId . $organizationId)],
+        );
+    }
+
+    /**
+     * One to their address that waits for them, under an id that is nobody's.
+     *
+     * @return string the token its mail would carry
+     */
+    private function plantPendingInvitation(string $address, string $organizationId): string
+    {
+        $id = Uuid::generate();
+        $secret = Uuid::generate();
+        $this->owner()->executeStatement(
+            'INSERT INTO iam_invitation (id, organization_id, invited_user_id, address, roles, token_hash, expires_at, '
+            . 'status, created_at, updated_at) VALUES (:id, :organization, :nobody, :address, :roles, '
+            . ":hash, TIMESTAMP '2100-01-01', 'SENT', NOW(), NOW())",
+            [
+                'id' => $id,
+                'organization' => $organizationId,
+                'nobody' => Uuid::generate(),
+                'address' => $address,
+                'roles' => \json_encode([Role::VIEWER->value], JSON_THROW_ON_ERROR),
+                'hash' => \hash('sha256', $secret),
+            ],
         );
 
-        return $row['id'] . '.' . $secret;
+        return $id . '.' . $secret;
+    }
+
+    /** @return list<mixed> the organizations with an invitation that waits for that address */
+    private function organizationsWaitingFor(string $address): array
+    {
+        return $this->owner()->fetchFirstColumn(
+            "SELECT organization_id FROM iam_invitation WHERE status = 'SENT' AND address = ? ORDER BY organization_id",
+            [$address],
+        );
+    }
+
+    private function addressOf(string $personId): string
+    {
+        return \substr($personId, -12) . '@erpify.test';
     }
 
     private function plantAuditRow(string $personId, string $organizationId): void

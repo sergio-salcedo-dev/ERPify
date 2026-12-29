@@ -116,7 +116,7 @@ final class LockoutNoticeAuditWriteFailureArrivalTest extends KernelTestCase
 
     /**
      * Seeds a subject already locked and not yet notified, so the sweep's own query selects it and its own
-     * `awaitsLockoutNoticeAt()` check admits it without needing a real tenth failed login.
+     * `lockoutOwedToOwner()` check admits it without needing a real tenth failed login.
      */
     private function seedALockedNotYetNotifiedSubject(): void
     {
@@ -137,7 +137,7 @@ final class LockoutNoticeAuditWriteFailureArrivalTest extends KernelTestCase
         $entityManager->flush();
 
         $connection->executeStatement(
-            'UPDATE identity_user SET locked_until = :lockedUntil, lockout_notified_at = NULL '
+            'UPDATE identity_user SET locked_until = :lockedUntil, lockout_seq = 1, lockout_notified_at = NULL '
             . 'WHERE email = :email',
             [
                 'lockedUntil' => (new DateTimeImmutable())->add(new DateInterval('PT15M')),

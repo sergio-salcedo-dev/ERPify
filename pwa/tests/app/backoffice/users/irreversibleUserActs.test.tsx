@@ -38,14 +38,19 @@ import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/dom
 
 const EMAIL = "mallory@erpify.test";
 
-const TARGET = User.fromPrimitives({
-  id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
-  email: EMAIL,
-  status: UserStatus.ACTIVE,
-  roles: [Role.VIEWER],
-  createdAt: "2026-01-01T00:00:00+00:00",
-  updatedAt: "2026-01-02T00:00:00+00:00",
-});
+function person(status: UserStatus): User {
+  return User.fromPrimitives({
+    id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+    email: EMAIL,
+    status,
+    roles: [Role.VIEWER],
+    createdAt: "2026-01-01T00:00:00+00:00",
+    updatedAt: "2026-01-02T00:00:00+00:00",
+  });
+}
+
+const TARGET = person(UserStatus.ACTIVE);
+const PENDING = person(UserStatus.INVITED);
 
 const CONTROLS = { erase: UserEraseControl, remove: UserRemoveControl } as const;
 
@@ -64,11 +69,11 @@ const UNKNOWN = {
   },
 } as const;
 
-function offer(act: "erase" | "remove", locale: Locale) {
+function offer(act: "erase" | "remove", locale: Locale, user: User = TARGET) {
   const Control = CONTROLS[act];
   return renderWithIntl(
     <AuthProvider>
-      <Control user={TARGET} />
+      <Control user={user} />
     </AuthProvider>,
     locale,
   );
@@ -127,6 +132,19 @@ describe("an irreversible act on a person", () => {
       expect(push).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    [Locale.EN, "It is not known whether the invitation was erased"],
+    [Locale.ES, "No se sabe si la invitación se ha suprimido"],
+  ])("speaks of the invitation when the row is pending: %s", async (locale, unknown) => {
+    run.mockRejectedValueOnce(unanswered(NETWORK_ERROR));
+    offer("erase", locale, PENDING);
+
+    await perform("erase");
+
+    expect(await screen.findByTestId("user-erase__error")).toHaveTextContent(unknown);
+    expect(error).toHaveBeenCalledWith(unknown);
+  });
 
   it.each(ACTS)("is asked for by the words it shows: $act, $locale", async ({ act, locale }) => {
     offer(act, locale);

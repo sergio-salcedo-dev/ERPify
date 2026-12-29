@@ -5,9 +5,9 @@ link:
 
 invitation:
     subject: 'Tu invitación a ERPify'
-    lead: 'Te han invitado a ERPify.'
-    instruction: 'Abre este enlace para crear tu contraseña e iniciar sesión:'
-    detail: 'Crea tu contraseña y accede a tu cuenta en un solo paso.'
+    lead: 'Te han invitado a unirte a {organization} en ERPify.'
+    instruction: 'Abre este enlace para aceptar la invitación:'
+    detail: 'Abre este enlace para aceptar la invitación.'
     action: 'Aceptar la invitación'
     ignore: 'Si no esperabas esta invitación, puedes ignorar este mensaje.'
 
@@ -34,9 +34,17 @@ account_locked:
     emphasis: 'empieza por cerrar las demás sesiones'
     contact: 'Contacta con {contact} si necesitas ayuda.'
 
+account_was_locked:
+    subject: 'Tu cuenta de ERPify estuvo bloqueada temporalmente'
+    fact: 'Tu cuenta de ERPify estuvo bloqueada temporalmente tras varios intentos fallidos de inicio de sesión. Ya no está bloqueada.'
+    latest: 'El último bloqueo fue el {latest} UTC.'
+    guidance: 'Si no has sido tú: inicia sesión, revisa tus sesiones activas y empieza por cerrar las demás sesiones; después, cambia tu contraseña en Mi perfil.'
+
 administrator_locked:
     subject: 'Una cuenta de administrador de ERPify se ha bloqueado temporalmente'
     fact: 'Una cuenta de administrador de ERPify se ha bloqueado temporalmente tras varios intentos fallidos de inicio de sesión. Un bloqueo no significa que alguien haya iniciado sesión, y se levanta solo al cabo de poco tiempo.'
+    occurrences: '{lockouts, plural, one {Este aviso corresponde a un bloqueo, del {latest} UTC.} other {Este aviso corresponde a # bloqueos, el más reciente del {latest} UTC.}}'
+    occurrences_undated: '{lockouts, plural, one {Este aviso corresponde a un bloqueo.} other {Este aviso corresponde a # bloqueos.}}'
     contact: 'Si no conoces el motivo, busca el bloqueo en los Registros de auditoría. Si no aparece ahí, contacta con {contact}.'
 
 second_factor_enabled:

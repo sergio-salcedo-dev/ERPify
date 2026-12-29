@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\PeopleOfEveryOrganization;
+use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -35,15 +37,19 @@ final readonly class DbalPeopleOfEveryOrganization implements PeopleOfEveryOrgan
     {
         /** @var list<string> */
         return $this->connection->fetchFirstColumn(
-            <<<'SQL'
-                SELECT m.user_id FROM membership m WHERE m.organization_id = :organization_id
-                UNION
-                SELECT p.id FROM organization_people p WHERE p.organization_id = :organization_id
-                UNION
-                SELECT i.invited_user_id FROM iam_invitation i
-                WHERE i.organization_id = :organization_id AND i.status <> 'ACCEPTED'
-                SQL,
+            'SELECT user_id FROM membership WHERE organization_id = :organization_id',
             ['organization_id' => $organizationId],
+        );
+    }
+
+    #[Override]
+    public function idsThatNeverHadACredential(): array
+    {
+        /** @var list<string> */
+        return $this->connection->fetchFirstColumn(
+            'SELECT id FROM identity_user WHERE status IN (:statuses)',
+            ['statuses' => [IdentityStatus::INVITED->value, IdentityStatus::REVOKED->value]],
+            ['statuses' => ArrayParameterType::STRING],
         );
     }
 }

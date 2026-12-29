@@ -74,6 +74,9 @@ final readonly class AccountActPolicy
         }
     }
 
+    /**
+     * Whether whoever asks acts for the person or the installation, and so in every organization.
+     */
     public function isTheOperator(): bool
     {
         return ActorType::SYSTEM === $this->actorContext->current()->type;

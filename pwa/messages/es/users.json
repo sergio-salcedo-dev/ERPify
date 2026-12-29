@@ -97,14 +97,15 @@
     "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya suprimido.",
     "failed": "No hemos podido cargar este usuario",
     "failedHint": "La solicitud no se ha completado. El usuario no ha cambiado.",
-    "avatar": "Avatar"
+    "avatar": "Avatar",
+    "pending": "Esta persona todavía no ha aceptado la invitación. Podrás cambiar sus roles y su acceso cuando lo haga. Para retirar la invitación o volver a enviarla, usa la lista de usuarios."
   },
   "invite": {
     "title": "Invitar a un usuario",
     "action": "Invitar usuario",
     "actionHint": "Invitar a un usuario nuevo",
-    "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona define su propia contraseña desde el enlace que recibe por correo.",
-    "emailHint": "La persona invitada recibe un correo para definir su contraseña e iniciar sesión.",
+    "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona se une desde el enlace que recibe por correo.",
+    "emailHint": "La persona invitada recibe un correo con el enlace para unirse.",
     "emailTaken": "Otra solicitud acaba de ocupar ese correo electrónico. Prueba a enviar la invitación de nuevo.",
     "rolesHint": "Elige al menos un rol para el nuevo miembro.",
     "password": "Tu contraseña actual",
@@ -130,7 +131,7 @@
   },
   "revoke": {
     "action": "Revocar invitación",
-    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} queda retirado como Revocado: nunca podrá iniciar sesión con él. Esta acción no se puede deshacer y la dirección sigue ocupada: no se podrá volver a invitar hasta que se suprima al usuario revocado.",
+    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} sale de esta lista. Esta acción no se puede deshacer, pero puedes volver a invitar esa dirección.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar la revocación",
     "confirmLabel": "Revocar invitación",
@@ -181,7 +182,16 @@
     "done": "Usuario suprimido",
     "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
     "unknown": "No se sabe si el usuario se ha suprimido",
-    "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido."
+    "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido.",
+    "invitation": {
+      "purpose": "Suprime de forma permanente esta invitación pendiente y la dirección a la que se envió. No suprime ninguna cuenta: esta persona no se ha unido a tu organización. Esta acción no se puede deshacer.",
+      "question": "Suprimir esta invitación",
+      "consequence": "Esto suprime de forma permanente la invitación que tu organización envió a {email}, y su enlace deja de funcionar. No suprime ninguna cuenta. Esta acción no se puede deshacer.",
+      "proofBody": "Introduce tu contraseña para suprimir de forma permanente la invitación enviada a {email}. Esta acción no se puede deshacer.",
+      "done": "Invitación suprimida",
+      "unknown": "No se sabe si la invitación se ha suprimido",
+      "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca la invitación en la lista antes de volver a intentarlo: si no está, se ha suprimido."
+    }
   },
   "roles": {
     "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",

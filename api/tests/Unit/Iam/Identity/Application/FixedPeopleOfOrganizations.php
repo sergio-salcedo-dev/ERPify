@@ -13,9 +13,10 @@ use Override;
 final readonly class FixedPeopleOfOrganizations implements PeopleOfEveryOrganization
 {
     /**
-     * @param array<string, list<string>> $people person ids by organization
+     * @param array<string, list<string>> $people             person ids by organization
+     * @param list<string>                $withoutACredential
      */
-    public function __construct(private array $people)
+    public function __construct(private array $people, private array $withoutACredential = [])
     {
     }
 
@@ -29,5 +30,11 @@ final readonly class FixedPeopleOfOrganizations implements PeopleOfEveryOrganiza
     public function idsOf(string $organizationId): array
     {
         return $this->people[$organizationId] ?? [];
+    }
+
+    #[Override]
+    public function idsThatNeverHadACredential(): array
+    {
+        return $this->withoutACredential;
     }
 }

@@ -118,12 +118,16 @@ Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLo
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage => platform :: every locked account; it mails the administrators of the organization that person belongs to
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler => platform :: every alert owed; it mails the administrators of the organization that person belongs to
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage => platform :: every alert owed; it mails the administrators of the organization that person belongs to
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueNoticesHandler => platform :: every notice that reached nobody, whoever it is owed to; it mails nobody
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReportOverdueNoticesMessage => platform :: every notice that reached nobody, whoever it is owed to; it mails nobody
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesHandler => platform :: every locked account; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesMessage => platform :: every locked account; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesHandler => platform :: every notice owed; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage => platform :: every notice owed; it mails the person
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityHandler => platform :: identities the application could not have written
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage => platform :: identities the application could not have written
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsHandler => platform :: retention over every pending invitation
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsMessage => platform :: retention over every pending invitation
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler => platform :: retention over every session
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage => platform :: retention over every session
 Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler => platform :: every reference to a person against the accounts that exist

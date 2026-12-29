@@ -47,14 +47,14 @@ const ADMIN: Identity = {
   permissions: [Permission.USERS_READ, Permission.USERS_ERASE],
 };
 
-function renderControl(locale: Locale = Locale.EN) {
+function renderControl(locale: Locale = Locale.EN, status: UserStatus = UserStatus.ACTIVE) {
   return renderWithIntl(
     <AuthProvider>
       <UserRemoveControl
         user={User.fromPrimitives({
           id: TARGET_ID,
           email: TARGET_EMAIL,
-          status: UserStatus.ACTIVE,
+          status,
           roles: [Role.VIEWER],
           createdAt: "2026-01-01T00:00:00+00:00",
           updatedAt: "2026-01-02T00:00:00+00:00",
@@ -85,6 +85,15 @@ describe("UserRemoveControl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     me.mockResolvedValue(ADMIN);
+  });
+
+  it("is not offered on a pending row, which nobody has joined with", async () => {
+    renderControl(Locale.EN, UserStatus.INVITED);
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    // The session is in place once a turn has passed, which is when the control of a member would show.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByTestId("user-remove")).not.toBeInTheDocument();
   });
 
   it("removes behind both brakes and never says whether the account went", async () => {

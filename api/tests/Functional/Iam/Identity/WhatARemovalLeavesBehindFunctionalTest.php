@@ -17,13 +17,10 @@ use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\ReturnedSubjects;
 use Erpify\Iam\Identity\Application\StrayPersonReferences;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
-use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\ReconcileErasedSubjectReferencesCommand;
-use Erpify\Iam\Identity\Infrastructure\Cli\RemoveMembershipCommand;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOwedAdministratorAlertPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPeopleOfEveryOrganization;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineErasureResweepRepository;
-use Erpify\Iam\Invitation\Application\OrganizationInvitations;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DbalInvitationPersonReferences;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
@@ -45,11 +42,8 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use RuntimeException;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
  * What comes after somebody was removed from an organization: the late rows the re-sweep takes, the control that finds
@@ -63,11 +57,9 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[CoversClass(LeaveOrganization::class)]
 #[CoversClass(ResweepErasedSubjects::class)]
 #[CoversClass(ReturnedSubjects::class)]
-#[CoversClass(OrganizationInvitations::class)]
 #[CoversClass(DoctrineErasureResweepRepository::class)]
 #[CoversClass(ReconcilePeopleOfOrganizations::class)]
 #[CoversClass(DbalPeopleOfEveryOrganization::class)]
-#[CoversClass(RemoveMembershipCommand::class)]
 #[CoversClass(ErasureResweep::class)]
 #[CoversClass(OrderedAuditSubjectTrailErasure::class)]
 #[CoversClass(DoctrineInvitationRepository::class)]
@@ -84,6 +76,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
 {
     use PlantsRowsNamingAPerson;
+    use RemovesByTheConsole;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
@@ -172,12 +165,19 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $this->assertNothingIsSweptAndTheScheduleIsForgotten();
     }
 
+    /** The invitation names nobody and is of after they left, so it stays and their rows are swept all the same. */
     #[Test]
-    public function whoWasInvitedThereAgainIsNotSweptEither(): void
+    public function whoIsOnlyInvitedThereAgainIsSweptAndKeepsTheInvitation(): void
     {
         $this->removeFromTheFirst();
-        $this->plantInvitation($this->person, self::FIRST);
-        $this->assertNothingIsSweptAndTheScheduleIsForgotten();
+        $this->plantPendingInvitation($this->addressOf($this->person), self::FIRST);
+        $this->plantAuditRow($this->person, self::FIRST);
+
+        $this->assertSame(1, $this->service(ResweepErasedSubjects::class)->resweep());
+
+        $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
+        $this->assertSame([self::FIRST], $this->organizationsWaitingFor($this->addressOf($this->person)));
+        $this->assertSame([self::FIRST], $this->scheduled());
     }
 
     /** One row for each reach: a second removal restarts the window of the first and leaves the account's own alone. */
@@ -210,13 +210,10 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $this->assertSame([Command::SUCCESS, ''], $this->reconcile());
 
         $this->plantRowsNaming($this->person, self::FIRST);
-        // An invitation gives the organization a reason to name them, so it is no stray while it stands.
-        $this->owner()->executeStatement('DELETE FROM iam_invitation WHERE organization_id = ?', [self::FIRST]);
-
         $strays = $this->service(ReconcilePeopleOfOrganizations::class)->strays();
         $this->assertSame([self::FIRST], \array_keys($strays->byOrganization));
-        // The sources of the documents, the custody, the upload and the owed alert, and the trail's two axes.
-        $this->assertSame(6, $strays->total());
+        // The invitation, the document, its custody, the upload, the owed alert, and two of the trail.
+        $this->assertSame(7, $strays->total());
         $this->assertTrue($this->service(ReconcileErasedSubjectReferences::class)->unreconciledReferences()->isEmpty());
 
         [$exit, $display] = $this->reconcile();
@@ -262,83 +259,38 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         yield 'the upload' => [DbalUploadIntentActorPersonReferences::class];
     }
 
-    /** The members of an organization, and whoever it invited, are no strays: the control would cry every day. */
+    /** The members of an organization are no strays, or the control would cry every day. */
     #[Test]
     public function whomAnOrganizationHasIsNoStray(): void
     {
-        $invited = Uuid::generate();
-        $this->plantAccount($invited);
-        $this->plantRowsNaming($invited, self::FIRST);
+        $this->plantRowsNaming($this->person, self::FIRST);
 
         $this->assertFalse($this->service(ReconcilePeopleOfOrganizations::class)->strays()->found());
     }
 
+    /**
+     * What earlier versions made for an invitation nobody accepted. The trail of whoever invited them names them, they
+     * are of no organization and nobody could remove them from one, so telling it would ask for a repair there is not.
+     */
     #[Test]
-    public function theCommandRefusesWhateverItWouldNotDo(): void
+    #[DataProvider('provideAnIdentityThatNeverHadACredentialIsNoStrayCases')]
+    public function anIdentityThatNeverHadACredentialIsNoStray(string $status, bool $told): void
     {
-        $administrator = Uuid::generate();
-        $this->plantAccount($administrator);
-        $this->seatMember($administrator, self::FIRST, [Role::ADMIN->value]);
-        $ofNone = Uuid::generate();
-        $this->plantAccount($ofNone);
-        $before = $this->rowsOutside(null, ['audit_log']);
+        $invited = Uuid::generate();
+        $this->plantAccount($invited);
+        $this->owner()->executeStatement('UPDATE identity_user SET status = ? WHERE id = ?', [$status, $invited]);
+        $this->plantAuditResourceRow($invited, self::FIRST);
 
-        $this->assertNotSame(Command::SUCCESS, $this->remove($this->person, null), 'no organization was named');
-        $this->assertSame(Command::INVALID, $this->remove('nobody', self::FIRST), 'no account was named');
-        $this->assertSame(Command::INVALID, $this->remove($administrator, self::FIRST), 'an administrator went');
-        $this->assertSame(Command::INVALID, $this->remove(Uuid::generate(), self::FIRST), 'nobody was removed');
-        $this->assertSame(Command::INVALID, $this->remove($ofNone, self::FIRST), 'an account of nobody was erased');
-        $this->assertNotSame(Command::SUCCESS, $this->remove($this->person, Uuid::generate()));
-        $this->assertSame(Command::SUCCESS, $this->remove($this->person, self::FIRST, ['--dry-run' => true]));
-
-        $this->assertSame($before, $this->rowsOutside(null, ['audit_log']));
+        $this->assertSame($told, $this->service(ReconcilePeopleOfOrganizations::class)->strays()->found());
     }
 
-    #[Test]
-    public function theOperatorIsAskedAndIsToldWhatHappened(): void
+    /** @return iterable<string, array{string, bool}> */
+    public static function provideAnIdentityThatNeverHadACredentialIsNoStrayCases(): iterable
     {
-        [$exit, $said] = $this->ask('no');
-        $this->assertSame(Command::SUCCESS, $exit);
-        $this->assertStringContainsString('nothing was removed', $said);
-        $this->assertStringContainsString('their account is erased too', $said);
-        $this->assertContains('membership', $this->tablesNaming($this->person, self::FIRST));
-
-        [$exit, $said] = $this->ask('yes');
-        $this->assertSame(Command::SUCCESS, $exit);
-        $this->assertStringContainsString('The person was removed', $said);
-        $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
-    }
-
-    #[Test]
-    public function aRemovalThatFailsIsSaidToBeUndone(): void
-    {
-        $failing = $this->createStub(ErasureResweepRepository::class);
-        $failing->method('save')->willThrowException(new RuntimeException('the disk is full'));
-        self::getContainer()->set(ErasureResweepRepository::class, $failing);
-        $before = $this->rowsOutside(null);
-
-        [$exit, $said] = $this->ask('yes');
-
-        $this->assertSame(Command::FAILURE, $exit);
-        $this->assertStringContainsString('failed and was undone', $said);
-        $this->assertSame($before, $this->rowsOutside(null));
-    }
-
-    /** With nothing to end and nothing to rewrite there was no removal, so nothing says there was one. */
-    #[Test]
-    public function theCommandRefusesAPersonTheOrganizationHoldsNothingOf(): void
-    {
-        $third = Uuid::generate();
-        $this->seatOrganization($third);
-        $before = $this->rowsOutside(null);
-
-        $this->assertSame(Command::INVALID, $this->remove($this->person, $third), 'an organization they never were of');
-        $this->assertSame($before, $this->rowsOutside(null));
-
-        $this->assertSame(Command::SUCCESS, $this->remove($this->person, self::FIRST));
-        $before = $this->rowsOutside(null);
-        $this->assertSame(Command::INVALID, $this->remove($this->person, self::FIRST), 'a second run');
-        $this->assertSame($before, $this->rowsOutside(null));
+        yield 'invited' => ['INVITED', false];
+        yield 'withdrawn' => ['REVOKED', false];
+        yield 'one who worked there' => ['ACTIVE', true];
+        yield 'one who was let go' => ['DEACTIVATED', true];
     }
 
     private function holdThePerson(): Connection
@@ -348,22 +300,6 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $holder->fetchOne('SELECT id FROM identity_user WHERE id = ? FOR UPDATE', [$this->person]);
 
         return $holder;
-    }
-
-    /**
-     * @return array{int, string}
-     */
-    private function ask(string $answer): array
-    {
-        $console = $this->console();
-        $console->setInputs([$answer]);
-        $exit = $console->run([
-            'command' => 'identity:membership:remove',
-            'userId' => $this->person,
-            '--organization' => self::FIRST,
-        ], ['interactive' => true]);
-
-        return [$exit, (string) \preg_replace('/\s+/', ' ', $console->getDisplay())];
     }
 
     private function removeFromTheFirst(): void
@@ -398,19 +334,6 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @param array<string, bool> $options
-     */
-    private function remove(string $personId, ?string $organizationId, array $options = ['--force' => true]): int
-    {
-        return $this->console()->run([
-            'command' => 'identity:membership:remove',
-            'userId' => $personId,
-            ...$options,
-            ...(null === $organizationId ? [] : ['--organization' => $organizationId]),
-        ], ['interactive' => false]);
-    }
-
-    /**
      * @return array{int, string} the exit code, and what was said when it is not clean
      */
     private function reconcile(): array
@@ -419,16 +342,6 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         $exit = $console->run(['command' => 'identity:gdpr:reconcile-subject-references']);
 
         return [$exit, Command::SUCCESS === $exit ? '' : $console->getDisplay()];
-    }
-
-    private function console(): ApplicationTester
-    {
-        $kernel = self::$kernel;
-        $this->assertInstanceOf(\Symfony\Component\HttpKernel\KernelInterface::class, $kernel);
-        $application = new Application($kernel);
-        $application->setAutoExit(false);
-
-        return new ApplicationTester($application);
     }
 
     private function owner(): Connection

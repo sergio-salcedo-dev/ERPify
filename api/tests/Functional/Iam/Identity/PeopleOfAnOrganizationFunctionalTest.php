@@ -5,18 +5,26 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Application\ChangeUserRoles;
+use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\Query\SearchUsersQuery;
+use Erpify\Iam\Identity\Application\ResetSecondFactor;
+use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Application\UserSearcher;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
+use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOrganizationPeople;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -25,15 +33,14 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * Whom an organization reaches: its members, and the person it invited and withdrew, who is a member of nothing. The
- * second has to last as long as that identity does, or nobody could list it or erase it any more.
+ * Whom an organization reaches: its members and whoever it has invited and is waiting for. Each is reached by that
+ * organization alone.
  *
  * @internal
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two organizations and every reader of their people
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") every act on an account, over the two contexts it is made of
  */
 #[CoversClass(DoctrineOrganizationPeople::class)]
 #[CoversClass(SendInvitation::class)]
@@ -44,7 +51,7 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
-    private const string ADDRESS = 'withdrawn@erpify.test';
+    private const string ADDRESS = 'invited@erpify.test';
 
     private const string OURS = FixedTenantContext::ORGANIZATION_ID;
 
@@ -69,82 +76,83 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function aPersonItInvitedIsReachedBeforeAndAfterBeingWithdrawnAndByNobodyElse(): void
+    public function whoeverItInvitedIsInItsRegisterUntilTheInvitationEndsAndInNobodyElses(): void
     {
-        $person = $this->invite();
-        $this->assertReachedOnlyByUs($person);
+        $shown = $this->invite();
+        $this->assertReachedOnlyByUs($shown);
 
-        // The same row through a resend, so what it says of the identity is not lost with a new link.
-        $this->service(ResendInvitation::class)->resendForInvitedUser($person);
-        $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
+        $this->service(ResendInvitation::class)->resendForInvitedUser($shown);
+        $this->assertReachedOnlyByUs($shown);
 
-        $this->assertSame(['REVOKED'], $this->owner->fetchFirstColumn('SELECT status FROM identity_user'));
-        $this->assertSame([], $this->owner->fetchFirstColumn('SELECT user_id FROM membership'));
-        $this->assertReachedOnlyByUs($person);
+        $this->service(RevokeInvitation::class)->revokeForInvitedUser($shown);
+        $this->assertSame([], $this->register());
+        $this->assertNotReached($shown);
+        $this->assertNotSame($shown, $this->invite(), 'the address is free at once, and the row is another');
     }
 
+    /** Not that anybody has an account, nor that another organization invited them too. */
     #[Test]
-    public function aWithdrawnPersonIsStillReachedAfterTheirAddressIsRefusedASecondTimeUntilTheyAreErased(): void
+    public function anOrganizationIsToldNothingOfAnAddressThatIsNotItsOwn(): void
     {
-        $person = $this->invite();
-        $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
+        $person = Uuid::generate();
+        $user = UserFixtureFactory::create($person, self::ADDRESS, 'a-password');
+        $user->pullDomainEvents();
+        $this->service(UserRepository::class)->save($user);
+        $this->seatMember($person, self::THEIRS);
 
-        try {
-            $this->invite();
-            $this->fail('An address this organization already invited was invited again.');
-        } catch (ValidationFailedException) {
-            $this->assertReachedOnlyByUs($person);
+        $shown = $this->invite();
+        $this->assertNotSame($person, $shown);
+        $this->assertReachedOnlyByUs($shown);
+        $this->assertNotReached($person);
+
+        $this->enterOrganization(self::THEIRS);
+        $this->assertSame([$person], $this->register());
+        $this->enterOrganization(self::OURS);
+
+        $row = $this->service(UserSearcher::class)->search(
+            new SearchUsersQuery(new SearchCriteria(limit: 10, sort: 'email')),
+        )->items[0] ?? null;
+        $this->assertInstanceOf(UserRow::class, $row);
+        $this->assertSame([PersonStatus::INVITED, self::ADDRESS, false], [$row->status, $row->email, $row->hasAvatar]);
+    }
+
+    /**
+     * There is no account behind the row, so an act on one finds nobody: the answer an unknown id gets.
+     */
+    #[Test]
+    public function anActOnAnAccountFindsNobodyBehindAPendingInvitation(): void
+    {
+        $shown = $this->invite();
+        $acts = [
+            'roles' => fn () => $this->service(ChangeUserRoles::class)->run($shown, Role::VIEWER),
+            'suspend' => fn () => $this->service(ChangeUserStatus::class)->suspend($shown),
+            'reinstate' => fn () => $this->service(ChangeUserStatus::class)->reinstate($shown),
+            'deactivate' => fn () => $this->service(ChangeUserStatus::class)->deactivate($shown),
+            'unlock' => fn () => $this->service(UnlockUserAccount::class)->run($shown),
+            'reset' => fn () => $this->service(ResetSecondFactor::class)->run($shown),
+        ];
+
+        foreach ($acts as $act => $run) {
+            try {
+                $run();
+                $this->fail($act . ' found somebody');
+            } catch (UserNotFound) {
+                $this->assertReachedOnlyByUs($shown);
+            }
         }
 
-        $this->service(FulfilIdentityErasure::class)->execute($person);
-
-        $this->assertSame([], $this->register());
-        $next = $this->invite();
-        $this->assertNotSame($person, $next);
-        $this->assertReachedOnlyByUs($next);
+        $this->service(FulfilIdentityErasure::class)->execute($shown);
+        $this->assertSame([], $this->register(), 'the erasure ends the invitation, which is all there is of them');
     }
 
-    #[Test]
-    public function withdrawingAnInvitationToSomebodyAnotherOrganizationHasLeavesThemToIt(): void
-    {
-        $person = $this->invite();
-        $this->enterOrganization(self::THEIRS);
-        $this->assertSame($person, $this->invite());
-        $this->assertSame([], $this->register());
-
-        $invitationId = $this->owner->fetchOne(
-            'SELECT id FROM iam_invitation WHERE organization_id = ? AND NOT provisions_identity',
-            [self::THEIRS],
-        );
-        $this->assertIsString($invitationId);
-        $this->service(RevokeInvitation::class)->revoke($invitationId);
-
-        $this->assertSame(['INVITED'], $this->owner->fetchFirstColumn('SELECT status FROM identity_user'));
-        $this->assertSame([], $this->register());
-        $this->enterOrganization(self::OURS);
-        $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
-        // Both have a revoked invitation to a revoked identity now, and only one of them created it.
-        $this->assertReachedOnlyByUs($person);
-    }
-
-    /** The invitation goes on saying who provisioned the identity, which is reached only while it is withdrawn. */
-    #[Test]
-    public function whoeverProvisionedAnIdentityReachesItOnlyWhileItIsWithdrawn(): void
-    {
-        $person = $this->invite();
-        $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
-        $this->owner->executeStatement("UPDATE identity_user SET status = 'ACTIVE' WHERE id = ?", [$person]);
-
-        $this->assertSame([], $this->register());
-        $this->expectException(UserNotFound::class);
-        $this->service(OrganizationPeople::class)->ensureIncludes($person);
-    }
-
-    /** @return string the id of whoever has the address now */
+    /** @return string the id the register shows for the pending invitation */
     private function invite(): string
     {
         $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR);
-        $id = $this->owner->fetchOne('SELECT id FROM identity_user WHERE email = ?', [self::ADDRESS]);
+        $id = $this->owner->fetchOne(
+            "SELECT invited_user_id FROM iam_invitation WHERE address = ? AND status = 'SENT'",
+            [self::ADDRESS],
+        );
         $this->assertIsString($id);
 
         return $id;
@@ -152,19 +160,23 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
 
     private function assertReachedOnlyByUs(string $person): void
     {
-        $people = $this->service(OrganizationPeople::class);
         $this->enterOrganization(self::OURS);
         $this->assertSame([$person], $this->register());
-        $people->ensureIncludes($person);
+        $this->service(OrganizationPeople::class)->ensureIncludes($person);
 
         $this->enterOrganization(self::THEIRS);
-        $this->assertSame([], $this->register());
+        $this->assertNotContains($person, $this->register());
+        $this->assertNotReached($person);
+        $this->enterOrganization(self::OURS);
+    }
 
+    private function assertNotReached(string $person): void
+    {
         try {
-            $people->ensureIncludes($person);
-            $this->fail('Another organization reached a person it neither has nor withdrew.');
+            $this->service(OrganizationPeople::class)->ensureIncludes($person);
+            $this->fail('An organization reached somebody who is not its own.');
         } catch (UserNotFound) {
-            $this->enterOrganization(self::OURS);
+            $this->addToAssertionCount(1);
         }
     }
 

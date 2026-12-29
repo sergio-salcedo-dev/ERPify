@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -170,6 +171,7 @@ describe("UserRolesControl", () => {
     renderControl(user([Role.VIEWER]), onChanged);
 
     fireEvent.click(await screen.findByTestId(`user-roles__role-${Role.MANAGER}`));
+    expect(hasUnsavedWork()).toBe(true);
     await saveAndConfirm();
 
     await waitFor(() =>
@@ -182,6 +184,18 @@ describe("UserRolesControl", () => {
       expect.objectContaining({ roles: [Role.VIEWER, Role.MANAGER] }),
     );
     expect(toastNotifier.success).toHaveBeenCalled();
+    expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it("has nothing to lose once a role is ticked off and on again, whatever order the server named them in", async () => {
+    renderControl(user([Role.MANAGER, Role.VIEWER]));
+    const viewer = await screen.findByTestId(`user-roles__role-${Role.VIEWER}`);
+
+    fireEvent.click(viewer);
+    await waitFor(() => expect(hasUnsavedWork()).toBe(true));
+    fireEvent.click(viewer);
+
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
   });
 
   it("carries a role it cannot render through the save instead of dropping it", async () => {

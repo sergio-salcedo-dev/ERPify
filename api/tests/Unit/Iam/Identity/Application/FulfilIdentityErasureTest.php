@@ -12,7 +12,6 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -414,7 +413,7 @@ final class FulfilIdentityErasureTest extends TestCase
             $directory,
             new PurgeUserSessions($sessions),
             new PurgeUserMembership($memberships ?? new InMemoryMembershipRepository()),
-            new PurgeUserInvitations($invitations ?? new InMemoryInvitationRepository()),
+            SubjectInvitations::erasureOver($users, $invitations),
             $audit,
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),

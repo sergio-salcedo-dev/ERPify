@@ -673,7 +673,9 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      them is unchanged: keep an operator log of confirmed erasures **off the VPS** (an opaque subject
      reference and a date, never a name, and for a bank account the **id of its organization** beside it, which the
      command needs and a restore may no longer be able to tell you), and after a restore re-run
-     `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
+     `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (which also ends the invitations pending for the
+     address of an account the restore brought back; somebody erased by address and with no account has no id to log, and the invitation a
+     restore brings back ends by itself 33 days after it was sent) (and
      `bank-account:gdpr:erase-subject <id> --organization=<organization id>` / `audit:gdpr:erase` where they apply) for
      every subject in it, **with `--force` when nobody is there to answer**. **A removal from one organization comes undone
      too**, and gives the person their access back: log it as well, the person's id **and the organization's**, the ones made

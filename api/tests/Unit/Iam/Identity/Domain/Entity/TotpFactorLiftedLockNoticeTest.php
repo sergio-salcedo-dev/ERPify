@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 
-use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
@@ -13,7 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * A lock a recovery code lifts before its notice went out stays owed that notice, as the instant it tripped: the lift
+ * A lock a recovery code lifts before its notice went out stays owed that notice, as its ordinal: the lift
  * is not the notice, and whoever spent the code may not be the owner. A notice discharges the lock it reported and a
  * lifted one at or before it, never a later lock.
  *
@@ -25,21 +24,20 @@ final class TotpFactorLiftedLockNoticeTest extends TestCase
     private const string AT = '2041-03-07T10:15:20+00:00';
 
     /**
-     * The lift is not the notice: a lock lifted before it was told stays owed, as the instant it tripped, until a
+     * The lift is not the notice: a lock lifted before it was told stays owed until a
      * notice reports it — and whoever spent the code may not be the owner.
      */
     #[Test]
     public function aLockLiftedBeforeItWasToldStaysOwedUntilANoticeReportsIt(): void
     {
         $factor = $this->lockedHolding(['digest-a']);
-        $lockedAt = $factor->secondStepLockedAt();
 
         $this->assertTrue($factor->acceptRecoveryCode('digest-a', $this->at()));
 
         $this->assertTrue($factor->awaitsLockNotice(), 'the lift discharged the lock notice');
-        $this->assertSame($lockedAt, $factor->untoldLock());
+        $this->assertSame(1, $factor->untoldLock());
 
-        $factor->markLockNoticeSent($this->at(), $this->at());
+        $factor->markLockNoticeSent(1, $this->at());
 
         $this->assertFalse($factor->awaitsLockNotice());
         $this->assertNull($factor->untoldLock());
@@ -49,9 +47,7 @@ final class TotpFactorLiftedLockNoticeTest extends TestCase
     public function aLockToldBeforeItWasLiftedOwesNothingMore(): void
     {
         $factor = $this->lockedHolding(['digest-a']);
-        $lockedAt = $factor->secondStepLockedAt();
-        $this->assertInstanceOf(DateTimeImmutable::class, $lockedAt);
-        $factor->markLockNoticeSent($lockedAt, $this->at());
+        $factor->markLockNoticeSent(1, $this->at());
 
         $this->assertTrue($factor->acceptRecoveryCode('digest-a', $this->at()));
 
@@ -65,11 +61,11 @@ final class TotpFactorLiftedLockNoticeTest extends TestCase
     #[Test]
     public function aNoticeOfTheLaterLockAlsoDischargesTheLiftedOne(): void
     {
-        [$factor, , $later] = $this->liftedThenLockedAgain();
+        $factor = $this->liftedThenLockedAgain();
 
-        $this->assertSame($later, $factor->untoldLock(), 'the lock in force is the one to tell');
+        $this->assertSame(2, $factor->untoldLock(), 'the lock in force is the one to tell');
 
-        $factor->markLockNoticeSent($later, $this->at());
+        $factor->markLockNoticeSent(2, $this->at());
 
         $this->assertFalse($factor->awaitsLockNotice(), 'the lifted lock outlived the notice of the later one');
     }
@@ -77,29 +73,37 @@ final class TotpFactorLiftedLockNoticeTest extends TestCase
     #[Test]
     public function aNoticeOfTheLiftedLockAloneLeavesTheLaterOneOwed(): void
     {
-        [$factor, $firstLock, $later] = $this->liftedThenLockedAgain();
+        $factor = $this->liftedThenLockedAgain();
 
-        $factor->markLockNoticeSent($firstLock, $this->at());
+        $factor->markLockNoticeSent(1, $this->at());
 
-        $this->assertSame($later, $factor->untoldLock(), 'a notice of the lifted lock told the later one');
+        $this->assertSame(2, $factor->untoldLock(), 'a notice of the lifted lock told the later one');
+    }
+
+    /** The one a second recovery code lifted while the notice of the first was in flight was not told by it. */
+    #[Test]
+    public function aNoticeOfALockLeavesALaterLiftedOneOwed(): void
+    {
+        $factor = $this->lockedHolding(['digest-a', 'digest-b']);
+        $factor->acceptRecoveryCode('digest-a', $this->at());
+        $this->lock($factor, $this->at());
+        $factor->acceptRecoveryCode('digest-b', $this->at());
+
+        $factor->markLockNoticeSent(1, $this->at());
+
+        $this->assertSame(2, $factor->untoldLock());
     }
 
     /**
-     * A factor whose first lock a recovery code lifted untold, locked again an hour later.
-     *
-     * @return array{TotpFactor, DateTimeImmutable, DateTimeImmutable} the factor, the lifted lock and the later one
+     * A factor whose first lock a recovery code lifted untold, locked again in the same second.
      */
-    private function liftedThenLockedAgain(): array
+    private function liftedThenLockedAgain(): TotpFactor
     {
         $factor = $this->lockedHolding(['digest-a']);
-        $firstLock = $factor->secondStepLockedAt();
-        $this->assertInstanceOf(DateTimeImmutable::class, $firstLock);
         $factor->acceptRecoveryCode('digest-a', $this->at());
+        $this->lock($factor, $this->at());
 
-        $later = $this->at()->add(new DateInterval('PT1H'));
-        $this->lock($factor, $later);
-
-        return [$factor, $firstLock, $later];
+        return $factor;
     }
 
     /**

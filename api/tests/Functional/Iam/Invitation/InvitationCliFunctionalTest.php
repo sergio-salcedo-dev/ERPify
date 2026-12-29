@@ -6,18 +6,12 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Identity\Domain\Email;
-use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
 use Erpify\Iam\Invitation\Infrastructure\Cli\ResendInvitationCommand;
 use Erpify\Iam\Invitation\Infrastructure\Cli\RevokeInvitationCommand;
-use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -31,13 +25,9 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Drives the invitation CLI end-to-end against REAL Postgres: create funnels an INVITED identity through a
- * membership and emits a SENT invitation; revoke and resend transition it. The commit path matters (create
- * wraps three aggregates in one transaction), so each test truncates the graph. The accept token reaches
- * stdout only under `--show-token`, which these tests pass wherever they need to read it.
- *
- * A full-flow CLI functional test against the real graph legitimately touches many types; the coupling is
- * inherent to driving the three-context invite/revoke/resend flow, not a design smell.
+ * Drives the invitation CLI end-to-end against REAL Postgres: create emits a SENT invitation to an address and creates
+ * nobody; revoke and resend transition it. The accept token reaches stdout only under `--show-token`, which these tests
+ * pass wherever they need to read it.
  *
  * @internal
  *
@@ -81,96 +71,43 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testCreateInvitesFunnelsThroughMembershipEmitsASentInvitationAndPrintsTheToken(): void
+    public function testCreateEmitsASentInvitationPrintsTheTokenAndCreatesNobody(): void
     {
-        $tester = $this->create('invitee@erpify.test', 'EDITOR');
+        $tester = $this->create('Invitee@erpify.test', 'EDITOR');
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
         $token = $this->printedToken($tester);
         $this->assertStringContainsString('.', $token);
 
         $this->entityManager->clear();
-
-        $user = $this->service(\Erpify\Iam\Identity\Domain\Repository\UserRepository::class)
-            ->findByEmail(Email::from('invitee@erpify.test'))
-        ;
-        $this->assertInstanceOf(User::class, $user);
-        $this->assertSame(IdentityStatus::INVITED, $user->status());
-        $userId = $user->getId();
-        $this->assertNotNull($userId);
-
-        $this->assertCount(1, $this->service(MembershipRepository::class)->standingsOf($userId));
-
         $invitation = $this->service(InvitationRepository::class)->findByIdFresh($this->tokenSelector($token));
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::SENT, $invitation->status());
-        $this->assertSame($userId, $invitation->invitedUserId());
+        $this->assertSame('invitee@erpify.test', $invitation->address());
+        $this->assertSame([Role::EDITOR], $invitation->roles());
+        $this->assertNobodyExists();
     }
 
-    public function testRevokeTransitionsTheInvitationToRevoked(): void
+    /** Nothing is left of whom it was for, so there is nobody to erase before the address is invited again. */
+    public function testARevokedInvitationForgetsTheAddressWhichCanBeInvitedAgainAtOnce(): void
     {
-        $token = $this->printedToken($this->create('to-revoke@erpify.test'));
-        $invitationId = $this->tokenSelector($token);
+        $email = 'to-revoke@erpify.test';
+        $invitationId = $this->tokenSelector($this->printedToken($this->create($email, Role::ADMIN->value)));
+        $this->assertSame(Command::FAILURE, $this->create($email)->getStatusCode(), 'the address has one pending');
 
         $tester = new CommandTester($this->application->find('iam:invitation:revoke'));
         $tester->execute(['invitationId' => $invitationId]);
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
-        $this->entityManager->clear();
-        $invitation = $this->service(InvitationRepository::class)->findByIdFresh($invitationId);
-        $this->assertInstanceOf(Invitation::class, $invitation);
-        $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
         $this->assertSame(
-            [],
-            $this->service(MembershipRepository::class)->standingsOf($invitation->invitedUserId()),
-            'a person who never accepted belongs to no organization',
+            [['REVOKED', null, null]],
+            OwnerConnection::beside($this->connection)
+                ->fetchAllNumeric('SELECT status, address, roles FROM iam_invitation'),
         );
-    }
-
-    /**
-     * The withdrawn identity keeps the address, so the way back is the erasure and then a fresh invitation. The
-     * erasure meets a person with no membership left to purge, and the second invitation has to grant exactly one.
-     */
-    public function testTheAddressCanBeInvitedAgainOnceTheRevokedPersonIsErased(): void
-    {
-        $email = 'invited-twice@erpify.test';
-        $firstId = $this->tokenSelector($this->printedToken($this->create($email)));
-        $firstUserId = $this->service(InvitationRepository::class)->findByIdFresh($firstId)?->invitedUserId();
-        $this->assertNotNull($firstUserId);
-        (new CommandTester($this->application->find('iam:invitation:revoke')))->execute(['invitationId' => $firstId]);
-
-        $this->assertSame(Command::FAILURE, $this->create($email)->getStatusCode(), 'the address is still taken');
-
-        $erasure = $this->service(FulfilIdentityErasure::class)->execute($firstUserId);
-        $this->assertTrue($erasure->identityErased);
-        $this->assertSame(0, $erasure->membershipsDeleted);
+        $this->assertNobodyExists();
 
         $secondId = $this->tokenSelector($this->printedToken($this->create($email)));
-        $second = $this->service(InvitationRepository::class)->findByIdFresh($secondId);
-        $this->assertInstanceOf(Invitation::class, $second);
-        $this->assertNotSame($firstUserId, $second->invitedUserId());
-        $this->assertSame(
-            [$second->invitedUserId()],
-            OwnerConnection::beside($this->connection)->fetchFirstColumn('SELECT user_id FROM membership'),
-        );
-    }
-
-    /**
-     * The erasure refuses whoever administers an organization, and somebody whose invitation was withdrawn administers
-     * none: the role was the membership's and went with it.
-     */
-    public function testAWithdrawnAdministratorCanBeErasedThenInvitedAgain(): void
-    {
-        $email = 'invited-admin@erpify.test';
-        $invitationId = $this->tokenSelector($this->printedToken($this->create($email, Role::ADMIN->value)));
-        $userId = $this->service(InvitationRepository::class)->findByIdFresh($invitationId)?->invitedUserId();
-        $this->assertNotNull($userId);
-        (new CommandTester($this->application->find('iam:invitation:revoke')))
-            ->execute(['invitationId' => $invitationId])
-        ;
-
-        $this->assertTrue($this->service(FulfilIdentityErasure::class)->execute($userId)->identityErased);
-        $this->assertSame(Command::SUCCESS, $this->create($email)->getStatusCode());
+        $this->assertNotSame($invitationId, $secondId);
     }
 
     public function testResendReissuesAFreshToken(): void
@@ -192,11 +129,9 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $tester = $this->create('bad-role@erpify.test', 'NOT_A_ROLE');
 
         $this->assertSame(Command::FAILURE, $tester->getStatusCode());
-        $this->entityManager->clear();
-        $this->assertNotInstanceOf(
-            User::class,
-            $this->service(\Erpify\Iam\Identity\Domain\Repository\UserRepository::class)
-                ->findByEmail(Email::from('bad-role@erpify.test')),
+        $this->assertFalse(
+            OwnerConnection::beside($this->connection)->fetchOne('SELECT 1 FROM iam_invitation'),
+            'an invitation was sent for a role there is not',
         );
     }
 
@@ -218,6 +153,16 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $tester->execute(['email' => $email, 'roles' => $roles, '--show-token' => true]);
 
         return $tester;
+    }
+
+    private function assertNobodyExists(): void
+    {
+        foreach (['identity_user', 'membership'] as $table) {
+            $this->assertFalse(
+                OwnerConnection::beside($this->connection)->fetchOne('SELECT 1 FROM ' . $table),
+                $table,
+            );
+        }
     }
 
     private function printedToken(CommandTester $tester): string

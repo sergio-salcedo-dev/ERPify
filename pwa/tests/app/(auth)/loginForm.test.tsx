@@ -28,6 +28,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: () => ({ login: (credentials: LoginCredentials) => repoLogin(credentials) }) },
 }));
 
+import LoginPage from "@/app/(auth)/login/page";
 import { LoginForm } from "@/app/(auth)/_components/LoginForm";
 import { SIGNED_IN_SESSION } from "./_session";
 
@@ -75,6 +76,18 @@ describe("LoginForm — authenticated return URL", () => {
 });
 
 describe("LoginForm — ways back in", () => {
+  it("says why the person is here when a change of organization took the session, and only then", async () => {
+    const page = (reason?: string) => LoginPage({ searchParams: Promise.resolve({ reason }) });
+    const { unmount } = renderWithIntl(await page("access-unconfirmed"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The change of organization could not be confirmed and your session closed. Sign in again to continue.",
+    );
+    unmount();
+
+    renderWithIntl(await page("session-expired"));
+    expect(screen.queryByTestId("login-form__access-unconfirmed")).toBeNull();
+  });
+
   it("links the recovery page, which works without a lockout", () => {
     renderWithIntl(<LoginForm />);
 

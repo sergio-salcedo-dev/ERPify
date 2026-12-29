@@ -64,6 +64,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Identity/Application/ResweepErasedSubjects.php' => 'the scheduled re-sweep of somebody who left it',
+        'Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php' => 'the membership it has just granted',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
@@ -97,8 +98,10 @@ final class TenantContextOwnershipGateTest extends TestCase
             'anonymiseActor',
         ],
         'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
+            '__construct',
+            'pendingAddressShownAnywhereBy',
             'deleteAllForInvitedUser',
-            'lockAllForInvitedUser',
+            'deleteEveryPendingTo',
         ],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['revokeActiveIn'],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
@@ -130,7 +133,6 @@ final class TenantContextOwnershipGateTest extends TestCase
     private const array READS_BY_A_PROVEN_KEY = [
         'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
             'findByIdFresh',
-            'organizationOf',
             'organizationsThatInvited',
         ],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['lastOpenedBy'],
@@ -158,7 +160,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'CanonicalImageFinder' => ['findOfNobody'],
         'FindMembershipStanding' => ['in', 'allOf'],
         'ImageRepository' => ['findOfNobody'],
-        'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
+        'InvitationRepository' => ['findByIdFresh', 'deleteAllForInvitedUser'],
         'MembershipRepository' => ['standingsOf', 'deleteAllForUser'],
         'OrganizationSessions' => ['lastOpenedBy'],
         'OrganizationsLastOpened' => ['by'],
@@ -217,14 +219,14 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Session/Infrastructure/Security/AdmittedSessionProvider.php' => 'the session of the cookie',
         'Iam/Session/Infrastructure/Security/SessionAdmissionGate.php' => 'the session of the cookie',
         'Organization/Membership/Application/FindMembershipStanding.php' => 'its own callers, listed here',
-        'Organization/Membership/Application/GrantMembership.php' => 'an account this transaction created, or one the '
-            . 'operator named; the answer is only that it is a member of the organization already',
+        'Organization/Membership/Application/GrantMembership.php' => 'whoever accepted an invitation and holds the '
+            . 'credential of the account, or an account the operator named; the answer is only that it is a '
+            . 'member of the organization already',
         'Organization/Membership/Application/OrganizationAdministrators.php' => 'an account an act holds; the answer '
             . 'is only whether it administers something',
         'Organization/Membership/Application/OrganizationMembers.php' => 'an account an act holds; the answer is only '
             . 'whether another organization has it',
-        'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED . ', or an invitee whose '
-            . 'invitation of this organization is being withdrawn',
+        'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED,
         'Shared/Images/Application/CanonicalImageFinder.php' => 'its own callers, listed here',
     ];
 

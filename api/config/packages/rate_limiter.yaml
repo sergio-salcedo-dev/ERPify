@@ -108,8 +108,10 @@ framework:
         # (reset-password, invitation accept, recovery-secret redeem), keyed by the selector half of the
         # presented `<id>.<secret>` link. It caps brute-forcing the secret of one selector; exhaustion folds
         # into the SAME opaque invalid-token wall as a dead link, because a per-selector 429 would confirm to
-        # an attacker that the selector exists. Selectors are UUIDs, so the three share the namespace
-        # collision-free.
+        # an attacker that the selector exists. On the invitation accept it caps the work of accepting, hashing and
+        # proof, and not the guesses: past it the secret is still compared, so that whoever presents the whole live
+        # link reads 429, and what stops a guess there is the 256 bits of the secret. Selectors are UUIDs, so the
+        # three share the namespace collision-free.
         token_action_per_selector:
             policy: 'sliding_window'
             limit: '%env(int:RATE_LIMIT_TOKEN_ACTION_LIMIT)%'
@@ -202,10 +204,10 @@ framework:
             lock_factory: null
 
         # `invitation_resend_per_invitee` — per-TARGET budget on POST /backoffice/users/{userId}/invitation/resend,
-        # keyed by an HMAC of the invited person's case-folded id (the column is a Postgres `uuid`, so every
-        # spelling of one id is one person and must be one bucket; and the limiter serialises its key into the
-        # stored bucket, so the raw id would leave a person's identifier in a cache no erasure reaches). Shared
-        # across every administrator on purpose.
+        # keyed by an HMAC of the organization and the canonical address, as `invitation_create_per_address` is: the
+        # pending row has another id each time the address is invited, so a budget by id would start again with it.
+        # An HMAC because the limiter serialises its key into the stored bucket, in a cache no erasure reaches.
+        # Shared across every administrator of the organization on purpose.
         #
         # Each resend mails the invitee AND kills the link they already hold, so without a ceiling one
         # administrator session — stolen or merely scripted — can keep a person's working link permanently dead
@@ -221,8 +223,8 @@ framework:
         # The cost is that a drained bucket blocks every administrator's resend of that person until it
         # refills — drained by three administrator identities, or by several operators retrying through a mail
         # outage, where each 503 has already rotated a link nobody received; one identity alone is held to its
-        # share (`invitation_resend_per_actor_invitee`, below). Revoking and re-inviting is NOT a way round it: a
-        # revoked identity keeps its address and `identity_user.email` is unique. The way round is the console
+        # share (`invitation_resend_per_actor_invitee`, below). Revoking and re-inviting is bounded by a
+        # budget of its own (`invitation_create_per_address`, below). The way round is the console
         # command `iam:invitation:resend <invitationId>`, which a shell operator runs and this budget does not
         # cover.
         invitation_resend_per_invitee:
@@ -231,9 +233,31 @@ framework:
             interval: '%env(RATE_LIMIT_INVITATION_RESEND_PER_INVITEE_INTERVAL)%'
             lock_factory: null
 
+        # `invitation_create_per_address` — per-TARGET budget on POST /backoffice/invitations: 5 / day, keyed by an
+        # HMAC of the organization and the canonical address. An invitation that was taken back can be sent again, and
+        # each mails the address, so this is the same ceiling as the resend's over the other way of doing it. Shared by
+        # every administrator of the organization, and no other organization's.
+        invitation_create_per_address:
+            policy: 'sliding_window'
+            limit: '%env(int:RATE_LIMIT_INVITATION_CREATE_PER_ADDRESS_LIMIT)%'
+            interval: '%env(RATE_LIMIT_INVITATION_CREATE_PER_ADDRESS_INTERVAL)%'
+            lock_factory: null
+
+        # `invitation_account_proof_per_account` — budget on proving an account while accepting an invitation to its
+        # address (InvitationAccountProofThrottle), keyed by an HMAC of the account's id: 5 / 15 minutes, whichever
+        # link the attempts come through. Its own bucket and not `password_change_per_identity`, which the owner needs
+        # in every organization and which whoever holds a link would otherwise drain. The guesses it admits are on top
+        # of that one's and feed no lockout, so it is half of it. LITERALS, for the reason
+        # `second_factor_code_per_identity` gives.
+        invitation_account_proof_per_account:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '15 minutes'
+            lock_factory: null
+
         # `invitation_resend_per_actor_invitee` — the share of the budget above that ONE caller may spend on
-        # one invitee: 2 / day, keyed by an HMAC of the acting identity and the invitee. Spent before the shared
-        # bucket, so a caller over its share leaves the shared one untouched. Without it a single administrator
+        # one invitee: 2 / day, keyed by an HMAC of the organization, the acting identity and the invited address.
+        # Spent before the shared bucket, so a caller over its share leaves the shared one untouched. Without it a single administrator
         # session — stolen, or an operator retrying through a mail outage — could drain the shared bucket alone
         # and hold every other administrator's resend of that person shut for the day; with it, that takes three
         # distinct administrator identities, and one session can kill about two of a person's links a day (a

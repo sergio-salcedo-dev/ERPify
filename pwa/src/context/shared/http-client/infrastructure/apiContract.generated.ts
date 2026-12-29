@@ -8,7 +8,9 @@
 export interface ApiSchemas {
   AcceptInvitationRequest: {
     token: string;
-    password: string;
+    password?: string | null;
+    currentPassword?: string | null;
+    code?: string | null;
   };
   AccountUnlockResource: {
     id: string;

@@ -12,6 +12,7 @@ use Erpify\Shared\Persistence\Application\TimeRanOut;
 use Erpify\Shared\Persistence\Infrastructure\TimeBound\DbalTimeBoundTransaction;
 use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadline;
 use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadlineConnection;
+use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadlineDriver;
 use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadlineMiddleware;
 use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadlineStatement;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -32,6 +33,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(StatementDeadline::class)]
 #[CoversClass(StatementDeadlineConnection::class)]
 #[CoversClass(StatementDeadlineMiddleware::class)]
+#[CoversClass(StatementDeadlineDriver::class)]
 #[CoversClass(StatementDeadlineStatement::class)]
 #[CoversClass(TimeBound::class)]
 #[CoversClass(TimeRanOut::class)]

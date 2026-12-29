@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
+import { CircleCheck, CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { cn } from "@/components/cn";
 export const AccessWallVariant = {
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
+  ALREADY_MEMBER: "already-member",
   PASSWORD_SET_SUSPENDED: "password-set-suspended",
   INVALID_LINK: "invalid-link",
   INVALID_RESET_LINK: "invalid-reset-link",
@@ -83,6 +84,15 @@ function useWallCopy(variant: AccessWallVariant): AccessWallCopy {
         status: t("wall.deactivated.status"),
         title: t("wall.deactivated.title"),
         description: t("wall.deactivated.body"),
+        actions: [signIn],
+      };
+    // An invitation accepted by somebody who joined by another way meanwhile: there is nothing left to accept.
+    case AccessWallVariant.ALREADY_MEMBER:
+      return {
+        icon: CircleCheck,
+        status: t("wall.alreadyMember.status"),
+        title: t("wall.alreadyMember.title"),
+        description: t("wall.alreadyMember.body"),
         actions: [signIn],
       };
     // No self-service "request invitation" route exists in this single-tenant,

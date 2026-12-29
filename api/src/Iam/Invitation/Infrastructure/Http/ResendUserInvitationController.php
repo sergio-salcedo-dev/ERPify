@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Http;
 
-use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationEmailNotSent;
 use Erpify\Iam\Invitation\Domain\Exception\ResendableInvitationNotFound;
@@ -25,7 +24,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * representation — the same shape `POST …/users/{id}/unlock` takes — and is not idempotent: each call mints a
  * new link and invalidates the last one.
  *
- * Nothing resendable — an already-active person, spent invitations, a withdrawn identity, an unknown id — is a
+ * Nothing resendable — a member, an invitation that ended, an unknown id — is a
  * 404 {@see ResendableInvitationNotFound}; a malformed id is a 400 `invalid-uuid` from the use case's
  * `Uuid::ensure` before any lookup. Success answers `204 No Content`: the accept token is a credential that
  * leaves only in the email, so the body has nothing it may carry.
@@ -57,20 +56,10 @@ final readonly class ResendUserInvitationController
         Uuid::ensure($userId);
         $this->throttle->ensureWithinBudget($userId);
 
-        $issued = $this->resendInvitation->resendForInvitedUser($userId);
-
-        if (!$this->everyEmailAccepted($issued)) {
+        if (!$this->resendInvitation->resendForInvitedUser($userId)->mailerAccepted) {
             throw new InvitationEmailNotSent();
         }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
-    }
-
-    /**
-     * @param list<IssuedInvitation> $issued
-     */
-    private function everyEmailAccepted(array $issued): bool
-    {
-        return \array_all($issued, static fn (IssuedInvitation $invitation): bool => $invitation->mailerAccepted);
     }
 }

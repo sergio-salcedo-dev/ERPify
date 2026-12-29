@@ -52,6 +52,7 @@ final readonly class ReconcilePeopleOfOrganizations
     {
         try {
             $strays = [];
+            $nobodys = $this->people->idsThatNeverHadACredential();
             $trail = [
                 self::AUDIT_RESOURCE_AXIS => $this->trail->asResource(
                     [FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, FulfilIdentityErasure::AVATAR_RESOURCE_TYPE],
@@ -60,7 +61,7 @@ final readonly class ReconcilePeopleOfOrganizations
             ];
 
             foreach ($this->people->organizationIds() as $organizationId) {
-                $strays[$organizationId] = $this->straysOf($organizationId, \array_map(
+                $strays[$organizationId] = $this->straysOf($organizationId, $nobodys, \array_map(
                     static fn (array $byOrganization): array => $byOrganization[$organizationId] ?? [],
                     $trail,
                 ));
@@ -95,17 +96,18 @@ final readonly class ReconcilePeopleOfOrganizations
     }
 
     /**
-     * @param non-empty-array<string, list<string>> $trail whom the trail of the organization names, by axis
+     * @param list<string>                          $nobodys whom no organization can have
+     * @param non-empty-array<string, list<string>> $trail   whom the trail of the organization names, by axis
      *
      * @return array<string, non-empty-list<string>>
      */
-    private function straysOf(string $organizationId, array $trail): array
+    private function straysOf(string $organizationId, array $nobodys, array $trail): array
     {
         $named = [...$trail, ...$this->namedBySources($organizationId)];
 
         // Whom it has is read after whom it names: somebody who joins in between is then found among its people.
         $its = $this->people->idsOf($organizationId);
-        $others = \array_values(\array_unique(\array_diff(\array_merge(...\array_values($named)), $its)));
+        $others = \array_values(\array_unique(\array_diff(\array_merge(...\array_values($named)), $its, $nobodys)));
         $live = [] === $others ? [] : $this->identities->existingIdsAmong($others);
         $strays = [];
 

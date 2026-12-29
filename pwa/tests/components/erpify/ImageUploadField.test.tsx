@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IntlEnglish, renderWithIntl } from "../../_intl";
@@ -227,6 +228,7 @@ describe("ImageUploadField", () => {
     pick(png("first.png"));
     await screen.findByTestId(`${PREFIX}__busy`);
     pick(png("second.png"));
+    expect(hasUnsavedWork()).toBe(true);
 
     expect(onUpload).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId(PREFIX)).toHaveAttribute("aria-busy", "true");
@@ -239,6 +241,7 @@ describe("ImageUploadField", () => {
     await waitFor(() => expect(onImageChange).toHaveBeenCalledWith("img-new"));
     expect(screen.queryByTestId(`${PREFIX}__busy`)).not.toBeInTheDocument();
     expect(screen.getByTestId(`${PREFIX}__pick`)).toBeEnabled();
+    expect(hasUnsavedWork()).toBe(false);
   });
 
   it("disables every action when told the caller may not change the image", () => {

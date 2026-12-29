@@ -1,22 +1,41 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(window.location.search),
   usePathname: () => "/",
+  useParams: () => ({ id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c" }),
 }));
 vi.mock("@/context/shared/access/application/useSession", () => ({
-  useSession: () => ({ login: vi.fn(), refresh: vi.fn(), status: "unauthenticated" }),
+  useSession: () => ({
+    login: vi.fn(),
+    refresh: vi.fn(),
+    status: "unauthenticated",
+    session: null,
+  }),
 }));
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
-  container: { get: () => ({ run: () => new Promise(() => {}) }) },
+  container: {
+    get: () => ({
+      run: () => new Promise(() => {}),
+      find: async () => ({
+        id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        email: "invited@erpify.test",
+        status: "INVITED",
+        roles: ["VIEWER"],
+      }),
+    }),
+  },
 }));
 
+import { AcceptWithAccountForm } from "@/app/(auth)/_components/AcceptWithAccountForm";
+import { TokenActionScreen } from "@/app/(auth)/_components/TokenActionScreen";
+import { UserDetailView } from "@/app/backoffice/users/_components/UserDetailView";
 import { ForgotPasswordForm } from "@/app/(auth)/_components/ForgotPasswordForm";
-import LoginPage from "@/app/(auth)/login/page";
+import { LoginForm } from "@/app/(auth)/_components/LoginForm";
 import { RecoveryRedeemedNextStep } from "@/app/backoffice/_components/RecoveryRedeemedNextStep";
 import { ChangePasswordForm } from "@/app/backoffice/profile/_components/ChangePasswordForm";
 import { markRecoveryRedeemed } from "@/context/backoffice/user/application/recoveryRedeemedNotice";
@@ -46,13 +65,19 @@ interface Step {
 const STEPS: Step[] = [
   {
     surface: "sign-in, to the password reset",
-    render: <LoginPage />,
+    render: <LoginForm />,
+    name: { en: "Forgot password?", es: "¿Has olvidado tu contraseña?" },
+    href: "/forgot-password",
+  },
+  {
+    surface: "an invitation to somebody with an account, to the password reset",
+    render: <AcceptWithAccountForm token="t" onAccepted={vi.fn()} onRefused={vi.fn()} />,
     name: { en: "Forgot password?", es: "¿Has olvidado tu contraseña?" },
     href: "/forgot-password",
   },
   {
     surface: "sign-in, to the recovery secret",
-    render: <LoginPage />,
+    render: <LoginForm />,
     name: { en: "Use a recovery secret", es: "Usar un secreto de recuperación" },
     href: "/recovery",
   },
@@ -71,6 +96,12 @@ const STEPS: Step[] = [
   {
     surface: "a password saved without access, to sign-in",
     render: <AccessWall variant={AccessWallVariant.PASSWORD_SET_SUSPENDED} />,
+    name: { en: "Sign in", es: "Iniciar sesión" },
+    href: "/login",
+  },
+  {
+    surface: "an invitation to somebody who belongs already, to sign-in",
+    render: <AccessWall variant={AccessWallVariant.ALREADY_MEMBER} />,
     name: { en: "Sign in", es: "Iniciar sesión" },
     href: "/login",
   },
@@ -107,6 +138,7 @@ const STEPS: Step[] = [
 ];
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   releaseDeparture();
   markRecoveryRedeemed();
 });
@@ -116,6 +148,36 @@ describe.each(Object.values(Locale))("a step the copy names is reachable (%s)", 
     renderWithIntl(render, locale);
 
     expect(screen.getByRole("link", { name: name[locale] })).toHaveAttribute("href", href);
+  });
+
+  it("from a pending invitation, to the list that takes it back or sends it again", async () => {
+    renderWithIntl(<UserDetailView />, locale);
+    const { users, routes } = CATALOGUES[locale];
+
+    expect(await screen.findByTestId("users-detail__pending")).toHaveTextContent(
+      users.detail.pending,
+    );
+    // The sentence sends the reader to the users, by the name that the way back carries.
+    const list = routes.users.toLocaleLowerCase(locale);
+    expect(users.detail.pending.toLocaleLowerCase(locale)).toContain(list);
+    expect(users.back.toLocaleLowerCase(locale)).toContain(list);
+    expect(screen.getByRole("link", { name: users.back })).toHaveAttribute(
+      "href",
+      "/backoffice/users",
+    );
+  });
+
+  it("from an invitation, to the account the reader has, and back", () => {
+    window.history.replaceState(null, "", "/accept-invitation?token=t");
+    renderWithIntl(<TokenActionScreen />, locale);
+    const { auth } = CATALOGUES[locale];
+
+    fireEvent.click(screen.getByRole("button", { name: auth.accept.haveAccount }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      auth.acceptWithAccount.titleChosen,
+    );
+    fireEvent.click(screen.getByRole("button", { name: auth.acceptWithAccount.noAccount }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(auth.accept.title);
   });
 
   it("from an expired session, to sign-in", () => {

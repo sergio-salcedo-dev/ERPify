@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\Email;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorRemovalRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\RemovalTimedOut;
 use Erpify\Iam\Identity\Domain\Exception\SelfRemovalForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
@@ -30,9 +31,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * **Which of the two it was is never answered**, since it says whether the person works elsewhere.
  *
- * The locks are taken in the order of everybody else: the organization, the person's invitations, their identity, their
- * membership, and then the rows the passes rewrite. The invitations are held before anything is known about the person,
- * because whoever accepts one takes it before the identity. Everything the request was admitted on is asked again under
+ * The locks are taken in the order of everybody else: the person's address, the organization, their identity, their
+ * membership, and then the rows the passes rewrite. Whoever invites them, accepts or erases them holds the address
+ * first, so the invitations that name them need no place of their own in that order. It is read without a lock, since
+ * nothing changes it. Everything the request was admitted on is asked again under
  * them: that the caller still administers, that the person is still here, what they are here, and whether they are
  * anywhere else. Whoever grants a membership holds the identity too, so that last answer lasts until the commit.
  *
@@ -52,7 +54,7 @@ final readonly class RemoveFromOrganization
 {
     public function __construct(
         private AdministrationLock $administrationLock,
-        private PurgeUserInvitations $purgeUserInvitations,
+        private IdentityAddressLock $addressLock,
         private UserRepository $users,
         private AccountActPolicy $accountActs,
         private OrganizationPeople $people,
@@ -101,10 +103,17 @@ final readonly class RemoveFromOrganization
 
     private function remove(string $userId): void
     {
-        $this->administrationLock->take();
-        $this->purgeUserInvitations->hold($userId);
+        $address = $this->users->findById($userId)?->email();
+        $address = null === $address ? null : Email::from($address);
 
-        if (!$this->users->findByIdForUpdate($userId) instanceof \Erpify\Iam\Identity\Domain\Entity\User) {
+        if ($address instanceof Email) {
+            $this->addressLock->hold($address);
+        }
+
+        // Asked of whoever acts before the person is, so somebody who no longer administers learns nothing of an id.
+        $this->administrationLock->take();
+
+        if (!$address instanceof Email || !$this->users->findByIdForUpdate($userId) instanceof User) {
             throw UserNotFound::withId($userId);
         }
 
@@ -115,7 +124,7 @@ final readonly class RemoveFromOrganization
         }
 
         if ($this->members->belongsElsewhere($userId)) {
-            $this->leaveOrganization->leave($userId);
+            $this->leaveOrganization->leave($userId, $address);
 
             return;
         }

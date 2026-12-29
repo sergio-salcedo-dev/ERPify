@@ -38,6 +38,8 @@ The identity machine (`INVITED → ACTIVE`, then `ACTIVE → SUSPENDED` or `ACTI
 
 > **Superseded in part** — 2026-12-29: the identity machine is `INVITED → ACTIVE → DEACTIVATED`, plus `INVITED → REVOKED`. `SUSPENDED` left it: a suspension is one organization's decision about one member, so it is a status of the `Membership` (`ACTIVE ⇄ SUSPENDED`, and the way back exists), while `DEACTIVATED` stays the end of the account. The roles pre-assigned to an invited person live on their membership, as this decision first said.
 
+> **Superseded** — 2026-12-29: **a person exists here from the moment they accept.** The `User` and its `Membership` are no longer created before it: the invitation carries the address and the roles, so nothing has to exist to hold them, and accepting creates both. What this decision discarded is what is built, and its two reasons are gone: the roles have a place before acceptance, and the two machines no longer run in parallel. `INVITED` and `REVOKED` stay in the enum for the identities earlier versions left, which hold no membership and which nobody sees; accepting an invitation to one of those addresses puts that identity in service. *Discarded:* going on creating the identity at the invitation — it is one person's row that several organizations would share before the person had said anything to any of them, and the difference between an address that has one and an address that does not is what [`tenancy-model.md`](./tenancy-model.md) D17 has to hide.
+
 ### D4 — Admission is a `UserChecker` that makes the three-moments rule mechanical
 
 The rule `credentials → identity → admission → session` (never `credentials → session`) is realized by Symfony's `UserCheckerInterface` plus one `CheckPassportEvent` listener. **Every admission refusal runs BEFORE the password is verified**: `checkPreAuth` refuses `INVITED`, `REVOKED`, `SUSPENDED` and `DEACTIVATED`, and `LockedIdentityLoginRefusalListener` (priority 128, between `UserCheckerListener` at 256 and `CheckCredentialsListener` at 0) refuses a lockout in force (D7). Each pays the pre-identity timing floor and raises a plain account-status exception, which `expose_security_errors: None` re-wraps into `BadCredentialsException` — so every refusal is the uniform 401 of D10. `checkPostAuth` admits whatever reached it. No session, cookie or resumable token exists unless admission passes.
@@ -61,6 +63,16 @@ One refusal still lands after verification, by construction: a suspension or dea
 > **Superseded in part** — 2026-08-19, [#549](https://github.com/sergio-salcedo-dev/ERPify/issues/549): the alternative stands, its reason does not. Roles are not on `Membership` either; the invitation is delivery only because the identity it provisions carries them.
 
 > **Superseded in part** — 2026-12-29: they are on `Membership` (D2 above), so the reason first given here holds: the invitation is delivery only because the membership it provisions carries the roles.
+
+> **Superseded in part** — 2026-12-29: **the invitation is not delivery only: it states whom it is for and what it offers.** It holds the `address` and the `roles` while it is pending and drops both when it ends, whichever way. `invitedUserId` is the id the register shows for it, minted for it alone; whoever accepts replaces it with theirs, which is another one also for somebody new.
+>
+> The address is stored in clear. It is compared on each invitation, on each acceptance and on each erasure, which encryption would prevent, and `identity_user.email` is in clear beside it. What bounds it is how long it stays. One is pending for each address in each organization, by a unique index: inviting again is refused until it is accepted or withdrawn.
+>
+> Accepting asks for one of two things, and which one depends on the address and never on what was sent. A person with no account sets a password. A person with one proves it, with the password it has and the second factor when it has one, and nothing of the account is written. A new password sent for an address that has an account answers 409 `invitation-for-existing-account`, to somebody who holds the link that only that mailbox received.
+>
+> `EXPIRED` has a writer: 30 days after its link lapsed a pending invitation ends by itself (`EndExpiredInvitations`, daily), so the address of somebody who never answered does not stay. The window is the administrators', who can send it again meanwhile. It is a sweep over every organization in one statement, so it publishes no event.
+>
+> *Discarded:* signing in first and accepting afterwards — the link would have to survive a sign-in and the choice of an organization, and the page would hold a credential in the browser meanwhile. *Discarded:* a route that answers the name of the organization to whoever holds a link, so that the page could show it: it would be one more public reader of a token, and the mail that carries the link says it. *Discarded:* accepting without the account's credentials — whoever reads one mail of the person would enter as them.
 
 ### D6 — A shared `SingleUseToken` building block in `Shared/Token`
 
@@ -174,6 +186,8 @@ interleaving is deterministic on two connections in one process, and where it do
 `AdministratorErasureRaceFunctionalTest` drives both. What stays out of reach is a genuine deadlock, which
 needs each side to hold and wait at once.
 
+> **Extended** — 2026-12-29: **the address goes before all of them.** Inviting, accepting and erasing each hold an advisory lock on the address first, because the address is what the three have in common and there may be no row to lock. The order is the address, `iam_invitation`, `identity_user`, `membership`. An erasure that arrives second finds the person the acceptance created; one that arrives first ends the invitation, and the link answers `invalid-token`. The acceptance reads which account the address has before the lock, to know what to ask for, and again under it: an account that appeared or went meanwhile is refused and nothing is written.
+
 ### D14 — Lockout observability is detective-only, and its delivery channel is why it may carry nothing exercisable
 
 D7's lock is observable in principle and was observed by nobody: `UserLocked` reached `event_store` and had no
@@ -257,10 +271,12 @@ and in a second place, what the revocation can do in its own transaction. *Disca
 back to `INVITED` on a new invitation — it reopens the terminal state of D3. *Discarded:* a console sweep for the
 existing rows — a step somebody has to remember, for a set that only an old image adds to.
 
+> **Superseded** — 2026-12-29: there is no membership to remove, because the invitation grants none (D3). Withdrawing it ends the invitation and nothing else: no person was created, the row leaves the register and the address can be invited again at once. So `provisions_identity` is gone, and with it what an organization kept seeing of somebody it had withdrawn.
+
 ## Load-bearing implementation challenges
 
 - **Gate coverage is a security invariant, not a feature:** the Session Admission Gate must run inside the firewall's authenticated context on every request and fail closed; a route that authenticates but bypasses it re-opens revoked sessions.
-- **Constant-time across identity states:** the dummy-hash path must also cover the credential-less states `INVITED` and `REVOKED` (no stored password) and forgot-password, or timing re-enumerates what the copy hides.
+- **Constant-time across identity states:** the dummy-hash path must also cover the credential-less states `INVITED` and `REVOKED` (no stored password, left by earlier versions) and forgot-password, or timing re-enumerates what the copy hides.
 - **Session regeneration at two privilege jumps:** invitation-accept and reset both mint a session and must regenerate the id; neither goes through `json_login`.
 - **Promotion churn:** moving shipped `Backoffice/Identity` code (`User`, `SecurityUser`, provider, authenticator, `SecurityActorContextFactory`) to `Iam/` touches `security.yaml`, deptrac, and coordinates with the in-flight RBAC placement.
 

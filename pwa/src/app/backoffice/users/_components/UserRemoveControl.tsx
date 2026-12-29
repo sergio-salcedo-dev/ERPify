@@ -5,6 +5,7 @@ import { SLOT } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { RemoveUserFromOrganization } from "@/context/backoffice/user/application/RemoveUserFromOrganization";
 import type { User } from "@/context/backoffice/user/domain/User";
+import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { IrreversibleUserActControl } from "./IrreversibleUserActControl";
 
 interface UserRemoveControlProps {
@@ -15,9 +16,13 @@ interface UserRemoveControlProps {
  * Takes a person out of this organization, and erases their account when no other one has them. Which of the two it
  * will be cannot be shown: it would tell the operator that the person works elsewhere, and the API answers the same
  * in both cases. So the words state the rule, before the act and after it.
+ *
+ * It offers nothing on a pending row: nobody has joined yet, and withdrawing the invitation is the act for that.
  */
 export function UserRemoveControl({ user }: Readonly<UserRemoveControlProps>) {
   const t = useTranslations("users");
+
+  if (user.status === UserStatus.INVITED) return null;
 
   return (
     <IrreversibleUserActControl

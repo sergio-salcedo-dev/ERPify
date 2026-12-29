@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Security;
 
+use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
 use Erpify\Shared\Tenancy\Application\TenantContext;
+use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -28,13 +30,13 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * nor learn from a 429 that somebody else is being resent. An id of another organization and one nobody has are
  * therefore answered alike before and after the budget is spent.
  *
- * Both keys are HMACs under `kernel.secret` of case-folded ids, for two reasons. The column the invitee's id
- * selects is a Postgres `uuid`, which compares case-insensitively, so keying on the spelling would give one person
- * a bucket per spelling and the limit would stop being one — the defect
- * {@see \Erpify\Shared\Token\Domain\SelectorBudgetKey} records for the selector axis. And the limiter serialises
- * its key into the bucket it stores in the cache pool, where it lives for up to two windows and no erasure path
- * reaches it, so a raw id would put a person's identifier there; the HMAC is stable per person and names nobody.
- * The caller hands it a well-formed UUID: a malformed one is answered 400 before any budget is touched.
+ * **They count the address and not the row it is shown by.** An address that is taken back and invited again is shown
+ * by another id, and a budget by id would start again with it. An id that shows no pending invitation of the
+ * organization counts by itself: there is nothing to send, and the answer is the use case's.
+ *
+ * Both keys are HMACs under `kernel.secret`, because the limiter serialises its key into the bucket it stores in the
+ * cache pool, where it lives for up to two windows and no erasure path reaches it. The caller hands it a well-formed
+ * UUID: a malformed one is answered 400 before any budget is touched.
  *
  * It refuses out loud with the shared {@see RateLimitExceeded} (429 `rate-limited`) and stamps the refusing
  * bucket's {@see RateLimitSnapshot} on the request, so the response carries the `Retry-After` of the budget that
@@ -51,6 +53,7 @@ final readonly class InvitationResendThrottle
         private RequestStack $requestStack,
         private ActorContextFactory $actorContext,
         private TenantContext $tenant,
+        private InvitationRepository $invitations,
         #[Autowire(param: 'kernel.secret')]
         private string $secret,
     ) {
@@ -62,24 +65,29 @@ final readonly class InvitationResendThrottle
     public function ensureWithinBudget(string $invitedUserId): void
     {
         $organizationId = $this->tenant->organizationId();
+        $invitee = $this->invitations->pendingAddressShownBy($organizationId, $invitedUserId) ?? $invitedUserId;
         $this->spend(
             $this->perActorInviteeLimiter,
-            $this->actorKeyOf($organizationId, $this->actorContext->current(), $invitedUserId),
+            $this->actorKeyOf($organizationId, $this->actorContext->current(), $invitee),
         );
-        $this->spend($this->perInviteeLimiter, $this->keyOf($organizationId, $invitedUserId));
+        $this->spend($this->perInviteeLimiter, $this->keyOf($organizationId, $invitee));
     }
 
-    public function keyOf(string $organizationId, string $invitedUserId): string
+    public function keyOf(string $organizationId, #[SensitiveParameter] string $invitee): string
     {
-        return $this->digestOf($organizationId, $invitedUserId);
+        return $this->digestOf($organizationId, $invitee);
     }
 
-    public function actorKeyOf(string $organizationId, ActorContext $actor, string $invitedUserId): string
-    {
-        return $this->digestOf($organizationId, $actor->type->value . ':' . ($actor->actorId ?? ''), $invitedUserId);
+    public function actorKeyOf(
+        string $organizationId,
+        ActorContext $actor,
+        #[SensitiveParameter]
+        string $invitee,
+    ): string {
+        return $this->digestOf($organizationId, $actor->type->value . ':' . ($actor->actorId ?? ''), $invitee);
     }
 
-    private function digestOf(string ...$parts): string
+    private function digestOf(#[SensitiveParameter] string ...$parts): string
     {
         return \hash_hmac('sha256', \mb_strtolower(\implode('|', $parts)), $this->secret);
     }

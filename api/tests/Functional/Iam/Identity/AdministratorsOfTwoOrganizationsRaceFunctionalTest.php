@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory;
+use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -206,12 +207,15 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
     #[Test]
     public function somebodyJoinsTheOrganizationWhileItsAdministrationIsHeld(): void
     {
-        $outcome = $this->service(TransactionManager::class)->transactional(function (): string {
+        $token = $this->service(SendInvitation::class)
+            ->invite('joins-meanwhile@erpify.test', Role::EDITOR)
+            ->acceptToken
+        ;
+
+        $outcome = $this->service(TransactionManager::class)->transactional(function () use ($token): string {
             $this->service(ActiveAdministratorDirectory::class)->lockAdministration();
 
-            return $this->outcomeOf(
-                $this->rival('invite', FixedTenantContext::ORGANIZATION_ID, 'joins-meanwhile@erpify.test'),
-            );
+            return $this->outcomeOf($this->rival('accept', FixedTenantContext::ORGANIZATION_ID, $token));
         });
 
         $this->assertSame('done', $outcome);

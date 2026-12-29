@@ -14,5 +14,14 @@ use SensitiveParameter;
  */
 interface InvitationEmailSender
 {
-    public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $acceptToken): void;
+    /**
+     * @param string $organizationName the organization that invites, as its people call it
+     */
+    public function send(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        string $organizationName,
+        #[SensitiveParameter]
+        string $acceptToken,
+    ): void;
 }

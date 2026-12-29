@@ -162,5 +162,9 @@
       "savedHint": "Ocultar los códigos de recuperación",
       "keep": "Guárdalos en un gestor de contraseñas, o en papel en un lugar al que solo tú tengas acceso. Solo se almacenan sus huellas, así que nadie puede volver a mostrártelos."
     }
+  },
+  "concealed": {
+    "body": "Oculto porque la sesión de esta página terminó. No se ha perdido.",
+    "show": "Mostrar"
   }
 }

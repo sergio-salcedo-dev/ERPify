@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
 use Closure;
+use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
@@ -98,32 +99,79 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
     }
 
     /**
-     * The other administrators are told what kind of account was locked and nothing about which: no address, no
-     * count, no time, no link — the audit trail holds the rest for one who signs in to look.
+     * The other administrators are told what kind of account was locked, how often and when last, and nothing about
+     * which: no address and no link — the audit trail holds the rest for one who signs in to look.
      */
     public function testTheAdministratorAlertNamesNoAccountAndCarriesNothingExercisable(): void
     {
         $email = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
-            $sender->sendAdministratorAlert(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
+            $sender->sendAdministratorAlert(
+                new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT),
+                3,
+                new DateTimeImmutable('2041-03-07T23:15:20-05:00'),
+            );
         });
         $text = $email->getTextBody();
         $html = $email->getHtmlBody();
 
         $this->assertIsString($text);
         $this->assertIsString($html);
+        $line = \preg_replace('/\s+/', ' ', $text) ?? '';
         $this->assertSame('An ERPify administrator account was temporarily locked', $email->getSubject());
         $this->assertSame([self::RECIPIENT], $this->addresses($email->getTo()));
         $this->assertStringContainsString(
             'look for the lock in the Audit Logs. If it is not listed there, contact ' . self::FROM,
-            \preg_replace('/\s+/', ' ', $text) ?? '',
+            $line,
         );
+        $this->assertStringContainsString('stands for 3 lockouts, the latest on 2041-03-08 04:15 UTC.', $line);
         $this->assertStringNotContainsString(self::RECIPIENT, $text);
-        $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text, 'No count, duration, IP or timestamp.');
 
         foreach ([$html, $text] as $body) {
             $this->assertStringNotContainsString('href', $body);
             $this->assertStringNotContainsString('http', $body);
         }
+    }
+
+    /** A lock that is over is told as one: the notice of a lock in force says it will lift, which it already did. */
+    public function testTheNoticeOfALockThatIsOverSaysSo(): void
+    {
+        $email = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
+            $sender->sendPastLockNotice(
+                new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT),
+                new DateTimeImmutable('2041-03-07T23:15:20-05:00'),
+            );
+        });
+        $text = $email->getTextBody();
+
+        $this->assertIsString($text);
+        $this->assertSame('Your ERPify account was temporarily locked', $email->getSubject());
+        $this->assertStringContainsString('It is no longer locked.', $text);
+        $this->assertStringNotContainsString('unlocks again', $text);
+        $latest = 'The latest lock was on 2041-03-08 04:15 UTC.';
+        $line = \preg_replace('/\s+/', ' ', $text) ?? '';
+        $this->assertStringContainsString($latest, $line);
+        $this->assertStringContainsString(
+            'sign in, review your active sessions and sign out other devices first, then change your password in My '
+            . 'profile.',
+            $line,
+        );
+        $this->assertMatchesRegularExpression(
+            '/^[^0-9]*$/',
+            \str_replace($latest, '', $line),
+            'No count, duration or IP.',
+        );
+    }
+
+    /** A sentence about an instant nobody kept is left out, never filled with another instant. */
+    public function testTheNoticeOfAPastLockOfUnknownInstantNamesNone(): void
+    {
+        $text = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
+            $sender->sendPastLockNotice(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT), null);
+        })->getTextBody();
+
+        $this->assertIsString($text);
+        $this->assertStringNotContainsString('latest lock', $text);
+        $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text);
     }
 
     /** The transport guard runs before anything is composed, so a discarding deploy never reaches the mailer. */

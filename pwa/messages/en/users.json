@@ -97,14 +97,15 @@
     "missingHint": "We could not find a user with that id. It may have been deleted.",
     "failed": "We couldn't load this user",
     "failedHint": "The request did not complete. The user has not been changed.",
-    "avatar": "Avatar"
+    "avatar": "Avatar",
+    "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users."
   },
   "invite": {
     "title": "Invite user",
     "action": "Invite user",
     "actionHint": "Invite a new user",
-    "purpose": "Invite a new member by email and assign their roles. Sign-up is by invitation — they set their own password from the emailed link.",
-    "emailHint": "The invited person receives an email to set their password and sign in.",
+    "purpose": "Invite a new member by email and assign their roles. Sign-up is by invitation — they join from the emailed link.",
+    "emailHint": "The invited person receives an email with the link to join.",
     "emailTaken": "That email was just taken by another request. Try sending it again.",
     "rolesHint": "Choose at least one role for the new member.",
     "password": "Your current password",
@@ -130,7 +131,7 @@
   },
   "revoke": {
     "action": "Revoke invitation",
-    "body": "The emailed link stops working immediately and {email} is withdrawn as Revoked — they can never sign in with it. This cannot be undone, and the address stays taken: re-inviting it is refused until the revoked user is erased.",
+    "body": "The emailed link stops working immediately, and {email} leaves this list. This cannot be undone, but you can invite the address again.",
     "cancel": "Cancel",
     "cancelLabel": "Cancel revocation",
     "confirmLabel": "Confirm revocation",
@@ -181,7 +182,16 @@
     "done": "User erased",
     "failed": "Couldn't erase user — see error details",
     "unknown": "It is not known whether the user was erased",
-    "unknownDetail": "No answer arrived, and the erasure may have finished. Look for them in the list before you try again: if they are not there, they were erased."
+    "unknownDetail": "No answer arrived, and the erasure may have finished. Look for them in the list before you try again: if they are not there, they were erased.",
+    "invitation": {
+      "purpose": "Permanently erase this pending invitation and the address it was sent to. It erases no account: this person has not joined your organization. It cannot be undone.",
+      "question": "Erase this invitation",
+      "consequence": "This permanently erases the invitation your organization sent to {email}, and its link stops working. It erases no account. It cannot be undone.",
+      "proofBody": "Enter your password to permanently erase the invitation sent to {email}. This cannot be undone.",
+      "done": "Invitation erased",
+      "unknown": "It is not known whether the invitation was erased",
+      "unknownDetail": "No answer arrived, and the erasure may have finished. Look for the invitation in the list before you try again: if it is not there, it was erased."
+    }
   },
   "roles": {
     "self": "You cannot change your own roles. Another administrator has to make this change.",

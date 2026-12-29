@@ -82,7 +82,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   entrada y el banco de pruebas con dos organizaciones; la base de datos separa por
   organización los bancos, sus cuentas, los documentos, las imágenes, las personas, la
   auditoría y el registro de eventos, del que ninguna proyección pierde un evento
-  confirmado tarde, y se puede restaurar una copia anterior al esquema actual; dar de
+  confirmado tarde, y se puede restaurar una copia anterior al esquema actual; quien
+  pertenece a varias organizaciones cambia de una a otra en el backoffice; dar de
   alta una segunda organización está pendiente; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
@@ -101,7 +102,8 @@ agregados, objetos de valor, invariantes y eventos está en
 [`bounded-contexts.md`](bounded-contexts.md); el contexto Media & Document
 (módulo `0.8`) se reparte entre `Shared/Images` y `Documents`.
 
-Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
+Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**, del que ya está
+el cambio de organización en el backoffice y no el alta de otra organización
 (Fase H de [`saas-production-roadmap.md`](saas-production-roadmap.md)).
 
 ## Fases

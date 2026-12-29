@@ -11,7 +11,6 @@ use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
@@ -34,7 +33,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 /**
  * Fulfils a GDPR "right to erasure" request against one subject as a single atomic operation — the identity
  * and its audit trail are de-identified as one unit. It chains, in one transaction: the administrator refusal,
- * the hard-delete of every invitation addressed to the subject ({@see PurgeUserInvitations}), the identity
+ * the hard-delete of every invitation addressed to the subject ({@see EraseSubjectInvitations}), the identity
  * erasure ({@see EraseIdentitySubject} — its own transaction nests and joins), the audit-trail
  * anonymisation across **both** axes ({@see AuditSubjectTrailErasure} — rows the subject authored and rows
  * that name them, locked as one set before either is rewritten), whose DBAL runs on the same Connection the
@@ -49,11 +48,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * afterwards — a request already in flight when this runs can still commit a row naming the subject, and
  * nothing inside this transaction can reach a row that does not exist yet.
  *
- * **The invitations lead rather than joining the other two purges, and that position is load-bearing.** The
- * accept and revoke paths lock `iam_invitation` before `identity_user` and cannot do otherwise — an accept
- * arrives holding a token and learns the identity only from the invitation it has already locked. This chain
- * knows the subject before the transaction opens, so it is the member with the freedom to conform, and the
- * order it settles on — invitation, identity, reset token — is the one every other path already agrees with.
+ * **The invitations lead rather than joining the other two purges, and that position is load-bearing.** Accepting
+ * one holds the address, then the invitation, then the identity, and retires the invitation before it learns whom it
+ * creates. This chain conforms, and the order it settles on — address, invitation, identity, reset token — is the one
+ * every other path agrees with.
  * `ErasureLockOrderTest` and its functional sibling are what hold it there, one over the use cases and one
  * over the real adapters; nothing in the rest of the suite goes red on a reordering.
  *
@@ -168,7 +166,7 @@ final readonly class FulfilIdentityErasure
         private ActiveAdministratorDirectory $administrators,
         private PurgeUserSessions $purgeUserSessions,
         private PurgeUserMembership $purgeUserMembership,
-        private PurgeUserInvitations $purgeUserInvitations,
+        private EraseSubjectInvitations $eraseSubjectInvitations,
         private AuditLogger $auditLogger,
         private ActorContextFactory $actorContext,
         private TransactionManager $transactionManager,
@@ -207,13 +205,9 @@ final readonly class FulfilIdentityErasure
 
     private function erase(string $subjectId, ?string $organizationId): FulfilIdentityErasureResult
     {
-        // First of the three tables and last of the preconditions — see the class docblock for why
+        // First of the locks and last of the preconditions — see the class docblock for why
         // this chain is the member that conforms, and why the refusal still comes first.
-        $this->purgeUserInvitations->hold($subjectId);
-        $invitations = ErasedRows::countedBy(
-            fn (?string $of): int => $this->purgeUserInvitations->purge($subjectId, $of),
-            $organizationId,
-        );
+        $invitations = $this->eraseSubjectInvitations->erase($subjectId, $organizationId);
 
         // The refusal above decides nothing — it takes no lock. This is the one that holds at
         // commit, and it belongs HERE and nowhere earlier: see the port for both halves.

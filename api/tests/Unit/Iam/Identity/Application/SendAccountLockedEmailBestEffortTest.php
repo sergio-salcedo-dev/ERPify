@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Shared\Clock\Domain\SystemClock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;
@@ -60,7 +61,7 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
     public function testTheLogLineCarriesNoRecipient(): void
     {
         // The address is the personal datum this control handles, and this path is unattended: it retries
-        // every five minutes for as long as the lock stands and the stamp is unwritten, so naming the
+        // every five minutes for as long as the stamp is unwritten, so naming the
         // recipient would write a repeating stream of addresses into log storage, which has its own
         // retention and no declared owner of their erasure.
         $logger = new RecordingLogger();
@@ -83,9 +84,11 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
         $sender = new RecordingAccountLockedEmailSender(['down@erpify.test']);
         $wrapper = new SendAccountLockedEmailBestEffort($sender, $logger);
 
-        $this->assertTrue($wrapper->sendAdministratorAlert(self::recipient()));
+        $this->assertTrue($wrapper->sendAdministratorAlert(self::recipient(), 1, SystemClock::now()));
         $this->assertFalse($wrapper->sendAdministratorAlert(
             new MailRecipient(self::RECIPIENT_ID, 'down@erpify.test'),
+            1,
+            SystemClock::now(),
         ));
 
         $this->assertSame([self::RECIPIENT], $sender->alertedTo);

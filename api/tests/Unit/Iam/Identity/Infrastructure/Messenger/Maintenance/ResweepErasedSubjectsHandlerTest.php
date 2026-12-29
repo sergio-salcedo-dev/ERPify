@@ -11,8 +11,6 @@ use Erpify\Iam\Identity\Application\ReturnedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsMessage;
-use Erpify\Iam\Invitation\Application\OrganizationInvitations;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
@@ -26,7 +24,8 @@ use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
+use Erpify\Tests\Unit\Iam\Identity\Application\SubjectInvitations;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditActorAnonymiser;
@@ -90,8 +89,7 @@ final class ResweepErasedSubjectsHandlerTest extends TestCase
             new ReturnedSubjects(
                 new InMemoryUserRepository(),
                 new OrganizationMembers(new InMemoryMembershipRepository(), new FixedTenantContext()),
-                new OrganizationInvitations(new InMemoryInvitationRepository(), new FixedTenantContext()),
-                new PurgeUserInvitations(new InMemoryInvitationRepository()),
+                new RecordingIdentityAddressLock(),
             ),
             new EraseSubjectReferences(
                 new OrderedAuditSubjectTrailErasure(
@@ -101,7 +99,7 @@ final class ResweepErasedSubjectsHandlerTest extends TestCase
                 ),
                 $events,
                 new PurgeUserSessions(new InMemorySessionRepository()),
-                new PurgeUserInvitations(new InMemoryInvitationRepository()),
+                SubjectInvitations::purgeOver(),
                 new RecordingPersonReferenceErasure(),
             ),
             new RecordingOrganizationScope(),

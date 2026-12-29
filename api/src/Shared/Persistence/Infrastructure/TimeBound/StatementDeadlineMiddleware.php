@@ -6,11 +6,8 @@ namespace Erpify\Shared\Persistence\Infrastructure\TimeBound;
 
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsMiddleware;
 use Doctrine\DBAL\Driver;
-use Doctrine\DBAL\Driver\Connection;
 use Doctrine\DBAL\Driver\Middleware;
-use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
 use Override;
-use SensitiveParameter;
 
 /**
  * Puts {@see StatementDeadlineConnection} next to the driver, inside the one that sends the row-level security
@@ -26,17 +23,6 @@ final readonly class StatementDeadlineMiddleware implements Middleware
     #[Override]
     public function wrap(Driver $driver): Driver
     {
-        return new class ($driver, $this->deadline) extends AbstractDriverMiddleware {
-            public function __construct(Driver $driver, private readonly StatementDeadline $statementDeadline)
-            {
-                parent::__construct($driver);
-            }
-
-            #[Override]
-            public function connect(#[SensitiveParameter] array $params): Connection
-            {
-                return new StatementDeadlineConnection(parent::connect($params), $this->statementDeadline);
-            }
-        };
+        return new StatementDeadlineDriver($driver, $this->deadline);
     }
 }

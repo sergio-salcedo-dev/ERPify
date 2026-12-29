@@ -129,7 +129,7 @@ negocio que puede revertirse.
 `security` que registran un rehúso **en la frontera de la request** —`ACCESS_DENIED`,
 `INVALID_CURRENT_PASSWORD`, `AUDIT_TRAIL_READ`, `SELF_TARGETED_ACT_REFUSED`,
 `USER_AVATAR_WRITE_REFUSED`—. Los productores
-`security` de caso de uso (`ChangeUserRoles`, `InviteUser`, `UnlockUserAccount`,
+`security` de caso de uso (`ChangeUserRoles`, `JoinOrganization`, `UnlockUserAccount`,
 `FulfilIdentityErasure`…) escriben **dentro** de su transacción a propósito: su fila debe revertirse con
 el cambio que describe, y siguen llamando a `AuditLogger` directamente. Los listeners de frontera pasan
 por un seam único, `Shared\Audit\Infrastructure\Http\RequestBoundarySecurityAudit`, que antes de escribir pregunta

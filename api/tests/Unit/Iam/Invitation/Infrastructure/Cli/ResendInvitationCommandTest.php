@@ -4,26 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli;
 
-use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\RecordInvitationAudit;
-use Erpify\Iam\Invitation\Application\ResendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
-use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Infrastructure\Cli\ResendInvitationCommand;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -42,10 +31,6 @@ use Symfony\Component\Console\Tester\CommandTester;
 #[CoversClass(ResendInvitationCommand::class)]
 final class ResendInvitationCommandTest extends TestCase
 {
-    private const string INVITATION_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b95';
-
-    private const string ORG_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b96';
-
     private const string NOW = '2026-07-13T10:00:00+00:00';
 
     protected function setUp(): void
@@ -102,36 +87,13 @@ final class ResendInvitationCommandTest extends TestCase
             ? CapturingInvitationEmailSender::refusing()
             : CapturingInvitationEmailSender::accepting();
 
-        $users = new InMemoryUserRepository(UserMother::invited(UserMother::DEFAULT_ID));
-
-        $command = new ResendInvitationCommand(new ResendInvitation(
-            new InMemoryInvitationRepository($this->sentInvitation()),
-            $users,
-            new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
-            new RecordingEventBus(),
-            new InlineTransactionManager(),
-            new FixedClock(new DateTimeImmutable(self::NOW)),
-            new RecordInvitationAudit($users, new RecordingAuditLogger(), new InlineTransactionManager()),
-            new FixedTenantContext(self::ORG_ID),
-        ));
+        $command = new ResendInvitationCommand(
+            InvitationActs::resend(new InMemoryInvitationRepository(InvitationMother::pending()), $emailSender),
+        );
 
         $tester = new CommandTester($command);
-        $tester->execute(['invitationId' => self::INVITATION_ID, '--show-token' => $showToken]);
+        $tester->execute(['invitationId' => InvitationMother::DEFAULT_ID, '--show-token' => $showToken]);
 
         return [$tester, $emailSender];
-    }
-
-    private function sentInvitation(): Invitation
-    {
-        $invitation = Invitation::create(
-            self::INVITATION_ID,
-            self::ORG_ID,
-            UserMother::DEFAULT_ID,
-            SingleUseToken::mint(new DateTimeImmutable('2026-07-16T10:00:00+00:00'))->token,
-        );
-        $invitation->markSent();
-        $invitation->pullDomainEvents();
-
-        return $invitation;
     }
 }

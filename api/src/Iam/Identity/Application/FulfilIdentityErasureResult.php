@@ -11,8 +11,8 @@ use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
  * chain — {@see self::ERASED_CATEGORIES} is the one place that enumerates them. The two credential-recovery counts
  * are reported apart for the reason {@see IdentityErasureResult} gives: one table lapses within the hour, the
  * other holds a decade. `identityErased` is the surface-neutral fact each caller reads differently — the HTTP
- * controller turns `false` into a 404, the CLI turns it into an idempotent "nothing to erase" — while the counts
- * feed the operator's report and the compliance self-audit.
+ * controller turns `false` into a 404 unless an invitation went, the CLI turns it into an idempotent "nothing to erase"
+ * — while the counts feed the operator's report and the compliance self-audit.
  *
  * The three anonymisation counts are separate because they are different row sets answering different
  * questions: `anonymizedAuditRows` are trail rows the subject **authored**, `anonymizedResourceRows` are
@@ -62,7 +62,7 @@ final readonly class FulfilIdentityErasureResult
         'anonymizedEventRows' => 'its identifier inside the business event log',
         'sessionsDeleted' => 'its sessions',
         'membershipsDeleted' => 'its organization membership',
-        'invitationsDeleted' => 'every invitation addressed to it',
+        'invitationsDeleted' => 'the invitations it accepted, and the pending ones to its address',
         'contextReferences' => 'the references to it held by other modules',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
         'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',

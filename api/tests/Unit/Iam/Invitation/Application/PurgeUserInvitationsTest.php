@@ -4,82 +4,93 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Application;
 
-use DateTimeImmutable;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
-use Erpify\Iam\Invitation\Domain\Entity\Invitation;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The published seam a GDPR erasure consumes to drop every delivery record addressed to a subject. It hard
- * deletes each of them whatever their lifecycle state, scoped to that user, and guards the id shape before
- * the store is touched at all.
- *
  * @internal
  */
 #[CoversClass(PurgeUserInvitations::class)]
 final class PurgeUserInvitationsTest extends TestCase
 {
-    private const string ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';
-
-    public function testHardDeletesEveryInvitationOfTheUserWhateverItsStateAndReturnsTheCount(): void
+    public function testDeletesEveryInvitationThatNamesThePersonAndNoOther(): void
     {
         $userId = Uuid::generate();
         $other = Uuid::generate();
-        // A retired invitation still carries the invited person's id, so the terminal states are exactly as
-        // much of a residue as the pending one — sparing them would leave the reference alive.
-        $accepted = $this->invitationFor($userId);
-        $accepted->markSent();
-        $accepted->accept();
-
-        $revoked = $this->invitationFor($userId);
-        $revoked->markSent();
-        $revoked->revoke();
-
         $invitations = new InMemoryInvitationRepository(
-            $this->invitationFor($userId),
-            $accepted,
-            $revoked,
-            $this->invitationFor($other),
+            InvitationMother::acceptedBy($userId),
+            InvitationMother::acceptedBy($userId),
+            InvitationMother::acceptedBy($other),
         );
 
-        $deleted = (new PurgeUserInvitations($invitations))->purge($userId);
-
-        $this->assertSame(3, $deleted);
+        $this->assertSame(2, $this->purge($invitations)->purge($userId));
         $this->assertSame(1, $invitations->deleteAllForInvitedUser($other));
     }
 
-    public function testIsIdempotentForAUserWithNoInvitation(): void
+    /** A pending row is shown by an id of its own, and whoever erases what they see there ends it. */
+    public function testDeletesThePendingInvitationShownByTheId(): void
     {
-        $invitations = new InMemoryInvitationRepository();
+        $pending = InvitationMother::pending();
 
-        $this->assertSame(0, (new PurgeUserInvitations($invitations))->purge(Uuid::generate()));
+        $this->assertSame(
+            1,
+            $this->purge(new InMemoryInvitationRepository($pending))->purge($pending->invitedUserId()),
+        );
+    }
+
+    public function testThePendingOneToAnAddressIsThatOfTheOrganizationInContext(): void
+    {
+        $ours = InvitationMother::pending();
+        $theirs = InvitationMother::pending(
+            Uuid::generate(),
+            organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+        );
+        $toSomebodyElse = InvitationMother::pending(Uuid::generate(), 'somebody-else@erpify.test');
+        $invitations = new InMemoryInvitationRepository($ours, $theirs, $toSomebodyElse);
+
+        $this->assertSame(1, $this->purge($invitations)->purgePendingTo(InvitationMother::DEFAULT_ADDRESS));
+
+        $this->assertNull($invitations->findByIdFresh((string) $ours->getId()));
+        $this->assertSame($theirs, $invitations->findByIdFresh((string) $theirs->getId()));
+        $this->assertSame($toSomebodyElse, $invitations->findByIdFresh((string) $toSomebodyElse->getId()));
+    }
+
+    public function testEveryPendingOneToAnAddressIsWhicheverOrganizationSentIt(): void
+    {
+        $invitations = new InMemoryInvitationRepository(
+            InvitationMother::pending(),
+            InvitationMother::pending(Uuid::generate(), organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID),
+            InvitationMother::pending(Uuid::generate(), 'somebody-else@erpify.test'),
+        );
+
+        $this->assertSame(2, $this->purge($invitations)->purgeEveryPendingTo(InvitationMother::DEFAULT_ADDRESS));
+        $this->assertSame(1, $invitations->deleteEveryPendingTo('somebody-else@erpify.test'));
+    }
+
+    public function testAUserWithNoInvitationDeletesNothing(): void
+    {
+        $this->assertSame(0, $this->purge(new InMemoryInvitationRepository())->purge(Uuid::generate()));
     }
 
     public function testRejectsAMalformedUserIdBeforeTouchingTheStore(): void
     {
-        $userId = Uuid::generate();
-        $invitations = new InMemoryInvitationRepository($this->invitationFor($userId));
+        $invitations = new InMemoryInvitationRepository();
 
         try {
-            (new PurgeUserInvitations($invitations))->purge('not-a-uuid');
+            $this->purge($invitations)->purge('not-a-uuid');
             $this->fail('A malformed id reached the store instead of being refused at the edge.');
         } catch (InvalidUuidException) {
-            // The row is still there — asserted by deleting it now, which is the only view of the store the
-            // port exposes. Without this the test proves the exception and nothing about what it protected.
-            $this->assertSame(1, $invitations->deleteAllForInvitedUser($userId));
+            $this->assertSame([], $invitations->deleteAllForInvitedUserCalls);
         }
     }
 
-    private function invitationFor(string $userId): Invitation
+    private function purge(InMemoryInvitationRepository $invitations): PurgeUserInvitations
     {
-        $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-21T13:00:00+00:00'));
-        $invitation = Invitation::create(Uuid::generate(), self::ORGANIZATION_ID, $userId, $generated->token);
-        $invitation->pullDomainEvents();
-
-        return $invitation;
+        return new PurgeUserInvitations($invitations, new FixedTenantContext());
     }
 }

@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Application;
 
+use Erpify\Iam\Identity\Application\SecondStep;
 use SensitiveParameter;
 
 /**
- * The primitive outcome of a successful {@see AcceptInvitation}: the now-active identity's id and canonical
- * email. The controller reads the email to establish the session (programmatic login) after the domain
- * transaction commits — the use case returns primitives so the HTTP adapter never handles the identity
- * aggregate across the context boundary.
+ * What the caller needs to sign the device in once an invitation was accepted ({@see AcceptInvitation}): who joined, by
+ * their canonical address, which organization, and what their second step concluded. Primitives, so the HTTP adapter
+ * never handles the identity aggregate across the context boundary.
  */
 final readonly class AcceptedInvitation
 {
     public function __construct(
-        public string $userId,
         #[SensitiveParameter]
         public string $email,
+        public string $organizationId,
+        public SecondStep $secondStep,
     ) {
     }
 }

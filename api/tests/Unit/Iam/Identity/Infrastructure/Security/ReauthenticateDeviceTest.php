@@ -10,6 +10,8 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
+use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
@@ -94,7 +96,7 @@ final class ReauthenticateDeviceTest extends TestCase
         $this->device(null, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
     }
 
-    public function testTheLoginCarriesTheSecondStepStatementForTheGate(): void
+    public function testTheLoginCarriesTheSecondStepStatementForTheGateAndTheOrganizationToOpen(): void
     {
         $statement = SecondStep::accepted(UserMother::DEFAULT_ID);
         $arguments = [];
@@ -108,10 +110,16 @@ final class ReauthenticateDeviceTest extends TestCase
         );
 
         $this->device(UserMother::create(), $security, TotpFactorMother::enabledFor())
-            ->reauthenticate(UserMother::DEFAULT_EMAIL, $statement)
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, $statement, FixedTenantContext::ORGANIZATION_ID)
         ;
 
-        $this->assertContains([SecondStepLoginGate::PROOF_ATTRIBUTE => $statement], $arguments);
+        $this->assertContains(
+            [
+                SecondStepLoginGate::PROOF_ATTRIBUTE => $statement,
+                SessionMintingSuccessListener::ORGANIZATION_ATTRIBUTE => FixedTenantContext::ORGANIZATION_ID,
+            ],
+            $arguments,
+        );
     }
 
     /**

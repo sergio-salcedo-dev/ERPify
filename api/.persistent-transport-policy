@@ -58,8 +58,8 @@ Backoffice.BankAccount => non-person
 Iam.Identity => person
 
 # PERSON, and the type's name is not the reason to doubt it — this file classifies what the `aggregate_id`
-# DENOTES, never what the aggregate type is called. All six events name the invited user as their subject, so
-# their `aggregate_id` is that person's id and their payload is empty. `aggregateType()` stays `Iam.Invitation`
+# DENOTES, never what the aggregate type is called. Six events share it and their payload is empty: the
+# acceptance names the person who joined, and the others an id that is nobody's, so the strictest of them decides. `aggregateType()` stays `Iam.Invitation`
 # on purpose (it names the lifecycle family, which is what keeps the family filterable); reading that name and
 # "correcting" this line back to `non-person` would file a person's id as safe to queue.
 Iam.Invitation => person

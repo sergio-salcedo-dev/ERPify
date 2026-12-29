@@ -4,21 +4,19 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
@@ -59,14 +57,10 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
         $memberships->save($this->membershipFor(UserMother::DEFAULT_ID));
         $memberships->save($this->membershipFor($other));
         // A terminal invitation counts too: its lifecycle state has no bearing on the column being an id.
-        $accepted = $this->invitationFor(UserMother::DEFAULT_ID);
-        $accepted->markSent();
-        $accepted->accept();
-
         $invitations = new InMemoryInvitationRepository(
-            $this->invitationFor(UserMother::DEFAULT_ID),
-            $accepted,
-            $this->invitationFor($other),
+            InvitationMother::acceptedBy(UserMother::DEFAULT_ID),
+            InvitationMother::pending(address: UserMother::DEFAULT_EMAIL),
+            InvitationMother::acceptedBy($other),
         );
         $audit = new RecordingAuditLogger();
 
@@ -187,7 +181,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
             new InMemoryActiveAdministratorDirectory([self::ACTING_ADMIN_ID => true]),
             new PurgeUserSessions(new InMemorySessionRepository()),
             new PurgeUserMembership($memberships),
-            new PurgeUserInvitations($invitations ?? new InMemoryInvitationRepository()),
+            SubjectInvitations::erasureOver($users, $invitations),
             $audit,
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
@@ -204,14 +198,5 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
         $membership->pullDomainEvents();
 
         return $membership;
-    }
-
-    private function invitationFor(string $userId): Invitation
-    {
-        $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-21T13:00:00+00:00'));
-        $invitation = Invitation::create(Uuid::generate(), self::ORGANIZATION_ID, $userId, $generated->token);
-        $invitation->pullDomainEvents();
-
-        return $invitation;
     }
 }

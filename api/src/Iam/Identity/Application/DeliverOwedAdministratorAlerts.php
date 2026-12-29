@@ -209,7 +209,8 @@ final readonly class DeliverOwedAdministratorAlerts
         DateTimeImmutable $now,
         MailSweepBudget $budget,
     ): void {
-        $reached = $this->sendTo($recipients, $alert->kind(), $budget);
+        $told = $alert->occurrences();
+        $reached = $this->sendTo($recipients, $alert, $budget);
 
         if (null === $reached) {
             // Refused before its first send: nothing was tried, so nothing is counted.
@@ -223,11 +224,34 @@ final readonly class DeliverOwedAdministratorAlerts
             return;
         }
 
-        $this->alerts->remove($alert);
+        $this->discharge($alert, $told, $now);
 
         if (0 < $reached) {
             $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId());
         }
+    }
+
+    /**
+     * Deletes the row unless lockouts were folded into it while the mail was in flight: those were not told, so they
+     * stay owed. Read under the row's lock, which the fold takes too, so neither can miss the other.
+     */
+    private function discharge(OwedAdministratorAlert $alert, int $told, DateTimeImmutable $now): void
+    {
+        $this->transactions->transactional(function () use ($alert, $told, $now): void {
+            $current = $this->alerts->refreshForUpdate($alert);
+
+            if (!$current instanceof OwedAdministratorAlert) {
+                return;
+            }
+
+            if ($current->discharge($told, $now)) {
+                $this->alerts->remove($current);
+
+                return;
+            }
+
+            $this->alerts->save($current);
+        });
     }
 
     /**
@@ -238,7 +262,7 @@ final readonly class DeliverOwedAdministratorAlerts
      *
      * @return int|null how many were reached, or `null` when the budget refused the very first send
      */
-    private function sendTo(array $recipients, AdministratorAlertKind $kind, MailSweepBudget $budget): ?int
+    private function sendTo(array $recipients, OwedAdministratorAlert $alert, MailSweepBudget $budget): ?int
     {
         $reached = 0;
 
@@ -247,7 +271,7 @@ final readonly class DeliverOwedAdministratorAlerts
                 return 0 === $position ? null : $reached;
             }
 
-            if ($this->send($kind, $recipient)) {
+            if ($this->send($alert, $recipient)) {
                 ++$reached;
             }
         }
@@ -278,10 +302,14 @@ final readonly class DeliverOwedAdministratorAlerts
         }
     }
 
-    private function send(AdministratorAlertKind $kind, #[SensitiveParameter] MailRecipient $recipient): bool
+    private function send(OwedAdministratorAlert $alert, #[SensitiveParameter] MailRecipient $recipient): bool
     {
-        return match ($kind) {
-            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert($recipient),
+        return match ($alert->kind()) {
+            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert(
+                $recipient,
+                $alert->occurrences(),
+                $alert->lastOccurredAt(),
+            ),
             AdministratorAlertKind::SecondStepLock => $this->sender->sendAdministratorAlert($recipient),
             AdministratorAlertKind::FactorReset => $this->sender->sendFactorResetAdministratorAlert($recipient),
         };

@@ -33,4 +33,10 @@ final readonly class ErasedRows
 
         return new self(null === $organizationId ? $total : $ownedHere, $total);
     }
+
+    /** With as many more of the acting organization's own. */
+    public function with(int $ownedHere): self
+    {
+        return new self($this->ownedHere + $ownedHere, $this->total + $ownedHere);
+    }
 }

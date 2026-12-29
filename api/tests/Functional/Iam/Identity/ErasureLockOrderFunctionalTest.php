@@ -15,6 +15,7 @@ use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -26,11 +27,11 @@ use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\RecoverySecretRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -71,7 +72,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  *   - At the `identity_user` row: `iam_invitation` must ALREADY be locked. That is the accept/revoke pair's
  *     order (`iam_invitation` → `identity_user`), which an accept cannot reverse — it arrives holding a token
- *     and learns the identity only from the invitation it has already locked.
+ *     and learns whom it is for only from the invitation.
  *   - At the same instant: `identity_password_reset_token` must NOT be locked yet. That is the reset pair's
  *     order (`identity_user` → `identity_password_reset_token`), which those paths cannot reverse because
  *     their own correctness needs the identity lock first — it is the supersede mutex, and the status
@@ -342,7 +343,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
             $this->service(ActiveAdministratorDirectory::class),
             $this->service(PurgeUserSessions::class),
             $this->service(PurgeUserMembership::class),
-            $this->service(PurgeUserInvitations::class),
+            $this->service(EraseSubjectInvitations::class),
             new RecordingAuditLogger(),
             $this->service(ActorContextFactory::class),
             $this->service(TransactionManager::class),
@@ -373,9 +374,11 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
         $invitation = Invitation::create(
             $this->invitationId,
             self::ORGANIZATION_ID,
-            $this->subjectId,
+            $user->email(),
             $generated->token,
+            Role::VIEWER,
         );
+        $invitation->markSent();
         $invitation->pullDomainEvents();
         $this->service(InvitationRepository::class)->save($invitation);
 

@@ -16,10 +16,18 @@ interface PeopleOfEveryOrganization
     public function organizationIds(): array;
 
     /**
-     * Everybody the organization has a reason to name: its members, whoever its register shows, and whoever it invited
-     * and has not joined.
+     * Its members, suspended ones too. Somebody it has only invited is an address and has no id.
      *
      * @return list<string> distinct person ids
      */
     public function idsOf(string $organizationId): array;
+
+    /**
+     * The identities earlier versions made for an invitation nobody accepted. The trail of whoever invited them names
+     * them, no organization has them, and they end with an accepted invitation or by the operator's erasure, never by
+     * leaving anything.
+     *
+     * @return list<string>
+     */
+    public function idsThatNeverHadACredential(): array;
 }

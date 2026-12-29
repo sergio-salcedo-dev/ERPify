@@ -48,11 +48,12 @@ accepted by nobody yet.
 
 ### Another organization's pending invitation
 
-It is not a membership, so it does not keep the account. Today an invitation names an account, and it goes with it: its link
-answers `invalid-token`, nobody is revived, and this organization's trail does not mention it. **To settle with the third
-pull request of mt-12**, whose invitation carries an address and no account: it will survive the erasure, and accepting it has to
-create a new account with a new id. The test to change then is
-`anInvitationOfAnotherOrganizationRevivesNobodyOnceTheAccountIsGone`.
+It is to an address and names nobody (mt-12), so it neither keeps the account nor goes with it: it survives, and whoever has the
+address may still accept it and gets a new account with a new id. This organization's own pending invitation to that address goes in
+the act, and never in the re-sweep, which would take one sent afterwards. The scope follows the organization the act is for, so the
+operator's `identity:membership:remove` spares the others too; only his erasure of the person ends them all.
+
+A pending row of the register is nobody to remove: 404, and the page does not offer it.
 
 ## How long it holds the organization's row
 
@@ -85,7 +86,12 @@ changed, to try again, and to ask the operator if it repeats. The command has no
 | the screen does not say that it failed when it does not know | `irreversibleUserActs.test.tsx` |
 | somebody of another organization is an absent one | `nobodyOfThisOrganizationIsAnAbsentOne`, `TenantIsolationHarnessTest` over `backoffice_user_remove` |
 | an administrator here is refused, one of elsewhere is not | `anAdministratorHereIsRefusedAndOneOfAnotherOrganizationIsNot` |
-| concurrency: removals, grant, sign-in, switch, erasure, promotion | `RemovalRacesFunctionalTest`, two processes; two administrators against each other in `AdministratorsOfTwoOrganizationsRaceFunctionalTest` |
+| another organization's pending invitation survives the account and lets in a new one; this one's goes | `anInvitationThatWaitsElsewhereOutlivesTheAccountAndLetsSomebodyNewIn`, `anInvitationThatWaitsHereGoesWithThem`, `whoIsOnlyInvitedThereAgainIsSweptAndKeepsTheInvitation` |
+| a pending row is nobody to remove, and the page does not offer it | `aPendingRowOfTheRegisterIsNobodyToRemove`, `userRemoveControl.test.tsx` |
+| an accepted invitation of another organization goes and is not counted here | `EraseSubjectInvitationsTest`, `theCountsOfAnErasedAccountLeaveOutTheRowsOfAnotherOrganization` |
+| an identity that never had a credential is not reported | `anIdentityThatNeverHadACredentialIsNoStray` |
+| the operator hears a refusal under `--quiet` | `theCommandSaysWhyItRefusedUnderQuiet` |
+| concurrency: removals, grant, sign-in, switch, erasure, promotion, acceptance elsewhere, invitation as administrator | `RemovalRacesFunctionalTest`, two processes; two administrators against each other in `AdministratorsOfTwoOrganizationsRaceFunctionalTest` |
 | the re-sweep takes a late row here and none elsewhere, and forgets who is back | `WhatARemovalLeavesBehindFunctionalTest` |
 | the reconciler reads by organization; both are clean after a removal | `aRowLeftBehindIsReportedUnderItsOrganizationAndTheCommandRepairsIt`, `ReconcilePeopleOfOrganizationsTest` |
 | credential proof | `CredentialProofGateTest`, `UserRemoveControllerTest`, `SecondStepCredentialFlowsFunctionalTest` |
@@ -96,14 +102,15 @@ changed, to try again, and to ask the operator if it repeats. The command has no
 **Mutations shown red**, one at a time, over the functional suites named above:
 
 - the reach of one organization taken out of each pass: actor, resource, events, sessions, invitations, memberships, owed alerts, documents;
-- the person not locked, the administration not locked, "elsewhere" asked before the locks, the invitations not held first;
+- the person not locked, the administration not locked, "elsewhere" asked before the locks, the address not held, or held after the organization;
 - an administrator not refused, the membership here not asked, oneself not refused;
 - the account kept when this was the last organization; the evidence counting every row; a timeout answered as a failure;
-- no re-sweep for whoever left, one that reaches every organization, one that runs in none, one that ignores a return or a new invitation;
+- no re-sweep for whoever left, one that reaches every organization, one that runs in none, one that ignores a return;
 - the second control finding nobody, or finding the members;
 - the password not asked, its budget not spent.
 
-`theInvitationIsHeldBeforeThePerson` was written because the order of the invitations had no test that failed without it.
+`theAddressIsHeldBeforeTheOrganizationAndThePerson` is the one that fails when the order changes: inviting an administrator takes the
+address and then the organization, so a removal that took them the other way round would deadlock with it.
 
 **The migration** went down and up on the development database of the branch's own stack, and `make db.diff` finds nothing after it. Its `down()`
 refuses while a re-sweep of one organization waits.

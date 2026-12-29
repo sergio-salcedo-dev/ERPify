@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261229075429;
 use DoctrineMigrations\Version20261229110000;
+use DoctrineMigrations\Version20261229170000;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\RepositoryRoot;
 use Override;
@@ -53,6 +54,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         self::bootKernel();
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229075429.php';
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229110000.php';
+        require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229170000.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -183,8 +185,9 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
     {
         $log = new Version20261229075429($connection, new NullLogger());
         $roles = new Version20261229110000($connection, new NullLogger());
+        $invitations = new Version20261229170000($connection, new NullLogger());
 
-        foreach ('up' === $direction ? [$log, $roles] : [$roles, $log] as $migration) {
+        foreach ('up' === $direction ? [$log, $roles, $invitations] : [$invitations, $roles, $log] as $migration) {
             'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
 
             foreach ($migration->getSql() as $query) {

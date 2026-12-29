@@ -12,8 +12,6 @@ use Erpify\Iam\Identity\Application\ErasureResweepIncomplete;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\ReturnedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
-use Erpify\Iam\Invitation\Application\OrganizationInvitations;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -167,14 +165,13 @@ final class ResweepErasedSubjectsTest extends TestCase
             new ReturnedSubjects(
                 new InMemoryUserRepository(),
                 new OrganizationMembers(new InMemoryMembershipRepository(), new FixedTenantContext()),
-                new OrganizationInvitations(new InMemoryInvitationRepository(), new FixedTenantContext()),
-                new PurgeUserInvitations(new InMemoryInvitationRepository()),
+                new RecordingIdentityAddressLock(),
             ),
             new EraseSubjectReferences(
                 new OrderedAuditSubjectTrailErasure($lock, $actor, new RecordingAuditResourceAnonymiser(matchCount: 0)),
                 $events,
                 new PurgeUserSessions($sessions),
-                new PurgeUserInvitations(new InMemoryInvitationRepository()),
+                SubjectInvitations::purgeOver(),
                 new RecordingPersonReferenceErasure(),
             ),
             new RecordingOrganizationScope(),
@@ -510,21 +507,18 @@ final class ResweepErasedSubjectsTest extends TestCase
         ?RecordingOrganizationScope $scope = null,
         ?InlineTimeBoundTransaction $bounded = null,
     ): ResweepErasedSubjects {
-        $invitations ??= new InMemoryInvitationRepository();
-
         return new ResweepErasedSubjects(
             $resweeps,
             new ReturnedSubjects(
                 $users ?? new InMemoryUserRepository(),
                 new OrganizationMembers($memberships ?? new InMemoryMembershipRepository(), new FixedTenantContext()),
-                new OrganizationInvitations($invitations, new FixedTenantContext()),
-                new PurgeUserInvitations($invitations),
+                new RecordingIdentityAddressLock(),
             ),
             new EraseSubjectReferences(
                 new OrderedAuditSubjectTrailErasure(new RecordingAuditSubjectRowLock(), $actor, $resource),
                 $events,
                 new PurgeUserSessions($sessions),
-                new PurgeUserInvitations($invitations),
+                SubjectInvitations::purgeOver($invitations),
                 $documents ?? new RecordingPersonReferenceErasure(),
             ),
             $scope ?? new RecordingOrganizationScope(),
