@@ -90,8 +90,13 @@ final readonly class AcceptInvitation
         $offered = $this->ensureLive($this->invitations->findByIdFresh($invitationId), $secret);
         $address = Email::from($offered->address());
 
+        $accountId = null;
+
         try {
-            $proven = $this->prove($this->joinOrganization->accountOf($address), $invitationId, $proof);
+            // Which credentials are owed depends on the address and not on what was sent, so what was sent is checked
+            // against it and never the other way round.
+            $accountId = $this->joinOrganization->accountOf($address);
+            $proven = $proof->proveFor($accountId);
 
             return $this->scope->within(
                 $offered->organizationId(),
@@ -126,6 +131,11 @@ final readonly class AcceptInvitation
             );
         } catch (AccountDeactivated) {
             throw new InvalidToken();
+        } catch (InvalidCurrentPassword $invalidCurrentPassword) {
+            // With the transaction undone, so the row stays whether it was refused before the locks or holding them.
+            $this->refusedProofs->record($accountId, $invitationId);
+
+            throw $invalidCurrentPassword;
         }
     }
 
@@ -139,23 +149,6 @@ final readonly class AcceptInvitation
         [$invitationId, $secret] = $this->splitToken($presentedToken);
 
         $this->ensureLive($this->invitations->findByIdFresh($invitationId), $secret);
-    }
-
-    /**
-     * Which credentials are owed depends on the address and not on what was sent, so what was sent is checked against
-     * it and never the other way round. A password that is not the account's is recorded before it is refused.
-     *
-     * @return (Closure(): HashedPassword)|SecondStep
-     */
-    private function prove(?string $accountId, string $invitationId, AcceptanceProof $proof): Closure|SecondStep
-    {
-        try {
-            return $proof->proveFor($accountId);
-        } catch (InvalidCurrentPassword $invalidCurrentPassword) {
-            $this->refusedProofs->record($accountId, $invitationId);
-
-            throw $invalidCurrentPassword;
-        }
     }
 
     /**

@@ -512,6 +512,7 @@ you change anything here.
       non-existent) collapses to one **byte-identical `400 invalid-token`** (token opacity, `docs/adr/identity-invitation-lifecycle.md` D11); the invited email is
       never surfaced. A live link that ran out of attempts is the exception, told only to whoever holds the whole of it: 429 `rate-limited`
       with `Retry-After`, because calling it dead would make them throw it away. A selector with a wrong secret goes on hearing `invalid-token`.
+      **So that budget does not cap guesses at the secret here**: it is compared past the budget too, to tell the two apart. The 256 random bits of the secret are what stops them.
       **CSRF is defence-in-depth, not the primary control:** the primary same-origin gate is
       `AcceptInvitationOriginListener` (403, mirror of the login guard) plus the opaque single-use token; the
       **stateless CSRF token** (`framework.csrf_protection.stateless_token_ids: [invitation_accept]` +
@@ -539,7 +540,8 @@ you change anything here.
       Password hashing is Infrastructure (the DTO enforces the 8..128 policy at the boundary) and is **deferred
       behind the token check**: a dead accept link never pays an argon2id run (no unauthenticated KDF
       amplification). The accept is capped **per selector** (`token_action_per_selector` limiter); exhaustion
-      folds into the same opaque `invalid-token`, never a per-selector 429.
+      folds into the same opaque `invalid-token`, and is a 429 only to whoever presents the whole live link. It bounds the hashing
+      and the proof an accept costs, not the guesses at the secret.
 - [x] **Every payload-mapping endpoint accepts JSON only, and it is the type's default that says so.**
       `StrictRequestPayload::__construct` defaults `acceptFormat` to `['json']`, so a form-encoded or
       `multipart/form-data` body is refused with 415 at the argument resolver, before any controller or
@@ -637,7 +639,7 @@ you change anything here.
       change remains the `event_store` row.
       **The refusal of whoever accepts an invitation is another row**, written by the acceptance and not by that listener, because nobody is
       signed in there and the browser may hold somebody else's session. It names the account whose password it was not and goes to the trail of
-      that person's organizations, with no actor. The organization that invited is never shown it: it would learn that the address has an account.
+      that person's organization, with no actor; of somebody with several, or none, it is nobody's, as every row about them is. The organization that invited is never shown it: it would learn that the address has an account.
       With no account it is nobody's, and carries the invitation (`RecordRefusedAccountProof`).
 - [ ] **Recovery-throttle exhaustion is observed internally, and the observation is budgeted.**
       A throttled `POST /forgot-password` answers the uniform 202 with the work silenced, which is
@@ -3815,9 +3817,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
       exports are running" tells the third to ask that others are.
-      **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
-      secret in a browser where somebody else is signed in writes the row in the trail of the person it is about,
-      with the signed-in one as its actor: an id that organization cannot resolve to anybody.
+      **An actor of another organization can stand in a row.** A refused sign-in that locks an account, sent from a
+      browser where somebody else is signed in, writes the row in the trail of the person it is about, with the
+      signed-in one as its actor: an id that organization cannot resolve to anybody. The other public routes over a
+      person (accepting, resetting, redeeming a recovery secret) write no actor.
       **An erasure's evidence counts rows of every organization**, and the one it was asked from reads that count.
       No second organization can be created until it is bounded: `identity:gdpr:erase-subject` is marked in
       `api/.tenant-entry-points`.
@@ -3873,7 +3876,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       pending invitation had, in either case. But ids are UUIDv7, so the id of somebody who joined is newer than the invitation
       when they were nobody and older when they had an account, and the organization sees both.
       **A link admits guesses of its own.** Whoever reads the mail of an account that is invited has 5 more attempts at its password every 15
-      minutes, on top of the 10 of a stolen session, and each refusal is in the trail of the person's organizations. They do not count towards the lockout, because
+      minutes, on top of the 10 of a stolen session, and each refusal is in the trail of the person's organization, or in nobody's when they have several. They do not count towards the lockout, because
       whoever holds a link could then lock the owner out. A second factor bounds them as everywhere.
       **A refusal there has no actor.** An administrator who finds it in the trail of a member's account can guess that somebody tried to join
       another organization with it. The row does not say which, and no wording avoids it while the attempt is recorded at all.

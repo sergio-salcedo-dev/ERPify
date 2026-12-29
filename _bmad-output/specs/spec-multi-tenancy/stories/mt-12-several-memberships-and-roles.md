@@ -652,3 +652,27 @@ Four reviewers read `a42906c8`: Blind Hunter, Edge Case Hunter, Acceptance Audit
 | the name of the organization in the mail | `SymfonyInvitationEmailSenderTest` |
 | the ceiling of the current password | `AcceptInvitationRequestTest` |
 | on the page: the wait, "I already have an account", already a member, a session not confirmed; the words for a pending row | `tokenActionScreen.test.tsx`, `userEraseControl.test.tsx` |
+
+## Second read of 2B
+
+One hostile read of `a42906c8..796de04f`. No GRAVE. Applied in the same push as the merge of `main` at `2bb311de`:
+
+- **An erasure by address with no account left no evidence.** It writes `GDPR_ERASURE_EXECUTED` with the count of invitations, in the same transaction and
+  with neither the address nor a digest of it. With nothing found it writes nothing.
+- **`--by-address` read no pipe under `--no-interaction`, `--quiet` or `--silent`.** It reads a line of it now, and `--quiet` still says why it failed.
+- The prompt hides the address. An address nobody knows is a warning, and an administrator refused by address is named by id and organizations.
+- **A password refused while the rows were held was recorded nowhere.** It goes through the same record, once the transaction is undone.
+- The texts said that the budget of a link stops guesses at its secret. The secret's 256 bits do; the budget bounds hashing and proof.
+- The page: a way to sign in when the session cannot be confirmed; coming back from the account form empties and focuses the password.
+
+Dismissed: a live link to an account deactivated meanwhile hears "wait" and, later, that it is dead.
+
+| Removed or changed | Red |
+| --- | --- |
+| the evidence row; the condition that something was erased | `EraseSubjectByAddressFunctionalTest`, one each |
+| the reading of a pipe by a run that cannot be asked; the reason under `--quiet`; the warning; the id of a refused administrator | `EraseIdentitySubjectCommandTest`: 3, 1, 1, 1 |
+| the record of a refused password | 3 of `AcceptWithAnExistingAccountFunctionalTest`, 1 of `AcceptInvitationTest` |
+| the link to sign in; the focus; the emptied password | `tokenActionScreen.test.tsx`, one each |
+| the words of the proof step and of the final notice for a pending row | `userEraseControl.test.tsx`: 4, 1 |
+
+That the prompt shows nothing was seen on a real terminal, typing an address, and no test holds it.

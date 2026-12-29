@@ -33,6 +33,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/backoffice/users",
 }));
 
+import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { UserEraseControl } from "@/app/backoffice/users/_components/UserEraseControl";
 import { AuthProvider } from "@/context/shared/access/infrastructure/ui/AuthProvider";
 import { User } from "@/context/backoffice/user/domain/User";
@@ -88,17 +89,26 @@ function wrongPassword(): HttpError {
   });
 }
 
-/** Retype the email, continue, and submit the password step: the two brakes in front of the erasure. */
-async function eraseWith(password: string = PASSWORD): Promise<void> {
+/** Retype the email and continue: the first of the two brakes in front of the erasure. */
+async function askForProof(): Promise<void> {
   fireEvent.click(await screen.findByTestId("user-erase__trigger"));
   fireEvent.change(await screen.findByTestId("user-erase__confirm-input"), {
     target: { value: TARGET_EMAIL },
   });
   fireEvent.click(screen.getByTestId("user-erase__confirm"));
-  fireEvent.change(await screen.findByTestId("user-erase-proof__password"), {
+  await screen.findByTestId("user-erase-proof__password");
+}
+
+function proveWith(password: string = PASSWORD): void {
+  fireEvent.change(screen.getByTestId("user-erase-proof__password"), {
     target: { value: password },
   });
   fireEvent.click(screen.getByTestId("user-erase-proof__confirm"));
+}
+
+async function eraseWith(password?: string): Promise<void> {
+  await askForProof();
+  proveWith(password);
 }
 
 function renderControl(subject: User = user()) {
@@ -180,8 +190,15 @@ describe("UserEraseControl", () => {
     renderControl(user(UserStatus.INVITED));
 
     expect(await screen.findByTestId("user-erase")).toHaveTextContent("It erases no account");
-    await eraseWith();
+    await askForProof();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Enter your password to permanently erase the invitation sent to mallory@erpify.test. This cannot be undone.",
+    );
+    proveWith();
     await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(toastNotifier.success).toHaveBeenCalledWith("Invitation erased", {
+      description: TARGET_EMAIL,
+    });
   });
 
   it("asks about the invitation and not about an identity", async () => {

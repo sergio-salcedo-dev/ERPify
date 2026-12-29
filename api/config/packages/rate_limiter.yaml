@@ -108,9 +108,10 @@ framework:
         # (reset-password, invitation accept, recovery-secret redeem), keyed by the selector half of the
         # presented `<id>.<secret>` link. It caps brute-forcing the secret of one selector; exhaustion folds
         # into the SAME opaque invalid-token wall as a dead link, because a per-selector 429 would confirm to
-        # an attacker that the selector exists. The acceptance says 429 to whoever presents the whole live link,
-        # who is told nothing by it. Selectors are UUIDs, so the three share the namespace
-        # collision-free.
+        # an attacker that the selector exists. On the invitation accept it caps the work of accepting, hashing and
+        # proof, and not the guesses: past it the secret is still compared, so that whoever presents the whole live
+        # link reads 429, and what stops a guess there is the 256 bits of the secret. Selectors are UUIDs, so the
+        # three share the namespace collision-free.
         token_action_per_selector:
             policy: 'sliding_window'
             limit: '%env(int:RATE_LIMIT_TOKEN_ACTION_LIMIT)%'

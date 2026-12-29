@@ -40,8 +40,10 @@ use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
 use Erpify\Tests\Unit\Shared\Event\Infrastructure\Double\RecordingEventStoreSubjectAnonymiser;
 use Erpify\Tests\Unit\Shared\Privacy\Application\Double\RecordingPersonReferenceErasure;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -128,6 +130,80 @@ final class EraseIdentitySubjectCommandTest extends TestCase
         $this->assertFalse($users->removeCalled);
     }
 
+    /**
+     * @param array<string, bool|int> $options
+     */
+    #[DataProvider('provideTheAddressIsReadFromAPipeByARunThatCannotBeAskedCases')]
+    public function testTheAddressIsReadFromAPipeByARunThatCannotBeAsked(array $options): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $tester = $this->tester($users);
+        $tester->setInputs([UserMother::DEFAULT_EMAIL]);
+
+        $exit = $tester->execute(['--by-address' => true, '--force' => true], ['interactive' => false, ...$options]);
+
+        $this->assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
+        $this->assertTrue($users->removeCalled);
+    }
+
+    /** @return iterable<string, array{array<string, bool|int>}> */
+    public static function provideTheAddressIsReadFromAPipeByARunThatCannotBeAskedCases(): iterable
+    {
+        yield '--no-interaction' => [[]];
+        yield '--quiet' => [['verbosity' => OutputInterface::VERBOSITY_QUIET]];
+        yield '--silent' => [['verbosity' => OutputInterface::VERBOSITY_SILENT]];
+    }
+
+    public function testWhyNothingWasErasedIsSaidUnderQuietToo(): void
+    {
+        $quiet = [
+            'interactive' => false,
+            'verbosity' => OutputInterface::VERBOSITY_QUIET,
+            'capture_stderr_separately' => true,
+        ];
+        $tester = $this->tester(new InMemoryUserRepository());
+        $tester->setInputs(['']);
+
+        $this->assertSame(Command::INVALID, $tester->execute(['--by-address' => true, '--force' => true], $quiet));
+        $this->assertStringContainsString('No email address could be read', $tester->getErrorOutput());
+
+        $administrator = $this->testerOverAnAdministrator(new InMemoryUserRepository(UserMother::create()));
+        $administrator->execute(['user-id' => UserMother::DEFAULT_ID, '--force' => true], $quiet);
+        $this->assertStringContainsString('Erasure refused', $administrator->getErrorOutput());
+    }
+
+    /** Whoever types it does not see it, so a mistake has to be told apart from an erasure. */
+    public function testAnAddressNobodyKnowsIsAWarningAndNoSuccess(): void
+    {
+        $tester = $this->tester(new InMemoryUserRepository());
+        $tester->setInputs([UserMother::DEFAULT_EMAIL]);
+
+        $exit = $tester->execute(['--by-address' => true, '--force' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exit, 'the same as a well-formed id nobody has');
+        $this->assertStringContainsString('[WARNING] Nothing found', $tester->getDisplay());
+        $this->assertStringNotContainsString('[OK]', $tester->getDisplay());
+        $this->assertStringNotContainsStringIgnoringCase(UserMother::DEFAULT_EMAIL, $tester->getDisplay());
+    }
+
+    /** By their id and their organizations, never the address. */
+    public function testAnAdministratorRefusedByAddressIsNamedAsByTheirId(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $tester = $this->testerOverAnAdministrator($users);
+        $tester->setInputs([UserMother::DEFAULT_EMAIL]);
+
+        $exit = $tester->execute(['--by-address' => true, '--force' => true]);
+
+        $display = $tester->getDisplay();
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertStringContainsString(UserMother::DEFAULT_ID, $display);
+        $this->assertStringContainsString(FixedTenantContext::ORGANIZATION_ID, $display);
+        $this->assertStringNotContainsString(FixedTenantContext::OTHER_ORGANIZATION_ID, $display);
+        $this->assertStringNotContainsStringIgnoringCase(UserMother::DEFAULT_EMAIL, $display);
+        $this->assertFalse($users->removeCalled);
+    }
+
     public function testDryRunReportsTheTargetWithoutErasing(): void
     {
         $users = new InMemoryUserRepository(UserMother::create());
@@ -165,14 +241,7 @@ final class EraseIdentitySubjectCommandTest extends TestCase
     public function testErasingAnAdministratorFails(): void
     {
         $users = new InMemoryUserRepository(UserMother::create());
-        // The subject still carries ADMIN: the shared guard rejects the erase until it is demoted. The CLI's
-        // `system` actor cannot trip the self-erasure refusal, so off-request this is the guard that binds.
-        $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
-        $memberships = new InMemoryMembershipRepository();
-        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
-        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::EDITOR);
-
-        $tester = $this->tester($users, $directory, memberships: $memberships);
+        $tester = $this->testerOverAnAdministrator($users);
 
         $exitCode = $tester->execute(['user-id' => UserMother::DEFAULT_ID, '--force' => true]);
 
@@ -242,6 +311,23 @@ final class EraseIdentitySubjectCommandTest extends TestCase
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertStringContainsString('Dry run: nothing was erased.', $tester->getDisplay());
         $this->assertFalse($users->removeCalled);
+    }
+
+    /**
+     * The subject still carries ADMIN in one of their two organizations, so the shared guard rejects the erasure until
+     * it is demoted. The CLI's `system` actor cannot trip the self-erasure refusal, so this is the guard that binds.
+     */
+    private function testerOverAnAdministrator(InMemoryUserRepository $users): CommandTester
+    {
+        $memberships = new InMemoryMembershipRepository();
+        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::EDITOR);
+
+        return $this->tester(
+            $users,
+            new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]),
+            memberships: $memberships,
+        );
     }
 
     private function tester(

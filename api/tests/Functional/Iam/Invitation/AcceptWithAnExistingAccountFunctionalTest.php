@@ -6,12 +6,17 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use DateInterval;
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Application\RecordRefusedAccountProof;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
+use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Domain\Exception\InvitationForExistingAccount;
 use Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAcceptThrottle;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationAccountProofThrottle;
@@ -47,6 +52,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 #[CoversClass(AcceptInvitation::class)]
 #[CoversClass(AcceptInvitationController::class)]
+#[CoversClass(RecordRefusedAccountProof::class)]
+#[CoversClass(InvitationForExistingAccount::class)]
+#[CoversClass(InvitationAccountProofThrottle::class)]
 final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
@@ -294,6 +302,29 @@ final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
             [['anonymous', null, $this->person, self::ELSEWHERE]],
             $this->refusedPasswordsInTheTrail(),
         );
+    }
+
+    /** The account changed its address while its password was proven: refused holding the rows, and recorded like any. */
+    #[Test]
+    public function aRefusalMetUnderTheLocksIsInTheTrailToo(): void
+    {
+        $proof = AcceptanceProof::ofAccount(function (string $accountId): SecondStep {
+            $this->owner->executeStatement(
+                "UPDATE identity_user SET email = 'moved@erpify.test' WHERE id = ?",
+                [$accountId],
+            );
+
+            return SecondStep::accepted($accountId);
+        });
+
+        try {
+            $this->service(AcceptInvitation::class)->accept($this->token, $proof);
+            $this->fail('the account that has the address no more was admitted');
+        } catch (InvalidCurrentPassword) {
+            // Asserted below: the row stands although the transaction was undone.
+        }
+
+        $this->assertSame([['system', null, $this->person, self::ELSEWHERE]], $this->refusedPasswordsInTheTrail());
     }
 
     /** With no account there is nobody to name, and no organization to tell. */

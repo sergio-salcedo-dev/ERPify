@@ -40,6 +40,7 @@ use Symfony\Component\Validator\Validation;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(SendInvitation::class)]
+#[CoversClass(RecordInvitationAudit::class)]
 final class SendInvitationTest extends TestCase
 {
     private const string NOW = '2026-07-13T10:00:00+00:00';

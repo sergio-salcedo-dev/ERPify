@@ -36,6 +36,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(ResendInvitation::class)]
 #[CoversClass(ResendableInvitationNotFound::class)]
+#[CoversClass(RecordInvitationAudit::class)]
 final class ResendInvitationTest extends TestCase
 {
     private const string NOW = '2026-07-13T10:00:00+00:00';

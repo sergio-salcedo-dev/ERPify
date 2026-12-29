@@ -180,6 +180,8 @@ describe("TokenActionScreen — the session probe decides whether the sign-in ha
     expect(await screen.findByTestId("accept-invitation__unconfirmed")).toHaveTextContent(
       "Do not use the link again",
     );
+    // Asking again may go on failing, and the link is spent.
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     expect(screen.queryByTestId("accept-invitation__success")).not.toBeInTheDocument();
     expect(screen.queryByTestId("accept-invitation-form")).not.toBeInTheDocument();
 
@@ -226,13 +228,19 @@ describe("TokenActionScreen — the address has an account already", () => {
 
   it("lets the reader say so first, asking the API nothing, and go back", async () => {
     renderWithIntl(<TokenActionScreen />);
+    // The page announces itself on arrival, so nothing takes the focus from it.
+    expect(screen.getByTestId("accept-invitation-form__password")).not.toHaveFocus();
+    fireEvent.change(screen.getByTestId("accept-invitation-form__password"), {
+      target: { value: "typed-before-leaving" },
+    });
     fireEvent.click(screen.getByTestId("accept-invitation-form__have-account"));
 
     expect(repoAccept).not.toHaveBeenCalled();
     // Nobody confirmed that there is one, so the screen does not say that there is.
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Use your ERPify account");
     fireEvent.click(screen.getByTestId("accept-with-account-form__no-account"));
-    expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
+    expect(screen.getByTestId("accept-invitation-form__password")).toHaveFocus();
+    expect(screen.getByTestId("accept-invitation-form__password")).toHaveValue("");
   });
 
   it("offers no way back to a new account once the API said that there is one", async () => {
@@ -241,8 +249,8 @@ describe("TokenActionScreen — the address has an account already", () => {
     expect(screen.queryByTestId("accept-with-account-form__no-account")).not.toBeInTheDocument();
   });
 
-  // The reset signed them in and left them elsewhere: the link opened again starts over, in a browser with a session.
-  it("accepts with the password a reset has just set, opening the link again", async () => {
+  // Where the way out through the reset ends: the page opened again, which starts over and sends what is typed in it.
+  it("points to the reset, and starts over when the link is opened again", async () => {
     await reachTheAccountForm();
     expect(screen.getByTestId("accept-with-account-form__forgot-password")).toHaveAttribute(
       "href",
@@ -253,11 +261,11 @@ describe("TokenActionScreen — the address has an account already", () => {
     window.history.replaceState(null, "", `/accept-invitation?token=${TOKEN}`);
     renderWithIntl(<TokenActionScreen />);
     fireEvent.click(screen.getByTestId("accept-invitation-form__have-account"));
-    sendTheirPassword("set-by-the-reset");
+    sendTheirPassword("another-they-have");
 
     expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
     expect(repoAccept.mock.calls).toEqual([
-      [{ token: TOKEN, currentPassword: "set-by-the-reset", code: undefined }],
+      [{ token: TOKEN, currentPassword: "another-they-have", code: undefined }],
     ]);
   });
 
@@ -334,6 +342,39 @@ describe("TokenActionScreen — the address has an account already", () => {
     sendTheirPassword();
 
     expect(await screen.findByTestId(testId)).toBeInTheDocument();
+  });
+
+  it("says that the request failed when it did, at the password and at the code, and lets it be repeated", async () => {
+    await reachTheAccountForm();
+    repoAccept.mockRejectedValueOnce(new Error("network down"));
+    sendTheirPassword();
+    expect(await screen.findByTestId("accept-with-account-form__error")).toBeInTheDocument();
+
+    repoAccept.mockResolvedValueOnce({ kind: CODE_NEEDED });
+    sendTheirPassword();
+    await screen.findByTestId("accept-with-account-form__second-step");
+    repoAccept.mockRejectedValueOnce(new Error("network down"));
+    type("accept-with-account-form__code", "111111");
+    fireEvent.click(screen.getByTestId("accept-with-account-form__code-submit"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.queryByTestId("accept-with-account-form__code-refused")).not.toBeInTheDocument();
+  });
+
+  it("says that the request failed when the answer is not one its form can be given", async () => {
+    repoAccept.mockResolvedValueOnce({ kind: CREDENTIAL_REFUSED });
+    renderWithIntl(<TokenActionScreen />);
+    submitWithPassword("a-strong-password");
+    expect(await screen.findByTestId("accept-invitation-form__error")).toBeInTheDocument();
+    cleanup();
+
+    window.history.replaceState(null, "", `/accept-invitation?token=${TOKEN}`);
+    await reachTheAccountForm();
+    repoAccept.mockResolvedValueOnce({
+      kind: AcceptInvitationOutcomeKind.VALIDATION_ERROR,
+      violations: [],
+    });
+    sendTheirPassword();
+    expect(await screen.findByTestId("accept-with-account-form__error")).toBeInTheDocument();
   });
 
   it("sends one request however many times Enter is pressed", async () => {

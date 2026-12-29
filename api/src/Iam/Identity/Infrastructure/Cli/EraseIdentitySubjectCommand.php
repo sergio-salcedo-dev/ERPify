@@ -21,9 +21,11 @@ use Override;
 use SensitiveParameter;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
+use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
@@ -47,8 +49,8 @@ use Throwable;
  * `INVALID` means no erasure was attempted and the command line is what needs repairing — a malformed id, or
  * a confirmation this run could not put. `INVALID` is therefore the one code a caller must not retry on.
  *
- * Three spellings suppress the refusal's own message while still refusing: `--quiet`, `--silent`, and a
- * negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run that means to erase passes
+ * Three spellings suppress the message of a confirmation that could not be put, while still refusing: `--quiet`,
+ * `--silent`, and a negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run that means to erase passes
  * `--force`. What no exit code here can cover is a command line the console cannot **bind** — an unknown
  * option, a wrong arity, a mistyped name — which raises before `execute()` and exits `1`, so "never retry on
  * `INVALID`" is a floor on retries rather than a partition of them.
@@ -108,16 +110,17 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
                 <comment>--quiet</comment>, <comment>--silent</comment>, or a negative
                 <comment>SHELL_VERBOSITY</comment>) needs <comment>--force</comment> to erase.
 
-                With <comment>--by-address</comment> it asks for the email address, or reads it from a pipe, and
-                erases the account that has it, if any, and every pending invitation to it in every
-                organization. That is the way for somebody who never had an account, or whose account an
-                administrator erased already. Given the id a register shows for a pending invitation, it ends
+                With <comment>--by-address</comment> it asks for the email address without showing it, or reads one
+                line from a pipe, also when the run cannot be asked. It erases the account that has it, if any, and
+                every pending invitation to it in every organization. That is the way for somebody who never had an
+                account, or whose account an administrator erased already. Given the id a register shows for a pending invitation, it ends
                 every pending invitation to that address, and no account.
 
                   <info>php %command.full_name% <user-id> --dry-run</info>
                   <info>php %command.full_name% <user-id></info>
                   <info>php %command.full_name% <user-id> --force</info>
                   <info>php %command.full_name% --by-address</info>
+                  <info>… | php %command.full_name% --by-address --force --no-interaction</info>
                 HELP,
             ))
         ;
@@ -131,7 +134,7 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
         $byAddress = true === $input->getOption('by-address');
 
         if ($byAddress === (null !== $userId)) {
-            $io->error('Name the subject by its user-id or with --by-address, one of the two.');
+            $this->fail($io, 'Name the subject by its user-id or with --by-address, one of the two.');
 
             return Command::INVALID;
         }
@@ -160,7 +163,7 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     private function eraseTheOneNamed(SymfonyStyle $io, InputInterface $input, mixed $userId): int
     {
         if (!\is_string($userId) || !Uuid::isValid($userId)) {
-            $io->error('The user-id must be a valid UUID.');
+            $this->fail($io, 'The user-id must be a valid UUID.');
 
             return Command::INVALID;
         }
@@ -172,7 +175,6 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
             function () use ($io, $userId): void {
                 $this->reportErasure($io, $userId, $this->eraser->execute($userId));
             },
-            fn (): array => $this->administeredBy($userId),
         );
     }
 
@@ -183,10 +185,9 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     private function eraseTheOneAsked(SymfonyStyle $io, InputInterface $input): int
     {
         try {
-            $answer = $io->ask('Email address of the subject');
-            $address = Email::from(\is_string($answer) ? $answer : '');
+            $address = Email::from($this->readAddress($io, $input));
         } catch (InvalidEmail) {
-            $io->error('That is not an email address, or none could be read.');
+            $this->fail($io, 'No email address could be read.');
 
             return Command::INVALID;
         }
@@ -196,8 +197,28 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
         return $this->preflight($io, $input) ?? $this->attempt(
             $io,
             fn () => $this->eraseWhoeverHas($io, $address),
-            static fn (): array => [],
         );
+    }
+
+    /**
+     * Hidden, as a password is, so it stays on no screen and in no recording of one. A run that cannot be asked reads a
+     * line of what is piped to it, and waits for nobody at a terminal.
+     */
+    private function readAddress(SymfonyStyle $io, InputInterface $input): string
+    {
+        if ($input->isInteractive()) {
+            try {
+                $answer = $io->askHidden('Email address of the subject (it is not shown)');
+            } catch (RuntimeException) {
+                return '';
+            }
+
+            return \is_string($answer) ? $answer : '';
+        }
+
+        $stream = ($input instanceof StreamableInputInterface ? $input->getStream() : null) ?? STDIN;
+
+        return \stream_isatty($stream) ? '' : \trim((string) \fgets($stream));
     }
 
     private function eraseWhoeverHas(SymfonyStyle $io, #[SensitiveParameter] Email $address): void
@@ -206,6 +227,15 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
 
         if (null !== $result->subjectId && $result->erasure instanceof FulfilIdentityErasureResult) {
             $this->reportErasure($io, $result->subjectId, $result->erasure);
+
+            return;
+        }
+
+        if (0 === $result->invitationsDeleted) {
+            $io->warning(
+                'Nothing found: no account has the address and no organization has a pending invitation to it. Check '
+                . 'the spelling, which was not shown.',
+            );
 
             return;
         }
@@ -285,30 +315,43 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
     }
 
     /**
-     * @param Closure(): void         $erase
-     * @param Closure(): list<string> $administers the organizations a refused administrator holds the role in
+     * @param Closure(): void $erase
      */
-    private function attempt(SymfonyStyle $io, Closure $erase, Closure $administers): int
+    private function attempt(SymfonyStyle $io, Closure $erase): int
     {
         try {
             $erase();
         } catch (AdministratorErasureRequiresDemotion $refusal) {
-            $organizations = $administers();
-            $io->error([
+            $this->fail(
+                $io,
                 \sprintf('Erasure refused: %s', $refusal->title()),
-                [] === $organizations
-                    ? 'It is an administrator of some organization.'
-                    : \sprintf('It holds the role in: %s.', \implode(', ', $organizations)),
-            ]);
+                \sprintf(
+                    'Subject %s holds the role in: %s.',
+                    $refusal->userId(),
+                    \implode(', ', $this->administeredBy($refusal->userId())),
+                ),
+            );
 
             return Command::FAILURE;
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('Erasure failed: %s', ThrowableSummary::of($throwable)));
+            $this->fail($io, \sprintf('Erasure failed: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }
 
         return Command::SUCCESS;
+    }
+
+    /** Why nothing was erased is said under `--quiet` too, on the error output; only `--silent` hides it. */
+    private function fail(SymfonyStyle $io, string ...$reasons): void
+    {
+        if ($io->isQuiet()) {
+            $io->getErrorStyle()->writeln($reasons, OutputInterface::VERBOSITY_QUIET);
+
+            return;
+        }
+
+        $io->error($reasons);
     }
 
     private function reportErasure(SymfonyStyle $io, string $userId, FulfilIdentityErasureResult $result): void

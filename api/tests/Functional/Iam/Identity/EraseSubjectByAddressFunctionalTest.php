@@ -6,12 +6,15 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AddressErasureResult;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
@@ -42,6 +45,9 @@ use Symfony\Component\HttpKernel\KernelInterface;
 #[CoversClass(EraseIdentitySubjectCommand::class)]
 #[CoversClass(EraseSubjectByAddress::class)]
 #[CoversClass(EraseSubjectInvitations::class)]
+#[CoversClass(AddressErasureResult::class)]
+#[CoversClass(PurgeUserInvitations::class)]
+#[CoversClass(DoctrineInvitationRepository::class)]
 final class EraseSubjectByAddressFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
@@ -80,6 +86,19 @@ final class EraseSubjectByAddressFunctionalTest extends KernelTestCase
         $this->assertSame(Command::SUCCESS, $this->eraseByAddress());
 
         $this->assertSame([], $this->organizationsWithOnePending());
+        $this->assertSame(
+            [['GDPR_ERASURE_EXECUTED', 'system', null, null, null, '{"invitations_deleted": 2}']],
+            $this->evidence(),
+        );
+    }
+
+    /** And there is nothing to be evidence of. */
+    #[Test]
+    public function byAnAddressNobodyKnows(): void
+    {
+        $this->assertSame(Command::SUCCESS, $this->eraseByAddress());
+
+        $this->assertSame([], $this->evidence());
     }
 
     #[Test]
@@ -142,6 +161,15 @@ final class EraseSubjectByAddressFunctionalTest extends KernelTestCase
 
             $this->assertSame(1, $this->addressesHeld());
         });
+    }
+
+    /** @return list<list<mixed>> */
+    private function evidence(): array
+    {
+        return $this->owner->fetchAllNumeric(
+            'SELECT action, actor_type, resource_id, organization_id, correlation_id, metadata::text FROM audit_log '
+            . "WHERE action LIKE 'GDPR_%'",
+        );
     }
 
     private function addressesHeld(): mixed

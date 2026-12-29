@@ -59,6 +59,8 @@ use Throwable;
  */
 #[CoversClass(AcceptInvitation::class)]
 #[CoversClass(AcceptanceProof::class)]
+#[CoversClass(RecordRefusedAccountProof::class)]
+#[CoversClass(InvitationForExistingAccount::class)]
 final class AcceptInvitationTest extends TestCase
 {
     private const string NOW = '2026-07-13T10:00:00+00:00';

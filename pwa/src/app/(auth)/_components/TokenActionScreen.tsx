@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
@@ -23,6 +24,8 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { useOnlineStatus } from "@/context/shared/connectivity/infrastructure/useOnlineStatus";
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 import { OfflineNotice } from "@/context/shared/connectivity/infrastructure/ui/OfflineNotice";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { Routes } from "@/context/shared/routing/domain/Routes";
 import { Button } from "@/components/ui/button";
 import { AcceptWithAccountForm } from "./AcceptWithAccountForm";
 import { UnconfirmedSession } from "./UnconfirmedSession";
@@ -72,11 +75,13 @@ export function TokenActionScreen() {
   const [accepted, setAccepted] = useState(false);
   const [sessionUnconfirmed, setSessionUnconfirmed] = useState(false);
   const [reader, setReader] = useState<Reader>(Reader.NEWCOMER);
+  const [cameBack, setCameBack] = useState(false);
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const {
     register,
     handleSubmit,
+    resetField,
     setError,
     formState: { errors, isSubmitting },
   } = useZodForm<AcceptInvitationFormValues>(AcceptInvitationSchema, {
@@ -170,7 +175,17 @@ export function TokenActionScreen() {
         body={t("accept.unconfirmed.body")}
         continueText={t("accept.unconfirmed.continue")}
         onContinue={() => void enter()}
-      />
+      >
+        <Link
+          href={safeHref(Routes.LOGIN)}
+          className="block text-sm underline underline-offset-2"
+          aria-label={t("wall.signIn")}
+          title={t("wall.signInHint")}
+          data-testid="accept-invitation__sign-in"
+        >
+          {t("wall.signIn")}
+        </Link>
+      </UnconfirmedSession>
     );
   }
 
@@ -181,7 +196,12 @@ export function TokenActionScreen() {
         onAccepted={enter}
         onRefused={setWall}
         onNoAccount={
-          reader === Reader.SAYS_THEY_HAVE_AN_ACCOUNT ? () => setReader(Reader.NEWCOMER) : undefined
+          reader === Reader.SAYS_THEY_HAVE_AN_ACCOUNT
+            ? () => {
+                setCameBack(true);
+                setReader(Reader.NEWCOMER);
+              }
+            : undefined
         }
       />
     );
@@ -224,6 +244,9 @@ export function TokenActionScreen() {
         error={fieldError(errors.password)}
       >
         <PasswordInput
+          // Coming back, the button that was pressed is gone; on arrival the page announces itself first.
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={cameBack}
           autoComplete="new-password"
           defaultRevealed
           toggleTestId="accept-invitation-form__password-toggle"
@@ -245,6 +268,7 @@ export function TokenActionScreen() {
         className="w-full"
         onClick={() => {
           setNotice(null);
+          resetField(PASSWORD_FIELD);
           setReader(Reader.SAYS_THEY_HAVE_AN_ACCOUNT);
         }}
         aria-label={t("accept.haveAccount")}

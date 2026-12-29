@@ -83,7 +83,8 @@ final readonly class AcceptInvitationController
         $budget = $this->throttle->spend(\explode('.', $request->token, 2)[0]);
 
         // Only to whoever holds the whole link: to anybody else a 429 would confirm that the selector exists, and to
-        // them a refusal as a dead link would be false.
+        // them a refusal as a dead link would be false. So the secret is compared past the budget too, which caps the
+        // hashing and the proof that follow and not the guesses at a secret of 256 random bits.
         if (!$budget->accepted) {
             $this->acceptInvitation->ensureOpens($request->token);
             $budget->stampOn($httpRequest);

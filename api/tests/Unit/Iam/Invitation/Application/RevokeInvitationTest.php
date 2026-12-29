@@ -30,6 +30,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(RevokeInvitation::class)]
 #[CoversClass(RevocableInvitationNotFound::class)]
+#[CoversClass(RecordInvitationAudit::class)]
 final class RevokeInvitationTest extends TestCase
 {
     private RecordingEventBus $eventBus;

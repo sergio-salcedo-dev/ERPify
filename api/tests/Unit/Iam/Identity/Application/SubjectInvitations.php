@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 
 /**
  * The real {@see EraseSubjectInvitations} over in-memory stores, for whoever erases a person.
@@ -51,6 +52,7 @@ final readonly class SubjectInvitations
             $erasure,
             self::purgeOver($invitations),
             new InlineTransactionManager(),
+            new RecordingAuditLogger(),
         );
     }
 }

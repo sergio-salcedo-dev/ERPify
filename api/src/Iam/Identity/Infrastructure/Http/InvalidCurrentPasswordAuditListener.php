@@ -66,27 +66,23 @@ final readonly class InvalidCurrentPasswordAuditListener
     #[AsEventListener(event: KernelEvents::EXCEPTION, priority: self::PRIORITY)]
     public function onException(ExceptionEvent $event): void
     {
-        if (!$event->isMainRequest()) {
+        if (!$event->isMainRequest() || !$event->getThrowable() instanceof InvalidCurrentPassword) {
             return;
         }
 
         $request = $event->getRequest();
-
-        if (!$this->apiRequestMatcher->matches($request)) {
-            return;
-        }
-
-        if (!$event->getThrowable() instanceof InvalidCurrentPassword) {
-            return;
-        }
-
         $route = $this->routeOf($request);
 
-        if (\in_array($route, PreIdentityRoutes::NAMES, true)) {
+        if (!$this->apiRequestMatcher->matches($request) || $this->isPreIdentity($route)) {
             return;
         }
 
         $this->securityAudit->recordOnException($event, self::ACTION, ['route' => $route]);
+    }
+
+    private function isPreIdentity(?string $route): bool
+    {
+        return \in_array($route, PreIdentityRoutes::NAMES, true);
     }
 
     private function routeOf(Request $request): ?string

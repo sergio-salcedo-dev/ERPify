@@ -10,9 +10,10 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
- * Per-selector budget over the invitation-accept surface — the cap on brute-forcing one invitation link's
- * secret. It decides nothing by itself: a refusal said out loud would confirm the selector exists, so the caller
- * says it only to whoever holds the whole link, and answers anybody else as a dead one. Shares the
+ * Per-selector budget over the invitation-accept surface: how often one link is acted upon. It decides nothing by
+ * itself: a refusal said out loud would confirm the selector exists, so the caller says it only to whoever holds the
+ * whole link, and answers anybody else as a dead one. Telling them apart takes comparing the secret past the budget
+ * too, so it is no cap on guessing that secret: its 256 random bits are what stops a guess. Shares the
  * `token_action_per_selector` limiter with the reset completion and the recovery-secret redemption — three surfaces on
  * one namespace, which selectors being UUIDs is what keeps collision-free.
  *

@@ -52,20 +52,20 @@ final readonly class SecurityActorContextFactory implements ActorContextFactory
             return ActorContext::system();
         }
 
+        $callerId = $this->callerId($request);
+
+        return null === $callerId ? ActorContext::anonymous() : ActorContext::forUser($callerId);
+    }
+
+    /** Nobody on a route that answers before anybody is known, whoever the browser is signed in as. */
+    private function callerId(Request $request): ?string
+    {
         if (\in_array($request->attributes->get('_route'), PreIdentityRoutes::NAMES, true)) {
-            return ActorContext::anonymous();
+            return null;
         }
 
         $user = $this->tokenStorage->getToken()?->getUser();
 
-        if ($user instanceof SecurityUser) {
-            $id = $user->id();
-
-            if (null !== $id) {
-                return ActorContext::forUser($id);
-            }
-        }
-
-        return ActorContext::anonymous();
+        return $user instanceof SecurityUser ? $user->id() : null;
     }
 }
