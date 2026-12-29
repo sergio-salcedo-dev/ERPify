@@ -15,13 +15,9 @@ use Erpify\Iam\Identity\Domain\Event\PasswordResetCompleted;
 use Erpify\Iam\Identity\Domain\Event\UserDeactivated;
 use Erpify\Iam\Identity\Domain\Event\UserInvitationRevoked;
 use Erpify\Iam\Identity\Domain\Event\UserLocked;
-use Erpify\Iam\Identity\Domain\Event\UserRolesChanged;
-use Erpify\Iam\Identity\Domain\Event\UserSuspended;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use SensitiveParameter;
@@ -29,12 +25,13 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Identity aggregate: an email identifier, an opaque {@see HashedPassword} credential, the {@see Role}s the
- * user carries as authorization data, and an {@see IdentityStatus} lifecycle the admission check reads.
+ * Identity aggregate: an email identifier, an opaque {@see HashedPassword} credential, and an {@see IdentityStatus}
+ * lifecycle the admission check reads. It says who a person is and whether their account works, never what they may
+ * do: roles and suspension are a person's in one organization, so they are on their membership of it.
  *
  * The credential is nullable until the identity activates: an `INVITED` identity is provisioned (with its
  * membership) before its owner ever sets a password, so `password_hash` is null until {@see activate()}.
- * Only an `ACTIVE` identity is admitted to a session; the {@see suspend()} / {@see deactivate()} walls are
+ * Only an `ACTIVE` identity is admitted to a session; the {@see deactivate()} wall is
  * enforced before authentication completes, so a rejected login mints no session at all, never one that is then
  * revoked.
  *
@@ -47,7 +44,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * lockout behaviour and the read accessors the security adapter needs — so the "too many public methods"
  * count reflects a rich aggregate root, not a class doing several jobs. Its object coupling reads the same
  * way: the collaborators are inherent responsibilities — persistence/validation metadata, the credential and
- * email value objects, the status lifecycle, the role vocabulary and the six facts it records — so the
+ * email value objects, the status lifecycle and the facts it records — so the
  * coupling is deliberately allowed above the default threshold rather than dissolved into anaemic helpers.
  *
  * Its length reads the same way, and is allowed above the default threshold for the same reason: what the
@@ -91,10 +88,6 @@ final class User extends AggregateRoot
     #[ORM\Column(name: 'password_hash', nullable: true)]
     private ?string $passwordHash;
 
-    /** @var list<string> */
-    #[ORM\Column(type: Types::JSON)]
-    private array $roles;
-
     /**
      * Consecutive failed password attempts against this resolved identity. Reset to zero on any successful
      * login or an explicit lockout clear — the aggregate keeps only the current count, never the history of
@@ -124,32 +117,33 @@ final class User extends AggregateRoot
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
 
     /**
-     * How many lockouts have tripped while this identity held `ADMIN`: the ordinal of the latest is the identity of
-     * the lockout the other active administrators are owed an alert about. Counted by the failing attempt that trips
-     * the lock, in the row write the lock already takes, so the request does no more work for an administrator than
-     * for anyone else and mails nothing. An ordinal rather than an instant because a stored instant has one-second
+     * How many lockouts have tripped: the ordinal of the latest is the identity of the lockout the administrators of
+     * this person's organizations may be owed an alert about. It counts everybody's, because whether this person
+     * administers anything is a question about an organization and the failed sign-in names none; the sweep that reads
+     * it answers that. So the request does the same work for an administrator as for anyone else and mails nothing.
+     * An ordinal rather than an instant because a stored instant has one-second
      * resolution, and two lockouts inside one second would read as one. Untouched by {@see clearLockout()}, so a
      * lock lifted before the maintenance tick — by an unlock, a password reset, a redeemed recovery secret, a
      * password change — is still alerted.
      */
-    #[ORM\Column(name: 'privileged_lockout_seq', type: Types::INTEGER, options: ['default' => 0])]
-    private int $privilegedLockoutSeq = 0;
+    #[ORM\Column(name: 'lockout_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $lockoutSeq = 0;
 
     /**
-     * The ordinal of the lockout the last alert reported, `0` if none: an alert discharges exactly that lockout, so
-     * one tripped while the alert was in flight, the same second included, stays owed. Kept apart from the window's
+     * The ordinal of the last lockout already dealt with, `0` if none: discharging it covers exactly that one, so
+     * one tripped meanwhile, the same second included, stays owed. Kept apart from the window's
      * start below.
      */
-    #[ORM\Column(name: 'privileged_lockout_reported_seq', type: Types::INTEGER, options: ['default' => 0])]
-    private int $privilegedLockoutReportedSeq = 0;
+    #[ORM\Column(name: 'lockout_reported_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $lockoutReportedSeq = 0;
 
     /**
-     * When the other active administrators were last alerted about this identity's lockout — or found to be none —
-     * or `null` if never: the once-a-day window of that alert. Lives on the subject's own row for the reason
+     * When the administrators of this person's organizations were last owed an alert about a lockout, or `null` if
+     * never: the once-a-day window of that alert. Lives on the subject's own row for the reason
      * {@see $lockoutNotifiedAt} does.
      */
-    #[ORM\Column(name: 'privileged_lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $privilegedLockoutAlertedAt = null;
+    #[ORM\Column(name: 'lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $lockoutAlertedAt = null;
 
     /**
      * The opaque id of the avatar `Shared/Images` stores, never a reference to its row: no `ManyToOne` and no
@@ -162,7 +156,7 @@ final class User extends AggregateRoot
 
     /**
      * Every construction path funnels through here, so the aggregate's invariants — canonical
-     * (lower-cased) email and a duplicate-free role set — hold no matter which factory builds it. The
+     * (lower-cased) email — hold no matter which factory builds it. The
      * credential is nullable so an `INVITED` identity can exist before a password is set.
      */
     private function __construct(
@@ -172,14 +166,12 @@ final class User extends AggregateRoot
         ?HashedPassword $password,
         #[ORM\Column(enumType: IdentityStatus::class)]
         private IdentityStatus $status,
-        Role ...$roles,
     ) {
         parent::__construct();
 
         $this->id = $id;
         $this->email = Email::from($email)->toString();
         $this->passwordHash = $password?->toString();
-        $this->roles = $this->distinctRoleValues($roles);
     }
 
     /**
@@ -191,22 +183,20 @@ final class User extends AggregateRoot
         #[SensitiveParameter]
         string $email,
         HashedPassword $password,
-        Role ...$roles,
     ): self {
-        return new self($id, $email, $password, IdentityStatus::ACTIVE, ...$roles);
+        return new self($id, $email, $password, IdentityStatus::ACTIVE);
     }
 
     /**
      * Provisions an `INVITED` identity with no credential yet: its owner sets the password when it
-     * {@see activate()}s the invitation. Roles are assigned up front — they are a property of belonging.
+     * {@see activate()}s the invitation.
      */
     public static function invite(
         string $id,
         #[SensitiveParameter]
         string $email,
-        Role ...$roles,
     ): self {
-        return new self($id, $email, null, IdentityStatus::INVITED, ...$roles);
+        return new self($id, $email, null, IdentityStatus::INVITED);
     }
 
     /**
@@ -232,18 +222,16 @@ final class User extends AggregateRoot
      * **Only call this where the caller has already proven control of the identity** — a valid single-use
      * token, a recovery secret, or an authenticated session. A verified password alone is not such proof on
      * login, where every non-`ACTIVE` identity is refused before verification with the uniform 401. The
-     * refusal is deliberately specific (`SUSPENDED` and `DEACTIVATED` answer differently), so on a
+     * refusal is deliberately specific, so on a
      * pre-identity surface it would confirm an account exists and leak its status. Where that matters, the
      * uniform path is silence, not a graduated wall.
      *
-     * @throws AccountSuspended   the reversible wall — the identity may return
      * @throws AccountDeactivated the terminal wall, and the answer for an identity that never activated
      */
     public function ensureActive(): void
     {
         match ($this->status) {
             IdentityStatus::ACTIVE => null,
-            IdentityStatus::SUSPENDED => throw new AccountSuspended(),
             // INVITED and REVOKED are unreachable from the reset flow — a token is only minted for an ACTIVE
             // identity and no transition returns to either — but an unadmitted identity must be refused
             // explicitly rather than fall through some `else` into whichever reason happens to be last.
@@ -306,21 +294,6 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Raises the reversible post-active wall: `ACTIVE → SUSPENDED`.
-     *
-     * @throws InvalidIdentityTransition when the identity is not `ACTIVE`
-     */
-    public function suspend(): void
-    {
-        $this->guardTransitionTo(IdentityStatus::SUSPENDED, IdentityStatus::ACTIVE);
-
-        $this->status = IdentityStatus::SUSPENDED;
-        $this->updatedAt = SystemClock::now();
-
-        $this->record(new UserSuspended($this->id(), null, $this->updatedAt));
-    }
-
-    /**
      * Retires the identity: `ACTIVE → DEACTIVATED`.
      *
      * @throws InvalidIdentityTransition when the identity is not `ACTIVE`
@@ -333,24 +306,6 @@ final class User extends AggregateRoot
         $this->updatedAt = SystemClock::now();
 
         $this->record(new UserDeactivated($this->id(), null, $this->updatedAt));
-    }
-
-    /**
-     * Replaces the identity's whole role set — the set is the unit of change, so this is an assignment, not a
-     * grant/revoke delta. Deduplicates through the same helper every construction path uses, so the
-     * duplicate-free invariant holds however the roles arrive.
-     *
-     * Carries no lifecycle guard, unlike the transitions above: roles are orthogonal to {@see IdentityStatus},
-     * so re-roling a `SUSPENDED` or `INVITED` identity is meaningful (its roles simply stay inert until it can
-     * act again) and there is no state matrix to enforce. The cross-aggregate "keep ≥1 active ADMIN" rule is
-     * deliberately absent too — it must see every other identity, so it lives in the application use case.
-     */
-    public function changeRoles(Role ...$roles): void
-    {
-        $this->roles = $this->distinctRoleValues($roles);
-        $this->updatedAt = SystemClock::now();
-
-        $this->record(new UserRolesChanged($this->id(), $this->roles()));
     }
 
     /**
@@ -376,7 +331,7 @@ final class User extends AggregateRoot
     /**
      * Registers a failed password attempt. Only an `ACTIVE` identity accrues a lockout: the machine is about
      * password attempts, and a non-`ACTIVE` identity either has no password to attempt (`INVITED`) or is already
-     * walled by its lifecycle status (`SUSPENDED`/`DEACTIVATED`) — counting it would seal a lock and emit a
+     * walled by its lifecycle status (`DEACTIVATED`) — counting it would seal a lock and emit a
      * spurious {@see UserLocked} on an identity its status already refuses. A no-op
      * while already locked — the attempt is refused before the password is even checked, so it neither grows the
      * counter unboundedly nor re-emits {@see UserLocked} on every hit within the window. On crossing
@@ -410,9 +365,7 @@ final class User extends AggregateRoot
         if ($this->failedAttempts >= self::MAX_FAILED_ATTEMPTS) {
             $this->lockedUntil = $now->add(new DateInterval(self::LOCK_DURATION));
 
-            if (\in_array(Role::ADMIN->value, $this->roles, true)) {
-                ++$this->privilegedLockoutSeq;
-            }
+            ++$this->lockoutSeq;
 
             $this->record(new UserLocked($this->id(), $this->lockedUntil));
         }
@@ -428,7 +381,7 @@ final class User extends AggregateRoot
      * restates the policy, because a `WHERE` clause that quietly stops matching removes rows this method is
      * then never asked about, and no test over it could notice.
      *
-     * Each conjunct answers a reachable path: `ACTIVE` because {@see suspend()} and {@see deactivate()} leave
+     * Each conjunct answers a reachable path: `ACTIVE` because {@see deactivate()} leaves
      * `lockedUntil` standing, so a retired account would otherwise be told it was locked; still-locked
      * because {@see clearLockout()} spares the stamp, so an owner who signs in between the query and this
      * check would get a false notice *and* burn a day of their budget; stale because that is the window.
@@ -459,33 +412,40 @@ final class User extends AggregateRoot
     }
 
     /**
-     * The ordinal of the lockout the other active administrators are owed an alert about now, or `null`: one tripped
-     * while this identity held `ADMIN` and not yet reported, with the last alert out of its window (alerts older than
-     * `$staleFrom` no longer count). A lockout inside the window stays owed rather than dropped, so the next alert —
-     * a day after the last at the earliest — reports it. Whether the lock still holds, or the identity still holds
-     * `ADMIN` or is still `ACTIVE`, does not matter: what is reported is that it was locked while privileged.
+     * The ordinal of the lockout still to be dealt with now, or `null`: one not yet discharged, with the last alert out
+     * of its window (alerts older than `$staleFrom` no longer count). A lockout inside the window stays owed rather
+     * than dropped, so the next alert — a day after the last at the earliest — reports it. Whether the lock still
+     * holds does not matter: what is reported is that it was locked.
      */
     public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?int
     {
-        $alertedAt = $this->privilegedLockoutAlertedAt;
+        $alertedAt = $this->lockoutAlertedAt;
 
-        if ($this->privilegedLockoutSeq <= $this->privilegedLockoutReportedSeq) {
+        if ($this->lockoutSeq <= $this->lockoutReportedSeq) {
             return null;
         }
 
-        return $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom ? null : $this->privilegedLockoutSeq;
+        return $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom ? null : $this->lockoutSeq;
     }
 
     /**
-     * Discharges the lockouts up to `$reported`, the ordinal the alert told — never one tripped since, and never
-     * below one an earlier alert discharged — and opens the window at `$at`, when the other active administrators
-     * were alerted (or found to be none). Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its
-     * reason.
+     * Discharges the lockouts up to `$ordinal` with nobody to tell: never one tripped since, and never below one
+     * already discharged. It opens no window, because nobody heard: a person who becomes an administrator and is locked
+     * the same day is alerted about. Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its reason.
      */
-    public function markAdministratorsAlertedOfLockout(int $reported, DateTimeImmutable $at): void
+    public function dischargeLockout(int $ordinal): void
     {
-        $this->privilegedLockoutReportedSeq = \max($this->privilegedLockoutReportedSeq, $reported);
-        $this->privilegedLockoutAlertedAt = $at;
+        $this->lockoutReportedSeq = \max($this->lockoutReportedSeq, $ordinal);
+    }
+
+    /**
+     * Discharges them as {@see dischargeLockout()} does, now that an alert is owed about them, and opens the window at
+     * `$at`.
+     */
+    public function markLockoutAlertOwed(int $ordinal, DateTimeImmutable $at): void
+    {
+        $this->dischargeLockout($ordinal);
+        $this->lockoutAlertedAt = $at;
     }
 
     /**
@@ -568,23 +528,6 @@ final class User extends AggregateRoot
     }
 
     /**
-     * @return list<Role>
-     */
-    public function roles(): array
-    {
-        // A stored value the enum cannot resolve is discarded rather than raised, and the asymmetry with the
-        // credential is deliberate. It arrives from an out-of-band write or — the realistic case — from an enum
-        // that evolved past rows still holding a retired case. Authorization here is grant-only, so an
-        // unrecognised value concedes nothing and dropping it can only narrow; refusing the whole identity
-        // would turn that into a total loss of authentication, and for an installation whose administrator
-        // carried the retired case, into a lockout no administrative unlock can undo. Non-strings go first
-        // because the column is JSON: `Role::tryFrom()` raises a marker-less `TypeError` on a nested array.
-        $stored = \array_filter($this->roles, \is_string(...));
-
-        return \array_values(\array_filter(\array_map(Role::tryFrom(...), $stored)));
-    }
-
-    /**
      * The credential overwrite both replacement paths share: the `ACTIVE` guard, the new hash and the touch.
      * Only the fact each path records differs, so keeping the mutation in one place is what guarantees a reset
      * and a self-service change can never drift apart on the guard or on the timestamp.
@@ -612,21 +555,5 @@ final class User extends AggregateRoot
         if ($this->status !== $requiredFrom) {
             throw InvalidIdentityTransition::from($this->status, $target);
         }
-    }
-
-    /**
-     * @param array<Role> $roles
-     *
-     * @return list<string>
-     */
-    private function distinctRoleValues(array $roles): array
-    {
-        $values = [];
-
-        foreach ($roles as $role) {
-            $values[$role->value] = $role->value;
-        }
-
-        return \array_values($values);
     }
 }

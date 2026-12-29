@@ -19,21 +19,20 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * alone would claim every `<x>.<y>`, and the tier policy grants an unknown resource's tier verbs (and `ADMIN`
  * everything), so under the `affirmative` strategy its GRANT would overrule another voter's DENY on an
  * attribute that is not a permission at all — a `featureFlag.read`, say. Claiming only published permissions
- * keeps an unknown attribute fail-closed: every voter abstains and the decision manager denies. `ROLE_` is a
- * framework detail that stops at this edge — the token's role names are stripped back to the bare domain
- * tokens the neutral policy speaks. The `$subject` is accepted but never read: authorization here is
- * resource-and-action, not row-level (reading it would make this attribute-based access control — a
- * different model behind a different decision record).
+ * keeps an unknown attribute fail-closed: every voter abstains and the decision manager denies. The roles are
+ * those of the person's membership in the organization their session acts for ({@see ActiveMembership}), never the
+ * token's, and with nothing bound to the request nothing is permitted. The `$subject` is accepted but never read:
+ * authorization here is resource-and-action, not row-level (reading it would make this attribute-based access control —
+ * a different model behind a different decision record).
  *
  * @extends Voter<string, mixed>
  */
 final class PermissionVoter extends Voter
 {
-    private const string ROLE_PREFIX = 'ROLE_';
-
     public function __construct(
         private readonly AuthorizationPolicy $policy,
         private readonly PublishedPermissions $permissions,
+        private readonly ActiveMembership $membership,
     ) {
     }
 
@@ -58,31 +57,11 @@ final class PermissionVoter extends Voter
         TokenInterface $token,
         ?Vote $vote = null,
     ): bool {
+        $user = $token->getUser();
+
         return $this->policy->permits(
             Permission::fromString($attribute),
-            $this->bareRoleTokens($token->getRoleNames()),
+            $this->membership->rolesOf($user instanceof SecurityUser ? $user->id() : null),
         );
-    }
-
-    /**
-     * A name without the `ROLE_` prefix is dropped rather than passed through: only Symfony-emitted roles
-     * (which {@see SecurityUser::getRoles()} always prefixes) may authorize, so a bare token such as
-     * `ADMIN` reaching the voter can never be honoured as the ADMIN tier.
-     *
-     * @param array<string> $roleNames
-     *
-     * @return list<string>
-     */
-    private function bareRoleTokens(array $roleNames): array
-    {
-        $bareTokens = [];
-
-        foreach ($roleNames as $roleName) {
-            if (\str_starts_with($roleName, self::ROLE_PREFIX)) {
-                $bareTokens[] = \substr($roleName, \strlen(self::ROLE_PREFIX));
-            }
-        }
-
-        return $bareTokens;
     }
 }

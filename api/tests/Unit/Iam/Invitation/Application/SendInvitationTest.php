@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Invitation\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
@@ -16,17 +18,20 @@ use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -87,6 +92,10 @@ final class SendInvitationTest extends TestCase
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
             new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
+            new AdministrationLock(
+                new InMemoryActiveAdministratorDirectory([]),
+                new FixedActorContextFactory(ActorContext::system()),
+            ),
         );
 
         $issued = $sendInvitation->invite('Newbie@Erpify.Test', Role::EDITOR);
@@ -94,11 +103,11 @@ final class SendInvitationTest extends TestCase
         $this->assertCount(1, $users->saved);
         $invitedUser = $users->saved[0];
         $this->assertSame(IdentityStatus::INVITED, $invitedUser->status());
-        $this->assertSame([Role::EDITOR], $invitedUser->roles());
         $this->assertNotInstanceOf(\Erpify\Iam\Identity\Domain\HashedPassword::class, $invitedUser->passwordHash());
 
         $this->assertCount(1, $memberships->saved);
         $this->assertSame($invitedUser->getId(), $memberships->saved[0]->userId());
+        $this->assertSame([Role::EDITOR], $memberships->saved[0]->standing()->roles);
 
         $this->assertCount(1, $invitations->saved);
         $invitation = $invitations->saved[0];
@@ -122,11 +131,16 @@ final class SendInvitationTest extends TestCase
     #[Test]
     public function anAddressAnotherOrganizationKnowsIsAnsweredAsAFreshOneAndWritesOnlyTheInvitation(): void
     {
-        $person = UserMother::create(roles: [Role::VIEWER]);
+        $person = UserMother::create();
         $personId = (string) $person->getId();
         $users = new InMemoryUserRepository($person);
         $memberships = new InMemoryMembershipRepository();
-        $memberships->save(Membership::grant(Uuid::generate(), $personId, FixedTenantContext::OTHER_ORGANIZATION_ID));
+        $memberships->save(Membership::grant(
+            Uuid::generate(),
+            $personId,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+            Role::VIEWER,
+        ));
         $invitations = new InMemoryInvitationRepository();
         $emailSender = new SpyInvitationEmailSender();
         $audit = new RecordingAuditLogger();
@@ -136,8 +150,8 @@ final class SendInvitationTest extends TestCase
         ;
 
         $this->assertSame([], $users->saved);
-        $this->assertSame([Role::VIEWER], $person->roles());
         $this->assertCount(1, $memberships->saved, 'the person keeps the one membership they had');
+        $this->assertSame([Role::VIEWER], $memberships->saved[0]->standing()->roles);
         $this->assertSame([], $audit->records, 'a grant nobody made was recorded');
         $this->assertCount(1, $invitations->saved);
         $this->assertSame(self::ORG_ID, $invitations->saved[0]->organizationId());
@@ -149,6 +163,53 @@ final class SendInvitationTest extends TestCase
             $emailSender->sent,
         );
         $this->assertTrue($issued->mailerAccepted);
+    }
+
+    /**
+     * Both an address nobody has and one another organization knows: the refusal is of the act, so it says nothing of
+     * whom the address belongs to.
+     */
+    #[Test]
+    public function anInvitationThatHandsOutAdminIsRefusedToSomebodyWhoStoppedAdministering(): void
+    {
+        foreach ([new InMemoryUserRepository(), new InMemoryUserRepository(UserMother::create())] as $users) {
+            $invitations = new InMemoryInvitationRepository();
+            $mails = new SpyInvitationEmailSender();
+            $sender = $this->sender(
+                $users,
+                new InMemoryMembershipRepository(),
+                $invitations,
+                $mails,
+                new RecordingAuditLogger(),
+                ActorContext::forUser(Uuid::generate()),
+            );
+
+            try {
+                $sender->invite(UserMother::DEFAULT_EMAIL, Role::ADMIN);
+                $this->fail('Expected AdministrationNoLongerHeld.');
+            } catch (AdministrationNoLongerHeld) {
+                $this->assertSame([], $users->saved);
+                $this->assertSame([], $invitations->saved);
+                $this->assertSame([], $mails->sent);
+            }
+        }
+    }
+
+    #[Test]
+    public function anInvitationWithoutAdminWaitsForNoAdministrator(): void
+    {
+        $invitations = new InMemoryInvitationRepository();
+
+        $this->sender(
+            new InMemoryUserRepository(),
+            new InMemoryMembershipRepository(),
+            $invitations,
+            new SpyInvitationEmailSender(),
+            new RecordingAuditLogger(),
+            ActorContext::forUser(Uuid::generate()),
+        )->invite(UserMother::DEFAULT_EMAIL, Role::EDITOR);
+
+        $this->assertCount(1, $invitations->saved);
     }
 
     /**
@@ -193,6 +254,7 @@ final class SendInvitationTest extends TestCase
         InMemoryInvitationRepository $invitations,
         SpyInvitationEmailSender $emailSender,
         RecordingAuditLogger $audit,
+        ?ActorContext $actor = null,
     ): SendInvitation {
         return new SendInvitation(
             new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock()),
@@ -204,6 +266,10 @@ final class SendInvitationTest extends TestCase
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
             new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
+            new AdministrationLock(
+                new InMemoryActiveAdministratorDirectory([]),
+                new FixedActorContextFactory($actor ?? ActorContext::system()),
+            ),
         );
     }
 

@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Application\PurgeUserDocumentReferences;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
@@ -19,7 +20,6 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -210,6 +210,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $documents,
+            $this->service(AccountActPolicy::class),
         );
     }
 
@@ -219,7 +220,6 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->subjectId,
             'documents-erasure-' . $this->subjectId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);

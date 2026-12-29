@@ -123,13 +123,13 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
     {
         $id = Uuid::generate();
         $email = \sprintf('lifted-lock-%s@erpify.test', \str_replace('-', '', $id));
-        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), Role::ADMIN);
+        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id));
         $user->pullDomainEvents();
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
-        $this->seatMember($id);
+        $this->seatMember($id, roleValues: [Role::ADMIN->value]);
 
         return [$id, $email];
     }

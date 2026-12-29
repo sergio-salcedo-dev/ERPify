@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use Erpify\Iam\Identity\Domain\Repository\PrivilegedLockoutDirectory;
+use Erpify\Iam\Identity\Domain\Repository\UnreportedLockoutDirectory;
 use Override;
 
 /**
@@ -13,7 +13,7 @@ use Override;
  *
  * @internal
  */
-final readonly class FixedPrivilegedLockoutDirectory implements PrivilegedLockoutDirectory
+final readonly class FixedUnreportedLockoutDirectory implements UnreportedLockoutDirectory
 {
     /**
      * @param list<string> $candidates
@@ -23,7 +23,7 @@ final readonly class FixedPrivilegedLockoutDirectory implements PrivilegedLockou
     }
 
     #[Override]
-    public function owedAlerts(): array
+    public function lockouts(): array
     {
         return $this->candidates;
     }

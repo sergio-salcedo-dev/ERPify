@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Session;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Infrastructure\Security\NarrowedRealtimeCookieListener;
 use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
 use Erpify\Iam\Session\Infrastructure\Security\RealtimeCookieListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -17,6 +18,7 @@ use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -27,6 +29,7 @@ use Symfony\Component\HttpFoundation\Request;
  *
  * @internal
  */
+#[CoversClass(NarrowedRealtimeCookieListener::class)]
 #[CoversClass(RealtimeCookieListener::class)]
 #[CoversClass(RevokeCurrentSessionController::class)]
 final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
@@ -135,13 +138,46 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
     {
         $where = ' WHERE id = CAST(:id AS uuid)';
 
-        yield 'other roles' => ['UPDATE identity_user SET roles = \'["VIEWER"]\'' . $where];
-
-        yield 'suspended' => ["UPDATE identity_user SET status = 'SUSPENDED'" . $where];
+        yield 'deactivated' => ["UPDATE identity_user SET status = 'DEACTIVATED'" . $where];
 
         yield 'another address' => ["UPDATE identity_user SET email = 'moved-' || email" . $where];
 
         yield 'erased' => ['DELETE FROM identity_user' . $where];
+    }
+
+    /** The account and its registry session stay as they were: what ends is the person's place in the organization. */
+    #[Test]
+    #[TestWith(["UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)"])]
+    #[TestWith(['DELETE FROM membership WHERE user_id = CAST(:id AS uuid)'])]
+    public function aMembershipThatNoLongerLetsThePersonWorkTakesItAway(string $statement): void
+    {
+        $this->signIn();
+        OwnerConnection::beside($this->connection)->executeStatement($statement, ['id' => $this->userId]);
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseStatusCodeSame(401);
+
+        $this->assertTakenAway();
+    }
+
+    /** The session goes on, with fewer permissions than the cookie was given for, or with enough for all it names. */
+    #[Test]
+    #[TestWith(['[]', true])]
+    #[TestWith(['["ADMIN"]', false])]
+    public function aRoleTakenAwayTakesItAwayOnceAFeedItNamesMayNotBeRead(string $roles, bool $takenAway): void
+    {
+        $this->holdTheRoles('["ADMIN", "MANAGER"]');
+        $this->signIn();
+        $this->request(Request::METHOD_GET, '/api/v1/backoffice/banks/realtime/authorize');
+        self::assertResponseIsSuccessful();
+        $this->assertFalse($this->realtimeCookie()?->isCleared() ?? true);
+
+        $this->holdTheRoles($roles);
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseIsSuccessful();
+        $this->assertSame($takenAway, $this->realtimeCookie()?->isCleared() ?? false);
+
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        $this->assertNotInstanceOf(Cookie::class, $this->realtimeCookie(), 'It is taken away once.');
     }
 
     #[Test]
@@ -156,6 +192,14 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
         self::assertResponseStatusCodeSame(401);
 
         $this->assertTakenAway();
+    }
+
+    private function holdTheRoles(string $roles): void
+    {
+        OwnerConnection::beside($this->connection)->executeStatement(
+            'UPDATE membership SET roles = CAST(:roles AS json) WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $this->userId, 'roles' => $roles],
+        );
     }
 
     private function assertTakenAway(): void

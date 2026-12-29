@@ -22,6 +22,10 @@ namespace Erpify\Tests\Unit\Shared\Persistence\Double;
  */
 final class LockOrderJournal
 {
+    public const string ORGANIZATION = 'organization';
+
+    public const string MEMBERSHIP = 'membership';
+
     public const string IDENTITY_USER = 'identity_user';
 
     public const string IAM_INVITATION = 'iam_invitation';

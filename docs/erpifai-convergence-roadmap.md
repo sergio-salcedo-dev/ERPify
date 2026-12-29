@@ -13,7 +13,7 @@ ERPify (this repo, PHP 8.5 / Symfony 8 API + Next.js PWA) and its sister project
 | # | Finding | Evidence |
 | - | ------- | -------- |
 | 1 | Timestamps are stored `TIMESTAMP(0) WITHOUT TIME ZONE`: the instant is ambiguous the moment two clocks or time zones meet. | `api/migrations/2026/Version20260828102209.php` and others |
-| 2 | One membership per user and roles on the identity aggregate (`identity_user.roles`): deliberate and documented, but it cannot express «administrator of organization A, reader of B». | `Membership` docblock, `docs/adr/authorization-model-boundaries.md` |
+| 2 | One membership per user: deliberate and documented. The roles are on the membership since 2026-12-29, but one membership cannot express «administrator of organization A, reader of B». | `Membership` docblock, `docs/adr/authorization-model-boundaries.md` |
 | 3 | The Settings and Features pages are «planned module» placeholders: there is no model of where a setting lives or who owns it. | `pwa/src/app/backoffice` |
 | 4 | The API contract is not generated into the PWA types, so the two sides can drift silently (the price of separate deployables). | verified in phase 0: no OpenAPI document existed, and every adapter restated its wire shapes by hand — closed for every JSON body an adapter sends or reads, except the sign-in request the firewall consumes ([`adr/api-contract-openapi.md`](adr/api-contract-openapi.md)) |
 

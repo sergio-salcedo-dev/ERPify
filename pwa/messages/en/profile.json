@@ -29,6 +29,8 @@
     "submit": "Update password",
     "updating": "Updating…",
     "changed": "Password updated. We've also asked your other sessions to sign out — check Active sessions if a device still looks open.",
+    "changedWithoutAccess": "Password updated. Your access was suspended in the meantime, so this device is signed out. Ask your administrator to restore it, then sign in with the new password.",
+    "signIn": "Go to the sign-in page",
     "again": "Change password again",
     "againHint": "Change your password again",
     "evictFirst": "Think someone else is signed in? Sign out other devices first in {link}, then change your password here."

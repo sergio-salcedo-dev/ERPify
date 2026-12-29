@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Domain\Projection;
 
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use SensitiveParameter;
 
 /**
- * One row of the identity register — a read-only projection built by a DQL `SELECT NEW` over `User`,
- * single FROM with no JOIN. It is a query result, never the persisted aggregate; it lives in `Domain/`
+ * One person as an organization's register shows them — a read-only projection built by a DQL `SELECT NEW` over the
+ * view of an organization's people. The roles, the dates and any suspension are the membership's; the address is the
+ * account's. It is a query result, never the persisted aggregate; it lives in `Domain/`
  * because the read port {@see \Erpify\Iam\Identity\Domain\Repository\UserSearchRepository} returns it,
  * mirroring the sibling {@see \Erpify\Backoffice\BankAccount\Domain\Projection\BankAccountCollectionRow}.
  *
@@ -22,11 +23,11 @@ use SensitiveParameter;
  * {@see \Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\CursorPositionExtractor} reads
  * off each result row by bare property path — so they are public readonly properties even though the wire
  * resource pre-formats them. Doctrine applies field-type conversion inside `SELECT NEW`, so the JSON
- * `roles` column hydrates as a `list<string>`, `status` as its {@see IdentityStatus} enum and the two
+ * `roles` column hydrates as a `list<string>`, `status` as its {@see PersonStatus} enum and the two
  * timestamps as `DateTimeImmutable`; the resource mapper resolves the enum and roles to their wire form.
  *
- * `hasAvatar` is computed by the query from the nullable `avatarImageId` column, and the id itself is never selected:
- * nobody needs it, because the avatar is read by the person's id.
+ * `hasAvatar` is computed by the view from the nullable image id, and the id itself is not one of its columns: nobody
+ * needs it, because the avatar is read by the person's id.
  */
 final readonly class UserRow
 {
@@ -38,7 +39,7 @@ final readonly class UserRow
         #[SensitiveParameter]
         public string $email,
         public array $roles,
-        public IdentityStatus $status,
+        public PersonStatus $status,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
         public bool $hasAvatar,

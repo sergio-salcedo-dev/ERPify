@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Infrastructure\Security\DeactivatedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\InvitedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\RevokedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Iam\Identity\Infrastructure\Security\SuspendedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\UserChecker;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
@@ -77,16 +76,6 @@ final class UserCheckerTest extends TestCase
 
         yield 'revoked' => [static fn (): User => UserMother::revoked(), RevokedAccountException::class];
 
-        yield 'suspended' => [
-            static function (): User {
-                $user = UserMother::create();
-                $user->suspend();
-
-                return $user;
-            },
-            SuspendedAccountException::class,
-        ];
-
         yield 'deactivated' => [
             static function (): User {
                 $user = UserMother::create();
@@ -129,10 +118,10 @@ final class UserCheckerTest extends TestCase
     {
         $this->expectNotToPerformAssertions();
 
-        $suspended = UserMother::create();
-        $suspended->suspend();
+        $deactivated = UserMother::create();
+        $deactivated->deactivate();
 
-        (new UserChecker(new CountingPreIdentityTimingFloor()))->checkPostAuth(new SecurityUser($suspended));
+        (new UserChecker(new CountingPreIdentityTimingFloor()))->checkPostAuth(new SecurityUser($deactivated));
     }
 
     public function testIgnoresAUserItDoesNotOwn(): void

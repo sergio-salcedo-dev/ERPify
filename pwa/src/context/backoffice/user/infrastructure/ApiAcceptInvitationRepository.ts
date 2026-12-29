@@ -4,6 +4,10 @@ import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
+import {
+  leftWithoutAccess,
+  type CredentialReplacedBody,
+} from "@/context/shared/access/infrastructure/sessionNotOpened";
 import type { AcceptInvitationCommand } from "../domain/AcceptInvitationCommand";
 import type { AcceptInvitationRepository } from "../domain/AcceptInvitationRepository";
 import {
@@ -16,6 +20,8 @@ import {
  * Maps the accept-invitation HTTP contract to an {@link AcceptInvitationOutcome}:
  *
  *  - 204 → accepted (httpOnly session cookie set server-side).
+ *  - 200 → accepted-without-access (accepted; suspended in between, so no session
+ *    was opened).
  *  - type `invalid-token` → invalid-link (dead token — routed by type, never the
  *    status alone).
  *  - type `validation-failed` → validation-error (the password failed policy).
@@ -40,10 +46,17 @@ export class ApiAcceptInvitationRepository implements AcceptInvitationRepository
       password: command.password,
     };
     try {
-      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT, request, undefined, {
-        headers: { "X-CSRF-Token": uuidV7() },
-      });
-      return { kind: AcceptInvitationOutcomeKind.ACCEPTED };
+      const body = await this.httpClient.post<typeof request, CredentialReplacedBody>(
+        API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT,
+        request,
+        undefined,
+        { headers: { "X-CSRF-Token": uuidV7() } },
+      );
+      return {
+        kind: leftWithoutAccess(body)
+          ? AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS
+          : AcceptInvitationOutcomeKind.ACCEPTED,
+      };
     } catch (error) {
       if (error instanceof HttpError) {
         return this.toOutcome(error);

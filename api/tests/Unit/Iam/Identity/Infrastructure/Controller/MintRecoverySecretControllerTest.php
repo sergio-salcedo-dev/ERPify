@@ -10,7 +10,7 @@ use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\Resource\MintedRecoverySecretResource;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\RecoverySecretAlreadyExists;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -158,16 +158,16 @@ final class MintRecoverySecretControllerTest extends TestCase
     #[Test]
     public function aWalledIdentityIsRefusedBeforeTheCredentialProofRuns(): void
     {
-        // The wall precedes the proof, so a suspended identity pays no hashing work — and the refusal is the
+        // The wall precedes the proof, so a deactivated identity pays no hashing work — and the refusal is the
         // status one rather than a credential one, even though the password below is deliberately wrong.
-        $suspended = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
-        $suspended->suspend();
-        $suspended->pullDomainEvents();
+        $deactivated = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
+        $deactivated->deactivate();
+        $deactivated->pullDomainEvents();
 
         $secrets = new InMemoryRecoverySecretRepository();
-        $controller = $this->endpoint($secrets, budget: 5, user: $suspended);
+        $controller = $this->endpoint($secrets, budget: 5, user: $deactivated);
 
-        $this->expectException(AccountSuspended::class);
+        $this->expectException(AccountDeactivated::class);
 
         try {
             $controller($this->signedInOwner(), new MintRecoverySecretRequest('not-the-current-password'));

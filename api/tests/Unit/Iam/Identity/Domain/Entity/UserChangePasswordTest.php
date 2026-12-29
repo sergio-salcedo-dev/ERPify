@@ -74,14 +74,10 @@ final class UserChangePasswordTest extends TestCase
      */
     public static function provideRejectsChangingANonActiveIdentityCases(): iterable
     {
-        $suspended = UserMother::create();
-        $suspended->suspend();
-
         $deactivated = UserMother::create();
         $deactivated->deactivate();
 
         yield 'invited' => [UserMother::invited()];
-        yield 'suspended' => [$suspended];
         yield 'deactivated' => [$deactivated];
     }
 
@@ -92,7 +88,7 @@ final class UserChangePasswordTest extends TestCase
     public function testARefusedChangeMutatesNothingAndRecordsNothing(): void
     {
         $user = UserMother::create();
-        $user->suspend();
+        $user->deactivate();
         $user->pullDomainEvents();
 
         try {

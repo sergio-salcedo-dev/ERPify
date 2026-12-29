@@ -4,43 +4,45 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
-use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Organization\Membership\Application\ChangeMembership;
+use Erpify\Organization\Membership\Domain\Exception\NotAMember;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
-use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Replaces an identity's role set — an assignment of the whole set, never a grant/revoke delta.
+ * Replaces the roles a person holds in the organization in context — an assignment of the whole set, never a
+ * grant/revoke delta.
  *
- * Mirrors the pipeline of {@see ChangeUserStatus} (ensure the id, then read-guard-mutate-save-publish inside
- * one transaction, then tear sessions down post-commit) and diverges from it in exactly two places, both
- * because roles are not a lifecycle:
+ * The roles are the membership's, written by the context that owns it ({@see ChangeMembership}). What is decided here
+ * is what that context cannot know: whether the caller is the person, whether an administrator whose account works is
+ * left, and what the compliance trail says of it.
  *
- * 1. The "keep ≥1 active ADMIN" guard is CONDITIONAL. A status transition always pulls its subject out of the
- *    active-admin pool, so {@see ChangeUserStatus} always asks. A role change only threatens the invariant when
- *    it demotes an active administrator, so asking unconditionally would refuse a legitimate
- *    `[ADMIN] -> [ADMIN, EDITOR]` on the only administrator — who is not leaving the pool at all. When the guard
- *    does apply it reads through {@see ActiveAdministratorDirectory}, whose row lock is taken inside this
- *    transaction, so two concurrent demotions serialize instead of both passing a stale snapshot.
- *    Because that call is conditional, its lock cannot be the one that protects the write: the aggregate is
- *    read through {@see UserRepository::findByIdForUpdate()} so the target row is locked and re-hydrated on
- *    every path. Both decisions below — whether the set already matches, and whether this demotes an active
- *    administrator — then read committed state rather than a snapshot a rival transaction may already have
- *    invalidated. Without it a change that looks harmless against a stale read (the target was not an
- *    administrator when it was loaded) would overwrite an ADMIN granted meanwhile, and consult nothing,
- *    because {@see User::changeRoles()} assigns the whole set rather than a delta.
- * 2. Re-sending the set an identity already holds is a legitimate no-op, not a conflict: the role set is not
- *    unidirectional the way the identity lifecycle is. It short-circuits before mutating, so a redundant save
+ * It mirrors the pipeline of {@see ChangeUserStatus} (ensure the id, then hold-guard-change inside one transaction,
+ * then tear sessions down post-commit) and diverges from it in exactly two places, both because roles are not a
+ * lifecycle:
+ *
+ * 1. The "keep ≥1 active ADMIN" guard is CONDITIONAL. A suspension always pulls its subject out of the active-admin
+ *    pool. A role change only threatens the invariant when it demotes an active administrator, so asking
+ *    unconditionally would refuse a legitimate `[ADMIN] -> [ADMIN, EDITOR]` on the only administrator — who is not
+ *    leaving the pool at all. The organization's lock is taken on every path all the same, because which path this is
+ *    can only be read behind the locks, and that one comes first. The identity and the membership are then held and
+ *    re-read, so both decisions below — whether the set already matches, and whether this demotes an active
+ *    administrator — read committed state. Without it a change that looks harmless against a stale read (the target
+ *    was not an administrator when it was loaded) would overwrite an ADMIN granted meanwhile, and consult nothing,
+ *    because the whole set is assigned rather than a delta.
+ * 2. Re-sending the set a person already holds is a legitimate no-op, not a conflict: the role set is not
+ *    unidirectional the way a lifecycle is. It short-circuits before mutating, so a redundant save
  *    neither writes, nor emits an event, nor — the reason this matters — tears down live sessions.
  *
  * **An administrator may never change their own roles.** The refusal reads the trusted actor from
@@ -53,16 +55,13 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * recovery-secret redemption evicted it would revoke the session that redemption has just established. Nothing a
  * self-targeted change could legitimately buy is worth that; another administrator makes it.
  *
- * The post-commit revoke is defence in depth here, not the only barrier. A changed role set already
- * de-authenticates at the firewall — `SecurityUser::isEqualTo()` compares the role set the session carries
- * against the one just reloaded, so the next request of the affected identity drops its session — but that
- * path is lazy and reaches only the session making that request; revoking eagerly cuts every device at
- * once. Swallowing a revoke failure mirrors
- * {@see CompletePasswordReset}: the role change already committed.
+ * The post-commit revoke is defence in depth here, not the only barrier: every request reads the roles of the
+ * membership again, so a role taken away is gone on the next one whatever happened to the session. Swallowing a revoke
+ * failure mirrors {@see CompletePasswordReset}: the role change already committed.
  *
- * Its object coupling sits one above the default threshold, and deliberately stays there. The six collaborators
- * are each inherent to one atomic act — read under lock, guard the administrator invariant, mutate, publish,
- * record the compliance evidence, tear down sessions — and the three types the audit write speaks in
+ * Its object coupling sits above the default threshold, and deliberately stays there. The collaborators
+ * are each inherent to one atomic act — hold, guard the administrator invariant, change, record the compliance
+ * evidence, tear down sessions — and the three types the audit write speaks in
  * ({@see AuditLogger}, {@see AuditLevel}, {@see AuditResource}) are the seam's vocabulary, not extra
  * responsibilities. Splitting the audit call into its own collaborator for a single caller would buy the metric
  * and cost a reader the ability to see, in one place, that the demotion is recorded — which is precisely the
@@ -76,21 +75,24 @@ final readonly class ChangeUserRoles
 
     public function __construct(
         private UserRepository $users,
+        private ChangeMembership $changeMembership,
         private ActiveAdministratorDirectory $administrators,
         private RevokeSessionsBestEffort $revokeSessions,
-        private EventBus $eventBus,
         private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
         private ActorContextFactory $actorContext,
+        private AdministrationLock $administrationLock,
     ) {
     }
 
     /**
+     * @throws AdministrationNoLongerHeld       when the acting person no longer administers the organization (403)
      * @throws SelfRoleChangeForbidden          when the acting administrator targets their own identity (409)
      * @throws LastActiveAdministratorProtected when demoting the last active administrator (409)
+     * @throws NotAMember                       when the person is no member of the organization in context (409)
      * @throws UserNotFound                     when the id resolves to no identity (404)
      */
-    public function run(string $userId, Role ...$roles): User
+    public function run(string $userId, Role ...$roles): void
     {
         Uuid::ensure($userId);
 
@@ -98,54 +100,45 @@ final readonly class ChangeUserRoles
             throw SelfRoleChangeForbidden::forActor($userId);
         }
 
-        [$user, $replaced] = $this->transactionManager->transactional(
-            function () use ($userId, $roles): array {
-                // Before the target row, never after: the guard below locks the active-admin set in `id`
-                // order, and an ACTIVE administrator target is a member of it (carrying ADMIN is not enough —
-                // the set filters on status too). Locking the row first would hold one member out of that
-                // order, so two concurrent changes on administrators X and Y (X.id < Y.id) would each hold one
-                // and wait for the other. Unconditional, although the guard below is not: you cannot know
-                // which branch you are on until the target row is already locked, so a lock that rode on the
-                // guard would put the row first on precisely the paths that turn out to need the order.
-                $this->administrators->lockActiveAdministrators();
+        $replaced = $this->transactionManager->transactional(
+            function () use ($userId, $roles): bool {
+                $this->administrationLock->take();
 
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+                $standing = $this->changeMembership->standingForUpdate($userId) ?? throw new NotAMember($userId);
 
-                if ($this->alreadyHolds($user, $roles)) {
-                    return [$user, false];
+                $held = $this->canonical($standing->roles);
+                $assigned = $this->canonical($roles);
+
+                if ($held === $assigned) {
+                    return false;
                 }
 
-                $this->guardActiveAdministratorsSurvive($userId, $user, $roles);
+                if (
+                    $user->isActive()
+                    && $standing->administers()
+                    && !\in_array(Role::ADMIN, $roles, true)
+                    && !$this->administrators->survivesRemovalOf($userId)
+                ) {
+                    throw LastActiveAdministratorProtected::forUser($userId);
+                }
 
-                $held = $this->canonical($user->roles());
-                $user->changeRoles(...$roles);
-                $this->users->save($user);
-                $this->eventBus->publish(...$user->pullDomainEvents());
-                $this->auditRoleChange($userId, $held, $this->canonical($roles));
+                $this->changeMembership->assignRoles($userId, ...$roles);
+                $this->auditRoleChange($userId, $held, $assigned);
 
-                return [$user, true];
+                return true;
             },
         );
 
         if ($replaced) {
             $this->revokeSessions->revoke($userId);
         }
-
-        return $user;
     }
 
     /**
-     * Set equality, so neither the order the console sends its checkboxes in nor a duplicated value makes a
+     * One spelling per set, so neither the order the console sends its checkboxes in nor a duplicated value makes a
      * redundant request look like a change.
      *
-     * @param array<Role> $roles
-     */
-    private function alreadyHolds(User $user, array $roles): bool
-    {
-        return $this->canonical($user->roles()) === $this->canonical($roles);
-    }
-
-    /**
      * @param array<Role> $roles
      *
      * @return list<string>
@@ -188,34 +181,5 @@ final readonly class ChangeUserRoles
             AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
             ['previous_roles' => $held, 'new_roles' => $assigned],
         );
-    }
-
-    /**
-     * @param array<Role> $roles
-     *
-     * @throws LastActiveAdministratorProtected
-     */
-    private function guardActiveAdministratorsSurvive(string $userId, User $user, array $roles): void
-    {
-        if (!$this->demotesAnActiveAdministrator($user, $roles)) {
-            return;
-        }
-
-        if (!$this->administrators->survivesRemovalOf($userId)) {
-            throw LastActiveAdministratorProtected::forUser($userId);
-        }
-    }
-
-    /**
-     * Whether this change removes an identity that currently counts from the active-administrator pool. A
-     * non-`ACTIVE` identity is not in the pool to begin with, so re-roling it can never drain it.
-     *
-     * @param array<Role> $roles
-     */
-    private function demotesAnActiveAdministrator(User $user, array $roles): bool
-    {
-        return $user->isActive()
-            && \in_array(Role::ADMIN, $user->roles(), true)
-            && !\in_array(Role::ADMIN, $roles, true);
     }
 }

@@ -26,7 +26,7 @@ Feature: Revoke a pending invitation from the console
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.invitation.revoked"
     # The identity is withdrawn in the same transaction. Without it the register would keep a person at
-    # INVITED carrying the roles that were being granted, for as long as the installation lives.
+    # INVITED for as long as the installation lives.
     And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70' AND status = 'REVOKED'"
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.identity.invitation-revoked"

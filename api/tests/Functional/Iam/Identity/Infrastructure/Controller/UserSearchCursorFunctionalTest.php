@@ -7,7 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Controller;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserSearchController;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
@@ -66,7 +65,6 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
                 $id,
                 $label . '@erpify.test',
                 'seed-password',
-                [Role::VIEWER->value],
             ));
         }
 
@@ -137,7 +135,7 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
         $id = Uuid::v7()->toRfc4122();
         $this->seatMember($id);
         $this->entityManager()->persist(
-            UserFixtureFactory::create($id, $widest, 'seed-password', [Role::VIEWER->value]),
+            UserFixtureFactory::create($id, $widest, 'seed-password'),
         );
         $this->entityManager()->flush();
         $this->entityManager()->clear();

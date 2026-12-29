@@ -22,8 +22,11 @@ import {
   isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 
-/** The two legal transitions out of ACTIVE — the identity lifecycle is unidirectional, so there is no reinstate. */
-const TRANSITIONS: readonly UserStatusTransition[] = [UserStatus.SUSPENDED, UserStatus.DEACTIVATED];
+/** Where each status may be moved from here. A suspension is lifted; a deactivated account is not brought back. */
+const TRANSITIONS: Partial<Record<UserStatus, readonly UserStatusTransition[]>> = {
+  [UserStatus.ACTIVE]: [UserStatus.SUSPENDED, UserStatus.DEACTIVATED],
+  [UserStatus.SUSPENDED]: [UserStatus.ACTIVE, UserStatus.DEACTIVATED],
+};
 
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none sm:w-56";
@@ -35,12 +38,11 @@ interface UserStatusControlProps {
 }
 
 /**
- * Lifecycle status transition for an identity, gated by `users.changeStatus`. Offered only for an ACTIVE
- * identity — the transition is unidirectional (no reinstate), so a suspended/deactivated user shows no
- * control. A failure (403 / 409 last-admin / 409 illegal transition / 422 / 429 spent proof budget) surfaces in
+ * Status transition of a member, gated by `users.changeStatus`. Offered for an active and for a suspended one, each
+ * with its own targets ({@link TRANSITIONS}); nobody else has a transition an administrator can make. A failure (403 / 409 last-admin / 409 illegal transition / 422 / 429 spent proof budget) surfaces in
  * the persistent {@link MutationError}, mirroring the bank-account status control.
  *
- * The button does not send anything: it opens {@link CurrentPasswordDialog}, because retiring another identity
+ * The button does not send anything: it opens {@link CurrentPasswordDialog}, because letting somebody in or out
  * is not something a borrowed session may do alone. The operator's own password travels with the write; a wrong
  * one stays on the dialog's field and keeps it open.
  *
@@ -50,12 +52,16 @@ interface UserStatusControlProps {
 export function UserStatusControl({ user, onChanged }: Readonly<UserStatusControlProps>) {
   const t = useTranslations("users");
   const labels = useUserLabels();
-  const [selected, setSelected] = useState<UserStatusTransition>(UserStatus.SUSPENDED);
+  const [picked, setPicked] = useState<UserStatusTransition | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [confirming, setConfirming] = useState(false);
   const { session } = useSession();
 
-  if (user.status !== UserStatus.ACTIVE) {
+  const targets = TRANSITIONS[user.status] ?? [];
+  // The section outlives a transition, so a choice the new status does not admit falls back to its first target.
+  const selected = targets.find((target) => target === picked) ?? targets[0];
+
+  if (selected === undefined) {
     return null;
   }
 
@@ -92,6 +98,11 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
 
   /** Exhaustive over the targets, so no selectable transition is left without its words. */
   const words: Record<UserStatusTransition, { name: string; title: string; body: string }> = {
+    [UserStatus.ACTIVE]: {
+      name: t("transition.reinstate.name"),
+      title: t("transition.reinstate.title"),
+      body: t("transition.reinstate.body", { email: user.email }),
+    },
     [UserStatus.SUSPENDED]: {
       name: t("transition.suspend.name"),
       title: t("transition.suspend.title"),
@@ -131,10 +142,10 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
             id="user-status__select"
             className={SELECT_CLASS}
             value={selected}
-            onChange={(event) => setSelected(event.target.value as UserStatusTransition)}
+            onChange={(event) => setPicked(event.target.value as UserStatusTransition)}
             data-testid="user-status__select"
           >
-            {TRANSITIONS.map((transition) => (
+            {targets.map((transition) => (
               <option key={transition} value={transition}>
                 {words[transition].name}
               </option>

@@ -226,9 +226,9 @@ final class ImageOrganizationMigrationFunctionalTest extends KernelTestCase
         $image = $this->image();
         $id = Uuid::generate();
         $this->owner->executeStatement(
-            'INSERT INTO identity_user (id, email, roles, status, failed_attempts, privileged_lockout_seq, '
-            . 'privileged_lockout_reported_seq, avatar_image_id, created_at, updated_at) '
-            . "VALUES (:id, :email, '[]', 'ACTIVE', 0, 0, 0, :image, now(), now())",
+            'INSERT INTO identity_user (id, email, status, failed_attempts, lockout_seq, lockout_reported_seq, '
+            . 'avatar_image_id, created_at, updated_at) '
+            . "VALUES (:id, :email, 'ACTIVE', 0, 0, 0, :image, now(), now())",
             ['id' => $id, 'email' => $id . '@erpify.test', 'image' => $image],
         );
 

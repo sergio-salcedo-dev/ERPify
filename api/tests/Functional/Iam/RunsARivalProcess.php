@@ -18,11 +18,17 @@ trait RunsARivalProcess
 {
     private const int RIVAL_DEADLINE_SECONDS = 60;
 
-    private function rival(string $act, string $organizationId, string $subject): Process
+    /**
+     * @param string|null $actorId who is signed in on the other side, or nobody for the console
+     */
+    private function rival(string $act, string $organizationId, string $subject, ?string $actorId = null): Process
     {
         $process = new Process(
             [PHP_BINARY, __DIR__ . '/Fixtures/act-for-organization.php', $act],
-            input: \json_encode(['organization' => $organizationId, 'subject' => $subject], JSON_THROW_ON_ERROR),
+            input: \json_encode(
+                ['organization' => $organizationId, 'subject' => $subject, 'actor' => $actorId],
+                JSON_THROW_ON_ERROR,
+            ),
             timeout: self::RIVAL_DEADLINE_SECONDS,
         );
         $process->start();

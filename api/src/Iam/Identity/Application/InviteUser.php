@@ -18,7 +18,7 @@ use SensitiveParameter;
 /**
  * Provisions an `INVITED` identity with no credential yet — the invitation onboarding path, the credential-less
  * sibling of {@see CreateUser}. The server mints the id (UUID v7), the aggregate enforces its invariants
- * (canonical email, distinct roles) and {@see Validator::ensure()} runs the entity constraints (`#[Assert\Email]`
+ * (canonical email) and {@see Validator::ensure()} runs the entity constraints (`#[Assert\Email]`
  * and the `#[UniqueEntity(email)]` guard) before persisting, so a duplicate email surfaces as a clean validation
  * failure rather than a raw DB error. That check is a SELECT and the write is an INSERT, so a request that
  * commits the same address in between still reaches the unique index; the port translates that into a conflict
@@ -28,7 +28,8 @@ use SensitiveParameter;
  * This is the published seam the invitation orchestrator funnels through, so it never touches the {@see User}
  * aggregate factory across the context boundary — the same shape the bootstrap uses via {@see CreateUser}.
  *
- * Being that single seam is also why the roles an invitation carries are recorded here rather than at the HTTP
+ * The roles are held by the membership, which the orchestrator grants in the same transaction; they are named here to
+ * be recorded. Being that single seam is why the roles an invitation carries are recorded here rather than at the HTTP
  * edge: both the console endpoint and the `iam:invitation:create` CLI reach an identity's first role set through
  * this method, so one call covers both and the CLI is attributed as `system` instead of leaving no trace at all.
  * Without it an administrator wanting a second administrator off the record would simply invite one rather than
@@ -74,12 +75,12 @@ final readonly class InviteUser
 
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): User
     {
-        $user = User::invite(Uuid::generate(), $email, ...$roles);
+        $user = User::invite(Uuid::generate(), $email);
 
         $this->validator->ensure($user);
         $this->users->save($user);
 
-        $this->auditGrant($user);
+        $this->auditGrant($user, ...$roles);
 
         return $user;
     }
@@ -89,13 +90,13 @@ final readonly class InviteUser
      * the identity it describes or rolls back with it. The resource type is reached through the class declared
      * to erase it, never re-spelled, so the subject's id here is covered by the same anonymisation pass.
      */
-    private function auditGrant(User $user): void
+    private function auditGrant(User $user, Role ...$roles): void
     {
         $this->auditLogger->log(
             self::ROLES_GRANTED_ACTION,
             AuditLevel::SECURITY,
             AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, (string) $user->getId()),
-            ['previous_roles' => [], 'new_roles' => $this->canonical($user->roles())],
+            ['previous_roles' => [], 'new_roles' => $this->canonical($roles)],
         );
     }
 

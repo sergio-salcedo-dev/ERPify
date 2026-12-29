@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
@@ -21,11 +22,13 @@ use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
@@ -36,6 +39,7 @@ use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Invitation\Application\SpyInvitationEmailSender;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -363,6 +367,10 @@ final class CreateInvitationControllerTest extends TestCase
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
             new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
+            new AdministrationLock(
+                new InMemoryActiveAdministratorDirectory([]),
+                new FixedActorContextFactory(ActorContext::system()),
+            ),
         );
     }
 

@@ -6,46 +6,54 @@ Erpify\Organization\Membership\Domain\Entity\Membership:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_alice'
                 - '@the_organization'
+                - ['AUDIT_READER', 'MANAGER']
     membership_mallory:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_mallory'
                 - '@the_organization'
+                - []
     membership_ingrid:
         # Provisioned at invitation time — an INVITED identity already belongs to the org before it activates.
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_ingrid'
                 - '@the_organization'
+                - ['VIEWER']
     membership_iris:
         # Provisioned at invitation time — iris belongs to the org before she accepts and activates.
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_iris'
                 - '@the_organization'
+                - ['VIEWER']
     membership_sam:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_sam'
                 - '@the_organization'
+                - ['MANAGER']
+                - 'SUSPENDED'
     membership_dan:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_dan'
                 - '@the_organization'
+                - ['MANAGER']
     membership_lena:
         # Lena logs in successfully after a lapsed lock, so session minting must resolve her organization.
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_lena'
                 - '@the_organization'
+                - ['VIEWER']
     membership_admin:
-        # The seeded ADMIN's org-scoped membership. The ADMIN role itself lives on @user_admin — a membership
-        # admits the identity to the organization and says nothing about what it may do.
+        # The seeded ADMIN of the organization.
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_admin'
                 - '@the_organization'
+                - ['ADMIN']
     membership_trent:
         # The three tier-boundary users belong to the organization like everyone else who signs in: the
         # organization read surface resolves the caller's organization from this row.
@@ -53,24 +61,29 @@ Erpify\Organization\Membership\Domain\Entity\Membership:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_trent'
                 - '@the_organization'
+                - ['MANAGER']
     membership_victor:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_victor'
                 - '@the_organization'
+                - ['VIEWER']
     membership_edith:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_edith'
                 - '@the_organization'
+                - ['EDITOR']
     membership_nora:
         # An administrator reaches only the people of their organization, so nobody seeded is without one.
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_nora'
                 - '@the_organization'
+                - []
     membership_leo:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_leo'
                 - '@the_organization'
+                - []

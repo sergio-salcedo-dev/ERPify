@@ -29,7 +29,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 final class InviteUserTest extends TestCase
 {
     #[Test]
-    public function itProvisionsAnInvitedCredentiallessIdentityWithRoles(): void
+    public function itProvisionsAnInvitedCredentiallessIdentity(): void
     {
         $users = new InMemoryUserRepository();
 
@@ -41,20 +41,6 @@ final class InviteUserTest extends TestCase
         $this->assertSame('alice@erpify.test', $user->email());
         $this->assertSame(IdentityStatus::INVITED, $user->status());
         $this->assertNotInstanceOf(\Erpify\Iam\Identity\Domain\HashedPassword::class, $user->passwordHash());
-        $this->assertSame([Role::EDITOR], $user->roles());
-    }
-
-    #[Test]
-    public function itAllowsARolelessInvite(): void
-    {
-        $users = new InMemoryUserRepository();
-
-        $user = $this->inviteUser($users, new RecordingAuditLogger())
-            ->invite('bob@erpify.test')
-        ;
-
-        $this->assertSame([], $user->roles());
-        $this->assertSame(IdentityStatus::INVITED, $user->status());
     }
 
     #[Test]

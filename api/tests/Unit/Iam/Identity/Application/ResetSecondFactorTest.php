@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -28,6 +31,7 @@ use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Iam\Session\Domain\Entity\Mother\SessionMother;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
@@ -195,6 +199,35 @@ final class ResetSecondFactorTest extends TestCase
         $this->useCase(new InMemoryTotpFactorRepository())->run(UserMother::DEFAULT_ID);
     }
 
+    /**
+     * Decided while the identity row is held and before the factor is read, so the answer says nothing of the factor.
+     */
+    #[Test]
+    public function aPersonOfAnotherOrganizationTooIsNotTheirsToReset(): void
+    {
+        $journal = new LockOrderJournal();
+        $users = new InMemoryUserRepository(UserMother::create());
+        $users->lockOrderJournal = $journal;
+
+        $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+        $factors->lockOrderJournal = $journal;
+
+        try {
+            $this->useCase(
+                $factors,
+                users: $users,
+                accountActs: AccountActs::onAPersonOfAnotherOrganizationToo(UserMother::DEFAULT_ID),
+            )->run(UserMother::DEFAULT_ID);
+            $this->fail("Another organization's member must not be reset.");
+        } catch (AccountNotManageable) {
+            $this->assertSame([LockOrderJournal::IDENTITY_USER], $journal->crossTableOrder());
+            $this->assertSame([], $factors->removed);
+            $this->assertSame(1, $this->activeSessions());
+            $this->assertSame([], $this->audit->records);
+            $this->assertSame([], $this->emails->sent);
+        }
+    }
+
     #[Test]
     public function anAbsentIdentityIsNotFound(): void
     {
@@ -319,6 +352,7 @@ final class ResetSecondFactorTest extends TestCase
         ?Keystore $keystore = null,
         ?InMemoryUserRepository $users = null,
         ?ActorContext $actor = null,
+        ?AccountActPolicy $accountActs = null,
     ): ResetSecondFactor {
         return new ResetSecondFactor(
             $users ?? new InMemoryUserRepository(UserMother::create()),
@@ -335,6 +369,8 @@ final class ResetSecondFactorTest extends TestCase
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTOR_ID)),
             new InMemoryOwedAdministratorAlertRepository(),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
+            $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
+            new FindMembershipStanding(new InMemoryMembershipRepository()),
             $this->transactions,
         );
     }

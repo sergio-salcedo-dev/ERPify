@@ -8,7 +8,6 @@ use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -49,19 +48,6 @@ final class ReauthenticateDeviceTest extends TestCase
         $security->expects($this->once())->method('login');
 
         $this->device(UserMother::create(), $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
-    }
-
-    public function testItRefusesToMintForAnIdentitySuspendedWhileTheRequestWasInFlight(): void
-    {
-        $user = UserMother::create();
-        $user->suspend();
-
-        $security = $this->createMock(Security::class);
-        $security->expects($this->never())->method('login');
-
-        $this->expectException(AccountSuspended::class);
-
-        $this->device($user, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
     }
 
     public function testItRefusesToMintForAnIdentityDeactivatedWhileTheRequestWasInFlight(): void

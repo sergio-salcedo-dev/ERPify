@@ -15,6 +15,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\StaticAuthorizationPolicy;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security\ActiveMemberships;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -81,6 +82,7 @@ final class MeResourceMapperSecondFactorTest extends TestCase
         return new MeResourceMapper(
             new PermissionResolver(new PermissionCatalog(), new StaticAuthorizationPolicy()),
             new InMemoryTotpFactorRepository(...$factors),
+            ActiveMemberships::of(UserMother::DEFAULT_ID),
         );
     }
 }

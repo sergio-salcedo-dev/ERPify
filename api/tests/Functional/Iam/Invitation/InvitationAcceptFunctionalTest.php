@@ -8,6 +8,7 @@ use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -17,7 +18,6 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
@@ -46,6 +46,7 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
+#[CoversClass(SessionNotOpenedResource::class)]
 #[CoversClass(\Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController::class)]
 #[CoversClass(\Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationOriginListener::class)]
 #[CoversClass(\Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository::class)]
@@ -113,6 +114,28 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
 
         // The login path minted the first session — exactly one, no silent double-mint.
         $this->assertCount(1, $this->service(SessionRepository::class)->findByUserId($userId));
+    }
+
+    /**
+     * The state a suspension committed between the accept and the sign-in leaves behind, set beforehand: the accept
+     * reads the identity and the invitation, and the membership is weighed by the mint alone.
+     */
+    public function testAPersonSuspendedMeanwhileIsToldThatNoSessionWasOpened(): void
+    {
+        [$userId, $token] = $this->seedSentInvitation();
+        OwnerConnection::beside($this->connection)->executeStatement(
+            "UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)",
+            ['id' => $userId],
+        );
+
+        $this->post($token, self::ORIGIN);
+
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertJsonStringEqualsJsonString(
+            '{"data":{"reason":"access-suspended"}}',
+            (string) $this->client->getResponse()->getContent(),
+        );
+        $this->assertCount(0, $this->service(SessionRepository::class)->findByUserId($userId));
     }
 
     /**
@@ -231,7 +254,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         // only collision-free local part when a single test seeds several invitees.
         $email = \sprintf('invitee-%s@erpify.test', \str_replace('-', '', $userId));
 
-        $this->service(UserRepository::class)->save(User::invite($userId, $email, Role::VIEWER));
+        $this->service(UserRepository::class)->save(User::invite($userId, $email));
         $this->service(MembershipRepository::class)->save(
             Membership::grant(Uuid::generate(), $userId, $this->organizationId),
         );

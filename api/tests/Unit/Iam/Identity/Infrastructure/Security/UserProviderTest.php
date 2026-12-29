@@ -31,7 +31,6 @@ final class UserProviderTest extends TestCase
         $securityUser = $provider->loadUserByIdentifier(UserMother::DEFAULT_EMAIL);
 
         $this->assertSame(UserMother::DEFAULT_EMAIL, $securityUser->getUserIdentifier());
-        $this->assertSame(['ROLE_AUDIT_READER'], $securityUser->getRoles());
     }
 
     public function testLoadsCaseInsensitively(): void

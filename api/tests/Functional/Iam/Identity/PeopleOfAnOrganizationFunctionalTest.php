@@ -7,12 +7,16 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\OrganizationPeople;
+use Erpify\Iam\Identity\Application\Query\SearchUsersQuery;
+use Erpify\Iam\Identity\Application\UserSearcher;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
-use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOrganizationPeople;
+use Erpify\Iam\Identity\Domain\Projection\UserRow;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOrganizationPeople;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -28,8 +32,10 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * second has to last as long as that identity does, or nobody could list it or erase it any more.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two organizations and every reader of their people
  */
-#[CoversClass(DbalOrganizationPeople::class)]
+#[CoversClass(DoctrineOrganizationPeople::class)]
 #[CoversClass(SendInvitation::class)]
 #[CoversClass(RevokeInvitation::class)]
 #[CoversClass(ResendInvitation::class)]
@@ -92,7 +98,7 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
 
         $this->service(FulfilIdentityErasure::class)->execute($person);
 
-        $this->assertSame([], $this->service(OrganizationPeople::class)->ids());
+        $this->assertSame([], $this->register());
         $next = $this->invite();
         $this->assertNotSame($person, $next);
         $this->assertReachedOnlyByUs($next);
@@ -104,7 +110,7 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
         $person = $this->invite();
         $this->enterOrganization(self::THEIRS);
         $this->assertSame($person, $this->invite());
-        $this->assertSame([], $this->service(OrganizationPeople::class)->ids());
+        $this->assertSame([], $this->register());
 
         $invitationId = $this->owner->fetchOne(
             'SELECT id FROM iam_invitation WHERE organization_id = ? AND NOT provisions_identity',
@@ -114,7 +120,7 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
         $this->service(RevokeInvitation::class)->revoke($invitationId);
 
         $this->assertSame(['INVITED'], $this->owner->fetchFirstColumn('SELECT status FROM identity_user'));
-        $this->assertSame([], $this->service(OrganizationPeople::class)->ids());
+        $this->assertSame([], $this->register());
         $this->enterOrganization(self::OURS);
         $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
         // Both have a revoked invitation to a revoked identity now, and only one of them created it.
@@ -129,7 +135,7 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
         $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
         $this->owner->executeStatement("UPDATE identity_user SET status = 'ACTIVE' WHERE id = ?", [$person]);
 
-        $this->assertSame([], $this->service(OrganizationPeople::class)->ids());
+        $this->assertSame([], $this->register());
         $this->expectException(UserNotFound::class);
         $this->service(OrganizationPeople::class)->ensureIncludes($person);
     }
@@ -148,11 +154,11 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
     {
         $people = $this->service(OrganizationPeople::class);
         $this->enterOrganization(self::OURS);
-        $this->assertSame([$person], $people->ids());
+        $this->assertSame([$person], $this->register());
         $people->ensureIncludes($person);
 
         $this->enterOrganization(self::THEIRS);
-        $this->assertSame([], $people->ids());
+        $this->assertSame([], $this->register());
 
         try {
             $people->ensureIncludes($person);
@@ -160,6 +166,16 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
         } catch (UserNotFound) {
             $this->enterOrganization(self::OURS);
         }
+    }
+
+    /** @return list<string> whoever the register of the organization in context lists */
+    private function register(): array
+    {
+        $page = $this->service(UserSearcher::class)->search(
+            new SearchUsersQuery(new SearchCriteria(limit: 10, sort: 'email')),
+        );
+
+        return \array_map(static fn (UserRow $row): string => $row->id, $page->items);
     }
 
     private function empty(): void

@@ -99,7 +99,7 @@ final readonly class SessionAdmissionGate
         $sessionId = $this->currentSession->get();
 
         if (!$sessionId instanceof SessionId) {
-            $this->refuse($request);
+            self::refuse($request);
         }
 
         // findActiveById applies `status = ACTIVE AND expires_at > now` and raises SessionStoreUnavailable (503)
@@ -107,7 +107,7 @@ final readonly class SessionAdmissionGate
         $session = $this->sessions->findActiveById($sessionId);
 
         if (!$session instanceof Session) {
-            $this->refuse($request);
+            self::refuse($request);
         }
 
         $request->attributes->set(self::ADMITTED_SESSION_ATTRIBUTE, $session);
@@ -126,7 +126,8 @@ final readonly class SessionAdmissionGate
     }
 
     /**
-     * Drops the native session, then raises the 401. The `hasSession()` guard is a TEST contract, not a
+     * Drops the native session, then raises the 401; also for whoever finds, right after the gate, that the session
+     * opens nothing any more. The `hasSession()` guard is a TEST contract, not a
      * production one, and saying so is the point: `AbstractSessionListener` puts a session factory on every
      * main request at priority 128, long before this gate at 7, and `Request::hasSession()` answers on the
      * factory — so in the running application it is always true and `getSession()` can never raise here. What
@@ -140,7 +141,7 @@ final readonly class SessionAdmissionGate
      * beside it. `session.feature` asserts the cookie and its flags, because a regenerated session cookie that
      * lost `httponly` or `samesite` would be a worse defect than the round-trip the invalidation saves.
      */
-    private function refuse(Request $request): never
+    public static function refuse(Request $request): never
     {
         if ($request->hasSession()) {
             $request->getSession()->invalidate();

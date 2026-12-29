@@ -166,13 +166,13 @@ Feature: Change my own password from a live session
     And the JSON node "violations[0].message" should be equal to "The password must not exceed 128 characters."
     And there should be 0 events stored named "erpify.iam.identity.password-changed"
 
-  # A suspension written beneath a live session — here by SQL, so no revoke runs at all — signs that session out on
+  # An account closed beneath a live session — here by SQL, so no revoke runs at all — signs that session out on
   # its next request: the firewall compares the identity it reloads with the copy the session carries, lifecycle
-  # status included, so nothing reaches the use case. Its own wall for a suspended identity, raised from behind
+  # status included, so nothing reaches the use case. Its own wall for a closed account, raised from behind
   # the row lock, is pinned by ChangeMyPasswordTest.
-  Scenario: An identity suspended while its session is alive is signed out before any credential work
+  Scenario: An identity deactivated while its session is alive is signed out before any credential work
     Given the stored events are cleared
-    And I execute the SQL query "UPDATE identity_user SET status = 'SUSPENDED' WHERE email = 'alice@erpify.test'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE email = 'alice@erpify.test'"
     When I send a POST request to "/me/password" with body:
     """
     { "currentPassword": "alice-password", "newPassword": "brand-new-strong-password" }

@@ -6,12 +6,10 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
-use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
@@ -159,10 +157,10 @@ final class InvitationCliFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The erasure refuses anybody carrying ADMIN, so the way back for an invited administrator starts with
-     * another role.
+     * The erasure refuses whoever administers an organization, and somebody whose invitation was withdrawn administers
+     * none: the role was the membership's and went with it.
      */
-    public function testARevokedAdministratorCanBeDemotedThenErasedThenInvitedAgain(): void
+    public function testAWithdrawnAdministratorCanBeErasedThenInvitedAgain(): void
     {
         $email = 'invited-admin@erpify.test';
         $invitationId = $this->tokenSelector($this->printedToken($this->create($email, Role::ADMIN->value)));
@@ -171,18 +169,8 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         (new CommandTester($this->application->find('iam:invitation:revoke')))
             ->execute(['invitationId' => $invitationId])
         ;
-        $erase = $this->service(FulfilIdentityErasure::class);
 
-        try {
-            $erase->execute($userId);
-            $this->fail('the erasure refuses an administrator');
-        } catch (AdministratorErasureRequiresDemotion) {
-            $this->entityManager->clear();
-        }
-
-        $this->service(ChangeUserRoles::class)->run($userId, Role::VIEWER);
-
-        $this->assertTrue($erase->execute($userId)->identityErased);
+        $this->assertTrue($this->service(FulfilIdentityErasure::class)->execute($userId)->identityErased);
         $this->assertSame(Command::SUCCESS, $this->create($email)->getStatusCode());
     }
 

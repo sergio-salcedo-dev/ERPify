@@ -8,16 +8,12 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\Resource\UserDetailResource;
 use Erpify\Iam\Identity\Application\Resource\UserListResource;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Domain\Page;
-use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
-use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -38,14 +34,9 @@ final class UserResourceMapperTest extends TestCase
 
     public function testDetailResourcePinsNineKeysWithEnumValuesAndAtomTimestamps(): void
     {
-        $user = UserFixtureFactory::create(
-            self::USER_ID,
-            'admin@erpify.test',
-            'admin-password',
-            [Role::ADMIN->value, Role::VIEWER->value],
-        );
+        $row = $this->row('admin@erpify.test', hasAvatar: false, roles: ['ADMIN', 'VIEWER']);
 
-        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($row);
 
         $this->assertSame(
             [
@@ -78,7 +69,7 @@ final class UserResourceMapperTest extends TestCase
      */
     public function testDetailResourceStatesWhetherTheIdentityHoldsAnEnabledOrLockedSecondFactor(): void
     {
-        $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
+        $row = $this->row('admin@erpify.test');
 
         $locked = TotpFactorMother::enabledFor(self::USER_ID);
 
@@ -86,31 +77,27 @@ final class UserResourceMapperTest extends TestCase
             $locked->recordRefusedCode(new DateTimeImmutable('2026-11-28T12:00:00+00:00'));
         }
 
-        $this->assertSame([true, false], $this->secondFactorBits($user, TotpFactorMother::enabledFor(self::USER_ID)));
-        $this->assertSame([false, false], $this->secondFactorBits($user, TotpFactorMother::pendingFor(self::USER_ID)));
-        $this->assertSame([true, true], $this->secondFactorBits($user, $locked));
+        $this->assertSame([true, false], $this->secondFactorBits($row, TotpFactorMother::enabledFor(self::USER_ID)));
+        $this->assertSame([false, false], $this->secondFactorBits($row, TotpFactorMother::pendingFor(self::USER_ID)));
+        $this->assertSame([true, true], $this->secondFactorBits($row, $locked));
     }
 
     /**
      * @return array{bool, bool} enabled, locked
      */
-    private function secondFactorBits(User $user, TotpFactor $factor): array
+    private function secondFactorBits(UserRow $row, TotpFactor $factor): array
     {
-        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository($factor)))->toDetailResource($user);
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository($factor)))->toDetailResource($row);
 
         return [$resource->secondFactorEnabled, $resource->secondFactorLocked];
     }
 
-    public function testDetailResourceReportsAnAvatarAsAFlagAndNeverCarriesTheImageId(): void
+    public function testDetailResourceReportsAnAvatarAsAFlag(): void
     {
-        $avatar = '0190b1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c';
-        $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
-        $user->changeAvatar($avatar);
+        $mapper = new UserResourceMapper(new InMemoryTotpFactorRepository());
 
-        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
-
-        $this->assertTrue($resource->hasAvatar);
-        $this->assertStringNotContainsString($avatar, \json_encode($resource, JSON_THROW_ON_ERROR));
+        $this->assertTrue($mapper->toDetailResource($this->row('admin@erpify.test'))->hasAvatar);
+        $this->assertFalse($mapper->toDetailResource($this->row('admin@erpify.test', hasAvatar: false))->hasAvatar);
     }
 
     public function testListPagePreservesAffordancesAndCursorsWhileMappingEachRow(): void
@@ -134,33 +121,21 @@ final class UserResourceMapperTest extends TestCase
         $this->assertNull($mapped->prevCursor);
     }
 
-    public function testDetailMappingRejectsAUserWhoseIdWasNeverAssigned(): void
-    {
-        $user = UserFixtureFactory::create(
-            self::USER_ID,
-            'admin@erpify.test',
-            'admin-password',
-            [Role::ADMIN->value],
-        );
-        $user->setId(null);
-
-        // A resource must carry a stable identifier; an unpersisted aggregate without an id is a caller
-        // error, surfaced as a LogicException rather than emitting a null-id wire row.
-        $this->expectException(LogicException::class);
-
-        (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
-    }
-
-    private function row(string $email): UserRow
+    /**
+     * @param list<string> $roles
+     *
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") the row's own column
+     */
+    private function row(string $email, bool $hasAvatar = true, array $roles = ['VIEWER']): UserRow
     {
         return new UserRow(
             self::USER_ID,
             $email,
-            ['VIEWER'],
-            IdentityStatus::ACTIVE,
+            $roles,
+            PersonStatus::ACTIVE,
             new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             new DateTimeImmutable('2026-01-02T00:00:00+00:00'),
-            true,
+            $hasAvatar,
         );
     }
 }

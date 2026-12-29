@@ -30,6 +30,9 @@ final readonly class RealtimeSubscription
 {
     private const string ENDED = '_realtime_subscription_ended';
 
+    /** In the browser's session: the permissions its cookie was given for. */
+    private const string GIVEN_FOR = '_realtime_subscription_given_for';
+
     /**
      * @param iterable<RealtimeFeed> $feeds
      */
@@ -55,12 +58,14 @@ final readonly class RealtimeSubscription
     {
         $organizationId = $this->tenant->organizationId();
         $addresses = [];
+        $permissions = [];
 
         foreach ($this->feeds as $feed) {
             if (!$this->authorizationChecker->isGranted($feed->permission())) {
                 continue;
             }
 
+            $permissions[] = $feed->permission();
             $addresses[$feed::class] = \array_map(
                 static fn (RealtimeTopic $topic): string => $topic->inOrganization($organizationId),
                 $feed->topics(),
@@ -77,7 +82,42 @@ final readonly class RealtimeSubscription
             \array_merge(...\array_map(\array_values(...), \array_values($addresses))),
         );
 
+        if ($request->hasSession()) {
+            $request->getSession()->set(self::GIVEN_FOR, $permissions);
+        }
+
         return $answer;
+    }
+
+    /**
+     * Takes the cookie away when it names a feed the caller may not read any more. A page still open then asks for
+     * another, which names what is left.
+     *
+     * Call it once the caller's permissions are known: whoever has none yet would lose a cookie that is theirs.
+     */
+    public function endIfNarrowed(Request $request): void
+    {
+        if (!$request->hasSession()) {
+            return;
+        }
+
+        $givenFor = $request->getSession()->get(self::GIVEN_FOR);
+
+        if (!\is_array($givenFor)) {
+            return;
+        }
+
+        foreach ($this->feeds as $feed) {
+            if (
+                \in_array($feed->permission(), $givenFor, true)
+                && !$this->authorizationChecker->isGranted($feed->permission())
+            ) {
+                $this->end($request);
+                $request->getSession()->remove(self::GIVEN_FOR);
+
+                return;
+            }
+        }
     }
 
     /**

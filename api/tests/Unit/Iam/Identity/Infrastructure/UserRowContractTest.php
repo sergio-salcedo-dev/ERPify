@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure;
 
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -29,7 +29,7 @@ final class UserRowContractTest extends TestCase
     {
         $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
             roles: ['ADMIN', 'VIEWER'],
-            status: IdentityStatus::ACTIVE,
+            status: PersonStatus::ACTIVE,
         ));
 
         $this->assertSame(
@@ -49,11 +49,24 @@ final class UserRowContractTest extends TestCase
     {
         $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
             roles: [],
-            status: IdentityStatus::INVITED,
+            status: PersonStatus::INVITED,
         ));
 
         $this->assertSame([], $resource->roles);
         $this->assertSame('INVITED', $resource->status);
+    }
+
+    /**
+     * A stored value that is no role grants nothing, so a register naming it would claim an authority nobody has.
+     */
+    public function testARoleTheCodeDoesNotKnowIsNotShown(): void
+    {
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
+            roles: ['GHOST_ROLE', 'VIEWER'],
+            status: PersonStatus::ACTIVE,
+        ));
+
+        $this->assertSame(['VIEWER'], $resource->roles);
     }
 
     public function testListResourceReportsAnAvatarAsAFlagAndNeverAsTheImageId(): void
@@ -73,7 +86,7 @@ final class UserRowContractTest extends TestCase
     /**
      * @param list<string> $roles
      */
-    private function row(array $roles, IdentityStatus $status): UserRow
+    private function row(array $roles, PersonStatus $status): UserRow
     {
         return new UserRow(
             self::USER_ID,
@@ -92,7 +105,7 @@ final class UserRowContractTest extends TestCase
             self::USER_ID,
             'admin@erpify.test',
             ['VIEWER'],
-            IdentityStatus::ACTIVE,
+            PersonStatus::ACTIVE,
             new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             new DateTimeImmutable('2026-01-02T00:00:00+00:00'),
             true,

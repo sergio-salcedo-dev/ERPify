@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
@@ -30,7 +29,7 @@ use SensitiveParameter;
  *
  * The ordering is the contract, and it is why both refusals are free of side effects on the credential:
  *   1. Wall an identity that is no longer `ACTIVE`, in the vocabulary the rest of the product uses for it —
- *      403 `account-suspended` / `account-deactivated`, the same wall {@see CompletePasswordReset} raises from
+ *      403 `account-deactivated`, the same wall {@see CompletePasswordReset} raises from
  *      the same position. It sits ahead of every comparison so a walled identity pays no KDF at all, and it is
  *      what keeps the aggregate's own `InvalidIdentityTransition` a defensive floor rather than the answer a
  *      caller meets, which would speak of a lifecycle transition nobody asked for.
@@ -100,7 +99,6 @@ final readonly class ChangeMyPassword
      * @param string|null                   $code            the code from the identity's second factor, required
      *                                                       when it holds an enabled one
      *
-     * @throws AccountSuspended        when the identity is SUSPENDED (403)
      * @throws AccountDeactivated      when the identity is DEACTIVATED or still INVITED (403)
      * @throws InvalidCurrentPassword  when the submitted current password does not match the stored one (403)
      * @throws InvalidSecondFactorCode when the identity holds an enabled factor and the code is missing or refused

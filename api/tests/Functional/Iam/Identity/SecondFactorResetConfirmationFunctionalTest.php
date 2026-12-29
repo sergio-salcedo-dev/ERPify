@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdminist
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -84,8 +85,8 @@ final class SecondFactorResetConfirmationFunctionalTest extends WebTestCase
      */
     public function testAnAdministratorTargetAlertsTheOtherActiveAdministratorsTheCallerIncluded(): void
     {
-        $this->service(Connection::class)->executeStatement(
-            'UPDATE identity_user SET roles = \'["ADMIN"]\' WHERE id = CAST(:id AS uuid)',
+        OwnerConnection::beside($this->service(Connection::class))->executeStatement(
+            'UPDATE membership SET roles = \'["ADMIN"]\' WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->targetId],
         );
         $this->seat($this->targetId);

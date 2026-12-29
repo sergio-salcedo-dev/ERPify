@@ -15,6 +15,8 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineMembershipRepository;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Search\Domain\Filter;
+use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
@@ -107,6 +109,8 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             'hasInvited' => [self::INVITATIONS_OF_A_PERSON],
             'findSentByInvitedUserForUpdate' => [self::INVITATIONS_OF_A_PERSON],
             'findByUserId of the memberships' => ['uniq_86ffd285a76ed395'],
+            'standingsOf' => ['uniq_86ffd285a76ed395'],
+            'findInForUpdate' => ['uniq_86ffd285a76ed395'],
         ], \array_map($this->indexesReadBy(...), [
             'findActiveById' => static fn (): mixed => $sessions->findActiveById(SessionId::fromString($sessionId)),
             'lockActiveById' => static fn (): mixed => $sessions->lockActiveById(SessionId::fromString($sessionId)),
@@ -125,30 +129,64 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
                 $this->userId,
             ),
             'findByUserId of the memberships' => fn (): mixed => $memberships->findByUserId($this->userId),
+            'standingsOf' => fn (): mixed => $memberships->standingsOf($this->userId),
+            'findInForUpdate' => fn (): mixed => $memberships->findInForUpdate(
+                $this->organizationId,
+                $this->userId,
+            ),
         ]));
     }
 
     /**
-     * The register is asked for the people of one organization by id, however many another one has. An organization
-     * that is most of the installation is read whole, and that is the cheaper plan for it.
+     * The register is the people of one organization, however many another one has. An organization that is most of the
+     * installation is read whole, and that is the cheaper plan for it.
      */
     #[Test]
-    public function thePageOfTheRegisterReadsTheNamedPeopleAndNobodyElse(): void
+    public function thePageOfTheRegisterReadsThePeopleOfTheOrganizationAndNobodyElse(): void
     {
         $this->seedTwoOrganizations(here: 100, elsewhere: 9900);
         $this->service(ScopedTenantContext::class)->enter($this->organizationId);
         $memberships = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
         $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
-        $people = $memberships->userIdsOf($this->organizationId);
-        $this->assertCount(100, $people);
 
-        $plans = $this->plansOf(
-            static fn (): mixed => $register->search(new SearchCriteria(limit: 25, sort: 'createdAt'), $people),
+        $page = $this->indexesReadBy(fn (): mixed => $register->search(
+            $this->organizationId,
+            new SearchCriteria(limit: 25, sort: 'createdAt'),
+        ));
+
+        $this->assertContains('identity_user_pkey', $page);
+        $this->assertContains('idx_membership_organization_id', $page);
+        $this->assertSame(
+            ['idx_membership_organization_id'],
+            $this->indexesReadBy(fn (): mixed => $memberships->administratorsOf($this->organizationId)),
         );
+    }
 
-        $this->assertCount(1, $plans);
-        $this->assertStringContainsString('"Index Name": "identity_user_pkey"', $plans[0]);
-        $this->assertStringNotContainsString('"Node Type": "Seq Scan"', $plans[0]);
+    /**
+     * The view has no index of its own to sort by, so what each order and the filter have to keep is the
+     * organization's.
+     */
+    #[Test]
+    public function everyOrderAndTheFilterOfTheRegisterReadTheOrganizationByItsIndex(): void
+    {
+        $this->seedTwoOrganizations(here: 100, elsewhere: 9900);
+        $this->service(ScopedTenantContext::class)->enter($this->organizationId);
+        $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
+        $active = new Filters(Filter::eq('status', 'ACTIVE'));
+
+        $pages = [
+            new SearchCriteria(limit: 25, sort: 'email'),
+            new SearchCriteria(limit: 25, sort: 'status'),
+            new SearchCriteria(limit: 25, sort: 'updatedAt'),
+            new SearchCriteria(limit: 25, filters: $active, sort: 'createdAt'),
+        ];
+
+        foreach ($pages as $criteria) {
+            $this->assertContains(
+                'idx_membership_organization_id',
+                $this->indexesReadBy(fn (): mixed => $register->search($this->organizationId, $criteria)),
+            );
+        }
     }
 
     /**
@@ -196,7 +234,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         foreach ($statements as [, , $context]) {
             $sql = $context['sql'] ?? '';
 
-            if (1 !== \preg_match('/\b(?:FROM|UPDATE) (?:iam_|membership|identity_user)/', $sql)) {
+            if (1 !== \preg_match('/\b(?:FROM|UPDATE) (?:iam_|membership|identity_user|organization_people)/', $sql)) {
                 continue;
             }
 
@@ -258,9 +296,9 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             [$organizationId],
         );
         $this->connection->executeStatement(
-            'INSERT INTO identity_user (id, email, roles, status, failed_attempts, created_at, updated_at) '
-            . "SELECT gen_random_uuid(), md5(g::text || CAST(:o AS TEXT)) || '@plan.test', '[\"VIEWER\"]', "
-            . "'ACTIVE', 0, now() - g * interval '1 minute', now() "
+            'INSERT INTO identity_user (id, email, status, failed_attempts, created_at, updated_at) '
+            . "SELECT gen_random_uuid(), md5(g::text || CAST(:o AS TEXT)) || '@plan.test', 'ACTIVE', 0, "
+            . " now() - g * interval '1 minute', now() "
             . 'FROM generate_series(1, ' . $people . ') g',
             ['o' => $organizationId],
         );

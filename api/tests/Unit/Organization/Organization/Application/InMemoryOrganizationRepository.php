@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Organization\Organization\Application;
 
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use LogicException;
 use Override;
 
 /**
@@ -19,6 +20,9 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
 {
     /** @var list<Organization> */
     public array $saved = [];
+
+    /** @var list<string> */
+    public array $held = [];
 
     #[Override]
     public function save(Organization $organization): void
@@ -48,5 +52,15 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
     public function count(): int
     {
         return \count($this->saved);
+    }
+
+    #[Override]
+    public function hold(string $id): void
+    {
+        if (!$this->findById($id) instanceof Organization) {
+            throw new LogicException('The organization to hold is not there.');
+        }
+
+        $this->held[] = $id;
     }
 }

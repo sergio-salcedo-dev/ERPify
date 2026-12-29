@@ -7,34 +7,33 @@ namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Whether the other active administrators are owed an alert about this identity's lockout: owed by a lock that tripped
- * while the identity held `ADMIN`, kept through a lift, discharged by an alert and held, not dropped, by the window.
+ * Whether a lockout of this identity is still to be dealt with: counted by the lock that tripped it, alike for
+ * everybody, kept through a lift, dealt with once the alert about it is owed and held, not dropped, by the window.
+ * Whether anybody is owed one at all is asked of the memberships, which the identity does not know.
  *
  * @internal
  */
 #[CoversClass(User::class)]
-final class UserPrivilegedLockoutAlertTest extends TestCase
+final class UserLockoutAlertTest extends TestCase
 {
     private const string NOW = '2041-03-07T10:15:20+00:00';
 
     #[Test]
-    public function onlyALockTrippedWhileHoldingAdminIsOwedTheAlert(): void
+    public function aLockThatTrippedIsStillToBeDealtWith(): void
     {
         $now = $this->now();
         $staleFrom = $this->staleFrom($now);
 
-        $this->assertSame(1, $this->lockedAt($now, Role::ADMIN)->lockoutOwedToAdministrators($staleFrom));
-        $this->assertNull($this->lockedAt($now, Role::MANAGER)->lockoutOwedToAdministrators($staleFrom));
+        $this->assertSame(1, $this->lockedAt($now)->lockoutOwedToAdministrators($staleFrom));
         $this->assertNull(
-            UserMother::create(roles: [Role::ADMIN])->lockoutOwedToAdministrators($staleFrom),
-            'an administrator never locked is owed nothing',
+            UserMother::create()->lockoutOwedToAdministrators($staleFrom),
+            'an identity never locked is owed nothing',
         );
     }
 
@@ -44,7 +43,7 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     #[Test]
     public function attemptsThatDoNotTripTheLockOweNothing(): void
     {
-        $user = UserMother::create(roles: [Role::ADMIN]);
+        $user = UserMother::create();
 
         for ($attempt = 1; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
             $user->recordFailedAttempt($this->now());
@@ -54,15 +53,15 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     }
 
     #[Test]
-    public function aLiftedLockStaysOwedAndAnAlertDischargesIt(): void
+    public function aLiftedLockStaysOwedAndTheAlertSettlesIt(): void
     {
         $now = $this->now();
-        $user = $this->lockedAt($now, Role::ADMIN);
+        $user = $this->lockedAt($now);
 
         $user->clearLockout();
         $this->assertSame(1, $user->lockoutOwedToAdministrators($this->staleFrom($now)), 'the lift retired it');
 
-        $user->markAdministratorsAlertedOfLockout(1, $now);
+        $user->markLockoutAlertOwed(1, $now);
         $this->assertNull($user->lockoutOwedToAdministrators($this->staleFrom($now->add(new DateInterval('P2D')))));
     }
 
@@ -74,8 +73,8 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     public function aLockoutInsideTheWindowIsHeldUntilTheWindowLapses(): void
     {
         $now = $this->now();
-        $user = $this->lockedAt($now, Role::ADMIN);
-        $user->markAdministratorsAlertedOfLockout(1, $now);
+        $user = $this->lockedAt($now);
+        $user->markLockoutAlertOwed(1, $now);
 
         $later = $now->add(new DateInterval('PT1H'));
         $this->lock($user, $later);
@@ -93,11 +92,11 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     public function anAlertDischargesOnlyTheLockoutItReported(): void
     {
         $now = $this->now();
-        $user = $this->lockedAt($now, Role::ADMIN);
+        $user = $this->lockedAt($now);
         $relockedAt = $now->add(new DateInterval('PT20M'));
         $this->lock($user, $relockedAt);
 
-        $user->markAdministratorsAlertedOfLockout(1, $relockedAt);
+        $user->markLockoutAlertOwed(1, $relockedAt);
 
         $this->assertSame(
             2,
@@ -107,7 +106,7 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     }
 
     /**
-     * Each privileged lockout has an identity of its own, its ordinal, so two lockouts tripped at the same instant
+     * Each lockout has an identity of its own, its ordinal, so two lockouts tripped at the same instant
      * — an unlock and ten more failures inside one stored second — are two: the alert that reported the first
      * leaves the second owed.
      */
@@ -115,16 +114,33 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     public function aSecondLockoutAtTheSameInstantStaysOwedAfterTheFirstIsReported(): void
     {
         $now = $this->now();
-        $user = $this->lockedAt($now, Role::ADMIN);
+        $user = $this->lockedAt($now);
         $reported = $user->lockoutOwedToAdministrators($this->staleFrom($now));
         $this->assertSame(1, $reported);
 
         $user->clearLockout();
         $this->lock($user, $now);
-        $user->markAdministratorsAlertedOfLockout($reported, $now);
+        $user->markLockoutAlertOwed($reported, $now);
 
         $pastTheWindow = $now->add(new DateInterval('PT1S'));
         $this->assertSame(2, $user->lockoutOwedToAdministrators($pastTheWindow), 'the same-second lockout was lost');
+    }
+
+    /**
+     * With nobody to tell, the lockout is over and no window opens: the next one is due at once.
+     */
+    #[Test]
+    public function aDischargedLockoutOpensNoWindow(): void
+    {
+        $now = $this->now();
+        $user = $this->lockedAt($now);
+
+        $user->dischargeLockout(1);
+        $this->assertNull($user->lockoutOwedToAdministrators($now->add(new DateInterval('P2D'))));
+
+        $user->clearLockout();
+        $this->lock($user, $now->add(new DateInterval('PT1H')));
+        $this->assertSame(2, $user->lockoutOwedToAdministrators($this->staleFrom($now)));
     }
 
     /** A late stamp never rolls the reported lockout back below one an earlier alert already discharged. */
@@ -132,16 +148,16 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     public function aStaleReportNeverReopensALockoutAlreadyReported(): void
     {
         $now = $this->now();
-        $user = $this->lockedAt($now, Role::ADMIN);
-        $user->markAdministratorsAlertedOfLockout(1, $now);
-        $user->markAdministratorsAlertedOfLockout(0, $now);
+        $user = $this->lockedAt($now);
+        $user->markLockoutAlertOwed(1, $now);
+        $user->markLockoutAlertOwed(0, $now);
 
         $this->assertNull($user->lockoutOwedToAdministrators($now->add(new DateInterval('P2D'))));
     }
 
-    private function lockedAt(DateTimeImmutable $now, Role $role): User
+    private function lockedAt(DateTimeImmutable $now): User
     {
-        $user = UserMother::create(roles: [$role]);
+        $user = UserMother::create();
         $this->lock($user, $now);
 
         return $user;

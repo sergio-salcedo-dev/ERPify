@@ -7,10 +7,13 @@ namespace Erpify\Tests\Functional\Organization\Membership;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Enum\MembershipStatus;
 use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
+use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineMembershipRepository;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -99,24 +102,79 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      * As the owner, whom no policy holds: the predicate is the subject, and under the application's role the policy
      * would answer for one that had been lost.
      */
-    public function testTheMembersOfAnOrganizationAreItsOwnAndInIdOrder(): void
+    public function testWhoAdministersAnOrganizationIsItsActiveMembersWithTheRoleInIdOrder(): void
     {
         $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
             $organizationId = $this->provisionOrganization();
-            $members = [Uuid::generate(), Uuid::generate()];
-            \sort($members);
+            $administrators = [Uuid::generate(), Uuid::generate()];
+            \sort($administrators);
 
-            foreach (\array_reverse($members) as $userId) {
-                $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            foreach (\array_reverse($administrators) as $userId) {
+                $this->grant($userId, $organizationId, Role::VIEWER, Role::ADMIN);
             }
 
-            $this->repository->save(
-                Membership::grant(Uuid::generate(), Uuid::generate(), $this->provisionOrganization()),
-            );
+            $this->grant(Uuid::generate(), $organizationId, Role::EDITOR);
+            $this->grant(Uuid::generate(), $this->provisionOrganization(), Role::ADMIN);
+            $suspended = $this->grant(Uuid::generate(), $organizationId, Role::ADMIN);
+            $suspended->suspend();
+            $this->repository->save($suspended);
 
-            $this->assertSame($members, $this->repository->userIdsOf($organizationId));
+            $this->assertSame($administrators, $this->repository->administratorsOf($organizationId));
+        });
+    }
+
+    /**
+     * As the owner. What a person is in one organization never answers for another, and the change is asked of one.
+     */
+    public function testAPersonStandsInEachOrganizationAsItSays(): void
+    {
+        $this->workAsTheOwner();
+
+        $this->inRolledBackTransaction(function (): void {
+            $this->allowSeveralMemberships();
+            $userId = Uuid::generate();
+            [$first, $second, $none] = [
+                $this->provisionOrganization(), $this->provisionOrganization(), $this->provisionOrganization(),
+            ];
+            $this->grant($userId, $first, Role::ADMIN);
+            $suspended = $this->grant($userId, $second, Role::VIEWER);
+            $suspended->suspend();
+            $this->repository->save($suspended);
+            $this->grant(Uuid::generate(), $none, Role::ADMIN);
+
+            $standings = $this->repository->standingsOf(\strtoupper($userId));
+
+            $this->assertSame(
+                [
+                    $first => [MembershipStatus::ACTIVE, [Role::ADMIN]],
+                    $second => [MembershipStatus::SUSPENDED, [Role::VIEWER]],
+                ],
+                \array_map(
+                    static fn (MembershipStanding $standing): array => [$standing->status, $standing->roles],
+                    $standings,
+                ),
+            );
+            $this->assertSame(
+                $second,
+                $this->repository->findInForUpdate($second, $userId)?->organizationId(),
+            );
+            $this->assertNotInstanceOf(Membership::class, $this->repository->findInForUpdate($none, $userId));
+        });
+    }
+
+    public function testTheLockedReadIsOfTheRowAndNotOfWhatWasLoadedBefore(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = Uuid::generate();
+            $organizationId = $this->enterOrganization($this->provisionOrganization());
+            $this->grant($userId, $organizationId, Role::EDITOR);
+            $this->connection->executeStatement("UPDATE membership SET status = 'SUSPENDED'");
+
+            $read = $this->repository->findInForUpdate($organizationId, $userId);
+
+            $this->assertFalse($read?->standing()->isActive());
         });
     }
 
@@ -210,6 +268,14 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->connection->executeStatement(
             \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
         );
+    }
+
+    private function grant(string $userId, string $organizationId, Role ...$roles): Membership
+    {
+        $membership = Membership::grant(Uuid::generate(), $userId, $organizationId, ...$roles);
+        $this->repository->save($membership);
+
+        return $membership;
     }
 
     private function provisionOrganization(): string

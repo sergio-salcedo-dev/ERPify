@@ -29,6 +29,8 @@
     "submit": "Actualizar contraseña",
     "updating": "Actualizando…",
     "changed": "Contraseña actualizada. También hemos pedido que se cierren tus otras sesiones: revisa Sesiones activas si algún dispositivo parece seguir abierto.",
+    "changedWithoutAccess": "Contraseña actualizada. Mientras tanto se ha suspendido tu acceso y se ha cerrado la sesión en este dispositivo. Pide a tu administrador que lo restablezca y después inicia sesión con la nueva contraseña.",
+    "signIn": "Ir a la página de inicio de sesión",
     "again": "Cambiar la contraseña otra vez",
     "againHint": "Cambiar tu contraseña otra vez",
     "evictFirst": "¿Crees que alguien más ha iniciado sesión? Cierra primero la sesión de los demás dispositivos en {link} y después cambia aquí tu contraseña."

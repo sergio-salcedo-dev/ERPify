@@ -9,7 +9,7 @@ use Erpify\Iam\Identity\Application\RedeemRecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Event\RecoverySecretRedeemed;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidRecoverySecret;
 use Erpify\Iam\Session\Domain\Event\OtherSessionsRevoked;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -292,18 +292,18 @@ final class RedeemRecoverySecretTest extends TestCase
         // walled by the time the consuming transaction reads it under the lock. `Security::login()` has by
         // then inserted and COMMITTED the `iam_session` row, and the admission gate reads that row and never
         // the identity's status — so a 403 body over a live session would leave an administrator's
-        // suspension defeated by a race an attacker can simply retry until it lands. The status re-read
+        // deactivation defeated by a race an attacker can simply retry until it lands. The status re-read
         // refuses the consumption; only the compensating revoke refuses the session.
         $user = UserMother::create();
         $users = new InMemoryUserRepository($user);
         $users->onFindByIdForUpdate = static function () use ($user): void {
-            $user->suspend();
+            $user->deactivate();
             $user->pullDomainEvents();
         };
         $secrets = new InMemoryRecoverySecretRepository();
         $generated = $this->mintFor($secrets, UserMother::DEFAULT_ID);
 
-        $this->expectException(AccountSuspended::class);
+        $this->expectException(AccountDeactivated::class);
 
         try {
             $this->useCase($users, $secrets)->redeem($generated->plaintext(), $this->sessionSeam());

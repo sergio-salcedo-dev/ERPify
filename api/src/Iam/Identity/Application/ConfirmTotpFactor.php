@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
@@ -76,7 +75,6 @@ final readonly class ConfirmTotpFactor
     }
 
     /**
-     * @throws AccountSuspended             when the identity is SUSPENDED (403)
      * @throws AccountDeactivated           when the identity is DEACTIVATED or still INVITED (403)
      * @throws SecondFactorNotEnrolled      when there is no pending enrolment, or it expired or ran out of codes (409)
      * @throws SecondFactorAlreadyEnabled   when the factor is already enabled (409)

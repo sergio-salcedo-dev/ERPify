@@ -29,9 +29,9 @@ final class StoredIdentityProbeFailedTest extends TestCase
     {
         $cause = new RuntimeException(\sprintf('connection to %s lost', self::SUBJECT_ID));
 
-        $failure = StoredIdentityProbeFailed::reading('identity_user.roles', $cause);
+        $failure = StoredIdentityProbeFailed::reading('membership.roles', $cause);
 
-        $this->assertStringContainsString('identity_user.roles', $failure->getMessage());
+        $this->assertStringContainsString('membership.roles', $failure->getMessage());
         $this->assertStringContainsString('no verdict', $failure->getMessage());
         // The cause is kept for whoever debugs the infrastructure, and NOT folded into the message: a driver
         // error can quote the parameters of the statement that failed.

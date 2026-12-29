@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Gate;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261229075429;
+use DoctrineMigrations\Version20261229110000;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\RepositoryRoot;
 use Override;
@@ -18,7 +19,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * Runs the very command `restore-prod.sh` runs in the database container, over two throwaway databases of the test
- * server: a dump taken under the schema of one migration ago is loaded over the current one.
+ * server: a dump taken under the schema of two migrations ago is loaded over the current one.
  *
  * The clients of PostgreSQL are in that container and not in this one, so the server runs them: `COPY … PROGRAM`, as
  * the owner, which is a superuser here.
@@ -36,7 +37,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         . "(SELECT COUNT(*) FROM pg_constraint WHERE conname = 'fk_event_store_organization')"
         . " + (SELECT COUNT(*) FROM pg_policy WHERE polname = 'event_store_read')"
         . " + (SELECT COUNT(*) FROM pg_proc WHERE proname = 'events_being_projected')"
-        . " + (SELECT COUNT(*) FROM pg_views WHERE viewname = 'newer_than_the_dump')";
+        . " + (SELECT COUNT(*) FROM pg_views WHERE viewname = 'organization_people')";
 
     private Connection $server;
 
@@ -51,6 +52,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
     {
         self::bootKernel();
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229075429.php';
+        require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229110000.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -76,7 +78,6 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         self::nameAnOrganization($older, 'Of the dump');
         $older->close();
         self::nameAnOrganization($this->live, 'Of today');
-        $this->live->executeStatement('CREATE VIEW newer_than_the_dump AS SELECT id, name FROM organization');
         $this->assertSame(4, $this->live->fetchOne(self::NEWER), 'the premise: the live schema is newer than the dump');
     }
 
@@ -103,7 +104,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         ));
 
         self::migrate($this->live, 'up');
-        $this->assertSame(3, $this->live->fetchOne(self::NEWER));
+        $this->assertSame(4, $this->live->fetchOne(self::NEWER));
     }
 
     #[Test]
@@ -179,11 +180,15 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
 
     private static function migrate(Connection $connection, string $direction): void
     {
-        $migration = new Version20261229075429($connection, new NullLogger());
-        'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
+        $log = new Version20261229075429($connection, new NullLogger());
+        $roles = new Version20261229110000($connection, new NullLogger());
 
-        foreach ($migration->getSql() as $query) {
-            $connection->executeStatement($query->getStatement());
+        foreach ('up' === $direction ? [$log, $roles] : [$roles, $log] as $migration) {
+            'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
+
+            foreach ($migration->getSql() as $query) {
+                $connection->executeStatement($query->getStatement());
+            }
         }
     }
 }

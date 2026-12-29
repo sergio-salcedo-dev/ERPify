@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiIdentityRepository } from "@/context/shared/access/infrastructure/ApiIdentityRepository";
+import { PasswordChange } from "@/context/shared/access/domain/IdentityRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
@@ -388,9 +389,19 @@ describe("ApiIdentityRepository.changePassword", () => {
 
     await expect(
       new ApiIdentityRepository(httpClientPosting(post)).changePassword(COMMAND),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(PasswordChange.SIGNED_IN);
 
     expect(post).toHaveBeenCalledWith(API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD, COMMAND);
+  });
+
+  it("tells a person suspended meanwhile apart, and leaves no marker of a new cookie", async () => {
+    localStorage.removeItem("erpify:credential-replaced");
+    const post = vi.fn().mockResolvedValue({ data: { reason: "access-suspended" } });
+
+    await expect(
+      new ApiIdentityRepository(httpClientPosting(post)).changePassword(COMMAND),
+    ).resolves.toBe(PasswordChange.ACCESS_SUSPENDED);
+    expect(localStorage.getItem("erpify:credential-replaced")).toBeNull();
   });
 
   it("leaves a marker that this browser replaced its credential, and only when the change succeeded", async () => {

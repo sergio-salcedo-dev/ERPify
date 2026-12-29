@@ -16,7 +16,7 @@ import { isUserSingleResponse, toUser } from "./ApiUserRepository";
  * and revalidates the detail resource through the shared {@link isUserSingleResponse} guard. The password
  * travels in the body only — never the URL, never a header. The `HttpClient` throws a typed `HttpError` on any
  * non-2xx (403 for a non-admin or `invalid-current-password`, 409 for the last-admin guard or an illegal
- * transition, 422 for a target outside `{SUSPENDED, DEACTIVATED}`, 429 once the shared proof budget is spent),
+ * transition, 422 for a target outside `{ACTIVE, SUSPENDED, DEACTIVATED}`, 429 once the shared proof budget is spent),
  * which the control maps to its error surfaces.
  */
 @injectable()

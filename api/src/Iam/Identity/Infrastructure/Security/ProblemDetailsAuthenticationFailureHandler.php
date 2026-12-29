@@ -37,7 +37,8 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationFailureHandlerI
  * caps the counter and, once locked, no-ops further attempts, so no unbounded growth. An admission refusal is
  * recorded like any other failure although no password was checked: that it counts nothing rests on
  * `User::recordFailedAttempt()` doing nothing for a non-`ACTIVE` or locked identity, while the transaction and
- * the row lock are still taken so the refusal pays the same round trips. A throttled attempt
+ * the row lock are still taken so the refusal pays the same round trips. Somebody only their organization suspended
+ * is `ACTIVE`, so their attempts count, the right password like a wrong one. A throttled attempt
  * ({@see TooManyLoginAttemptsAuthenticationException}) is NOT recorded: it never reached a credential check, so
  * counting it would let a single IP drive the persistent per-identity lock that the per-IP throttle exists to
  * stop short of.

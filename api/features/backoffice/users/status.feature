@@ -1,11 +1,11 @@
-Feature: Change an identity's status (suspend / deactivate)
+Feature: Change a member's status (suspend / reinstate / deactivate)
   As an administrator
   In order to block a member's access while preserving their history
-  I need a gated endpoint that transitions an ACTIVE identity, never leaving the organization without an admin
+  I need a gated endpoint that suspends or reinstates a member of the organization and closes an account, never leaving the organization without an admin
 
-  # ADMIN-only (users.changeStatus). Only an ACTIVE identity can transition — a same-state PATCH is a 409, not
-  # the idempotent no-op a bank account allows, because the identity lifecycle is unidirectional. A successful
-  # transition records exactly one identity event and revokes the identity's sessions, which records an
+  # ADMIN-only (users.changeStatus). Suspending and reinstating are of the membership, deactivating is of the account.
+  # A same-state PATCH is a 409, not the idempotent no-op a bank account allows. A successful
+  # transition records exactly one event, and one that bars somebody revokes the identity's sessions, which records an
   # all-revoked event only when a live session was there to flip (every target here holds a fixture session);
   # neither is routed to the async worker, so the outbox stays empty (no realtime consumer).
   Background:
@@ -14,7 +14,7 @@ Feature: Change an identity's status (suspend / deactivate)
 
   # The mutated targets (mallory, trent) are never used as a login in this feature, so a committed transition
   # never poisons a later scenario's session — Behat restores fixtures per feature, not per scenario. The last
-  # scenario alone also rewrites two logins by SQL (the administrator, suspended; victor, the viewer, promoted).
+  # scenario alone also rewrites two logins by SQL (the administrator, whose account is closed; victor, the viewer, promoted).
   Scenario: An administrator suspends an active member
     Given I am logged in as an administrator
     And the stored events are cleared
@@ -32,23 +32,37 @@ Feature: Change an identity's status (suspend / deactivate)
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
     And the JSON node "data.email" should be equal to "mallory@erpify.test"
     And the JSON node "data.status" should be equal to "SUSPENDED"
-    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c" named "erpify.iam.identity.suspended"
+    And there should be 1 event stored named "erpify.organization.membership.suspended"
     And there should be 1 event stored named "erpify.iam.session.all-revoked"
+    # Who did it and to whom is in the trail alone: the event says that it happened.
+    And I execute the SQL query "SELECT action, level, actor_id, resource_type, resource_id, metadata FROM audit_log WHERE correlation_id = '<correlationId>' AND resource_id IS NOT NULL"
+    And the SQL result as JSON should be:
+    """
+    [
+      {
+        "action": "USER_SUSPENDED",
+        "level": "security",
+        "actor_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66",
+        "resource_type": "User",
+        "resource_id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        "metadata": "{}"
+      }
+    ]
+    """
     And 0 outbox events were created on the queue "async"
-    # Budget canary: the admission gate read, the active-admin set lock, the guard's own set read, the wrapped write
-    # (+2 BEGIN/COMMIT) and the wrapped session revoke (+4: the identity held against an erasure, then the
-    # ordered lock on its active sessions). The lock and the guard are two round trips over
-    # one statement: the second re-reads under a lock the first already holds, so it costs a read and never a
-    # second acquisition. A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
+    # Budget canary: the lock on the organization's row, the identity held, the guard's two reads (who administers the
+    # organization, and which of them has an account in service), the membership held, the wrapped write (+2 BEGIN/COMMIT)
+    # and the wrapped session revoke (+4: the identity held against an erasure, then the ordered lock on its active
+    # sessions). A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
-    # active-admin set is taken from for the
-    # lock and +1 for the guard, and +1 before the lock and +1 before the revoke of the sessions, which organizations the
-    # target holds one of.
-    And 35 requests got executed for doctrine connection "default"
+    # Belonging costs reads of its own: +1 whether the target is a person of the caller's organization, and +1 before the
+    # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
+    # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
+    # of them has an account in service. The row in the trail is +1.
+    And 40 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator
@@ -118,7 +132,7 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 409
     And the header "Content-Type" should be equal to "application/problem+json"
     And the JSON node "type" should be equal to "self-status-change-forbidden"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.identity.deactivated"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND status = 'ACTIVE'"
@@ -148,7 +162,7 @@ Feature: Change an identity's status (suspend / deactivate)
       | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66 | DEACTIVATED |
       | 0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A66 | SUSPENDED   |
 
-  Scenario: Re-suspending an already-suspended identity is a 409 invalid-identity-transition (not idempotent)
+  Scenario: Re-suspending a suspended member is a 409 invalid-membership-transition (not idempotent)
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
@@ -159,17 +173,54 @@ Feature: Change an identity's status (suspend / deactivate)
     }
     """
     Then the response status code should be 409
-    And the JSON node "type" should be equal to "invalid-identity-transition"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And the JSON node "type" should be equal to "invalid-membership-transition"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
-  # Deactivating a SUSPENDED identity hits the same `guardTransitionTo(requiredFrom: ACTIVE)` branch as
-  # re-suspend: only an ACTIVE identity may be deactivated, so a post-active wall is never crossed a second
-  # time. The last-active-admin guard passes first (sam is a MANAGER, and an ACTIVE ADMIN remains), so the
-  # 409 is the transition wall, not the admin-protection one.
-  Scenario: Deactivating an already-suspended identity is a 409 invalid-identity-transition (not idempotent)
+  Scenario: A suspended member is reinstated
     Given I am logged in as an administrator
     And the stored events are cleared
+    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
+    """
+    {
+      "currentPassword": "admin-password",
+      "status": "ACTIVE"
+    }
+    """
+    Then the response status code should be 200
+    And the JSON node "data.status" should be equal to "ACTIVE"
+    And the JSON node "data.roles[0]" should be equal to "MANAGER"
+    And there should be 1 event stored named "erpify.organization.membership.reinstated"
+    And there should be 0 events stored named "erpify.iam.session.all-revoked"
+
+  Scenario: Reinstating a member who is not suspended is a 409 invalid-membership-transition
+    Given I am logged in as an administrator
+    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
+    """
+    {
+      "currentPassword": "admin-password",
+      "status": "ACTIVE"
+    }
+    """
+    Then the response status code should be 409
+    And the JSON node "type" should be equal to "invalid-membership-transition"
+
+  Scenario: A reinstated member can be suspended again
+    Given I am logged in as an administrator
+    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
+    """
+    {
+      "currentPassword": "admin-password",
+      "status": "SUSPENDED"
+    }
+    """
+    Then the response status code should be 200
+    And the JSON node "data.status" should be equal to "SUSPENDED"
+
+  # The account is closed whatever the organization had made of the member, so nobody has to be reinstated first. The
+  # member list then shows the account's state, which is the one that decides.
+  Scenario: A suspended member is deactivated without being reinstated
+    Given I am logged in as an administrator
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
     """
     {
@@ -177,12 +228,33 @@ Feature: Change an identity's status (suspend / deactivate)
       "status": "DEACTIVATED"
     }
     """
+    Then the response status code should be 200
+    And the JSON node "data.status" should be equal to "DEACTIVATED"
+    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61" named "erpify.iam.identity.deactivated"
+
+  # A closed account is out of every organization's reach: neither state of the membership would let anybody in.
+  Scenario Outline: The membership of a closed account cannot change — 409 invalid-identity-transition
+    Given I am logged in as an administrator
+    And the stored events are cleared
+    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62/status" with body:
+    """
+    {
+      "currentPassword": "admin-password",
+      "status": "<status>"
+    }
+    """
     Then the response status code should be 409
     And the JSON node "type" should be equal to "invalid-identity-transition"
-    And there should be 0 events stored named "erpify.iam.identity.deactivated"
-    And there should be 0 events stored named "erpify.iam.session.all-revoked"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.reinstated"
 
-  Scenario Outline: A target outside the two legal transitions is a 422, before the domain is touched
+    Examples:
+      | status      |
+      | ACTIVE      |
+      | SUSPENDED   |
+      | DEACTIVATED |
+
+  Scenario Outline: A target outside the three transitions is a 422, before the domain is touched
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
@@ -194,18 +266,17 @@ Feature: Change an identity's status (suspend / deactivate)
     """
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
 
     Examples:
       | status  |
       | FROZEN  |
-      | ACTIVE  |
       | INVITED |
 
-  # A payload that never resolves to a valid IdentityStatus target — key missing, null, empty, or wrong-case —
+  # A payload that never resolves to a valid target — key missing, null, empty, or wrong-case —
   # is refused at the HTTP mapping boundary as the same 422 validation-failed, before any domain method runs, so
-  # no transition event is recorded. Distinct from the outline above, whose values ARE valid enum cases yet fall
-  # outside the two offered transitions; here the value is not even a well-typed IdentityStatus.
+  # no transition event is recorded. Distinct from the outline above, whose values are words the register
+  # may show yet no transition leads to; here the value is not even a well-typed status.
   Scenario Outline: A malformed status payload is a 422 validation-failed, before the domain is touched
     Given I am logged in as an administrator
     And the stored events are cleared
@@ -215,7 +286,7 @@ Feature: Change an identity's status (suspend / deactivate)
     """
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
 
     Examples:
       | body                                                         |
@@ -254,19 +325,17 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 404
     And the JSON node "type" should be equal to "user-not-found"
 
-  # Since an actor may not target itself, the last-admin guard can only be met over sequential HTTP by an actor that no
-  # longer counts: the seeded administrator is suspended and its session is seated FROM that suspended row (the
-  # firewall drops a session whose copy of the identity no longer matches the stored one, status included, so a
-  # suspension written beneath a live session would sign it out), and victor is promoted to be the one ACTIVE
-  # administrator left. The shape
-  # the guard exists for — two administrators acting on each other concurrently — is not drivable here. Kept
-  # LAST in the feature: it suspends the identity every other scenario logs in as.
-  Scenario: Suspending the last active administrator is refused with 409 and nothing changes
-    Given I execute the SQL query "UPDATE identity_user SET roles = jsonb_build_array('ADMIN')::json WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
-    And I execute the SQL query "UPDATE identity_user SET status = 'SUSPENDED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+  # The permission is decided when the request arrives and asked again once the organization is held, so somebody who
+  # stopped administering in between is refused. One request at a time shows it with an account closed beneath a session
+  # seated from the closed row (the firewall drops a session whose copy of the identity no longer matches the stored
+  # one). That the last administrator stays is drivable only by two at once, and is proven with two processes.
+  # It closes the account the other scenarios log in as.
+  Scenario: An administrator who stopped being one suspends nobody
+    Given I execute the SQL query "UPDATE membership SET roles = jsonb_build_array('ADMIN')::json WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
-    And I execute the SQL query "SELECT id FROM identity_user WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN')"
+    And I execute the SQL query "SELECT id FROM membership WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN') AND user_id IN (SELECT id FROM identity_user WHERE status = 'ACTIVE')"
     And there should have 1 records in SQL result
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
     """
@@ -275,10 +344,10 @@ Feature: Change an identity's status (suspend / deactivate)
       "status": "SUSPENDED"
     }
     """
-    Then the response status code should be 409
+    Then the response status code should be 403
     And the header "Content-Type" should be equal to "application/problem+json"
-    And the JSON node "type" should be equal to "last-active-administrator-protected"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And the JSON node "type" should be equal to "administration-no-longer-held"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
   # Re-proving the caller's password is what turns "whoever holds the session cookie" into "whoever holds the
@@ -297,7 +366,7 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 403
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "invalid-current-password"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'INVALID_CURRENT_PASSWORD'"
     And there should have 1 records in SQL result
 
@@ -313,4 +382,4 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
     And the JSON node "violations[0].field" should be equal to "currentPassword"
-    And there should be 0 events stored named "erpify.iam.identity.suspended"
+    And there should be 0 events stored named "erpify.organization.membership.suspended"

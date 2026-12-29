@@ -243,7 +243,7 @@ final class UserEraseFunctionalTest extends WebTestCase
     {
         $entityManager = $this->entityManager();
         $entityManager->persist(
-            UserFixtureFactory::create(self::TARGET_ID, self::TARGET_EMAIL, 'erase-password', [Role::VIEWER->value]),
+            UserFixtureFactory::create(self::TARGET_ID, self::TARGET_EMAIL, 'erase-password'),
         );
         $entityManager->flush();
         $entityManager->clear();

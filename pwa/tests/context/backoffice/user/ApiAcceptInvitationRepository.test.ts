@@ -51,6 +51,16 @@ describe("ApiAcceptInvitationRepository.accept", () => {
     );
   });
 
+  it("maps a 200 that opened no session to its own outcome", async () => {
+    const post = vi.fn().mockResolvedValue({ data: { reason: "access-suspended" } });
+
+    const outcome = await new ApiAcceptInvitationRepository(httpClientPosting(post)).accept(
+      COMMAND,
+    );
+
+    expect(outcome.kind).toBe(AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS);
+  });
+
   it("sends the CSRF nonce as a header, never as a body member", async () => {
     const post = vi.fn().mockResolvedValue(undefined);
 

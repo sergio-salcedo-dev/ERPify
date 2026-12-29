@@ -55,7 +55,7 @@ final class UserAvatarVoterTest extends TestCase
     {
         $granting = $this->manager(true);
         $refusing = $this->manager(false);
-        $token = $this->tokenFor(UserMother::create(roles: [Role::ADMIN]));
+        $token = $this->tokenFor(UserMother::create());
 
         $this->assertSame(
             VoterInterface::ACCESS_GRANTED,

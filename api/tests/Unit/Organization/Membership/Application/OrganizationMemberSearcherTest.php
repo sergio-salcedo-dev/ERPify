@@ -9,6 +9,7 @@ use Erpify\Organization\Membership\Application\OrganizationMember;
 use Erpify\Organization\Membership\Application\OrganizationMemberSearcher;
 use Erpify\Organization\Membership\Application\Query\SearchOrganizationMembersQuery;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -49,15 +50,15 @@ final class OrganizationMemberSearcherTest extends TestCase
 
     /**
      * The identities of a page are asked for in ONE batch, in the page's order, and each member carries the
-     * identity's display data beside the instant its own membership was granted.
+     * identity's address beside what its own membership says: the roles and the instant it was granted.
      */
     public function testItComposesAPageWithItsIdentitiesInOneBatch(): void
     {
-        $first = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
-        $second = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
+        $first = $this->member(Role::ADMIN, Role::VIEWER);
+        $second = $this->member(Role::VIEWER);
         $identities = new RecordingIdentitySummaries(
-            new IdentitySummary($second->userId(), 'second@erpify.test', 'INVITED', ['VIEWER']),
-            new IdentitySummary($first->userId(), 'first@erpify.test', 'ACTIVE', ['ADMIN', 'VIEWER']),
+            new IdentitySummary($second->userId(), 'second@erpify.test', 'INVITED'),
+            new IdentitySummary($first->userId(), 'first@erpify.test', 'ACTIVE'),
         );
         $store = new RecordingOrganizationMemberSearchRepository(
             new Page([$first, $second], true, false, 9, 'next-cursor', null),
@@ -95,6 +96,31 @@ final class OrganizationMemberSearcherTest extends TestCase
     }
 
     /**
+     * Suspended is what the organization did, and it is told only of an account that is in service: an account that is
+     * not opens nothing anywhere, whatever the membership says.
+     */
+    public function testAMemberIsSuspendedUnlessTheirAccountIsOutOfService(): void
+    {
+        $suspended = $this->member();
+        $suspended->suspend();
+
+        $retired = $this->member();
+        $retired->suspend();
+
+        $page = $this->searcher(
+            new RecordingOrganizationMemberSearchRepository(
+                new Page([$suspended, $retired], false, false, null, null, null),
+            ),
+            new RecordingIdentitySummaries(
+                new IdentitySummary($suspended->userId(), 'suspended@erpify.test', 'ACTIVE'),
+                new IdentitySummary($retired->userId(), 'retired@erpify.test', 'DEACTIVATED'),
+            ),
+        )->search(new SearchOrganizationMembersQuery(new SearchCriteria()));
+
+        $this->assertSame(['SUSPENDED', 'DEACTIVATED'], \array_column($page->items, 'status'));
+    }
+
+    /**
      * A membership binding nobody is not a member to show. The page gets shorter and keeps the navigation of
      * the membership page it came from, so the reader can still go on.
      */
@@ -106,7 +132,7 @@ final class OrganizationMemberSearcherTest extends TestCase
             new Page([$orphan, $kept], true, true, null, 'next-cursor', 'prev-cursor'),
         );
         $identities = new RecordingIdentitySummaries(
-            new IdentitySummary($kept->userId(), 'kept@erpify.test', 'ACTIVE', []),
+            new IdentitySummary($kept->userId(), 'kept@erpify.test', 'ACTIVE'),
         );
 
         $page = $this->searcher($store, $identities)
@@ -118,6 +144,11 @@ final class OrganizationMemberSearcherTest extends TestCase
         $this->assertTrue($page->hasNext);
         $this->assertSame('next-cursor', $page->nextCursor);
         $this->assertSame('prev-cursor', $page->prevCursor);
+    }
+
+    private function member(Role ...$roles): Membership
+    {
+        return Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId, ...$roles);
     }
 
     private function searcher(

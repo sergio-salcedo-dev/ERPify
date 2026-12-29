@@ -9,7 +9,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
@@ -120,7 +119,6 @@ final class DoctrineUserRepositoryPasswordHashSwapTest extends KernelTestCase
             Uuid::generate(),
             $email,
             HashedPassword::fromHash('hashed-' . $email),
-            Role::AUDIT_READER,
         );
     }
 

@@ -250,12 +250,51 @@ describe("UserStatusControl", () => {
     expect(globalThis.location.href).not.toContain("password");
   });
 
-  it("renders nothing for a non-active user — the lifecycle is unidirectional (no reinstate)", async () => {
-    renderControl(user(UserStatus.SUSPENDED));
+  it("lifts a suspension: the first thing offered for a suspended member", async () => {
+    const onChanged = vi.fn();
+    changeRun.mockResolvedValueOnce(user(UserStatus.ACTIVE));
+    renderControl(user(UserStatus.SUSPENDED), onChanged);
 
-    await waitFor(() => expect(me).toHaveBeenCalled());
-    expect(screen.queryByTestId("user-status")).not.toBeInTheDocument();
+    const select = await screen.findByTestId("user-status__select");
+    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
+      "Reinstate",
+      "Deactivate",
+    ]);
+    await openAndConfirm();
+
+    await waitFor(() =>
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.ACTIVE, {
+        currentPassword: PASSWORD,
+      }),
+    );
+    expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: UserStatus.ACTIVE }));
   });
+
+  it("drops a choice the status it moved to does not admit", async () => {
+    changeRun.mockResolvedValue(user(UserStatus.SUSPENDED));
+    const { rerender } = renderControl(user(UserStatus.ACTIVE));
+
+    fireEvent.change(await screen.findByTestId("user-status__select"), {
+      target: { value: UserStatus.SUSPENDED },
+    });
+    rerender(
+      <AuthProvider>
+        <UserStatusControl user={user(UserStatus.SUSPENDED)} onChanged={vi.fn()} />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByTestId("user-status__select")).toHaveValue(UserStatus.ACTIVE);
+  });
+
+  it.each([UserStatus.DEACTIVATED, UserStatus.INVITED, UserStatus.REVOKED])(
+    "offers nothing for %s",
+    async (status) => {
+      renderControl(user(status));
+
+      await waitFor(() => expect(me).toHaveBeenCalled());
+      expect(screen.queryByTestId("user-status")).not.toBeInTheDocument();
+    },
+  );
 
   it("hides the control when the session lacks users.changeStatus", async () => {
     me.mockResolvedValue(VIEWER);

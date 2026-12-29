@@ -61,8 +61,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
-        'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the membership of the person locked out',
-        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the membership of the person it is about',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
@@ -139,6 +138,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         ],
         'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
             'findByUserId',
+            'standingsOf',
             'organizationsOf',
         ],
         'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['append'],
@@ -152,10 +152,11 @@ final class TenantContextOwnershipGateTest extends TestCase
      */
     private const array FINDS_BY_A_PROVEN_KEY = [
         'CanonicalImageFinder' => ['findOfNobody'],
+        'FindMembershipStanding' => ['in', 'allOf'],
         'FindUserOrganizationId' => ['of', 'soleOf'],
         'ImageRepository' => ['findOfNobody'],
         'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
-        'MembershipRepository' => ['findByUserId', 'deleteAllForUser'],
+        'MembershipRepository' => ['findByUserId', 'standingsOf', 'deleteAllForUser'],
         'SessionRepository' => [
             'findActiveById',
             'lockActiveById',
@@ -180,9 +181,15 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
+        'Iam/Identity/Application/ResetSecondFactor.php' => 'the account the reset holds, asked for among the people '
+            . 'of the organization in context by the route, and named by the operator on the console',
         'Iam/Identity/Infrastructure/Controller/UserAvatarGetController.php' => 'the row of a person already found '
             . 'among the people of the organization in context',
+        'Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php' => 'whoever is signing in',
+        'Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php' => self::THE_CALLER,
         'Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php' => 'whoever just signed in',
+        'Iam/Identity/Infrastructure/Security/SuspendedMemberLoginRefusalListener.php' => 'the person the identity '
+            . 'row of the address names; only whether they may sign in, and as the answer a wrong password gets',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the link of a mail; its secret is verified after, and '
             . 'until then the answer is one refusal',
         'Iam/Invitation/Application/PurgeUserInvitations.php' => self::THE_ERASED,
@@ -197,9 +204,14 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Session/Infrastructure/Controller/MySessionsController.php' => self::THE_CALLER,
         'Iam/Session/Infrastructure/Security/AdmittedSessionProvider.php' => 'the session of the cookie',
         'Iam/Session/Infrastructure/Security/SessionAdmissionGate.php' => 'the session of the cookie',
+        'Organization/Membership/Application/FindMembershipStanding.php' => 'its own callers, listed here',
         'Organization/Membership/Application/FindUserOrganizationId.php' => 'its own callers, listed here',
         'Organization/Membership/Application/GrantMembership.php' => 'an account this transaction created, or one the '
             . 'operator named; the answer is only that it has a membership',
+        'Organization/Membership/Application/OrganizationAdministrators.php' => 'an account an act holds; the answer '
+            . 'is only whether it administers something',
+        'Organization/Membership/Application/OrganizationMembers.php' => 'an account an act holds; the answer is only '
+            . 'whether another organization has it',
         'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED . ', or an invitee whose '
             . 'invitation of this organization is being withdrawn',
         'Shared/Images/Application/CanonicalImageFinder.php' => 'its own callers, listed here',

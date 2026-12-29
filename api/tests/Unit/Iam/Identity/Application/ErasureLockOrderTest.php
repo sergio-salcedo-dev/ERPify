@@ -380,6 +380,7 @@ final class ErasureLockOrderTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             $documents ?? new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 

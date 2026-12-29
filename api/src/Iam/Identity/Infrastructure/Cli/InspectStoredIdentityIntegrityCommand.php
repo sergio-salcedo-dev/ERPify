@@ -27,7 +27,7 @@ use Throwable;
  * credential with a 401, which is the correct behaviour and also the reason nobody ever finds out: neither
  * raises, neither logs a finding, and every gate stays green over a table that is drifting. The runtime filter
  * proves the code is written; only a read of the rows proves the state is clean — the preventive/detective
- * split `api/.person-reference-policy` documents, applied to the identity's own columns.
+ * split `api/.person-reference-policy` documents, applied to what the auth path reads.
  *
  * Three exit codes, because the contract of a control IS its exit code: `SUCCESS` (every read came back
  * empty), `FAILURE` (a row needs repairing) and `INVALID` (a read failed, so nothing was established either
@@ -39,12 +39,12 @@ use Throwable;
  * deliberately withholds from log storage. It is also what an operator runs after a repair to confirm it.
  *
  * What it does NOT cover: any other column, and any corruption of a shape these two queries do not describe. A
- * green here is a statement about `identity_user.roles` and `identity_user.password_hash` and nothing else,
+ * green here is a statement about `membership.roles` and `identity_user.password_hash` and nothing else,
  * which is why the success line names both rather than announcing a clean database.
  */
 #[AsCommand(
     name: 'identity:integrity:inspect',
-    description: 'Report identity rows the auth path tolerates silently: orphan roles, unreadable credentials',
+    description: 'Report stored roles and credentials the auth path tolerates silently',
 )]
 final class InspectStoredIdentityIntegrityCommand extends Command
 {
@@ -54,6 +54,8 @@ final class InspectStoredIdentityIntegrityCommand extends Command
      * identity id is a person.
      */
     private const string AFFECTED_IDENTITY_COUNT_LINE = '%d identity(ies).';
+
+    private const string AFFECTED_MEMBERSHIP_COUNT_LINE = '%d membership(s).';
 
     private const string DRIFT_ACTION = 'STORED_IDENTITY_DRIFT_DETECTED';
 
@@ -84,8 +86,8 @@ final class InspectStoredIdentityIntegrityCommand extends Command
         if ($findings->isClean()) {
             // Both columns BY NAME rather than a bare "all clear": what a green covers is exactly these
             // reads, and a success line that claimed more would be the kind of guarantee nobody can check.
-            $io->success('Every stored identity row is representable by the code that reads it.');
-            $io->listing(['identity_user.roles', 'identity_user.password_hash']);
+            $io->success('Every stored role and credential is representable by the code that reads it.');
+            $io->listing(['membership.roles', 'identity_user.password_hash']);
 
             return Command::SUCCESS;
         }
@@ -136,12 +138,12 @@ final class InspectStoredIdentityIntegrityCommand extends Command
     private function report(SymfonyStyle $io, StoredIdentityDrift $findings): void
     {
         if ([] !== $findings->orphanRoleValues) {
-            $io->section('identity_user.roles — values no Role case backs');
+            $io->section('membership.roles — values no Role case backs');
             // Escaped: the values are raw column text, and the console formatter reads `<info>`-shaped input
             // as markup. An operator repairs the string they were shown, so it has to be the stored one.
             $io->listing(\array_map(OutputFormatter::escape(...), $findings->orphanRoleValues));
             $io->note([
-                'These are DISCARDED on every read, so the identities carrying them authenticate and simply '
+                'These are DISCARDED on every read, so the people carrying them authenticate and simply '
                 . 'hold fewer grants than their row says. Nobody is locked out and nothing is over-granted: '
                 . 'the permission model is grant-only, so an unrecognised value concedes nothing.',
                 'Repair by rewriting the column to the values the enum still defines. Retiring a case is what '
@@ -150,13 +152,13 @@ final class InspectStoredIdentityIntegrityCommand extends Command
         }
 
         if (0 !== $findings->malformedRoles) {
-            $io->section('identity_user.roles — columns that are not a JSON array');
-            $io->text(\sprintf(self::AFFECTED_IDENTITY_COUNT_LINE, $findings->malformedRoles));
+            $io->section('membership.roles — columns that are not a JSON array');
+            $io->text(\sprintf(self::AFFECTED_MEMBERSHIP_COUNT_LINE, $findings->malformedRoles));
             $io->note([
                 "This one does not degrade quietly: a scalar there fails the entity's array property type "
-                . 'during hydration, so the identity cannot be loaded at all and every path that reads it '
-                . 'raises before any accessor runs.',
-                "Find them with: SELECT id FROM identity_user WHERE json_typeof(roles) <> 'array'",
+                . 'during hydration, so the membership cannot be loaded at all and every request '
+                . 'of that person in that organization fails.',
+                "Find them with: SELECT id FROM membership WHERE json_typeof(roles) <> 'array'",
             ]);
         }
 

@@ -21,6 +21,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasu
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
 use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
@@ -278,6 +279,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure($documentReferences),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         ));
     }
 }

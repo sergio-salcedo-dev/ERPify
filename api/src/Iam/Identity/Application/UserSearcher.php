@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Application\Query\SearchUsersQuery;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Domain\Repository\UserSearchRepository;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Read-side handler for {@see SearchUsersQuery}, over the people of the organization in context — the query counterpart
@@ -18,7 +19,7 @@ final readonly class UserSearcher
 {
     public function __construct(
         private UserSearchRepository $userSearchRepository,
-        private OrganizationPeople $people,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -27,6 +28,6 @@ final readonly class UserSearcher
      */
     public function search(SearchUsersQuery $query): Page
     {
-        return $this->userSearchRepository->search($query->criteria, $this->people->ids());
+        return $this->userSearchRepository->search($this->tenant->organizationId(), $query->criteria);
     }
 }
