@@ -55,6 +55,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'DisableTotpFactor.php' => 'locking-read',
         'EnrolTotpFactor.php' => 'locking-read',
         'GenerateRecoveryCodes.php' => 'locking-read',
+        'GiveAccountToOrganization.php' => 'locking-read',
         'InviteUser.php' => 'creates-subject',
         'RecordInvitationAudit.php' => 'locking-read',
         'RecordLockoutAuditBestEffort.php' => 'row-lock',
@@ -69,7 +70,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 15;
+    private const int SITES = 16;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void

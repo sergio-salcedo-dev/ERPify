@@ -152,7 +152,7 @@ behind (6 rows became 9 with the tests green) before it connected as the owner.
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 0 | 8274 tests, 92094 assertions, 19 skipped |
+| `make php.unit` | 2, then 0 | 8356 tests, 93142 assertions, 19 skipped, one red: the gate that lists who writes about a person in the trail did not know the new writer. Listed, and that gate run again alone |
 | `make php.behat` | 0 | 772 scenarios |
 | `make php.stan` | 0 | |
 | `make -k php.quality`, `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
@@ -161,9 +161,7 @@ behind (6 rows became 9 with the tests green) before it connected as the owner.
 | `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4134 tests, 1 skipped |
 | `make secrets.scan` | 0 | |
 
-After that run of `php.unit`, two of its test files changed shape for PHPStan and were run again alone (8 tests).
-
-Not run: the browser suite (the one screen that changes, the organization page, loses a message), the opt-in scanner and renderer
+The table is of the tree that already holds mt-5. Not run here: the browser suite, which CI runs; the opt-in scanner and renderer
 integration tests, and a deployment on a real server.
 
 ## Where the review layers ran
