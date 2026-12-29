@@ -12,8 +12,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * An event inserted by a transaction that holds no floor can be committed below one a projection already passed, and
- * nothing says so: the event is in the log and the read model never has it. So one method inserts into the log, and a
- * floor is taken before each call of it.
+ * nothing says so: the event is in the log and the read model never has it. So one method inserts into the log, and its
+ * statement takes the floor.
  *
  * It reads the source: SQL put together at runtime and a writer outside `api/src`, a migration or the fixtures of a
  * test among them, are not seen.
@@ -27,10 +27,8 @@ final class EventLogWriterGateTest extends TestCase
 
     private const string WRITES = '/INSERT\s+INTO\s+(?:public\.)?"?event_store\b|->insert\(\s*[\'"]event_store\b/i';
 
-    private const string CALLS_THE_INSERT = '/\$this->insert\(/';
-
-    private const string HOLDS_A_FLOOR_FIRST = '/\$this->bound->holdFloor\(\);'
-        . '(?:(?!\$this->insert\().)*\$this->insert\(/s';
+    private const string WRITES_WITH_A_FLOOR = '/INSERT INTO event_store (?:(?!ON CONFLICT).)*'
+        . 'CROSS JOIN \' \. DbalEventLogBound::HOLD \. \'.*ON CONFLICT/s';
 
     #[Test]
     public function oneMethodInsertsIntoTheLog(): void
@@ -39,13 +37,9 @@ final class EventLogWriterGateTest extends TestCase
     }
 
     #[Test]
-    public function aFloorIsHeldBeforeEachInsert(): void
+    public function theInsertTakesTheFloorOfItsEvent(): void
     {
-        $code = \iterator_to_array(SourceMethods::code())[self::STORE] ?? '';
-        $calls = \preg_match_all(self::CALLS_THE_INSERT, $code);
-
-        $this->assertGreaterThan(0, $calls);
-        $this->assertSame($calls, \preg_match_all(self::HOLDS_A_FLOOR_FIRST, $code));
+        $this->assertSame([self::STORE => ['insert']], SourceMethods::matching(self::WRITES_WITH_A_FLOOR));
     }
 
     #[DataProvider('provideAWriterIsRecognisedCases')]

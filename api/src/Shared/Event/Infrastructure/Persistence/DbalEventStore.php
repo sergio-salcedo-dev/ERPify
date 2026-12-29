@@ -61,21 +61,8 @@ final readonly class DbalEventStore implements EventStore
     #[Override]
     public function append(DomainEvent $event): void
     {
-        // Inside the caller's transaction the locks need no savepoint of their own, two more round trips.
-        if ($this->connection->isTransactionActive()) {
-            $this->appendInTransaction($event);
-
-            return;
-        }
-
-        $this->connection->transactional(fn () => $this->appendInTransaction($event));
-    }
-
-    private function appendInTransaction(DomainEvent $event): void
-    {
         if (!$event instanceof OrganizationDomainEvent) {
             $row = $this->rowOf($event);
-            $this->bound->holdFloor();
             // The policy shows a stream of nobody to whoever has proven its id, and the version is read off it.
             $this->rowSecurity->provenBy(
                 $event->aggregateId(),
@@ -85,8 +72,19 @@ final readonly class DbalEventStore implements EventStore
             return;
         }
 
+        // Inside the caller's transaction the lock needs no savepoint of its own, which would be two more round trips.
+        if ($this->connection->isTransactionActive()) {
+            $this->appendInTurn($event);
+
+            return;
+        }
+
+        $this->connection->transactional(fn () => $this->appendInTurn($event));
+    }
+
+    private function appendInTurn(OrganizationDomainEvent $event): void
+    {
         $this->takeTurnOnTheStream($event->aggregateId());
-        $this->bound->holdFloor();
         $this->insert(
             'tenant_id = CAST(:tenant_id AS UUID)',
             [...$this->rowOf($event), 'tenant_id' => $event->organizationId()],
@@ -112,10 +110,12 @@ final readonly class DbalEventStore implements EventStore
             . '(event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, '
             . 'payload, metadata, tenant_id, occurred_on, recorded_on) '
             . 'SELECT CAST(:event_id AS UUID), CAST(:aggregate_id AS UUID), :aggregate_type, '
-            . 'COALESCE(MAX(aggregate_version), 0) + 1, :event_name, CAST(:event_version AS SMALLINT), '
+            . 'stream.version, :event_name, CAST(:event_version AS SMALLINT), '
             . 'CAST(:payload AS JSONB), CAST(:metadata AS JSONB), CAST(:tenant_id AS UUID), '
             . 'CAST(:occurred_on AS TIMESTAMPTZ), clock_timestamp() '
-            . 'FROM event_store WHERE aggregate_id = CAST(:aggregate_id AS UUID) AND ' . $owner
+            . 'FROM (SELECT COALESCE(MAX(aggregate_version), 0) + 1 AS version FROM event_store '
+            . 'WHERE aggregate_id = CAST(:aggregate_id AS UUID) AND ' . $owner . ') stream '
+            . 'CROSS JOIN ' . DbalEventLogBound::HOLD . ' floor'
             . ' ON CONFLICT (event_id) DO NOTHING',
             $row,
         );

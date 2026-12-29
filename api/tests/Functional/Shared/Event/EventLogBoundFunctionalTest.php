@@ -81,6 +81,25 @@ final class EventLogBoundFunctionalTest extends KernelTestCase
         $this->assertSame(self::GIVEN + 1, $this->bound());
     }
 
+    /** One less than the event it covers: it was taken before the event was numbered. */
+    #[Test]
+    public function theFloorOfAnEventIsTheNumberBeforeItsOwn(): void
+    {
+        $this->writer->beginTransaction();
+
+        foreach ([1, 2, 3] as $nth) {
+            $this->appendOn($this->writer);
+
+            $this->assertSame(
+                [self::GIVEN + $nth - 1, self::GIVEN + $nth],
+                $this->writer->fetchNumeric(
+                    "SELECT MAX(l.objid::bigint), (SELECT last_value FROM event_store_sequence_seq) FROM pg_locks l
+                    WHERE l.locktype = 'advisory' AND l.objsubid = 2 AND l.pid = pg_backend_pid()",
+                ),
+            );
+        }
+    }
+
     #[Test]
     public function itStaysBelowWhatAnOpenTransactionAppendedHoweverManyFollow(): void
     {

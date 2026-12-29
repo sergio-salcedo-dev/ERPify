@@ -141,7 +141,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             'findByUserId',
             'organizationsOf',
         ],
-        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['appendInTransaction'],
+        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['append'],
         'Shared/Images/Infrastructure/Persistence/Doctrine/DoctrineImageRepository.php' => ['findOfNobody'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['provenBy'],
     ];

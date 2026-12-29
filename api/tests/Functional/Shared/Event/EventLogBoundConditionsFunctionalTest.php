@@ -52,12 +52,33 @@ final class EventLogBoundConditionsFunctionalTest extends KernelTestCase
         (new DbalEventLogBound($this->connection))->read();
     }
 
+    /** Read the other way round, a floor taken and an event numbered between the two would be missed. */
     #[Test]
-    public function aFloorIsRefusedOutsideATransaction(): void
+    public function theFloorsAreLookedForAfterTheLastNumberIsRead(): void
     {
-        $this->expectException(LogicException::class);
+        $statements = [];
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchAssociative')->willReturnCallback(
+            static function (string $sql) use (&$statements): array {
+                $statements[] = $sql;
 
-        (new DbalEventLogBound($this->connection))->holdFloor();
+                return ['last' => 0, 'lowest' => null, 'isolation' => 'read committed'];
+            },
+        );
+        (new DbalEventLogBound($connection))->read();
+        $this->assertCount(1, $statements);
+
+        $plan = \implode("\n", \array_map(
+            static fn (mixed $line): string => \is_scalar($line) ? (string) $line : '',
+            $this->connection->fetchFirstColumn('EXPLAIN ' . $statements[0], ['class' => 1163284301]),
+        ));
+
+        $this->assertMatchesRegularExpression(
+            '/Nested Loop.*Seq Scan on event_store_sequence_seq.*Aggregate.*Function Scan on pg_lock_status[^\n]*\n'
+            . '\s+Filter: [^\n]*last_value/s',
+            $plan,
+            'the scan of the locks is the inner side, and its filter needs the number the outer one reads',
+        );
     }
 
     /** A session that kept a reserve of numbers would insert below the floor it holds. */

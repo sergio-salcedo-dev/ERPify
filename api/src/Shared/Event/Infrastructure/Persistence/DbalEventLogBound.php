@@ -16,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  *
  * An event takes its `sequence` when it is inserted and is seen when its transaction commits, so a later one may be
  * seen first, and a projection that went past the gap would never come back for it. A writer therefore holds, from
- * before its insert to the end of its transaction, a shared advisory lock whose key is the last `sequence` given out
+ * before its event is numbered to the end of its transaction, a shared advisory lock whose key is the last `sequence` given out
  * by then: whatever it inserts comes after that floor. {@see read()} takes the last `sequence` given out and THEN looks
  * for floors. A writer whose floor it does not find has either ended, and its events are visible to the next statement,
  * or not inserted yet, and its events come after the number just read. The floors are shared, so no writer waits.
@@ -24,7 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * It asks three things of the callers and of the table:
  * - the page is read by a statement after {@see read()}, under READ COMMITTED: an older snapshot could miss an event
  *   whose floor was gone when the floors were looked for. {@see read()} refuses any other isolation;
- * - the insert is in the transaction that holds the floor;
+ * - the insert takes the floor itself ({@see HOLD}), so no event is numbered before its floor is held;
  * - the sequence gives out its numbers one by one (`CACHE 1`): a session with a reserve would insert below its floor.
  */
 #[AsAlias(EventLogHoldReader::class)]
@@ -42,6 +42,16 @@ final readonly class DbalEventLogBound implements EventLogHoldReader
     /** What a sequence that has given out nothing calls its last value is the first it will give. */
     private const string LAST = '(last_value - CASE WHEN is_called THEN 0 ELSE 1 END)';
 
+    /**
+     * Takes the floor of an event inside the statement that inserts it, as one more source of its row: PostgreSQL has
+     * the row of every source before it gives out the `sequence` of the new one.
+     */
+    public const string HOLD = '(SELECT pg_advisory_xact_lock_shared(CAST(' . self::LOCK_CLASS . ' + ('
+        . self::LAST . ' >> 31) AS INTEGER), CAST(' . self::LAST . ' & 2147483647 AS INTEGER)) '
+        . 'FROM event_store_sequence_seq OFFSET 0)';
+
+    private const string FLOOR = '(((l.classid::bigint - CAST(:class AS BIGINT)) << 31) + l.objid::bigint)';
+
     private const string FLOORS = "FROM pg_locks l WHERE l.locktype = 'advisory' AND l.mode = 'ShareLock' "
         . 'AND l.granted AND l.objsubid = 2 AND l.classid >= CAST(:class AS BIGINT) '
         . 'AND l.classid < CAST(:class AS BIGINT) + ' . self::LOCK_CLASSES
@@ -51,45 +61,34 @@ final readonly class DbalEventLogBound implements EventLogHoldReader
     {
     }
 
-    public function holdFloor(): void
-    {
-        if (!$this->connection->isTransactionActive()) {
-            throw new LogicException('An event is appended in a transaction: its floor would end before its insert.');
-        }
-
-        $this->connection->executeStatement(
-            'SELECT pg_advisory_xact_lock_shared(CAST(:class + (' . self::LAST . ' >> 31) AS INTEGER), '
-            . 'CAST(' . self::LAST . ' & 2147483647 AS INTEGER)) FROM event_store_sequence_seq',
-            ['class' => self::LOCK_CLASS],
-        );
-    }
-
     /**
      * The events of the transaction in course are visible to it, so its own floors hold nothing back.
+     *
+     * The floors are compared with the last `sequence` given out, which changes no answer and fixes the order: they
+     * cannot be looked for until it has been read.
      */
     public function read(): int
     {
-        $given = $this->connection->fetchAssociative(
-            'SELECT ' . self::LAST . " AS last, current_setting('transaction_isolation') AS isolation "
-            . 'FROM event_store_sequence_seq',
+        $row = $this->connection->fetchAssociative(
+            "SELECT given.last, floors.lowest, current_setting('transaction_isolation') AS isolation FROM "
+            . '(SELECT ' . self::LAST . ' AS last FROM event_store_sequence_seq OFFSET 0) given CROSS JOIN LATERAL '
+            . '(SELECT MIN(held.floor) AS lowest FROM (SELECT ' . self::FLOOR . ' AS floor ' . self::FLOORS
+            . ' AND l.pid <> pg_backend_pid() AND ' . self::FLOOR . ' <= given.last) held) floors',
+            ['class' => self::LOCK_CLASS],
         );
-        $last = \is_array($given) ? $given['last'] ?? null : null;
+        $last = \is_array($row) ? $row['last'] ?? null : null;
 
-        if (!\is_array($given) || !\is_numeric($last)) {
+        if (!\is_array($row) || !\is_numeric($last)) {
             throw new LogicException('The sequence of the event log cannot be read.');
         }
 
-        if ('read committed' !== ($given['isolation'] ?? null)) {
+        if ('read committed' !== ($row['isolation'] ?? null)) {
             throw new LogicException('The event log is projected under READ COMMITTED alone.');
         }
 
-        $floor = $this->connection->fetchOne(
-            'SELECT MIN(((l.classid::bigint - CAST(:class AS BIGINT)) << 31) + l.objid::bigint) ' . self::FLOORS
-            . ' AND l.pid <> pg_backend_pid()',
-            ['class' => self::LOCK_CLASS],
-        );
+        $lowest = $row['lowest'] ?? null;
 
-        return \is_numeric($floor) ? \min((int) $last, (int) $floor) : (int) $last;
+        return \is_numeric($lowest) ? (int) $lowest : (int) $last;
     }
 
     /**

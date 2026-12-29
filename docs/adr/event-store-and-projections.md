@@ -279,22 +279,27 @@ suscritos durante su única sentencia, y la política de lectura los muestra sea
 *Enmienda (2026-12-29, el commit tardío; decision by director under the owner's delegation).* `sequence` se toma al insertar y se
 ve al hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
 checkpoint pasaba a 11 y la 10 no se proyectaba nunca. Medido con las clases de la aplicación, diez escritores y un lector durante
-12 s: **3.923 eventos perdidos de 8.122 sin el remedio, 0 de 7.103 con él.**
+12 s: **9.572 eventos perdidos de 17.662 sin el remedio, 0 de 12.723 con él.**
 
-**`append()` toma antes de insertar un advisory lock compartido cuya clave es el último `sequence` entregado (su suelo), y lo
-conserva hasta el final de la transacción. `stream()` lee el último `sequence`, después el suelo más bajo de las demás sesiones en
-`pg_locks`, y en otra sentencia la página hasta el menor de los dos** (`DbalEventLogBound`). Un escritor cuyo suelo no aparece, o
+**El `INSERT` de `append()` toma, antes de numerar el evento, un advisory lock compartido cuya clave es el último `sequence`
+entregado (su suelo), y la transacción lo conserva hasta el final. `stream()` lee el último `sequence`, después el suelo más bajo de
+las demás sesiones en `pg_locks`, y en otra sentencia la página hasta el menor de los dos** (`DbalEventLogBound`). Un escritor cuyo suelo no aparece, o
 ha terminado y sus eventos ya se ven, o no ha insertado y tomará un número mayor. Nadie espera a nadie. Se apoya en:
 
 - **La transacción se ve antes de soltar sus locks.** En `CommitTransaction()` (`xact.c`), PostgreSQL la retira de las que están
   en curso (`ProcArrayEndTransaction`) antes de `ResourceOwnerRelease(…, RESOURCE_RELEASE_LOCKS, …)`.
 - **READ COMMITTED**: la página necesita una instantánea posterior a la lectura de los suelos. `read()` rechaza otro aislamiento.
-- **Suelo e inserción en la misma transacción**: `append()` abre una si no la hay, y `EventLogWriterGateTest` fija que nada más
-  inserta en el log desde `api/src`.
+- **El suelo antes que el número, en una sentencia.** El lock es una fuente más de la fila (`CROSS JOIN` de una subconsulta con
+  `OFFSET 0`), y PostgreSQL calcula el `IDENTITY` de una fila cuando ya tiene la de sus fuentes. Un test exige que el suelo sea el
+  número anterior al del evento, y `EventLogWriterGateTest`, que nada más inserte en el log desde `api/src`.
+- **El último `sequence` antes que los suelos, en una sentencia.** La búsqueda de suelos va en un `LATERAL` que se compara con ese
+  número, así que no puede empezar sin él. Un test lo lee en el plan.
 - **`CACHE 1` en la secuencia**, fijado por `EventLogBoundConditionsFunctionalTest`. `EventLogBoundFunctionalTest` tiene los demás casos: secuencia reiniciada, savepoint
   deshecho, otros advisory locks y otras bases de datos del servidor.
 
-Coste: mediana de `append()` de 0,88 a 1,03 ms, una sentencia más. Un rebuild tiene el mismo límite: lo que siga abierto queda pendiente.
+Coste: ninguna sentencia más al anexar (mediana de 0,93-0,99 a 1,08-1,11 ms) y una por página leída. La página no puede ir en esa
+misma sentencia: usaría una instantánea anterior a los suelos. Cada evento toma su suelo aunque su transacción ya tenga uno más
+bajo: recordarlo no ahorraría ninguna sentencia y fallaría al deshacer el savepoint del primero. Un rebuild tiene el mismo límite: lo que siga abierto queda pendiente.
 
 **Lo retenido lo proyecta un catch-up cada minuto** (`CatchUpProjectionsMessage`, calendario `maintenance`): su entrega ya pasó y sin él
 esperaría al siguiente evento de cualquiera. **Una transacción que ha anexado y no termina detiene todas las proyecciones**, no las
