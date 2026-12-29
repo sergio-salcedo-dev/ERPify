@@ -60,9 +60,9 @@ final readonly class DeleteImage
     }
 
     /**
-     * The id reached the queue from a row the publisher had read, so a mismatch is a defect somewhere else; asking costs
-     * one read, and the bytes it would destroy are not kept anywhere. A request that names no organization is the end of
-     * an image after a schedule or an operator's command, and has nothing to compare.
+     * The id reached the queue from a row the publisher had read, so a mismatch is a defect somewhere else;
+     * asking costs one read, and the bytes it would destroy are not kept anywhere. A request that names no organization
+     * is the end of an image after a schedule or an operator's command, and has nothing to compare.
      */
     private function ensureTheRequestMayEnd(ImageId $id): void
     {

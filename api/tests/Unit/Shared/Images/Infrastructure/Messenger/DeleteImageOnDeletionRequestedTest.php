@@ -35,7 +35,15 @@ final class DeleteImageOnDeletionRequestedTest extends TestCase
     {
         $storage = new InMemoryImageStorage();
         $repository = new InMemoryImageRepository();
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 8, 8, 64);
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 64),
+            'image/png',
+            8,
+            8,
+            64,
+        );
         $storage->store($image->id(), 'canonical bytes');
         $repository->save($image);
 
@@ -44,7 +52,11 @@ final class DeleteImageOnDeletionRequestedTest extends TestCase
         $this->handlerFor($storage, $repository)(new ImageDeletionRequested($image->id()->toString()));
 
         $this->assertSame([], $storage->objects, 'the bytes are gone');
-        $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $image->id()), 'and so is the row');
+        $this->assertNotInstanceOf(
+            Image::class,
+            $repository->find(FixedTenantContext::ORGANIZATION_ID, $image->id()),
+            'and so is the row',
+        );
     }
 
     public function testAnEnvelopeCarryingAMalformedIdentityIsRefusedBeforeAnyPortIsTouched(): void

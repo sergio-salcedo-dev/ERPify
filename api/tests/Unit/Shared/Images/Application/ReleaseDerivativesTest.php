@@ -109,7 +109,16 @@ final class ReleaseDerivativesTest extends TestCase
 
     private function derivativeOf(?DerivativeOrigin $origin): string
     {
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 4, 4, 10, $origin);
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 64),
+            'image/png',
+            4,
+            4,
+            10,
+            $origin,
+        );
         $this->rows->save($image);
 
         return $image->id()->toString();

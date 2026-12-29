@@ -117,7 +117,11 @@ trait BankLogoRig
 
     private function holder(): BankLogoHolder
     {
-        return new BankLogoHolder($this->service(BankRepository::class), $this->service(BankFinder::class), $this->service(TenantContext::class));
+        return new BankLogoHolder(
+            $this->service(BankRepository::class),
+            $this->service(BankFinder::class),
+            $this->service(TenantContext::class),
+        );
     }
 
     private function deleter(?BankRepository $repository = null): BankDeleter

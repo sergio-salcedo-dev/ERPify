@@ -63,7 +63,15 @@ final class DeleteImageTest extends TestCase
     public function testWithOnlyTheRowLeftTheRedeliveryClosesThePair(): void
     {
         [$storage, $repository, $deleteImage] = $this->deleteImage();
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('c', 64), 'image/png', 2, 2, 8);
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('c', 64),
+            'image/png',
+            2,
+            2,
+            8,
+        );
         $repository->save($image);
 
         $deleteImage->delete($image->id());
@@ -118,7 +126,15 @@ final class DeleteImageTest extends TestCase
     public function testAStorageFailureLeavesTheRowIntactSoTheRequestStaysRetryable(): void
     {
         $repository = new InMemoryImageRepository();
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 4, 4, 16);
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 64),
+            'image/png',
+            4,
+            4,
+            16,
+        );
         $repository->save($image);
 
         $deleteImage = new DeleteImage(
@@ -143,7 +159,15 @@ final class DeleteImageTest extends TestCase
 
     private function storedImage(InMemoryImageStorage $storage, InMemoryImageRepository $repository): Image
     {
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('b', 64), 'image/webp', 8, 8, 64);
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('b', 64),
+            'image/webp',
+            8,
+            8,
+            64,
+        );
         $storage->store($image->id(), 'canonical bytes');
         $repository->save($image);
 

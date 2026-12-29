@@ -167,7 +167,9 @@ final class RepositoryUniqueViolationTest extends TestCase
         }
 
         if ('image' === $resource) {
-            (new DoctrineImageRepository($entityManager, new RowSecurityOrganization(new ScopedTenantContext())))->save($this->image());
+            (new DoctrineImageRepository($entityManager, new RowSecurityOrganization(new ScopedTenantContext())))->save(
+                $this->image(),
+            );
 
             return;
         }
@@ -187,7 +189,15 @@ final class RepositoryUniqueViolationTest extends TestCase
 
     private function image(): Image
     {
-        return new Image(ImageId::fromString(self::IMAGE_ID), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'image'), 'image/png', 1, 1, 1);
+        return new Image(
+            ImageId::fromString(self::IMAGE_ID),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'image'),
+            'image/png',
+            1,
+            1,
+            1,
+        );
     }
 
     /**

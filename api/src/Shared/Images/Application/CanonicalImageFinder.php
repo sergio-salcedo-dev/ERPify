@@ -26,10 +26,11 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
  *
  * **The order of the four steps is the contract, not an implementation detail.**
  *
- * 1. The row first, of the organization in context. `null` is a CONFIRMED absence — a database failure raises — so the 404 it produces
- *    is a statement rather than a guess. It also means an identifier this deployment never stored never
- *    reaches storage at all, which is the measured correction behind the read path's log-volume decision:
- *    the failure signals below need an orphaned row or a broken deployment, not an invented identifier.
+ * 1. The row first, of the organization in context. `null` is a CONFIRMED absence — a database failure
+ *    raises — so the 404 it produces is a statement rather than a guess. It also means an identifier this
+ *    deployment never stored never reaches storage at all, which is the measured correction behind the
+ *    read path's log-volume decision: the failure signals below need an orphaned row or a broken
+ *    deployment, not an invented identifier.
  * 2. The serving budget, checked against the size the ROW declares, BEFORE any byte is read. The port
  *    returns the whole object as one string, so an object larger than the process can hold exhausts memory —
  *    and memory exhaustion is a fatal error, not a `Throwable`, so the RFC 9457 pipeline never runs and the

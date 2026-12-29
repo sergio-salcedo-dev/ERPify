@@ -19,8 +19,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * `GET /api/v1/backoffice/users/{id}/avatar` — the bytes of the avatar the target user holds NOW, and the only way to
  * read one: an avatar belongs to a person and to no organization, so the shared `GET /images/{imageId}` answers its id
- * as one that never existed, and the user Resource DTOs expose `hasAvatar` and never the id. The image is resolved only through the target's
- * current `avatarImageId`; nothing here takes an image id from the request.
+ * as one that never existed, and the user Resource DTOs expose `hasAvatar` and never the id.
+ * The image is resolved only through the target's current `avatarImageId`; nothing here takes an image id from the
+ * request.
  *
  * **Who may read:** the user themself or a caller holding `users.read`, decided by {@see UserAvatarVoter} before the
  * action runs, so a refused caller learns nothing about whether the user exists. **Cache:** `no-store`, because the

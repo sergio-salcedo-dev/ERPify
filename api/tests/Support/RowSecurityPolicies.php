@@ -42,7 +42,10 @@ final readonly class RowSecurityPolicies
 
     public function holdRowsToOrganization(): bool
     {
-        $others = \array_filter($this->policies, static fn (array $policy): bool => !self::isOfOrganization($policy, $policy['using']));
+        $others = \array_filter(
+            $this->policies,
+            static fn (array $policy): bool => !self::isOfOrganization($policy, $policy['using']),
+        );
 
         return $this->forced
             && 1 === \count($this->policies) - \count($others)

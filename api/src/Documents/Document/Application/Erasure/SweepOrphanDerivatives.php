@@ -72,7 +72,9 @@ final readonly class SweepOrphanDerivatives
 
         do {
             $page = $this->derivativeOrigins->ofType(DocumentDerivativeOrigin::TYPE, $limit, $after);
-            $states = $this->backlog->statesOf(\array_map(static fn (OwnedOrigin $origin): string => $origin->id, $page));
+            $states = $this->backlog->statesOf(
+                \array_map(static fn (OwnedOrigin $origin): string => $origin->id, $page),
+            );
 
             foreach ($page as $origin) {
                 $documentId = $origin->id;

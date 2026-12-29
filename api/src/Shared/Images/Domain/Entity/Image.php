@@ -18,8 +18,8 @@ use InvalidArgumentException;
  * bytes — and, for a dependent image, the {@see DerivativeOrigin} it derives from and dies with (ADR
  * D5, D8); an image without one is fungible. It says which organization may see it, or that none may, and never who
  * holds it. Carries no bytes, no filename, no URL and no conservation-contract classification (D3: there is no
- * method, command or endpoint anywhere that could reclassify one from fungible to evidence — the only supported path for
- * treating the same content as evidence is re-uploading it as a new resource of a future `Documents` context).
+ * method, command or endpoint anywhere that could reclassify one from fungible to evidence — the only supported path
+ * for treating the same content as evidence is re-uploading it as a new resource of a future `Documents` context).
  *
  * `final readonly` with only a constructor and accessors is what makes that true by construction:
  * there is no mutation surface to reclassify, not even internally. That modifier is load-bearing

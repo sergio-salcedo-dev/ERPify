@@ -170,7 +170,7 @@ final class ImagePlansUnderThePolicyFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return array{ImageId, DerivativeOrigin} an image of the organization in context, and the document it derives from
+     * @return array{ImageId, DerivativeOrigin} an image of the organization in context, and its document
      */
     private function seed(): array
     {
@@ -197,7 +197,8 @@ final class ImagePlansUnderThePolicyFunctionalTest extends KernelTestCase
     {
         $this->connection->executeStatement(
             'INSERT INTO image (id, organization_id, digest, media_type, width, height, byte_size, origin_type, '
-            . "origin_id, origin_part, created_at) SELECT gen_random_uuid(), CAST(:organization AS UUID), repeat('0', 64), "
+            . 'origin_id, origin_part, created_at) '
+            . "SELECT gen_random_uuid(), CAST(:organization AS UUID), repeat('0', 64), "
             . "'image/webp', 1, 1, 1, CAST(:type AS VARCHAR), "
             . 'CASE WHEN CAST(:type AS VARCHAR) IS NULL THEN NULL ELSE d.id END, '
             . 'CASE WHEN CAST(:type AS VARCHAR) IS NULL THEN NULL ELSE p.part END, NOW() '

@@ -206,12 +206,19 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         [$nobodys, $theirs] = [$owner->fetchOne($of, [null]), $owner->fetchOne($of, [$this->theirs->id])];
         $this->assertIsString($nobodys, 'the seed plants a row of nobody');
         $this->assertIsString($theirs);
-        $copy = $owner->fetchOne(\sprintf('SELECT to_jsonb(held) FROM %s held WHERE %s = ?', $table, $column), [$nobodys]);
+        $copy = $owner->fetchOne(
+            \sprintf('SELECT to_jsonb(held) FROM %s held WHERE %s = ?', $table, $column),
+            [$nobodys],
+        );
         $named = \sprintf('FROM %s WHERE %s = ?', $table, $column);
         $rowSecurity = $this->service(RowSecurityOrganization::class);
         $this->service(ScopedTenantContext::class)->enter($this->mine->id);
 
-        $look = fn (string $key): array => $this->ids($this->connection, \sprintf('SELECT %s ', $column) . $named, $key);
+        $look = fn (string $key): array => $this->ids(
+            $this->connection,
+            \sprintf('SELECT %s ', $column) . $named,
+            $key,
+        );
 
         $this->assertSame([], $look($nobodys), 'to the organization in context');
         $this->assertSame([$nobodys], $rowSecurity->provenBy($nobodys, static fn (): array => $look($nobodys)));
@@ -222,7 +229,9 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
             $nobodys,
         )));
 
-        foreach (['DELETE ' . $named, \sprintf('UPDATE %1$s SET %2$s = %2$s WHERE %2$s = ?', $table, $column)] as $write) {
+        $touch = \sprintf('UPDATE %1$s SET %2$s = %2$s WHERE %2$s = ?', $table, $column);
+
+        foreach (['DELETE ' . $named, $touch] as $write) {
             $this->assertSame(0, $rowSecurity->provenBy(
                 $nobodys,
                 fn (): int|string => $this->connection->executeStatement($write, [$nobodys]),

@@ -93,7 +93,10 @@ final class MaterialiseDerivativeTest extends TestCase
         $first = $this->materialise()->materialise($this->origin(), $guard, 'raw', null, 2);
 
         $this->assertSame(2, $this->rows->find(FixedTenantContext::ORGANIZATION_ID, $first)?->originPart());
-        $this->assertSame($first->toString(), $this->rows->findByOriginPart(FixedTenantContext::ORGANIZATION_ID, $this->origin(), 2)?->id()->toString());
+        $this->assertSame(
+            $first->toString(),
+            $this->rows->findByOriginPart(FixedTenantContext::ORGANIZATION_ID, $this->origin(), 2)?->id()->toString(),
+        );
         $this->assertNull($this->rows->findByOriginPart(FixedTenantContext::ORGANIZATION_ID, $this->origin(), 1));
     }
 

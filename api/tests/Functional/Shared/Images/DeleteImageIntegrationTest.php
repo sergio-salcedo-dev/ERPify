@@ -253,8 +253,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             EntityManagerInterface $entityManager,
         ) use (
             $owner,
-            $requester
-): void {
+            $requester,
+        ): void {
             $identifier = $this->seed($storage, $entityManager, $owner);
             $this->service(ScopedTenantContext::class)->enter($requester);
 

@@ -76,7 +76,7 @@ final class TenancyTableRules
         [$allowed, $violations] = self::globalUniques($declaration, $facts);
         $violations = [...$violations, ...self::disagreeOnProvenKeys($readBy, $nobodysKey, $facts)];
         $missing = self::missingFrom($facts, $allowed, null !== $nobodysKey);
-        $holdsRows = $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
+        $holdsRows = self::holdItsRows($facts);
 
         if ($policyIsOwed && $holdsRows) {
             $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
@@ -93,6 +93,12 @@ final class TenancyTableRules
         }
 
         return [...$violations, ...$missing];
+    }
+
+    /** Whether the table's policies hold its rows to an organization, those that have one when some belong to nobody. */
+    private static function holdItsRows(TenancyTableFacts $facts): bool
+    {
+        return $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
     }
 
     /**
@@ -219,7 +225,9 @@ final class TenancyTableRules
         $missing = [];
 
         if (['type' => 'uuid', 'nullable' => $hasRowsOfNobody] !== ($facts->columns[self::COLUMN] ?? null)) {
-            $missing[] = $hasRowsOfNobody ? 'no `organization_id uuid` that may be null.' : 'no `organization_id uuid NOT NULL`.';
+            $missing[] = $hasRowsOfNobody
+                ? 'no `organization_id uuid` that may be null.'
+                : 'no `organization_id uuid NOT NULL`.';
         }
 
         if (!$facts->referencesOrganization) {

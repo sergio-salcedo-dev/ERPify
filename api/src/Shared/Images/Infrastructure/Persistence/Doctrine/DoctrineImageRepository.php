@@ -155,7 +155,9 @@ final readonly class DoctrineImageRepository implements ImageRepository
             || [] !== $unitOfWork->getScheduledEntityUpdates()
             || [] !== $unitOfWork->getScheduledEntityDeletions()
         ) {
-            throw new LogicException('An image of nobody is written alone, before anything of an organization changes.');
+            throw new LogicException(
+                'An image of nobody is written alone, before anything of an organization changes.',
+            );
         }
     }
 }

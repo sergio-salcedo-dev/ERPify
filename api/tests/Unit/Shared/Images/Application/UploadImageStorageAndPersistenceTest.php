@@ -56,7 +56,8 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         try {
-            $this->uploadImage($storage, processor: new StubImageProcessor($degenerate))->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
+            $service = $this->uploadImage($storage, processor: new StubImageProcessor($degenerate));
+            $service->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
         } finally {
             $this->assertSame([], $storage->objects, 'nothing may be written before the aggregate is valid');
         }
@@ -127,7 +128,8 @@ final class UploadImageStorageAndPersistenceTest extends TestCase
             }
         };
 
-        $image = (new UploadImage(new StubImageProcessor($canonical), $storage, $repository, $probe))->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
+        $service = new UploadImage(new StubImageProcessor($canonical), $storage, $repository, $probe);
+        $image = $service->upload(FixedTenantContext::ORGANIZATION_ID, 'raw');
 
         $this->assertTrue($probe->storedBeforeTheTransaction);
         $this->assertSame(1, $transactions->committed, 'the row committed');

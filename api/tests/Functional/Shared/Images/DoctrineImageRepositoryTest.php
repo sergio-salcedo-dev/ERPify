@@ -34,7 +34,15 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('c', 64), 'image/png', 32, 32, 512));
+            $repository->save(new Image(
+                $imageId,
+                FixedTenantContext::ORGANIZATION_ID,
+                \str_repeat('c', 64),
+                'image/png',
+                32,
+                32,
+                512,
+            ));
 
             $entityManager->clear();
 
@@ -53,7 +61,10 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     public function testFindingAnAbsentIdentityAnswersNullRatherThanFailing(): void
     {
         $this->withRepository(function (ImageRepository $repository): void {
-            $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, ImageId::generate()));
+            $this->assertNotInstanceOf(
+                Image::class,
+                $repository->find(FixedTenantContext::ORGANIZATION_ID, ImageId::generate()),
+            );
         });
     }
 
@@ -117,7 +128,9 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
             $this->expectExceptionMessageIsOrContains('row-level security');
 
             $this->rowSecurity()->actingForNobody(
-                static fn () => $repository->save(self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID)),
+                static fn () => $repository->save(
+                    self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID),
+                ),
             );
         });
     }
@@ -132,12 +145,28 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('e', 64), 'image/png', 8, 8, 64));
+            $repository->save(new Image(
+                $imageId,
+                FixedTenantContext::ORGANIZATION_ID,
+                \str_repeat('e', 64),
+                'image/png',
+                8,
+                8,
+                64,
+            ));
 
             $entityManager->clear();
 
             $this->expectException(ConcurrentUniqueWrite::class);
-            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('f', 64), 'image/jpeg', 9, 9, 81));
+            $repository->save(new Image(
+                $imageId,
+                FixedTenantContext::ORGANIZATION_ID,
+                \str_repeat('f', 64),
+                'image/jpeg',
+                9,
+                9,
+                81,
+            ));
         });
     }
 

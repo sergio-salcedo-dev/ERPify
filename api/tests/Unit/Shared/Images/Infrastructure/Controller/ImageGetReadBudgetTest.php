@@ -38,7 +38,15 @@ final class ImageGetReadBudgetTest extends TestCase
         $storage = new CountingImageStorage(new InMemoryImageStorage());
         $repository = new InMemoryImageRepository();
         $digest = \hash('sha256', self::BYTES);
-        $image = new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, $digest, 'image/webp', 10, 10, \strlen(self::BYTES));
+        $image = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            $digest,
+            'image/webp',
+            10,
+            10,
+            \strlen(self::BYTES),
+        );
         $repository->save($image);
         $storage->store($image->id(), self::BYTES);
         $controller = new ImageGetController(

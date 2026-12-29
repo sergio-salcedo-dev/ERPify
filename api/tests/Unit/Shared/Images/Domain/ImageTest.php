@@ -70,21 +70,45 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 0, 10, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            0,
+            10,
+            100,
+        );
     }
 
     public function testRejectsANonPositiveHeight(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 10, 0, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            10,
+            0,
+            100,
+        );
     }
 
     public function testRejectsANonPositiveByteSize(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), 'image/png', 10, 10, 0);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            10,
+            10,
+            0,
+        );
     }
 
     public function testRejectsAnEmptyMediaType(): void
@@ -103,7 +127,15 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 63) . "\n", 'image/png', 10, 10, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 63) . "\n",
+            'image/png',
+            10,
+            10,
+            100,
+        );
     }
 
     /**
@@ -164,7 +196,17 @@ final class ImageTest extends TestCase
 
     private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
     {
-        return new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
+        return new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 64),
+            'image/png',
+            1,
+            1,
+            1,
+            $origin,
+            $part,
+        );
     }
 
     /**
