@@ -3756,12 +3756,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. The same goes for the setting that opens the audit rows of a person while they are erased. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it;
-      the reconcilers and the list of the accounts of no organization read with it. The Documents sweeps, alarms and
-      person-reference sources read every organization's rows with it and only select, which a test holds by making the
-      connection read-only; the role itself may write. **The release of an image also deletes with it:** its row goes by
-      id, whoever's it is, because a delivery may name no organization and the bytes are already gone by id alone. The id
-      is the one its holder's row had when the release was queued; a message that names an organization is refused over
+      **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it.
+      The reconcilers, the list of the accounts of no organization and the Documents sweeps, alarms and person-reference
+      sources read every organization's rows with it and only select, which a test holds for the Documents ones by making
+      the connection read-only; the role itself may write. **The release of an image also deletes with it:** its row goes
+      by id, whoever's it is, because a delivery may name no organization and the bytes are already gone by id alone. The
+      id is the one its holder's row had when the release was queued; a message that names an organization is refused over
       another's image, and one that names none is trusted, so whoever can write to the queue can end any image. A gate
       refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
@@ -3778,7 +3778,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
       **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
-      **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
+      **What reopens it:** a new holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
       **Accepted by:** the director, under the owner's delegation, 2026-12-28; **pending the owner**, who has not accepted it.

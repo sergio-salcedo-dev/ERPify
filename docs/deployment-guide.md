@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing` and the reconcilers of the audit trail, from a worker or a command; the Documents sweeps list their queues with it and write as `erpify_app`; the release of an image deletes its row with it |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`), from a worker or a command | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references`, `identity:membership:missing` and the reconcilers of the audit trail use it, and the Documents sweeps list their queues with it and write as `erpify_app`; the release of an image deletes its row with it |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -404,7 +404,7 @@ worker.
 
   It refuses while there is a document or an upload and more than one organization, even if only one of them has any:
   the migration could not be run again.
-- **Further back**: this `down()` first, then that of the bank accounts, then that of the audit trail, then the steps above, newest migration first. It drops
+- **Further back**: this `down()` first, then that of the bank accounts, then that of the people, then that of the audit trail, then the steps above, newest migration first. It drops
   the function `required_organization()`, so once a later release holds another table with it, that release's `down()` goes
   before this one: PostgreSQL refuses to drop a function a policy still uses.
 
@@ -867,6 +867,8 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
+    Coming back from a later release, the order is newest first: documents (`Version20261229040000`), bank accounts
+    (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
   - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
     creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
     default would turn each invitation of that writer into a 500.

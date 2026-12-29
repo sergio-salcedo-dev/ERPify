@@ -271,12 +271,12 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
     {
-        // A class that holds `EachOrganization` acts for each one it goes through.
-        $found = $this->methodsNaming('\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b');
-
-        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
-            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
-            . 'rows whoever the unit of work acts for.');
+        $this->assertSame(
+            self::ACTS_FOR_A_NAMED_ORGANIZATION,
+            $this->methodsMatching('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/'),
+            'The policies of the database believe whatever organization RowSecurityOrganization names, so a method '
+            . 'that names one reads and writes its rows whoever the unit of work acts for.',
+        );
     }
 
     #[Test]
@@ -284,7 +284,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     {
         $found = [];
 
-        foreach ($this->methodsNaming('\bactingForNobody\b') as $file => $methods) {
+        foreach ($this->methodsMatching('/\bactingForNobody\b/') as $file => $methods) {
             foreach ($methods as $method) {
                 $found[] = $file . '::' . $method;
             }
@@ -297,7 +297,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsReadByAProvenKey(): void
     {
-        $found = $this->methodsNaming('\bprovenBy\b');
+        $found = $this->methodsMatching('/\bprovenBy\b/');
 
         $this->assertSame(self::READS_BY_A_PROVEN_KEY, $found, 'The policies of the database show the row of that '
             . 'key whoever the unit of work acts for, so a method that names one has to be handed something its '
@@ -353,7 +353,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyTheErasureOfAPersonReachesTheirRowsInEveryOrganization(): void
     {
-        $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsNaming('\breachingRowsNaming\b'), 'The '
+        $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsMatching('/\breachingRowsNaming\b/'), 'The '
             . 'policy of audit_log opens the rows that name whoever this is given, in every organization, for reading '
             . 'and for rewriting. A request that lists or shows the trail never needs it.');
     }
@@ -361,14 +361,14 @@ final class TenantContextOwnershipGateTest extends TestCase
     /**
      * @return array<string, list<string>> the methods whose signature or body matches, by path under `src`
      */
-    private function methodsNaming(string $pattern): array
+    private function methodsMatching(string $pattern): array
     {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match('/' . $pattern . '/', $piece)) {
+                if (1 === \preg_match($pattern, $piece)) {
                     $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $method) ? $method[0] : '';
                 }
             }

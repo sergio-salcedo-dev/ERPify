@@ -168,10 +168,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
     #[Test]
     public function whatReadsATableAsItsOwnerIsFound(): void
     {
-        $owner = OwnerConnection::openBeside($this->connection);
-        $owner->beginTransaction();
-
-        try {
+        $this->andUndone(function (Connection $owner): void {
             foreach (
                 [
                     'CREATE VIEW probe_plain AS SELECT * FROM bank',
@@ -195,10 +192,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
                 ],
                 $owner->fetchFirstColumn(self::READS_AS_ITS_OWNER),
             );
-        } finally {
-            $owner->rollBack();
-            $owner->close();
-        }
+        });
     }
 
     /** What each way of widening the read arm does to a table whose line stays as it is. */
@@ -206,10 +200,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
     #[Test]
     public function aWiderReadArmIsNotOne(string $statement): void
     {
-        $owner = OwnerConnection::openBeside($this->connection);
-        $owner->beginTransaction();
-
-        try {
+        $this->andUndone(function (Connection $owner) use ($statement): void {
             $this->assertTrue($this->isHeld($owner, 'membership'));
             $owner->executeStatement('DROP POLICY membership_proven_key ON membership');
             $this->assertTrue($this->isHeld($owner, 'membership'));
@@ -219,10 +210,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
             }
 
             $this->assertFalse($this->isHeld($owner, 'membership'));
-        } finally {
-            $owner->rollBack();
-            $owner->close();
-        }
+        });
     }
 
     /**
@@ -248,6 +236,19 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         yield 'over a table not forced' => [$arm . '; ALTER TABLE membership NO FORCE ROW LEVEL SECURITY'];
     }
 
+    /** A key is proven with nobody in context, whom the policy of these tables answers with an error. */
+    #[Test]
+    public function aTableThatRefusesNobodyHasNoReadArm(): void
+    {
+        $this->andUndone(function (Connection $owner): void {
+            $this->assertTrue($this->isHeld($owner, 'document'));
+            $owner->executeStatement(
+                'CREATE POLICY arm ON document FOR SELECT USING (uploader_id = (SELECT proven_key()))',
+            );
+            $this->assertFalse($this->isHeld($owner, 'document'));
+        });
+    }
+
     /**
      * What each way of loosening the two policies of a table with rows of nobody does to its line.
      *
@@ -257,15 +258,13 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
     #[Test]
     public function aLooserPolicyOverRowsOfNobodyIsNotOne(string $policy, string $was, string $becomes): void
     {
-        $owner = OwnerConnection::openBeside($this->connection);
-        $owner->beginTransaction();
         $policies = [
             'image_organization' => 'USING (organization_id = (SELECT required_organization())) '
                 . 'WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))',
             'image_proven_key' => 'FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))',
         ];
 
-        try {
+        $this->andUndone(function (Connection $owner) use ($policies, $policy, $was, $becomes): void {
             foreach ([$policies[$policy], \str_replace($was, $becomes, $policies[$policy])] as $turn => $body) {
                 $owner->executeStatement(\sprintf('DROP POLICY %s ON image', $policy));
                 $owner->executeStatement(\sprintf('CREATE POLICY %s ON image %s', $policy, $body));
@@ -278,10 +277,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
             }
 
             $this->assertFalse($this->isHeld($owner, 'image'), 'nor is it a table with no such rows');
-        } finally {
-            $owner->rollBack();
-            $owner->close();
-        }
+        });
     }
 
     /**
@@ -295,11 +291,27 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         yield 'rows of nobody beside those of the organization' => [
             'image_organization', 'USING (', 'USING (organization_id IS NULL OR ',
         ];
-        yield 'the row of an organization, by its key' => [
-            'image_proven_key', 'organization_id IS NULL AND ', '',
-        ];
+        yield 'the row of an organization, by its key' => ['image_proven_key', 'organization_id IS NULL AND ', ''];
         yield 'every row of nobody' => ['image_proven_key', ' AND id = (SELECT proven_key())', ''];
         yield 'a write by the key' => ['image_proven_key', 'FOR SELECT ', ''];
+    }
+
+    /**
+     * Runs work on the schema as its owner, and takes back whatever it did.
+     *
+     * @param callable(Connection): void $work
+     */
+    private function andUndone(callable $work): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $work($owner);
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
     }
 
     private function isHeld(Connection $connection, string $table): bool
