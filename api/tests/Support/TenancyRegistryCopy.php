@@ -42,7 +42,7 @@ final readonly class TenancyRegistryCopy
     }
 
     /**
-     * Drops what is owed and nothing else. A log with no policy yet is written as one that names no organization.
+     * Drops what is owed and nothing else.
      */
     public static function settled(): self
     {
@@ -51,8 +51,6 @@ final readonly class TenancyRegistryCopy
         foreach (self::FILES as $file) {
             $copy->rewrite($file, '/(?: :: unscoped)? until mt-\d+/', '');
         }
-
-        $copy->rewrite(self::TABLES, '/^(event_store\s+=> shared-log) :: tenant_id nullable$/m', '$1');
 
         return $copy;
     }

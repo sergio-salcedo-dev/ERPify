@@ -11,6 +11,7 @@ use Behat\Step\Given;
 use Behat\Step\Then;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantStamp;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\Support\Json\Json;
@@ -57,6 +58,7 @@ final class OutboxContext extends AbstractContext
         private readonly Outbox $outbox,
         private readonly MessageBusInterface $messageBus,
         private readonly EntityManagerInterface $entityManager,
+        private readonly OrganizationScope $organizationScope,
     ) {
     }
 
@@ -270,10 +272,10 @@ final class OutboxContext extends AbstractContext
     public function dispatchOutboxEvent(string $fullyQualifiedClassName, PyStringNode $jsonPayload): void
     {
         $event = OutboxEventFactory::fromJson($fullyQualifiedClassName, $jsonPayload->getRaw());
-
-        $this->entityManager->wrapInTransaction(function () use ($event): void {
-            $this->messageBus->dispatch($event, [new TenantStamp(OutboxEventFactory::PUBLISHING_ORGANIZATION)]);
-        });
+        $owner = OutboxEventFactory::PUBLISHING_ORGANIZATION;
+        $publish = fn (): Envelope => $this->messageBus->dispatch($event, [new TenantStamp($owner)]);
+        // As a request of that organization publishes, so the event log takes the row.
+        $this->entityManager->wrapInTransaction(fn (): mixed => $this->organizationScope->within($owner, $publish));
     }
 
     /**

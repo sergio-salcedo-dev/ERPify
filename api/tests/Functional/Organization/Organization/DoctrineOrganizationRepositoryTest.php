@@ -98,7 +98,7 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
 
         try {
             OwnerConnection::beside($this->connection)
-                ->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE')
+                ->executeStatement('TRUNCATE membership, organization CASCADE')
             ;
             $testBody();
         } finally {

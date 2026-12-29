@@ -8,8 +8,9 @@ namespace Erpify\Tests\Support;
  * Which owned tables one SQL or DQL statement reaches without comparing their organization with a bound value.
  *
  * It does not parse: it looks for a table in every place a table is named, and asks each one for a comparison of its
- * own, `<alias>.organization_id = :value`, in a `WHERE` or in the `ON` of its own join. Whatever it cannot attribute
- * counts as missing, so an unusual but correct statement is refused rather than an incorrect one let through.
+ * own, `<alias>.organization_id = :value`, or `tenant_id`, which is how the event log names the column, in a `WHERE` or
+ * in the `ON` of its own join. Whatever it cannot attribute counts as missing, so an unusual but correct statement is
+ * refused rather than an incorrect one let through.
  *
  * @internal test support
  */
@@ -18,7 +19,7 @@ final readonly class OwnedRowsStatement
     private const string NOT_AN_ALIAS = '(?!(?:AS|WHERE|ON|SET|WITH|JOIN|LEFT|RIGHT|INNER|CROSS|FULL|NATURAL|USING|'
         . 'ORDER|GROUP|HAVING|LIMIT|OFFSET|FETCH|RETURNING|VALUES|SELECT|UNION|FOR|DEFAULT|CASCADE|RESTART|WINDOW)\b)';
 
-    private const string COMPARISON = '/(?<![\w."])(?:"?(\w+)"?\.)?"?(?:organization_id|organizationId)"?'
+    private const string COMPARISON = '/(?<![\w."])(?:"?(\w+)"?\.)?"?(?:organization_id|organizationId|tenant_id)"?'
         . '\s*=\s*(?:CAST\(\s*)?(?::\w+|\?)/i';
 
     private const string NAMES_A_SOURCE = '/\b(?:FROM|JOIN|INTO|UPDATE|USING)\b/i';
@@ -112,9 +113,9 @@ final readonly class OwnedRowsStatement
      */
     private function isAnInsertNamingItsOwner(array $source): bool
     {
-        $meetsAnyRow = '/\bON\s+CONFLICT\b(?!\s*\([^)]*\borganization_id\b).*\bDO\s+UPDATE\b/is';
+        $meetsAnyRow = '/\bON\s+CONFLICT\b(?!\s*\([^)]*\b(?:organization_id|tenant_id)\b).*\bDO\s+UPDATE\b/is';
 
-        return 1 === \preg_match('/^\s*\([^)]*\borganization_id\b[^)]*\)/i', $source['rest'])
+        return 1 === \preg_match('/^\s*\([^)]*\b(?:organization_id|tenant_id)\b[^)]*\)/i', $source['rest'])
             && 1 !== \preg_match($meetsAnyRow, $source['rest']);
     }
 

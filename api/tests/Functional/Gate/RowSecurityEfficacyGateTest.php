@@ -42,6 +42,9 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     use ResolvesContainerServices;
     use ResolvesRowSecurity;
 
+    /** Where a rewrite is an error and not an answer of no rows. */
+    private const array APPEND_ONLY = ['event_store'];
+
     private Connection $connection;
 
     private SeededOrganization $mine;
@@ -73,19 +76,20 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
 
     #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]
     #[Test]
-    public function aTableAnswersWithTheRowsOfTheOrganizationInContextAndNoOther(string $table): void
+    public function aTableAnswersWithTheRowsOfTheOrganizationInContextAndNoOther(string $table, string $column): void
     {
         $owner = OwnerConnection::beside($this->connection);
         // A row of nobody is counted too, under the empty string, so one that shows up is a difference.
         $everything = \sprintf(
-            "SELECT COALESCE(organization_id::text, ''), COUNT(*) FROM %s GROUP BY organization_id",
+            'SELECT COALESCE(%1$s::text, \'\'), COUNT(*) FROM %2$s GROUP BY %1$s',
+            $column,
             $table,
         );
         $held = $owner->fetchAllKeyValue($everything);
         $this->assertArrayHasKey($this->mine->id, $held, 'the seed gives each organization a row to look for');
         $this->assertArrayHasKey($this->theirs->id, $held);
 
-        $this->assertNobodyIsAnswered($table, $everything);
+        $this->assertNobodyIsAnswered($table, $column, $everything);
 
         foreach ([$this->mine->id, $this->theirs->id] as $organizationId) {
             $this->service(ScopedTenantContext::class)->enter($organizationId);
@@ -118,14 +122,14 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
 
     #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]
     #[Test]
-    public function aTableTakesNoWriteForAnOrganizationThatIsNotInContext(string $table): void
+    public function aTableTakesNoWriteForAnOrganizationThatIsNotInContext(string $table, string $column): void
     {
         $theirRow = OwnerConnection::beside($this->connection)->fetchOne(
-            \sprintf('SELECT to_jsonb(held) FROM %s held WHERE organization_id = ? LIMIT 1', $table),
+            \sprintf('SELECT to_jsonb(held) FROM %s held WHERE %s = ? LIMIT 1', $table, $column),
             [$this->theirs->id],
         );
         $insert = \sprintf('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, ?)', $table);
-        $give = \sprintf('UPDATE %s SET organization_id = ?', $table);
+        $give = \sprintf('UPDATE %s SET %s = ?', $table, $column);
 
         $this->assertRefused($insert, $theirRow);
 
@@ -134,22 +138,27 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         $this->assertRefused($insert, $theirRow);
         $this->assertRefused($give, $this->theirs->id);
 
-        foreach (['UPDATE %s SET organization_id = organization_id', 'DELETE FROM %s'] as $write) {
-            $this->assertSame(0, $this->connection->executeStatement(
-                \sprintf($write, $table) . ' WHERE organization_id = ?',
-                [$this->theirs->id],
-            ));
+        foreach (['UPDATE %1$s SET %2$s = %2$s', 'DELETE FROM %1$s'] as $write) {
+            $statement = \sprintf($write . ' WHERE %2$s = ?', $table, $column);
+
+            if (\in_array($table, self::APPEND_ONLY, true)) {
+                $this->assertRefused($statement, $this->theirs->id);
+
+                continue;
+            }
+
+            $this->assertSame(0, $this->connection->executeStatement($statement, [$this->theirs->id]));
         }
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}> the table and the column that holds the organization of a row
      */
     public static function provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases(): iterable
     {
         foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
             if (TenancyTableRules::hasPolicy($declaration)) {
-                yield $table => [$table];
+                yield $table => [$table, (string) TenancyTableRules::organizationColumn($declaration)];
             }
         }
     }
@@ -295,7 +304,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         return $ids;
     }
 
-    private function assertNobodyIsAnswered(string $table, string $everything): void
+    private function assertNobodyIsAnswered(string $table, string $column, string $everything): void
     {
         if (!$this->refusesNobody($table)) {
             $this->assertSame([], $this->connection->fetchAllKeyValue($everything), 'with nobody in context');
@@ -304,7 +313,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         }
 
         $this->assertRefused($everything);
-        $this->assertRefused(\sprintf('UPDATE %s SET organization_id = organization_id', $table));
+        $this->assertRefused(\sprintf('UPDATE %1$s SET %2$s = %2$s', $table, $column));
         $this->assertRefused(\sprintf('DELETE FROM %s', $table));
     }
 

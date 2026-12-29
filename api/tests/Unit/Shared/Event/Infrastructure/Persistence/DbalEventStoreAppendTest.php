@@ -12,8 +12,11 @@ use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Iam\Session\Domain\Event\SessionStarted;
 use Erpify\Shared\Event\Application\DomainEventSerializer;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
@@ -27,10 +30,20 @@ use PHPUnit\Framework\TestCase;
  * answer is invented.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(DbalEventStore::class)]
 final class DbalEventStoreAppendTest extends TestCase
 {
+    private RowSecurityOrganization $rowSecurity;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $this->rowSecurity = new RowSecurityOrganization(new ScopedTenantContext());
+    }
+
     /**
      * @param array<string, mixed> $data
      */
@@ -51,7 +64,7 @@ final class DbalEventStoreAppendTest extends TestCase
             })
         ;
 
-        $store = new DbalEventStore($connection, $this->serializerReturning($data, $data));
+        $store = new DbalEventStore($connection, $this->serializerReturning($data, $data), $this->rowSecurity);
         $store->append($this->anEvent());
 
         $this->assertSame(['SELECT', 'INSERT'], $verbs, 'the turn is taken before the insert');
@@ -86,9 +99,59 @@ final class DbalEventStoreAppendTest extends TestCase
             ->willReturn(1)
         ;
 
-        (new DbalEventStore($connection, $this->serializerReturning([], [])))
+        (new DbalEventStore($connection, $this->serializerReturning([], []), $this->rowSecurity))
             ->append(new SessionStarted(Uuid::generate(), Uuid::generate()))
         ;
+    }
+
+    /**
+     * The key shows the sessions and memberships of a person as well as the stream, so it is on for the insert and not
+     * for the serializer before it, and whoever had proven another one goes on with theirs.
+     */
+    public function testAnEventOfNobodyProvesItsAggregateForItsInsertAlone(): void
+    {
+        [$outer, $aggregateId] = [Uuid::generate(), Uuid::generate()];
+        $keys = [];
+        $note = function (string $when) use (&$keys): void {
+            $keys[$when] = $this->rowSecurity->provenKey();
+        };
+        $connection = $this->createStub(Connection::class);
+        $connection->method('executeStatement')->willReturnCallback(static function () use ($note): int {
+            $note('insert');
+
+            return 1;
+        });
+        $serializer = $this->createStub(DomainEventSerializer::class);
+        $serializer->method('serialize')->willReturnCallback(static function () use ($note): array {
+            $note('serialize');
+
+            return ['payload' => [], 'metadata' => []];
+        });
+        $store = new DbalEventStore($connection, $serializer, $this->rowSecurity);
+
+        $this->rowSecurity->provenBy($outer, static function () use ($store, $aggregateId, $note): void {
+            $store->append(new SessionStarted($aggregateId, Uuid::generate()));
+            $note('after');
+        });
+
+        $this->assertSame(['serialize' => $outer, 'insert' => $aggregateId, 'after' => $outer], $keys);
+    }
+
+    public function testAnEventOfAnOrganizationProvesNothing(): void
+    {
+        $keys = [];
+        $connection = $this->connectionThatRunsTransactions();
+        $connection->method('executeStatement')->willReturnCallback(function () use (&$keys): int {
+            $keys[] = $this->rowSecurity->provenKey();
+
+            return 1;
+        });
+
+        (new DbalEventStore($connection, $this->serializerReturning([], []), $this->rowSecurity))
+            ->append($this->anEvent())
+        ;
+
+        $this->assertSame([RowSecurityOrganization::NONE, RowSecurityOrganization::NONE], $keys);
     }
 
     public function testAStreamUniqueViolationPropagatesUntranslated(): void
@@ -97,7 +160,7 @@ final class DbalEventStoreAppendTest extends TestCase
         $connection = $this->connectionThatRunsTransactions();
         $connection->method('executeStatement')->willThrowException($violation);
 
-        $store = new DbalEventStore($connection, $this->serializerReturning([], []));
+        $store = new DbalEventStore($connection, $this->serializerReturning([], []), $this->rowSecurity);
 
         $this->expectExceptionObject($violation);
 

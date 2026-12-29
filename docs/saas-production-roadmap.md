@@ -249,7 +249,7 @@ from the same image built once.
 
 ## Phase H — Multi-tenant foundation (`organization_id`)
 
-**Status:** in progress — banks, accounts, documents, images, the identity plane, `audit_log` and realtime are isolated in the code, and their tables in the database, where row-level security holds the application's role to one organization. `organization:provision` creates further organizations and refuses while anything is owed; what is owed today is inviting somebody who already has an account, the erasure of a person and the event log's policy. A person still belongs to one organization (`_bmad-output/specs/spec-multi-tenancy/`).
+**Status:** in progress — banks, accounts, documents, images, the identity plane, `audit_log`, the event log and realtime are isolated in the code, and their tables in the database, where row-level security holds the application's role to one organization. `organization:provision` creates further organizations and refuses while anything is owed; what is owed today is inviting somebody who already has an account and the erasure of a person. A person still belongs to one organization (`_bmad-output/specs/spec-multi-tenancy/`).
 
 **Goal:** every tenant-owned row is scoped to an organization, enforced at the
 query level, so two customers can never see each other's data.

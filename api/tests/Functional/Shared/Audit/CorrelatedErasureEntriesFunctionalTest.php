@@ -95,7 +95,7 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
             $connection->executeStatement(
                 'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
                 . 'event_version, payload, metadata, occurred_on, recorded_on) VALUES (CAST(:event_id AS UUID), '
-                . "CAST(:aggregate_id AS UUID), 'Test.Correlated', 1, :event_name, 1, CAST(:payload AS JSONB), "
+                . "CAST(:aggregate_id AS UUID), 'Iam.Session', 1, :event_name, 1, CAST(:payload AS JSONB), "
                 . 'CAST(:metadata AS JSONB), NOW(), NOW())',
                 [
                     'event_id' => Uuid::generate(),
@@ -122,6 +122,10 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
         $release = 'erpify.shared.image.deletion_requested';
 
         yield 'about a pseudonym' => [['aggregate_id' => self::PSEUDONYM], 1];
+        yield 'about a pseudonym, which stands in its place' => [
+            ['aggregate_id' => self::PSEUDONYM, 'metadata' => \sprintf('{"correlation_id": "%s"}', self::PSEUDONYM)],
+            0,
+        ];
         yield 'about a pseudonym, cleared' => [['aggregate_id' => self::PSEUDONYM, 'metadata' => '{}'], 0];
         yield 'naming a pseudonym in its payload' => [['payload' => $named], 1];
         yield 'naming it on two axes counts once' => [['aggregate_id' => self::PSEUDONYM, 'payload' => $named], 1];

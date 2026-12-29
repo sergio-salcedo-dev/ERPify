@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Infrastructure\Messenger\PublishedOutsideTransaction;
 use Erpify\Shared\Event\Infrastructure\Messenger\RequireTransactionalPublishMiddleware;
 use Erpify\Shared\Images\Domain\Event\ImageDeletionRequested;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -38,6 +39,8 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 #[CoversClass(MessageRoutedOffTransactionalTransport::class)]
 final class RequireTransactionalPublishFunctionalTest extends KernelTestCase
 {
+    use ResolvesRowSecurity;
+
     #[Test]
     public function aRoutedEventPublishedOutsideATransactionWritesNothing(): void
     {
@@ -169,7 +172,9 @@ final class RequireTransactionalPublishFunctionalTest extends KernelTestCase
 
     private function eventStoreRows(Connection $connection): int
     {
-        $count = $connection->fetchOne('SELECT COUNT(*) FROM event_store');
+        $count = $this->seeingImageEvents(
+            static fn (): mixed => $connection->fetchOne('SELECT COUNT(*) FROM event_store'),
+        );
         $this->assertIsNumeric($count);
 
         return (int) $count;
@@ -177,9 +182,18 @@ final class RequireTransactionalPublishFunctionalTest extends KernelTestCase
 
     private function eventStoreRowsFor(Connection $connection, string $eventId): int
     {
-        $count = $connection->fetchOne('SELECT COUNT(*) FROM event_store WHERE event_id = :id', ['id' => $eventId]);
+        $count = $this->seeingImageEvents(static fn (): mixed => $connection->fetchOne(
+            'SELECT COUNT(*) FROM event_store WHERE event_id = :id',
+            ['id' => $eventId],
+        ));
         $this->assertIsNumeric($count);
 
         return (int) $count;
+    }
+
+    /** The rows are not committed, so the connection that wrote them reads them; it is shown them by their name. */
+    private function seeingImageEvents(callable $read): mixed
+    {
+        return $this->rowSecurity()->projecting([ImageDeletionRequested::eventName()], $read);
     }
 }

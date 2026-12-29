@@ -24,7 +24,8 @@ final class TenancyTableRules
 
     private const string COLUMN = 'organization_id';
 
-    private const string SCOPED_LOG = self::COLUMN . ' nullable';
+    /** What a log may call the column that holds the organization of a row. */
+    private const string SCOPED_LOG = '/^(organization_id|tenant_id) nullable$/';
 
     /** The clause of a log whose policy admits rows of nobody. */
     private const string LOG_POLICY = 'held by policy';
@@ -87,6 +88,22 @@ final class TenancyTableRules
         }
 
         return [...$violations, ...$missing];
+    }
+
+    /** The column that holds the organization of a row, or `null` where the line names none. */
+    public static function organizationColumn(TenancyDeclaration $declaration): ?string
+    {
+        if (self::TENANT_OWNED === $declaration->verdict) {
+            return self::COLUMN;
+        }
+
+        foreach (self::SHARED_LOG === $declaration->verdict ? $declaration->clauses : [] as $clause) {
+            if (1 === \preg_match(self::SCOPED_LOG, $clause, $match)) {
+                return $match[1];
+            }
+        }
+
+        return null;
     }
 
     /** Whether the table's policies hold its rows to an organization, those that have one when some belong to nobody. */
@@ -232,7 +249,7 @@ final class TenancyTableRules
     }
 
     /**
-     * A log that carries `organization_id` holds rows an organization reads, so it owes what a tenant's table does.
+     * A log that carries the organization holds rows an organization reads, so it owes what a tenant's table does.
      * What differs is that a row may belong to nobody, and its policy says what becomes of that one.
      *
      * @return list<string>
@@ -242,13 +259,15 @@ final class TenancyTableRules
         $violations = [];
         $isHeld = \in_array(self::LOG_POLICY, $declaration->clauses, true);
 
-        if (\in_array(self::SCOPED_LOG, $declaration->clauses, true)) {
+        $column = self::organizationColumn($declaration);
+
+        if (null !== $column) {
             if (!$facts->referencesOrganization) {
                 $violations[] = 'no foreign key to `organization`.';
             }
 
             if (!$facts->hasOrganizationLedIndex) {
-                $violations[] = 'no index led by `organization_id`.';
+                $violations[] = \sprintf('no index led by `%s`.', $column);
             }
 
             if (!$isHeld) {

@@ -8,8 +8,9 @@ use Doctrine\DBAL\Driver\Connection;
 
 /**
  * Keeps the settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in flight,
- * its organization, its proven key and the people it erases, by comparing them before every statement instead of
- * setting them when a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
+ * its organization, its proven key, the people it erases and the events it projects, by comparing them before every
+ * statement instead of setting them when a unit of work starts and clearing them when one ends. Whatever differs is
+ * sent in one round trip.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
  * ran, an exception or a killed handler leaves nothing behind: a value may still be on the idle connection, and
@@ -32,6 +33,8 @@ final class RowSecuritySetting
     public const string PROVEN_KEY = 'app.proven_key';
 
     public const string ERASED_PEOPLE = 'app.erased_people';
+
+    public const string PROJECTED_EVENTS = 'app.projected_events';
 
     /** What may stand ahead of the first keyword. */
     private const string LEAD = '(?:\s|--[^\n]*\n|\/\*.*?\*\/)*';
@@ -64,6 +67,7 @@ final class RowSecuritySetting
             self::NAME => $this->organization->current(),
             self::PROVEN_KEY => $this->organization->provenKey(),
             self::ERASED_PEOPLE => $this->organization->erasedPeople(),
+            self::PROJECTED_EVENTS => $this->organization->projectedEvents(),
         ];
         $moved = \array_diff_assoc($wanted, $this->held);
 

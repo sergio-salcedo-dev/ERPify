@@ -149,6 +149,28 @@
     remains or when the person asks. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-14). Every
     person-reference source, the audit resource registry and the erasure acceptance scenario are in
     scope; the other organization's rows and the person's sign-in must be proven intact.
+- id: "mt-18"
+  title: The event log per organization
+  description: >-
+    Hold event_store to an organization in the database: a foreign key, one closed constraint on which events
+    may have none, and a policy per command that keeps the projections, the rebuild and the erasure of a
+    person reaching every row they must (CAP-1, CAP-2, CAP-6).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Prerequisite of mt-11. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-18). The closed
+    mutation set of event_store does not grow and the persistence strategy does not change. A catch-up that
+    sees only its own organization's events moves the checkpoint past the others' and loses them: prove it
+    cannot happen, under the previous image too.
+- id: "mt-19"
+  title: No event is lost to a late commit
+  description: >-
+    Stop a projection's checkpoint from passing an event whose transaction has not committed yet, and catch up on
+    a schedule (CAP-6).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Needs mt-18; mt-11 does not wait for it. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-19).
+    Compare in the plan the transaction id kept in the row, with the page stopping at the snapshot's xmin, against a
+    shared advisory lock on append. The persistence strategy does not change and no event is rewritten.
 - id: "mt-11"
   title: Provision further organizations, two-organization fixtures and the operations record
   description: >-
@@ -158,8 +180,9 @@
   invoke_dev_with: >-
     OQ-8 is answered: this story owns the use case and the command line, which also bootstraps; the screen is
     mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). Needs every
-    isolation story (mt-5 to mt-10), mt-12 and mt-14. The use case, not only the command, refuses while any of the three
-    registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Residuals go to
+    isolation story (mt-5 to mt-10, mt-18), mt-12 and mt-14. The use case, not only the command, refuses while any of the three
+    registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Owes the check that no
+    image older than mt-18 runs over two organizations (story-plan.md). Residuals go to
     PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
 - id: "mt-16"
   title: Platform operator principal

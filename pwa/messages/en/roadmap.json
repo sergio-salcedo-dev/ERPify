@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Tenant Context Resolver",
-          "note": "Banks, accounts, documents, images, people and the audit trail are isolated per organization in the code and in the database, with row-level security. A further organization is created from the console, which refuses while anything is left to isolate: today, inviting somebody who already has an account, erasing a person and the event log (see docs/saas-production-roadmap.md, Phase H)"
+          "note": "Banks, accounts, documents, images, people, the audit trail and the event log are isolated per organization in the code and in the database, with row-level security. A further organization is created from the console, which refuses while anything is left to isolate: today, inviting somebody who already has an account and erasing a person (see docs/saas-production-roadmap.md, Phase H)"
         },
         "rbac": {
           "name": "RBAC engine (roles + permissions)",

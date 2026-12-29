@@ -1,7 +1,7 @@
 # Story plan
 
-Seventeen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
-recorded adversarial pass besides the three review layers; sixteen of seventeen do, because the epic is
+Nineteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; eighteen of nineteen do, because the epic is
 authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 ## Order, dependencies, blocks
@@ -18,7 +18,9 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | mt-8 | Identity plane, invitations and administrator invariants per organization | L | yes | mt-4, PR #1417 | none |
 | mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | none |
 | mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
-| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10, mt-12, mt-14 | none |
+| mt-18 | The event log per organization | L | yes | mt-3, mt-5, mt-8, mt-9 | none |
+| mt-19 | No event is lost to a late commit | M | yes | mt-18 | none |
+| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10, mt-12, mt-14, mt-18 | none |
 | mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | none |
 | mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
 | mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
@@ -28,7 +30,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
-table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. After all of mt-5 to mt-10, mt-12, mt-14 and
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9, and mt-18 beside mt-7, mt-10 and mt-12. mt-19 follows mt-18 and mt-11 does not wait for it. After all of mt-5 to mt-10, mt-12, mt-14 and
 mt-11 are serial, in that order: neither of the first two needs a second organization outside tests, and mt-11, which
 registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-11. mt-15 closes last.
 
@@ -36,7 +38,7 @@ registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-1
 routes `until mt-N` in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
 installation, an unscoped context leaks nothing, so `main` is safe at every step. What refuses a second one today
 is `ProvisionOrganization`. mt-11, which makes it possible outside tests, therefore depends on every isolation
-story (mt-5 to mt-10), on mt-12 and on mt-14, and refuses to provision one while any of the three lists holds a line that owes
+story (mt-5 to mt-10 and mt-18), on mt-12 and on mt-14, and refuses to provision one while any of the three lists holds a line that owes
 something: `unscoped`, `no policy until` or a probe's `until`.
 
 ## Acceptance per story
@@ -176,6 +178,30 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 - Test: a subscriber of A receives nothing when B's bank changes (hub-level, not a mock).
 - PWA subscriptions use the topic the API returns; `make pwa.quality` green.
 
+### mt-18. The event log
+
+- `event_store.tenant_id` has a foreign key to `organization`, and one constraint says which aggregate types may have none. A gate
+  compares it with the event classes both ways. Shown red once with an event class of an unlisted type of nobody in `api/src`, not kept.
+- A policy per command: an organization reads its own events and nobody those of nobody; an insert names the organization in context or
+  nobody; only an erasure rewrites, and only rows that name the person.
+- The catch-up from a request, from a worker and the rebuild apply every organization's events in the order of the log, whoever is in
+  context. The previous image's statement is shown to lose none over one organization; over two it does, so that image is forbidden there.
+- The erasure and its re-sweep rewrite a person's rows in two organizations and in none, by the indexes, with an administrator in context.
+- No version repeats in a stream of an organization. The set of sanctioned mutations does not grow.
+
+### mt-19. No event is lost to a late commit
+
+- The defect, reproduced and older than this epic: `sequence` is taken at the insert and seen at the commit, so an event whose
+  transaction commits after a later one has been projected stays below the checkpoint and is never projected.
+- The plan compares two repairs, measured: the id of the transaction kept in the row, with the page stopping at the snapshot's
+  `xmin`; and a shared advisory lock taken by the append. It says what each costs a sign-in and a long transaction.
+- A scheduled catch-up is part of it, so an event held back is projected without waiting for the next one, with its transport
+  consumed in both stacks.
+- The trigger `projection_checkpoint_of_this_release` (mt-11) refuses a release older than mt-18 the advance of `last_sequence` over several organizations.
+  If the checkpoint moves by another column, the trigger follows it, with its test `OlderReleaseOverTwoOrganizationsFunctionalTest`.
+- Test: two transactions that commit in the opposite order of their `sequence`, with a catch-up between them; the total is right with
+  no rebuild. Red on the code before it.
+
 ### mt-11. Provisioning and operations
 
 - One use case creates an organization, the first or a further one, and refuses while G1, G3 or G4 lists
@@ -189,6 +215,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
 - In G3 the debt sits on each probe (`method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12`) and not on
   the line, so the refusal reads that `until` too. A test plants one and sees it refuse.
+- The guide forbids an image older than mt-18 over two organizations: its catch-up passes the other's events unseen. This story
+  owes the check, because it is what makes a second one possible: say what refuses or warns when such an image starts, or argue that nothing can.
 - It does not ship before mt-12 nor mt-14, whose mark in G4 it would refuse on. Until then an organization can tell an address another one knows from a fresh one, by
   its own list and its own trail, and the person invited there cannot join.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no

@@ -19,8 +19,8 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * A request leaves nothing of its organization, nor of what it had proven or whom it erased, to the one that follows
- * it on the same database session.
+ * A request leaves nothing of its organization, nor of what it had proven, whom it erased or what it projected, to the
+ * one that follows it on the same database session.
  *
  * It is asked of Caddy and one worker, because a connection outlives a request only there; and of a server of its
  * own in `prod`, because in `dev` a listener closes the connections between requests, which would answer for the
@@ -59,6 +59,8 @@ final class RowSecurityResetGateTest extends KernelTestCase
         'seenKey' => '',
         'sessions' => 0,
         'seenPeople' => '',
+        'seenEvents' => '',
+        'log' => 0,
         'trail' => 0,
     ];
 
@@ -104,14 +106,16 @@ final class RowSecurityResetGateTest extends KernelTestCase
 
         foreach ([null, $this->organization->administratorId] as $key) {
             $people = null === $key ? '' : \sprintf('{%s}', $key);
+            $events = null === $key ? '' : \sprintf('{%s}', ProbeKernel::PROJECTED);
 
             foreach (self::ENDINGS as $ending => $expected) {
-                $end = $ending . (null === $key ? '' : ', with a proven key and an erasure');
+                $end = $ending . (null === $key ? '' : ', with a proven key, an erasure and a projection');
                 [$status, $body, $own] = $this->send($administrator, self::BANKS, $ending, provenKey: $key);
                 $this->assertSame($expected, $status, $end . ': ' . $body);
                 $this->assertSame([$this->organization->id, true], [$own['seen'], 0 < $own['banks']], $end);
                 $this->assertSame([$key ?? '', true], [$own['seenKey'], 0 < $own['sessions']], $end);
                 $this->assertSame([$people, true], [$own['seenPeople'], 0 < $own['trail']], $end);
+                $this->assertSame([$events, null === $key ? 1 : 2], [$own['seenEvents'], $own['log']], $end);
 
                 [$status, , $nobody] = $this->send($this->browser(), self::BANKS);
                 $this->assertSame(401, $status, $end);
@@ -119,6 +123,7 @@ final class RowSecurityResetGateTest extends KernelTestCase
                 $this->assertSame($this->organization->id, $nobody['held'], $end . ': it held nobody already');
                 $this->assertSame($key ?? '', $nobody['heldKey'], $end . ': it held another key');
                 $this->assertSame($people, $nobody['heldPeople'], $end . ': it held other people');
+                $this->assertSame($events, $nobody['heldEvents'], $end . ': it held other events');
                 $reads[$end] = \array_intersect_key($nobody, self::NOTHING);
                 $session = $nobody['session'];
                 $this->assertIsInt($session);
@@ -209,7 +214,8 @@ final class RowSecurityResetGateTest extends KernelTestCase
      *     string,
      *     array{
      *         held: mixed, seen: mixed, banks: mixed, heldKey: mixed, seenKey: mixed, sessions: mixed,
-     *         heldPeople: mixed, seenPeople: mixed, trail: mixed, session: mixed
+     *         heldPeople: mixed, seenPeople: mixed, trail: mixed, heldEvents: mixed, seenEvents: mixed, log: mixed,
+     *         session: mixed
      *     }
      * } the status, 0 when nothing answered, the body and what the request read
      */
@@ -260,6 +266,9 @@ final class RowSecurityResetGateTest extends KernelTestCase
                 'sessions' => $read['sessions'] ?? null,
                 'heldPeople' => $read['heldPeople'] ?? null,
                 'seenPeople' => $read['seenPeople'] ?? null,
+                'heldEvents' => $read['heldEvents'] ?? null,
+                'seenEvents' => $read['seenEvents'] ?? null,
+                'log' => $read['log'] ?? null,
                 'trail' => $read['trail'] ?? null,
                 'session' => $read['session'] ?? null,
             ],

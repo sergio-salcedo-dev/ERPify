@@ -3763,8 +3763,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       A limit by client address counts whoever shares it.
       **Backup, restore and the erasure ledger are the installation's.** Nothing restores, exports or removes one
       organization ([`docs/vps-deployment.md`](docs/vps-deployment.md) § Restore says what a restore loses).
-      **An older image over two organizations is refused by no script.** It is a rule of
-      [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
+      **An older image over two organizations is stopped in one place.** The database refuses it the step that loses events; not
+      starting it, nor undoing an earlier migration by hand, is a rule of [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
       **Who created an organization is not recorded**: the row says `system`, since the console has no operator it can
       authenticate (OQ-9). Shell access to the host is the only control, and the host's own log the only witness.
       **The check of what is owed believes the lists.** It refuses an owed line, an unclassified table and a table without a
@@ -3772,7 +3772,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       before a release, and nothing does on the server.
       **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log` and the four Documents tables are held by the
+      `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log`, `event_store` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
@@ -3781,7 +3781,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       policy holds. Giving the schema to a role that is not one means changing the owner of every object of an existing
       installation, and was not done.
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
-      any statement may set it. The same goes for the setting that opens the audit rows of a person while they are erased. It stops the query that forgot its predicate, not an SQL injection that writes
+      any statement may set it. The same goes for the three settings that open more than the
+      organization's rows: `app.erased_people`, the audit rows and the events that name a person while they are erased, and the
+      only one under which an event can be rewritten; `app.proven_key`, the session, invitation and memberships of a proven id
+      and the events of nobody of that one stream, which are a person's; and `app.projected_events`, every organization's
+      events of the names it holds, whole. `TenantContextOwnershipGateTest` and `ProjectedPersonEventGateTest` pin the methods
+      that set them, and neither sees a statement that does. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
       **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it.
       The reconcilers, the list of the accounts of no organization and the Documents sweeps, alarms and person-reference

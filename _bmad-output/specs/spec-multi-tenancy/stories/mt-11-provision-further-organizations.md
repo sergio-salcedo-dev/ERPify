@@ -25,7 +25,7 @@ second would be isolated.
 **Approach:** one use case creates an organization together with its first administrator, or nothing. From the second on it first reads the
 three registries, as shipped in the image, and refuses while any line is owed or cannot be read.
 
-**No migration for creating one.** `organization` keeps its columns. One is owed for another reason: *What waits for mt-18*, below.
+**No migration for creating one.** `organization` keeps its columns. One is for another reason: *The guard against an older release*, below.
 
 ## 1. The refusal and its reader
 
@@ -241,7 +241,7 @@ lines 96 and 252, and the roadmap page's copy.
 - The **first** organization may have no address. With no terminal and nothing piped, `--administrator-from-stdin` or not, the command refuses and never waits.
 - Exits: 0 created and the mail taken; 1 refused, nothing written; 3 created and the mail did not leave, with the `iam:invitation:resend` that sends it.
 - The refusal also asks **the database**: a table without a line, a line without a table, a table said to be held by a policy with row security off, a
-  policy missing, or a connection that no policy applies to. That is how a wrong registry and a database behind the image are both caught, and why `event_store` refuses today without a mark of its own.
+  policy missing, or a connection that no policy applies to. That is how a wrong registry and a database behind the image are both caught.
 - Each registry ends with `# end`, so a file cut short refuses.
 - The name's refusal says "Choose one that tells the two apart, such as the name with its city". `Organization::$name` is readonly, and a gate holds it.
 - `findTheOne()` is `findTheOnlyOne()`: it answers only while there is a single one.
@@ -249,8 +249,8 @@ lines 96 and 252, and the roadmap page's copy.
 - The e2e seed creates its organization by SQL and not with `organization:provision`, which refuses a further one while something is owed and would mail somebody.
 
 **In a `prod` container** (`APP_ENV=prod`, debug off), assembled by Docker from the real context, `.dockerignore` and the two `COPY` lines of
-`api/Dockerfile`, over the development base and its `vendor`: the three files are there and `tests/` is not. As shipped the command refuses with
-the three things owed. With each file removed, emptied or cut short it refuses and names that file (nine runs, exit 1, nothing written). Over settled files it creates (exit 0; exit 3 when the mail's sender is refused),
+`api/Dockerfile`, over the development base and its `vendor`: the three files are there and `tests/` is not. As shipped the command refused with
+the three things owed then, before mt-18 was merged into this branch. With each file removed, emptied or cut short it refuses and names that file (nine runs, exit 1, nothing written). Over settled files it creates (exit 0; exit 3 when the mail's sender is refused),
 and the same name again is refused. **The production image itself was not built**: PECL is blocked here.
 
 **The seed**, loaded three times in a row: 31 banks and a total of 31 for `ERPify`, 3 and 3 for `Nordwind`, the same over HTTP signed in to each.
@@ -258,13 +258,21 @@ and the same name again is refused. **The production image itself was not built*
 **Counts that needed their predicate**: `users/roles.feature` and `users/status.feature` counted the administrators of the installation and now count
 those of `ERPify`. `users/erase.feature` allows 44 queries and not 41, because the erasure runs three Documents statements once per organization.
 
-## What waits for mt-18
+## The guard against an older release
 
-An image from before mt-18 over two organizations moves a projection's checkpoint past the events of the other one, and nothing says so. No script can stop it, because
-a rollback runs the older checkout. The database can: a trigger on `projection_checkpoint` that refuses to move it while there is more than one organization
-and the session never set `app.projected_events`, which every image from mt-18 on sets before it advances. Its `down()` refuses with more than one organization.
-**It is not in this pull request yet**: without mt-18 it would refuse this very image. It is owed before this story merges, once mt-18 is on `main`, with a test on each side.
-Until then the guide says it as a rule.
+`Version20261229110000`, a trigger on `projection_checkpoint`. It refuses an advance when the session never set `app.projected_events` and there is more than one
+organization. Every image from mt-18 on sends that setting with the first statement of each connection.
+
+- **An accident's guard, not a boundary.** Any session can set it.
+- **What it costs.** The condition is in the trigger's `WHEN`, so this release never calls the function. An older one over one organization: 5000 advances in
+  335 ms against 250 to 309 without it.
+- **Measured with the release before mt-18** (`761e0367`), its own worker, over three organizations. Without the trigger it moved the checkpoint. With it the message failed with
+  SQLSTATE 55000 and went to retry, and the checkpoint stayed.
+- **Going back to zero is allowed**, so a rebuild may start; the older release's rebuild then stops at its first advance and is rolled back whole.
+- **Seeds, purge and restore** need nothing: the purge truncates, the rebuild runs in this release, and a dump puts triggers after the rows, which it inserts.
+- **`down()`** refuses with more than one organization.
+- **mt-19** changes how a checkpoint advances. It keeps this guard over whatever column it then moves, or replaces it; `story-plan.md` says so.
+- **A rule of the guide only:** not starting an older image, what it reads and writes elsewhere, and undoing an earlier migration by hand.
 
 ## Where the review layers ran
 

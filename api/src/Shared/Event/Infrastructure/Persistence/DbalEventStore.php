@@ -13,6 +13,7 @@ use Erpify\Shared\Event\Application\StoredEvent;
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -35,6 +36,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * PostgreSQL compares as distinct, so two concurrent appends may record the same version. **With one the UNIQUE is
  * live**, and the second of two concurrent appends would abort its transaction, so {@see append()} takes them in turn:
  * the versions of such a stream are 1, 2, 3… with none repeated.
+ *
+ * The table's row-level security policy shows an organization its events and nobody those of nobody. {@see append()}
+ * writes an event of an organization only while the connection acts for that organization. {@see stream()} is the one
+ * reader of the events of every organization, because a projection has one checkpoint for all of them.
  */
 #[AsAlias(EventStore::class)]
 final readonly class DbalEventStore implements EventStore
@@ -44,6 +49,7 @@ final readonly class DbalEventStore implements EventStore
     public function __construct(
         private Connection $connection,
         private DomainEventSerializer $serializer,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -51,7 +57,12 @@ final readonly class DbalEventStore implements EventStore
     public function append(DomainEvent $event): void
     {
         if (!$event instanceof OrganizationDomainEvent) {
-            $this->insert($event, null);
+            $row = $this->rowOf($event);
+            // The policy shows a stream of nobody to whoever has proven its id, and the version is read off it.
+            $this->rowSecurity->provenBy(
+                $event->aggregateId(),
+                fn () => $this->insert('tenant_id IS NULL', [...$row, 'tenant_id' => null]),
+            );
 
             return;
         }
@@ -69,19 +80,26 @@ final readonly class DbalEventStore implements EventStore
     private function appendInTurn(OrganizationDomainEvent $event): void
     {
         $this->takeTurnOnTheStream($event->aggregateId());
-        $this->insert($event, $event->organizationId());
+        $this->insert(
+            'tenant_id = CAST(:tenant_id AS UUID)',
+            [...$this->rowOf($event), 'tenant_id' => $event->organizationId()],
+        );
     }
 
-    private function insert(DomainEvent $event, ?string $organizationId): void
+    /**
+     * aggregate_version = MAX(version)+1 per (tenant_id, aggregate_id) (see the class docblock).
+     * `sequence`/identity is assigned by the database.
+     *
+     * ON CONFLICT (event_id) DO NOTHING makes a re-append a silent no-op: the persist middleware
+     * also runs when the worker re-dispatches the message on consume, and at-least-once redelivery
+     * can replay it — neither must write a second row nor abort the surrounding transaction.
+     *
+     * @param string               $owner whose stream it is, compared so that an index answers it: `IS NOT DISTINCT
+     *                                    FROM`, which would serve both, is one no index of PostgreSQL does
+     * @param array<string, mixed> $row
+     */
+    private function insert(string $owner, array $row): void
     {
-        $envelope = $this->serializer->serialize($event);
-
-        // aggregate_version = MAX(version)+1 per (tenant_id, aggregate_id) (see the class docblock).
-        // `sequence`/identity is assigned by the database.
-        //
-        // ON CONFLICT (event_id) DO NOTHING makes a re-append a silent no-op: the persist middleware
-        // also runs when the worker re-dispatches the message on consume, and at-least-once redelivery
-        // can replay it — neither must write a second row nor abort the surrounding transaction.
         $this->connection->executeStatement(
             'INSERT INTO event_store '
             . '(event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, '
@@ -90,22 +108,29 @@ final readonly class DbalEventStore implements EventStore
             . 'COALESCE(MAX(aggregate_version), 0) + 1, :event_name, CAST(:event_version AS SMALLINT), '
             . 'CAST(:payload AS JSONB), CAST(:metadata AS JSONB), CAST(:tenant_id AS UUID), '
             . 'CAST(:occurred_on AS TIMESTAMPTZ), clock_timestamp() '
-            . 'FROM event_store '
-            . 'WHERE aggregate_id = CAST(:aggregate_id AS UUID) '
-            . 'AND tenant_id IS NOT DISTINCT FROM CAST(:tenant_id AS UUID) '
-            . 'ON CONFLICT (event_id) DO NOTHING',
-            [
-                'event_id' => $event->eventId(),
-                'aggregate_id' => $event->aggregateId(),
-                'aggregate_type' => $event::aggregateType(),
-                'event_name' => $event::eventName(),
-                'event_version' => $event::eventVersion(),
-                'payload' => $this->encodeObject($envelope['payload']),
-                'metadata' => $this->encodeObject($envelope['metadata']),
-                'tenant_id' => $organizationId,
-                'occurred_on' => $event->occurredOn()->format('Y-m-d H:i:s.uP'),
-            ],
+            . 'FROM event_store WHERE aggregate_id = CAST(:aggregate_id AS UUID) AND ' . $owner
+            . ' ON CONFLICT (event_id) DO NOTHING',
+            $row,
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rowOf(DomainEvent $event): array
+    {
+        $envelope = $this->serializer->serialize($event);
+
+        return [
+            'event_id' => $event->eventId(),
+            'aggregate_id' => $event->aggregateId(),
+            'aggregate_type' => $event::aggregateType(),
+            'event_name' => $event::eventName(),
+            'event_version' => $event::eventVersion(),
+            'payload' => $this->encodeObject($envelope['payload']),
+            'metadata' => $this->encodeObject($envelope['metadata']),
+            'occurred_on' => $event->occurredOn()->format('Y-m-d H:i:s.uP'),
+        ];
     }
 
     /**
@@ -127,7 +152,7 @@ final readonly class DbalEventStore implements EventStore
             return;
         }
 
-        $rows = $this->connection->fetchAllAssociative(
+        $read = fn (): array => $this->connection->fetchAllAssociative(
             'SELECT sequence, event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on '
             . 'FROM event_store '
@@ -141,7 +166,8 @@ final readonly class DbalEventStore implements EventStore
             ],
         );
 
-        foreach ($rows as $row) {
+        // The whole page is read before anything is handed on, so what the caller does with an event has no such reach.
+        foreach ($this->rowSecurity->projecting($eventNames, $read) as $row) {
             yield $this->toStoredEvent($row);
         }
     }

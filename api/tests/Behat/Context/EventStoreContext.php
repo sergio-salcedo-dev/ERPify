@@ -78,7 +78,10 @@ final class EventStoreContext extends AbstractContext
      */
     private function countStored(string $where, array $params): int
     {
-        $value = $this->connection->fetchOne('SELECT COUNT(*) FROM event_store WHERE ' . $where, $params);
+        $value = OwnerConnection::beside($this->connection)->fetchOne(
+            'SELECT COUNT(*) FROM event_store WHERE ' . $where,
+            $params,
+        );
 
         return \is_numeric($value) ? (int) $value : 0;
     }

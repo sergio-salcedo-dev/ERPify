@@ -6,11 +6,12 @@ namespace Erpify\Tests\Functional\Shared\Event;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Event\Application\SubjectPseudonym;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStoreSubjectAnonymiser;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,13 +39,17 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * overlap row is there because an extractor resuming after a match, like `regexp_matches(…, 'g')` over the UUID
  * pattern, never sees a UUID starting inside the previous one.
  *
- * Every probe runs inside a rolled-back transaction.
+ * The corpus is planted and read as the owner, and the statement runs as the application does, held by the policies of
+ * the table and with an organization in context that owns none of these rows. A row the statement writes has to pass
+ * them too, and one that named the person only in its correlation id, which the statement drops, is there for that.
  *
  * @internal
  */
 #[CoversClass(DbalEventStoreSubjectAnonymiser::class)]
 final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string SUBJECT = '0190f400-0000-7000-8000-0000000000d1';
 
     private const string OTHER = '0190f400-0000-7000-8000-0000000000d2';
@@ -61,7 +66,7 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
     #[DataProvider('probes')]
     public function theIndexedPredicateSelectsWhatTheTextMatchSelectsInEachColumn(string $probe): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection) use ($probe): void {
+        $this->overTheCorpus(function (Connection $connection) use ($probe): void {
             $corpus = $this->seedCorpus($connection);
 
             foreach (['payload', 'metadata'] as $column) {
@@ -86,12 +91,12 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
     #[DataProvider('probes')]
     public function theStatementRewritesExactlyTheRowsTheTextMatchSelects(string $probe): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection) use ($probe): void {
+        $this->overTheCorpus(function (Connection $connection) use ($probe): void {
             $corpus = $this->seedCorpus($connection);
             $expected = $this->select($connection, $corpus, self::TEXT_PREDICATE, $probe);
             $before = $this->snapshot($connection, $corpus);
 
-            $affected = (new DbalEventStoreSubjectAnonymiser($connection))->anonymise(
+            $affected = $this->anonymiser()->anonymise(
                 SubjectPseudonymisation::of(
                     subjectId: $probe,
                     pseudonym: SubjectPseudonym::fromString(Uuid::generate()),
@@ -126,7 +131,7 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
     #[Test]
     public function theCorpusPlacesTheSubjectWhereTheMatrixSaysItIs(): void
     {
-        $this->inRolledBackTransaction(function (Connection $connection): void {
+        $this->overTheCorpus(function (Connection $connection): void {
             $corpus = $this->seedCorpus($connection);
 
             $selected = $this->select($connection, $corpus, self::TEXT_PREDICATE, self::SUBJECT);
@@ -134,7 +139,7 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
             \sort($expected);
 
             $this->assertSame($expected, $selected);
-            $this->assertCount(15, $selected);
+            $this->assertCount(17, $selected);
         });
     }
 
@@ -159,6 +164,8 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
             [$other, \sprintf('{"ref": "%s%s"}', self::OVERLAP_PREFIX, $subject), '{}', true],
             [$other, '{}', \sprintf('{"actor": "%s"}', $subject), true],
             [$subject, '{}', '{}', true],
+            [$other, '{}', \sprintf('{"correlation_id": "%s"}', $upper), true],
+            [$other, '{}', \sprintf('{"correlation_id": "%s", "actor": "%s"}', $other, $subject), true],
             [$other, \sprintf('{"pair": ["%s", "%s"]}', $upper, $other), '[]', true],
             [$other, '{}', \sprintf('{"%s": {"k": "%s"}}', $other, $upper), true],
             [$other, \sprintf('{"ids": "%s,%s"}', $other, $subject), '{}', true],
@@ -194,8 +201,8 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
                 [
                     'event_id' => $eventId,
                     'aggregate_id' => $aggregateId,
-                    'type' => 'Test.Equivalence',
-                    'name' => 'erpify.test.equivalence',
+                    'type' => 'Iam.Session',
+                    'name' => 'erpify.iam.session.probe',
                     'payload' => $payload,
                     'metadata' => $metadata,
                     'occurred_on' => '2026-03-01 12:00:00+00',
@@ -261,22 +268,28 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
         return $snapshot;
     }
 
-    private function inRolledBackTransaction(callable $body): void
+    private function anonymiser(): DbalEventStoreSubjectAnonymiser
+    {
+        $anonymiser = self::getContainer()->get(DbalEventStoreSubjectAnonymiser::class);
+        $this->assertInstanceOf(DbalEventStoreSubjectAnonymiser::class, $anonymiser);
+
+        return $anonymiser;
+    }
+
+    private function overTheCorpus(callable $body): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $connection = $entityManager->getConnection();
-        $connection->beginTransaction();
+        $application = self::getContainer()->get(Connection::class);
+        $this->assertInstanceOf(Connection::class, $application);
+        $owner = OwnerConnection::beside($application);
+        $owner->executeStatement('TRUNCATE event_store');
 
         try {
-            $body($connection);
+            $body($owner);
         } finally {
-            if ($connection->isTransactionActive()) {
-                $connection->rollBack();
-            }
+            $owner->executeStatement('TRUNCATE event_store');
         }
     }
 }

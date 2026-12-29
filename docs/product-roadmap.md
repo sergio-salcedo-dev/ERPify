@@ -78,11 +78,11 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
 - **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, personas,
-  sesiones, invitaciones, auditoría y tiempo real están aislados por organización en el
+  sesiones, invitaciones, auditoría, eventos y tiempo real están aislados por organización en el
   código, y sus tablas también en la base de datos con seguridad a nivel de fila; una instalación crea más
   organizaciones con `organization:provision`, que se niega mientras quede algo sin
-  aislar, y hoy queda: las invitaciones a quien ya tiene cuenta, la supresión de una persona y el
-  registro de eventos; falta también que una persona pertenezca a varias; el perfil de la organización
+  aislar, y hoy queda: las invitaciones a quien ya tiene cuenta y la supresión de una persona;
+  falta también que una persona pertenezca a varias; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias

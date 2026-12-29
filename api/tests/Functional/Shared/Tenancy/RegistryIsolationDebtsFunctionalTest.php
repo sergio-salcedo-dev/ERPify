@@ -214,6 +214,7 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
         yield 'row security off' => ['bank', 'ALTER TABLE bank DISABLE ROW LEVEL SECURITY'];
         yield 'not forced on the owner' => ['bank', 'ALTER TABLE bank NO FORCE ROW LEVEL SECURITY'];
         yield 'a log that names an organization' => ['audit_log', 'ALTER TABLE audit_log DISABLE ROW LEVEL SECURITY'];
+        yield 'the event log' => ['event_store', 'ALTER TABLE event_store DISABLE ROW LEVEL SECURITY'];
         yield 'no policy at all' => ['bank', <<<'SQL'
             DO $$ DECLARE held name; BEGIN
                 FOR held IN SELECT polname FROM pg_policy WHERE polrelid = CAST('bank' AS regclass) LOOP
