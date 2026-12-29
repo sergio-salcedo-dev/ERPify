@@ -50,6 +50,28 @@ final class ScanPolicy
     /** A document in `Received` or `Scanning` this long, measured from its last custody-bearing event, is stuck. */
     public const int STUCK_BOUND_SECONDS = 36_000;
 
+    /** How long a condition of the scanner itself stands before it is reported: longer than a restart or a reload. */
+    public const int CONDITION_REPORTED_AFTER_SECONDS = 300;
+
+    /**
+     * How far apart two passes may be and still have watched one condition. A pass runs every minute and may start a
+     * document for another one, which clamd gives up on after its `MaxScanTime`: 210 s. Below
+     * {@see CONDITION_REPORTED_AFTER_SECONDS}, so two passes alone never add up to a report.
+     */
+    public const int CONDITION_WATCHED_EVERY_SECONDS = 240;
+
+    /** Between two reports of a scanner that still does not answer. */
+    public const int OUTAGE_REPORTED_EVERY_SECONDS = 3600;
+
+    /** Signatures published longer ago than this are stale: ClamAV publishes its daily database about once a day. */
+    public const int SIGNATURES_MAX_AGE_SECONDS = 259_200;
+
+    /** A publication date further ahead than this is no date: two clocks and a time zone differ by less. */
+    public const int SIGNATURES_MAX_AHEAD_SECONDS = 86_400;
+
+    /** Between two reports of signatures that are still stale. */
+    public const int STALE_SIGNATURES_REPORTED_EVERY_SECONDS = 86_400;
+
     /** A `Quarantined` or `ScanFailed` document waits for an operator; this is how long before it is reported. */
     public const int AWAITING_OPERATOR_BOUND_SECONDS = 86_400;
 

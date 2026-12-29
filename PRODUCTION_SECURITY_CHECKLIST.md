@@ -3009,20 +3009,29 @@ mitigated state. Accepting one means recording who accepted it and against which
       scanning** (`ConcurrentDatabaseReload no`, chosen so the container's 2 GiB suffices) and documents wait
       `Received` for those seconds, deliberately. **Open — accepted while no deployment is live; closing (1)
       is a host configuration check before the first customer, (3) and (4) are design work with no owner.**
-- [ ] **The Documents scan has five operational blind spots, each accepted by the design of doc-4.**
-      **(1) Outage detection latency:** a scanner that fails its probe claims nothing and logs nothing, so the rows
-      it has not yet claimed are reported only by the stuck-document bound (10 hours); the outage-return alarm
-      (5 returns) covers only rows a claim already touched. **(2) Signature freshness is unmonitored:** if
-      `freshclam` cannot reach the ClamAV mirror, clamd keeps answering `OK` from stale signatures and nothing
-      raises it. **(3) A poison archive that kills clamd mid-stream** is accounted as outage returns (cap 10, about
+- [ ] **The Documents scan has five operational blind spots, narrowed and not closed.**
+      **(1) Outage detection:** an outage is reported about five minutes after the first failed probe while a
+      document waits, then hourly, and its end is said (`WatchScanner`, ADR `documents-custody-log.md` D8). Left: a
+      scanner that answers now and then restarts that clock, so a flapping one can stay under it; so does a stop of
+      the workers longer than four minutes; and a sweep that does not run reports nothing. **A scanner that answers
+      its probe and never completes a scan raises no outage at all**: the probe is what is watched. The outage-return
+      alarm (5 returns), `ScanFailed` and the stuck-document bound (10 hours) are behind all four, and are the only
+      ones behind the last. While PostgreSQL refuses the alarms' own state, each worker process keeps it and says so,
+      and a new process starts the clock again. **(2) Signature freshness:** signatures older than three days, or of an age clamd does not tell,
+      are reported daily. Left: **scans still count meanwhile**, so a file only newer signatures would catch becomes
+      `Ready`, and nothing scans it again when they arrive. **(3) A poison archive that kills clamd mid-stream** is
+      accounted as outage returns (cap 10, about
       6.35 hours of backoff) rather than 3 attempts, because the re-probe finds the daemon restarting: the contract's
-      accounting, and slower to reach `ScanFailed` than a per-document fault deserves. **(4) The scanner's tmpfs was
-      not measured against an expanding archive:** 512 MiB against `MaxScanSize` 400M × `MaxThreads` 3 was proved
-      only for 100 MiB flat streams, and a full tmpfs fails the scan (a return), not the host. **(5) A scan pass
+      accounting, and slower to reach `ScanFailed` than a per-document fault deserves. **(4) Nested archives scanned
+      at the same time can fill the scanner's 512 MiB tmpfs** (measured 2026-12-29, `docs/deployment-guide.md`): one
+      takes up to 392 MiB, so one fits and two may not. A scan that finds it full gives no verdict and never a clean
+      one, but the attempt is counted, so an innocent document scanned beside such archives three times ends
+      `ScanFailed` and waits for a re-scan. A larger tmpfs needs a larger `mem_limit` with it. **(5) A scan pass
       starts no document after 60 seconds, but the one in flight can run to clamd's `MaxScanTime` plus a 30 second
       margin** on the same consumer as the upload reaper, so the reaper's one-minute cadence can slip by about two
-      minutes under a slow scan (the staging sweep's margin was computed with room for it). **Open — accepted;
-      owner: the Documents scan.**
+      minutes under a slow scan (the staging sweep's margin was computed with room for it). **Open — to be
+      closed by the Documents scan. How an outage is counted (3) is the owner's decision (2026-11-04); the blind spots
+      themselves are accepted by: nobody yet; they are the owner's to accept.**
 - [ ] **Nothing reconciles a Document tombstone until the Documents erasure story delivers the Document-driven
       reconciler.** `DbalSubjectErasureReconciler` excludes Document scopes by construction (a Document's
       erasure is recorded in its own custody, not as a `GDPR_SUBJECT_ERASED` entry) and no other reader takes
@@ -3273,10 +3282,13 @@ mitigated state. Accepting one means recording who accepted it and against which
       actor. The cap of ten live intents bounds nothing here, since a refusal creates no intent. **Accepted —
       director under the owner's delegation, 2026-12-24 (no deployment yet); reopen if** the state of a document
       must be hidden from the actor who uploaded it.
-      (iv) **Nothing tells an administrator that a version was filed.** The trace is the new version's custody row
-      and the generic access-log audit row; a manager can replace its own evidence and no reader is notified.
-      **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet); reopen if** a consumer
-      relies on the head of a series without reviewing it.
+      (iv) **An administrator is told by one mail, and by nothing else.** Every active administrator of the
+      organization is mailed when a version is filed (ADR D12). Left: no screen shows a series or marks a new
+      version (the evidence list of a bank account shows the documents of that account, not that one is new), so a
+      mail lost, filtered or refused for one of them leaves only the custody row and the access-log row; the link to
+      the preview is offered by the end of the file's name, so a PDF filed under another name is mailed without it; and nothing groups the mails, so whoever may file can send one per version and per administrator, up
+      to the declare budget of (iii). The filing never waits for anybody to look. **Accepted by: nobody yet; it is the
+      owner's to accept. Reopen if** a consumer relies on the head of a series without reviewing it.
       **Four — the series page names uploaders.** `GET /api/v1/documents/series/{seriesId}`
       (ADMIN, `document.custody`) returns the uploader id of every version that is not `Erased`, as the listing does
       (an erased version's is withheld by the statement, and an erased person reads as the nil UUID), with the generic

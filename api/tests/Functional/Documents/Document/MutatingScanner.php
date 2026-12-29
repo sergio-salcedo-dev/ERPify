@@ -33,6 +33,12 @@ final class MutatingScanner implements MalwareScanner
     }
 
     #[Override]
+    public function signaturesPublishedAt(): null
+    {
+        return null;
+    }
+
+    #[Override]
     public function scan(callable $producer, callable $keepAlive): ScanVerdict
     {
         $first = true;

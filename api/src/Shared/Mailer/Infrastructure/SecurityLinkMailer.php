@@ -9,7 +9,6 @@ use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\MailWording;
 use Erpify\Shared\Mailer\Application\WordedMail;
 use SensitiveParameter;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Renders and sends a "single bulletproof link" security email — a plain-text fallback plus a dark-mode-aware
@@ -25,20 +24,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final readonly class SecurityLinkMailer
 {
-    /**
-     * @see SecuritySenderAddress::LOCAL_ENVIRONMENTS — same rationale: dev/test run on `http://localhost`
-     * by design, so the HTTPS guard targets a misconfigured deploy, not the developer loop.
-     */
-    private const array LOCAL_ENVIRONMENTS = ['dev', 'test'];
-
     public function __construct(
         private RedactingMailer $mailer,
         private SecuritySenderAddress $securityFrom,
-        #[Autowire(env: 'DEFAULT_URI')]
-        private string $appBaseUrl,
+        private AppBaseUrl $appBaseUrl,
         private BulletproofEmailChrome $chrome,
-        #[Autowire(param: 'kernel.environment')]
-        private string $environment,
         private DeliverableSecurityTransport $transport,
         private MailWording $wording,
     ) {
@@ -56,14 +46,8 @@ final readonly class SecurityLinkMailer
 
         // Defence in depth over the single link-assembly point: a deploy whose base URL is not HTTPS must
         // fail loudly here rather than email a credential-bearing link an on-path attacker could read.
-        if (
-            !\in_array($this->environment, self::LOCAL_ENVIRONMENTS, true)
-            && !\str_starts_with($this->appBaseUrl, 'https://')
-        ) {
-            throw SecurityMailerMisconfigured::nonHttpsBaseUrl();
-        }
-
-        $link = \rtrim($this->appBaseUrl, '/') . $content->path . '?token=' . \rawurlencode($token);
+        $page = $this->appBaseUrl->linkTo($content->path) ?? throw SecurityMailerMisconfigured::nonHttpsBaseUrl();
+        $link = $page . '?token=' . \rawurlencode($token);
 
         $mail = $this->wording->word($this->phrasesOf($content), $locale);
 

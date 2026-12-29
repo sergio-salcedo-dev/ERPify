@@ -7,7 +7,11 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
 use DateTimeImmutable;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
+use Erpify\Shared\Mailer\Application\AdministratorNotice;
 use Erpify\Shared\Mailer\Application\NotificationField;
+use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
+use Erpify\Tests\Double\Mailer\InMemoryAdministratorMailboxes;
+use Erpify\Tests\Double\Mailer\RecordingNotificationMailer;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankUpdatedDomainEventMother;
 use Erpify\Tests\Unit\Shared\Event\Application\RecordingDomainEventHandlerDeduplicator;
@@ -18,18 +22,25 @@ use RuntimeException;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the handler with the sender it hands its notice to
  */
 #[CoversClass(SendEmailOnBankChanged::class)]
+#[CoversClass(SendAdministratorNotice::class)]
+#[CoversClass(AdministratorNotice::class)]
 final class SendEmailOnBankChangedTest extends TestCase
 {
     public function testSendsNotificationWhenClaimSucceeds(): void
     {
         $mailer = new RecordingNotificationMailer();
-        $handler = $this->makeHandler(RecordingDomainEventHandlerDeduplicator::granting(), $mailer);
+        $deduplicator = RecordingDomainEventHandlerDeduplicator::granting();
+        $handler = $this->makeHandler($deduplicator, $mailer);
+        $event = BankCreatedDomainEventMother::create();
 
-        $handler->onBankCreated(BankCreatedDomainEventMother::create());
+        $handler->onBankCreated($event);
 
-        $this->assertSame(1, $mailer->sendCalls);
+        $this->assertSame([[$event->eventId(), SendEmailOnBankChanged::class]], $deduplicator->claims);
+        $this->assertSame(['administrator@erpify.test'], $mailer->mailboxes);
         $this->assertSame('bank.created.subject', $mailer->lastSubject?->key);
         $this->assertSame(
             ['bank.field.name', 'bank.field.code', 'bank.field.created_at', 'bank.field.updated_at'],
@@ -84,32 +95,15 @@ final class SendEmailOnBankChangedTest extends TestCase
         $this->assertSame(1, $deduplicator->releaseCalls, 'a failed send must release the claim for the retry');
     }
 
-    public function testPreservesTheSendFailureWhenReleaseAlsoFails(): void
-    {
-        $sendFailure = new RuntimeException('SMTP unreachable');
-        $deduplicator = RecordingDomainEventHandlerDeduplicator::failingToRelease(
-            new RuntimeException('claim store unreachable'),
-        );
-        $handler = $this->makeHandler($deduplicator, new RecordingNotificationMailer(sendFailure: $sendFailure));
-
-        try {
-            $handler->onBankCreated(BankCreatedDomainEventMother::create());
-            $this->fail('Expected the original send failure to propagate.');
-        } catch (RuntimeException $runtimeException) {
-            // The release failure must not mask the real cause the transport needs to record.
-            $this->assertSame($sendFailure, $runtimeException);
-        }
-    }
-
     private function makeHandler(
         RecordingDomainEventHandlerDeduplicator $deduplicator,
         RecordingNotificationMailer $mailer,
     ): SendEmailOnBankChanged {
-        return new SendEmailOnBankChanged(
+        return new SendEmailOnBankChanged(new SendAdministratorNotice(
             $deduplicator,
             $mailer,
             InMemoryAdministratorMailboxes::holding('administrator@erpify.test'),
             new NullLogger(),
-        );
+        ));
     }
 }

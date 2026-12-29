@@ -9,7 +9,7 @@
     "next": "Página siguiente",
     "page": "Página {page, number}",
     "image": "Página {page, number} del documento",
-    "unavailable": "Esta vista previa no está disponible en este momento. Puede que el documento no sea un PDF, que no llegue a esta página o que el servicio de vistas previas esté ocupado.",
+    "unavailable": "Esta vista previa no está disponible en este momento. Puede que el documento aún no se haya analizado o que el análisis lo haya retenido. También puede que no sea un PDF, que no llegue a esta página o que el servicio de vistas previas esté ocupado.",
     "retry": "Reintentar"
   }
 }

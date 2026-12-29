@@ -71,6 +71,7 @@ Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.p
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::cappedCandidates => lists rows to be written for their organization
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::dueCandidates => lists rows to be written for their organization
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::expiredLeases => lists rows to be written for their organization
+Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentScanBacklog.php::waitingForAScan => the alarm counts every organization
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalDocumentUploaderPersonReferences.php::sweep connection => reads only: which people any organization's documents still name
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalErasureProgress.php::sweep connection => reads only: compares the installation's ledger with every organization's documents
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalErasureProgress.php::notErasedAmong => a ledger entry names a scope and no organization
