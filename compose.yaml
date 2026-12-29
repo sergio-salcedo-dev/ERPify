@@ -195,7 +195,8 @@ services:
       # Seconds an SMTP server may hold a caller per socket operation; one send costs round-trips x this.
       # Forwarded rather than left to api/.env so setting it in the environment is not a silent no-op.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
-      # As on php: this worker sends mail too.
+      # As on php: this worker sends mail too, and a mail links to the application.
+      DEFAULT_URI: ${DEFAULT_URI:-https://${SERVER_NAME:-localhost}:${HTTPS_PORT:-443}}
       APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
       # The worker is a separate service that PUBLISHES Mercure updates (async handlers); it needs the
       # hub URL + signing key just like php, or HubInterface::publish() throws 'Failed to send an update'.

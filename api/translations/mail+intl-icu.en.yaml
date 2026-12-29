@@ -99,6 +99,12 @@ second_step:
 notification:
     event: 'Event'
 
+document_version:
+    subject: '[ERPify] New version of a document'
+    document: 'Document'
+    follows: 'New version of'
+    preview: 'Preview, once the scan finds it clean'
+
 bank:
     created: { subject: '[ERPify] Bank created' }
     updated: { subject: '[ERPify] Bank updated' }

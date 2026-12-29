@@ -43,4 +43,7 @@ interface DocumentScanBacklog
      * @return list<OwnedRow>
      */
     public function cappedCandidates(int $limit, ?string $afterId = null, array $exceptOrganizations = []): array;
+
+    /** How many promoted documents of every organization are `Received`, whether due now or backing off. */
+    public function waitingForAScan(): int;
 }
