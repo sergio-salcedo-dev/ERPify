@@ -161,6 +161,16 @@
     mutation set of event_store does not grow and the persistence strategy does not change. A catch-up that
     sees only its own organization's events moves the checkpoint past the others' and loses them: prove it
     cannot happen, under the previous image too.
+- id: "mt-19"
+  title: No event is lost to a late commit
+  description: >-
+    Stop a projection's checkpoint from passing an event whose transaction has not committed yet, and catch up on
+    a schedule (CAP-6).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Needs mt-18; mt-11 does not wait for it. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-19).
+    Compare in the plan the transaction id kept in the row, with the page stopping at the snapshot's xmin, against a
+    shared advisory lock on append. The persistence strategy does not change and no event is rewritten.
 - id: "mt-11"
   title: Provision further organizations, two-organization fixtures and the operations record
   description: >-

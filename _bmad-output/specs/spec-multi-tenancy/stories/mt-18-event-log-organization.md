@@ -2,7 +2,7 @@
 title: 'mt-18: The event log per organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: '80a07cc7'
 route: 'dispatch'
 context:
@@ -20,7 +20,7 @@ events and may write one for any of them.
 **Approach:** keep the column; add the foreign key, one closed `CHECK` that says which events may have no organization, and one
 policy per command. No event is rewritten and the persistence strategy does not change.
 
-**Plan only.** Everything below is a proposal. Points 3, 4 and 5 wait for the director's answer and no code is written before it.
+**Approved by the director under the owner's delegation**, all eight points as proposed, with the additions under *What the approval added*.
 
 ## Who reads and writes the log
 
@@ -162,6 +162,21 @@ Medians of the append's transaction, three alternate rounds of 8 s each, one cli
 - **A deploy:** `docker.up` stops the workers before migrating. If one runs: its erasures raise, and its repeat of an image release is refused
   and retried until the new worker takes it.
 
+## What the approval added
+
+- **`app.projected_events`** is opened by `DbalEventStore::stream()` alone, with the names of the registered projectors, and closed
+  after its statement. A gate refuses a projector subscribed to an event about a person. What it makes readable is in the ADR (D6).
+- **The proven key of an append** gives an outer key back and is open for that insert alone, because the same key opens the membership and session
+  rows of a person. Tests for both.
+- **Nobody signed in reads a stream of nobody** through a search or a route: no controller reads `event_store`. The list is in the ADR (D4).
+- **The late commit** is a story of its own, mt-19, after this one. This one only records it.
+- **A type with no organization that the list does not name is refused**, and so is the transaction of whoever publishes it. The next
+  release cannot write before its own migration, because the container migrates first. *Discarded:* filing it under nobody, where no organization would see it.
+- **`Shared.Image` stays on the list.** `ImageDeletionRequested` extends the plain event and its row never names an organization, in mt-7's branch too;
+  the constraint test goes red if that changes.
+- **Rolling back** the image alone and the whole release both need `down()` first: the release before this one already connects as `erpify_app`.
+  This corrects the first bullet of point 8.
+
 ## Work, in order, tests first
 
 1. The gate of point 1; the migration, up, down and up on data; `db.diff` empty.
@@ -178,18 +193,28 @@ Medians of the append's transaction, three alternate rounds of 8 s each, one cli
 | --- | --- |
 | each organization reads its events and nobody those of nobody | G5 `RowSecurityEfficacyGateTest`, extended |
 | an event of another organization, or an unclassified type, is refused | `EventStoreOrganizationConstraintFunctionalTest`, extended |
-| no projection skips another organization's event, from a request, a worker or a rebuild | `ProjectionAcrossOrganizationsFunctionalTest`: pending events of two, the catch-up triggered under each and under nobody |
-| the previous image loses none | the same class, with its statement |
-| an erasure and a re-sweep rewrite the rows of two organizations and of nobody | `ErasureReachesEveryEventOfAPersonFunctionalTest`, through HTTP too |
+| no projection skips another organization's event, from a request, a worker or a rebuild | `EventStoreRowSecurityFunctionalTest`, `BankCountRebuildFunctionalTest` with an organization in context |
+| the previous image loses none while there is one organization | its own classes run once as `erpify_app`, not kept: see *Verification* |
+| an erasure and a re-sweep rewrite the rows of two organizations and of nobody | `EventStoreRowSecurityFunctionalTest`, `EventStoreSubjectAnonymiserFunctionalTest`, `ResweepErasedSubjectsFunctionalTest` |
 | the erasure uses the indexes with an administrator in context | `EventStoreSubjectAnonymiserPlanFunctionalTest`, extended |
 | the rewrite outside an erasure raises | the same |
-| versions do not repeat under the policy | `EventStoreOrganizationStreamFunctionalTest`, extended |
+| versions do not repeat under the policy | `EventStoreOrganizationStreamFunctionalTest`, `EventStoreRowSecurityFunctionalTest`, `DbalEventStoreAppendTest` |
+| up, down and up lose nothing | `EventStoreOrganizationMigrationFunctionalTest` |
 | another organization's bank account is still answered as one that never existed | the existing test of the command, as the runtime role |
 
 ## Verification
 
-Measured in a throwaway `postgres:19-alpine` (19.0), removed afterwards, with statements typed from the classes and not run through them.
-Nothing else has been run yet.
+The figures of the points above come from a throwaway `postgres:19-alpine` (19.0), removed afterwards, with statements typed from the
+classes. After the code:
+
+- **The previous image's own classes** (`DbalEventStore` and its anonymiser at `80a07cc7`) as `erpify_app`. Under the policies: an event of an
+  organization is logged, one of a session is refused (42501), a projection page shows one of two pending events, an erasure raises. After
+  `down()` the four work; after `up()` again, as before.
+- **Append through the application**, 2,000 of each, policies on: medians of 1.33 ms (organization) and 1.37 ms (nobody).
+- **The plan test goes red with a single policy.** It did not at first: it only refused a sequential scan, and the organization's rows are read
+  through an index. It now bounds the rows the plan visits.
+- **Three repository tests emptied `organization` with `RESTART IDENTITY CASCADE`**, which now reaches `event_store` and rewound its sequence below the
+  checkpoints. They no longer restart it.
 
 ## Where the review layers ran
 

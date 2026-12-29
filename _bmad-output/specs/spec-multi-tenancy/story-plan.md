@@ -1,7 +1,7 @@
 # Story plan
 
-Eighteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
-recorded adversarial pass besides the three review layers; seventeen of eighteen do, because the epic is
+Nineteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; eighteen of nineteen do, because the epic is
 authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 ## Order, dependencies, blocks
@@ -19,6 +19,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | none |
 | mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
 | mt-18 | The event log per organization | L | yes | mt-3, mt-5, mt-8, mt-9 | none |
+| mt-19 | No event is lost to a late commit | M | yes | mt-18 | none |
 | mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10, mt-12, mt-14, mt-18 | none |
 | mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | none |
 | mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
@@ -29,7 +30,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
-table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9, and mt-18 beside mt-7, mt-10 and mt-12. After all of mt-5 to mt-10, mt-12, mt-14 and
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9, and mt-18 beside mt-7, mt-10 and mt-12. mt-19 follows mt-18 and mt-11 does not wait for it. After all of mt-5 to mt-10, mt-12, mt-14 and
 mt-11 are serial, in that order: neither of the first two needs a second organization outside tests, and mt-11, which
 registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-11. mt-15 closes last.
 
@@ -188,6 +189,17 @@ something: `unscoped`, `no policy until` or a probe's `until`.
   context. The previous image's statement is shown to lose none.
 - The erasure and its re-sweep rewrite a person's rows in two organizations and in none, by the indexes, with an administrator in context.
 - No version repeats in a stream of an organization. The set of sanctioned mutations does not grow.
+
+### mt-19. No event is lost to a late commit
+
+- The defect, reproduced and older than this epic: `sequence` is taken at the insert and seen at the commit, so an event whose
+  transaction commits after a later one has been projected stays below the checkpoint and is never projected.
+- The plan compares two repairs, measured: the id of the transaction kept in the row, with the page stopping at the snapshot's
+  `xmin`; and a shared advisory lock taken by the append. It says what each costs a sign-in and a long transaction.
+- A scheduled catch-up is part of it, so an event held back is projected without waiting for the next one, with its transport
+  consumed in both stacks.
+- Test: two transactions that commit in the opposite order of their `sequence`, with a catch-up between them; the total is right with
+  no rebuild. Red on the code before it.
 
 ### mt-11. Provisioning and operations
 

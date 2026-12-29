@@ -16,6 +16,7 @@ bank_account             => tenant-owned
 image                    => tenant-owned :: unscoped until mt-7
 identity_user            => identity
 audit_log                => shared-log :: organization_id nullable :: held by policy
+event_store              => shared-log :: tenant_id nullable :: held by policy
 dek_keystore             => shared-log :: keyed by scope
 projection_checkpoint    => platform :: one row per projector
 ```
@@ -28,7 +29,8 @@ projection_checkpoint    => platform :: one row per projector
   `organization_id uuid NOT NULL`, a foreign key to `organization`, at least one index led by it, and no unique
   index that omits it unless the line says `global-unique <index>: <reason>`; a `shared-log` line stating
   a nullable column has it, and one stating `organization_id nullable` owes `held by policy`: the foreign key, an index led
-  by the column and one forced policy whose text the gate compares; an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
+  by the column and one forced policy whose text the gate compares (`event_store`, whose column is `tenant_id`, has three,
+  one per command, compared by text too); an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
   column. `no policy until mt-<n>: <reason>` is the only way it may lack its policy. mt-15 asserts none of either remains.
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
   property, and the property is constructor-set with no setter (an organization never changes).
@@ -131,6 +133,8 @@ As built, all three in `make php.lint.tenancy`:
 - **Efficacy** (`RowSecurityEfficacyGateTest`, provider fed by G1): through the runtime connection, a `SELECT` with no
   predicate returns only the context's organization and no rows with none, and an `INSERT` or an `UPDATE` that stamps another
   organization is refused.
+- **Projection** (`ProjectedPersonEventGateTest`, with `TenantContextOwnershipGateTest`): only `DbalEventStore::stream()` reads
+  events across organizations, by the names of the registered projectors, none of them an event about a person.
 - **Reset, requests** (`RowSecurityResetGateTest`): requests through a FrankenPHP the test starts, one worker
   in `prod` mode with a persistent connection: the first organization reads and ends in one of seven ways (by itself, an
   exception, a transaction left open or rolled back, a savepoint rolled back, a dropped connection, a query once the answer
