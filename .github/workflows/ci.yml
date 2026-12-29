@@ -153,15 +153,17 @@ jobs:
   # Its own job rather than a step after the strict gate: neither pass reads anything the other
   # leaves, and in series they outgrew the job's 15 minutes (measured on a slow runner: 4.6 min
   # strict, 0.6 min renderer, 8.7 min instrumented, 1 min of setup). The instrumented pass alone
-  # reached 12.6, so it runs in two halves, the test suites of phpunit.dist.xml, and SonarCloud
-  # merges their reports. The price of each job is its setup, about 1.5 billed minutes a run.
+  # reached 12.6, so it runs in parts, the test suites of phpunit.dist.xml, and SonarCloud merges
+  # their reports. The functional tests take 9 to 12 on their own and passed 15 on a slow runner,
+  # which is why those of Documents run apart. The price of each job is its setup, about 1.5 billed
+  # minutes a run.
   api-coverage:
     name: API Coverage (PHPUnit, ${{ matrix.suite }})
     needs: api-build
     strategy:
       fail-fast: false
       matrix:
-        suite: [functional, rest]
+        suite: [functional, documents, rest]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
