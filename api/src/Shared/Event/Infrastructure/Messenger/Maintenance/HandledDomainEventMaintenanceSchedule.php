@@ -15,8 +15,9 @@ use Symfony\Contracts\Cache\CacheInterface;
 /**
  * Maintenance schedule. The messenger_worker consumes the generated ticks via the
  * `scheduler_maintenance` transport (added to its `messenger:consume` command in the compose files):
- * two daily prunes — stale dedup claims, and the failure transport past its retention window — and an
- * hourly dead-letter backlog check that alarms over threshold.
+ * two daily prunes — stale dedup claims, and the failure transport past its retention window — an
+ * hourly dead-letter backlog check that alarms over threshold, a catch-up of the projections every minute and, every
+ * five, a look for a transaction that holds them back.
  *
  * The prune and the alarm read the same table on purpose and must not be tuned independently: the alarm
  * reports the age of the oldest surviving failed message, so a retention window narrow enough to reach rows
@@ -52,6 +53,8 @@ final readonly class HandledDomainEventMaintenanceSchedule implements SchedulePr
             ->add(RecurringMessage::every('1 day', new PruneHandledDomainEventsMessage()))
             ->add(RecurringMessage::every('1 day', new PruneFailedMessagesMessage()))
             ->add(RecurringMessage::every('1 hour', new ReportDeadLetterBacklogMessage()))
+            ->add(RecurringMessage::every('1 minute', new CatchUpProjectionsMessage()))
+            ->add(RecurringMessage::every('5 minutes', new ReportEventLogHoldMessage()))
         ;
     }
 }

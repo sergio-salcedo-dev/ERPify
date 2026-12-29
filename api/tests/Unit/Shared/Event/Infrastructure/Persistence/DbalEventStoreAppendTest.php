@@ -67,7 +67,7 @@ final class DbalEventStoreAppendTest extends TestCase
         $store = new DbalEventStore($connection, $this->serializerReturning($data, $data), $this->rowSecurity);
         $store->append($this->anEvent());
 
-        $this->assertSame(['SELECT', 'INSERT'], $verbs, 'the turn is taken before the insert');
+        $this->assertSame(['SELECT', 'SELECT', 'INSERT'], $verbs, 'the turn and the floor are taken before the insert');
         $this->assertSame($expected, $inserted['payload'] ?? null, 'payload');
         $this->assertSame($expected, $inserted['metadata'] ?? null, 'metadata');
         $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $inserted['tenant_id'] ?? null, 'tenant_id');
@@ -85,23 +85,25 @@ final class DbalEventStoreAppendTest extends TestCase
 
     public function testAnEventOfNoOrganizationTakesNoTurnAndNamesNone(): void
     {
-        $connection = $this->createMock(Connection::class);
-        $connection->expects($this->never())->method('transactional');
-        $connection->expects($this->once())->method('executeStatement')
-            ->with($this->stringStartsWith('INSERT'), $this->callback(
-                function (array $params): bool {
-                    $this->assertArrayHasKey('tenant_id', $params);
-                    $this->assertNull($params['tenant_id']);
+        $statements = [];
+        $connection = $this->connectionThatRunsTransactions();
+        $connection->method('executeStatement')->willReturnCallback(
+            static function (string $sql, array $params) use (&$statements): int {
+                $statements[] = [$sql, $params];
 
-                    return true;
-                },
-            ))
-            ->willReturn(1)
-        ;
+                return 1;
+            },
+        );
 
         (new DbalEventStore($connection, $this->serializerReturning([], []), $this->rowSecurity))
             ->append(new SessionStarted(Uuid::generate(), Uuid::generate()))
         ;
+
+        $this->assertCount(2, $statements);
+        $this->assertStringContainsString('pg_advisory_xact_lock_shared', $statements[0][0], 'its floor');
+        $this->assertStringStartsWith('INSERT', $statements[1][0]);
+        $this->assertArrayHasKey('tenant_id', $statements[1][1]);
+        $this->assertNull($statements[1][1]['tenant_id']);
     }
 
     /**
@@ -115,9 +117,9 @@ final class DbalEventStoreAppendTest extends TestCase
         $note = function (string $when) use (&$keys): void {
             $keys[$when] = $this->rowSecurity->provenKey();
         };
-        $connection = $this->createStub(Connection::class);
-        $connection->method('executeStatement')->willReturnCallback(static function () use ($note): int {
-            $note('insert');
+        $connection = $this->connectionThatRunsTransactions();
+        $connection->method('executeStatement')->willReturnCallback(static function (string $sql) use ($note): int {
+            $note(\str_starts_with($sql, 'INSERT') ? 'insert' : 'floor');
 
             return 1;
         });
@@ -134,7 +136,10 @@ final class DbalEventStoreAppendTest extends TestCase
             $note('after');
         });
 
-        $this->assertSame(['serialize' => $outer, 'insert' => $aggregateId, 'after' => $outer], $keys);
+        $this->assertSame(
+            ['serialize' => $outer, 'floor' => $outer, 'insert' => $aggregateId, 'after' => $outer],
+            $keys,
+        );
     }
 
     public function testAnEventOfAnOrganizationProvesNothing(): void
@@ -151,7 +156,7 @@ final class DbalEventStoreAppendTest extends TestCase
             ->append($this->anEvent())
         ;
 
-        $this->assertSame([RowSecurityOrganization::NONE, RowSecurityOrganization::NONE], $keys);
+        $this->assertSame(\array_fill(0, 3, RowSecurityOrganization::NONE), $keys);
     }
 
     public function testAStreamUniqueViolationPropagatesUntranslated(): void
@@ -170,7 +175,19 @@ final class DbalEventStoreAppendTest extends TestCase
     private function connectionThatRunsTransactions(): Connection&Stub
     {
         $connection = $this->createStub(Connection::class);
-        $connection->method('transactional')->willReturnCallback(static fn (Closure $act): mixed => $act($connection));
+        $isActive = false;
+        $connection->method('isTransactionActive')->willReturnCallback(
+            static function () use (&$isActive): bool {
+                return $isActive;
+            },
+        );
+        $connection->method('transactional')->willReturnCallback(
+            static function (Closure $act) use ($connection, &$isActive): mixed {
+                $isActive = true;
+
+                return $act($connection);
+            },
+        );
 
         return $connection;
     }

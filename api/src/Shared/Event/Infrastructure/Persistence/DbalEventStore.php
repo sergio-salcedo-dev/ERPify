@@ -39,25 +39,43 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  *
  * The table's row-level security policy shows an organization its events and nobody those of nobody. {@see append()}
  * writes an event of an organization only while the connection acts for that organization. {@see stream()} is the one
- * reader of the events of every organization, because a projection has one checkpoint for all of them.
+ * reader of the events of every organization, because a projection has one checkpoint for all of them, and it stops
+ * short of any event another transaction may still commit below ({@see DbalEventLogBound}).
  */
 #[AsAlias(EventStore::class)]
 final readonly class DbalEventStore implements EventStore
 {
     private const int JSON_MAX_DEPTH = 512;
 
+    private DbalEventLogBound $bound;
+
     public function __construct(
         private Connection $connection,
         private DomainEventSerializer $serializer,
         private RowSecurityOrganization $rowSecurity,
     ) {
+        // Over the same connection: the floor of an event is held by the transaction that inserts it.
+        $this->bound = new DbalEventLogBound($connection);
     }
 
     #[Override]
     public function append(DomainEvent $event): void
     {
+        // Inside the caller's transaction the locks need no savepoint of their own, two more round trips.
+        if ($this->connection->isTransactionActive()) {
+            $this->appendInTransaction($event);
+
+            return;
+        }
+
+        $this->connection->transactional(fn () => $this->appendInTransaction($event));
+    }
+
+    private function appendInTransaction(DomainEvent $event): void
+    {
         if (!$event instanceof OrganizationDomainEvent) {
             $row = $this->rowOf($event);
+            $this->bound->holdFloor();
             // The policy shows a stream of nobody to whoever has proven its id, and the version is read off it.
             $this->rowSecurity->provenBy(
                 $event->aggregateId(),
@@ -67,19 +85,8 @@ final readonly class DbalEventStore implements EventStore
             return;
         }
 
-        // Inside the caller's transaction the lock needs no savepoint of its own, which would be two more round trips.
-        if ($this->connection->isTransactionActive()) {
-            $this->appendInTurn($event);
-
-            return;
-        }
-
-        $this->connection->transactional(fn () => $this->appendInTurn($event));
-    }
-
-    private function appendInTurn(OrganizationDomainEvent $event): void
-    {
         $this->takeTurnOnTheStream($event->aggregateId());
+        $this->bound->holdFloor();
         $this->insert(
             'tenant_id = CAST(:tenant_id AS UUID)',
             [...$this->rowOf($event), 'tenant_id' => $event->organizationId()],
@@ -152,15 +159,22 @@ final readonly class DbalEventStore implements EventStore
             return;
         }
 
+        $bound = $this->bound->read();
+
+        if ($bound <= $afterSequence) {
+            return;
+        }
+
         $read = fn (): array => $this->connection->fetchAllAssociative(
             'SELECT sequence, event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on '
             . 'FROM event_store '
-            . 'WHERE sequence > :after AND event_name IN (:names) '
+            . 'WHERE sequence > :after AND sequence <= :bound AND event_name IN (:names) '
             . 'ORDER BY sequence ASC LIMIT :limit',
-            ['after' => $afterSequence, 'names' => $eventNames, 'limit' => $limit],
+            ['after' => $afterSequence, 'bound' => $bound, 'names' => $eventNames, 'limit' => $limit],
             [
-                'after' => Types::INTEGER,
+                'after' => Types::BIGINT,
+                'bound' => Types::BIGINT,
                 'names' => ArrayParameterType::STRING,
                 'limit' => Types::INTEGER,
             ],
