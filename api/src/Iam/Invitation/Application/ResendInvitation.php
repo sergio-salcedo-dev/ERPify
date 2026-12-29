@@ -15,6 +15,7 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
@@ -24,6 +25,8 @@ use LogicException;
  * replaced), a new one is delivered by email, and {@see \Erpify\Iam\Invitation\Domain\Event\InvitationResent}
  * is published. The invitation stays `SENT`. Reusing the previous link after a resend collapses to the opaque
  * wall.
+ *
+ * Both entry points reach the invitations of the organization in context and no other.
  *
  * Two entry points for the same act, for the reason {@see RevokeInvitation} has two: the CLI holds the
  * invitation id it was handed, while the console holds a row of the users register, which knows the person and
@@ -51,6 +54,7 @@ final readonly class ResendInvitation
         private TransactionManager $transactionManager,
         private Clock $clock,
         private RecordInvitationAudit $audit,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -64,7 +68,7 @@ final readonly class ResendInvitation
 
         [$recipientEmail, $acceptToken] = $this->transactionManager->transactional(
             function () use ($invitationId): array {
-                $invitation = $this->invitations->findByIdForUpdate($invitationId)
+                $invitation = $this->invitations->findByIdForUpdate($this->tenant->organizationId(), $invitationId)
                     ?? throw new InvitationNotFound($invitationId);
 
                 $user = $this->users->findByIdForUpdate($invitation->invitedUserId())
@@ -74,7 +78,7 @@ final readonly class ResendInvitation
                 // addressed to the same user withdraws the identity once and leaves the others live, so a
                 // `SENT` row can point at an identity that can never activate. Re-tokenising it would mail a
                 // fresh link whose only possible outcome is the opaque wall.
-                if (!$user->isInvited()) {
+                if (!$this->canBeResent($invitation, $user->isInvited())) {
                     throw InvitedIdentityUnavailable::withdrawn();
                 }
 
@@ -112,7 +116,10 @@ final readonly class ResendInvitation
 
         [$recipientEmail, $acceptTokens] = $this->transactionManager->transactional(
             function () use ($userId): array {
-                $invitations = $this->invitations->findSentByInvitedUserForUpdate($userId);
+                $invitations = $this->invitations->findSentByInvitedUserForUpdate(
+                    $this->tenant->organizationId(),
+                    $userId,
+                );
 
                 if ([] === $invitations) {
                     throw new ResendableInvitationNotFound($userId);
@@ -120,13 +127,18 @@ final readonly class ResendInvitation
 
                 $user = $this->users->findByIdForUpdate($userId) ?? throw InvitedIdentityUnavailable::missing();
 
-                if (!$user->isInvited()) {
+                $resendable = \array_filter(
+                    $invitations,
+                    fn (Invitation $invitation): bool => $this->canBeResent($invitation, $user->isInvited()),
+                );
+
+                if ([] === $resendable) {
                     throw new ResendableInvitationNotFound($userId);
                 }
 
                 $acceptTokens = [];
 
-                foreach ($invitations as $invitation) {
+                foreach ($resendable as $invitation) {
                     $acceptTokens[] = $this->reissue($invitation, $this->idOf($invitation));
                 }
 
@@ -160,6 +172,16 @@ final readonly class ResendInvitation
         $this->eventBus->publish(...$invitation->pullDomainEvents());
 
         return $selector . '.' . $generated->plaintext();
+    }
+
+    /**
+     * An identity this organization created is pending until it is accepted or withdrawn. Somebody who was already here
+     * when they were invited is whatever another organization made of them, and that is not this one's to learn: their
+     * invitation is resent whatever they are.
+     */
+    private function canBeResent(Invitation $invitation, bool $isInvited): bool
+    {
+        return !$invitation->provisionsIdentity() || $isInvited;
     }
 
     private function idOf(Invitation $invitation): string

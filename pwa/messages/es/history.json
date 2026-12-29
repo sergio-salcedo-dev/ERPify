@@ -46,6 +46,7 @@
     "accountLockoutAdministratorsAlerted": "Aviso a administradores por cuenta bloqueada",
     "accountUnlockedByAdmin": "Cuenta desbloqueada por un administrador",
     "userLocked": "Usuario bloqueado",
+    "userMembershipGranted": "Usuario incorporado a la organización",
     "userRolesChanged": "Roles de usuario modificados",
     "userRolesGranted": "Roles de usuario concedidos",
     "userAvatarSet": "Avatar de usuario añadido",

@@ -33,8 +33,9 @@ Feature: Get a single identity
     And the JSON node "data.failedAttempts" should not exist
     And the JSON node "data.lockedUntil" should not exist
     And the JSON node "data.permissions" should not exist
-    # The identity read, then its second factor's state (enabled and locked) in one statement.
-    And 3 requests got executed only for doctrine connection "default"
+    # Whether the person is a member of the caller's organization, the identity read, then its second factor's state
+    # (enabled and locked) in one statement.
+    And 4 requests got executed only for doctrine connection "default"
 
   Scenario Outline: Get an identity with a malformed id returns a 400 invalid-uuid Problem Details body
     When I send a "GET" request to "/backoffice/users/<userId>"
@@ -64,4 +65,5 @@ Feature: Get a single identity
     And the JSON node "userId" should be equal to "2e6d865c-17b0-476a-85f2-037bf6d3b3dc"
     And the JSON node "instance" should be a valid UUID
     And the JSON node "correlation-id" should be a valid UUID
-    And 1 request got executed only for doctrine connection "default"
+    # The two questions of whose person it is: a member, or one this organization withdrew. The identity is not read.
+    And 2 requests got executed only for doctrine connection "default"

@@ -12,6 +12,8 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -30,6 +32,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineSessionRepository::class)]
 final class DoctrineSessionLockedReadTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string NOW = '2026-07-10T12:00:00+00:00';
 
     private EntityManagerInterface $entityManager;
@@ -47,9 +51,11 @@ final class DoctrineSessionLockedReadTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
+        $this->seatOrganization();
         $this->repository = new DoctrineSessionRepository(
             $entityManager,
             new FixedClock(new DateTimeImmutable(self::NOW)),
+            $this->rowSecurity(),
         );
     }
 
@@ -91,7 +97,7 @@ final class DoctrineSessionLockedReadTest extends KernelTestCase
         $session = Session::start(
             $id,
             $userId,
-            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             'Chrome on macOS',
             '203.0.113.7',
             (new DateTimeImmutable(self::NOW))->modify($expiryOffset),

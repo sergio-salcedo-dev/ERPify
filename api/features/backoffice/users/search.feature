@@ -7,7 +7,8 @@ Feature: Search the identity register
   # administrator. The list is a keyset page with the cursor-only envelope {hasNext, hasPrev, count, links}:
   # the opaque cursor lives INSIDE links.next/links.prev, there is no page number and no exposed cursor
   # scalar. `limit` defaults to 25, ceiling 100. status/roles travel as the enum identity value (ACTIVE,
-  # ["ADMIN"]), never a translated label. The page is one query (no N+1): the projection selects explicit
+  # ["ADMIN"]), never a translated label. The page is three queries (no N+1): the members of the organization,
+  # the people it withdrew, and the page itself. The projection selects explicit
   # columns off a single FROM, and there is no read-time enricher.
   Background:
     Given I am logged in as an administrator
@@ -37,7 +38,7 @@ Feature: Search the identity register
     And the JSON node "pagination.links.next" should be null
     And the JSON node "pagination.links.prev" should be null
     And a request contains "FROM identity_user" across all doctrine connections
-    And 2 request got executed only for doctrine connection "default"
+    And 4 requests got executed only for doctrine connection "default"
 
   # The projection never selects the credential columns: the row shape is exactly the six wire fields, so
   # password_hash / failed_attempts / locked_until can never appear.

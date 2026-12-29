@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\Resource\AccountUnlockResource;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
@@ -31,6 +32,7 @@ final readonly class UserUnlockController
 
     public function __construct(
         private UnlockUserAccount $unlockUserAccount,
+        private OrganizationPeople $people,
         private ResourceResponder $resourceResponder,
     ) {
     }
@@ -40,6 +42,8 @@ final readonly class UserUnlockController
      */
     public function __invoke(string $id): Response
     {
+        $this->people->ensureIncludes($id);
+
         $result = $this->unlockUserAccount->run($id);
 
         return $this->resourceResponder->respond(new AccountUnlockResource(

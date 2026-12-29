@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Session\Fixtures;
 
 use Closure;
-use DateTimeImmutable;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -75,11 +74,5 @@ final readonly class RivalBeforeLockSessionRepository implements SessionReposito
     public function deleteAllForUser(string $userId): int
     {
         return $this->inner->deleteAllForUser($userId);
-    }
-
-    #[Override]
-    public function deleteRetired(DateTimeImmutable $revokedBefore, DateTimeImmutable $expiredBefore): int
-    {
-        return $this->inner->deleteRetired($revokedBefore, $expiredBefore);
     }
 }

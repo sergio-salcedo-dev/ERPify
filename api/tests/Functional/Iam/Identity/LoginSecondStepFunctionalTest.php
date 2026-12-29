@@ -12,6 +12,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -69,7 +70,7 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
     protected function tearDown(): void
     {
         $connection = $this->service(Connection::class);
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
@@ -291,7 +292,7 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
 
     private function activeSessions(): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $this->userId],
         );

@@ -89,6 +89,7 @@ export function useAuditLabels(): AuditLabels {
         ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED: t("action.accountLockoutAdministratorsAlerted"),
         ACCOUNT_UNLOCKED_BY_ADMIN: t("action.accountUnlockedByAdmin"),
         USER_LOCKED: t("action.userLocked"),
+        USER_MEMBERSHIP_GRANTED: t("action.userMembershipGranted"),
         USER_ROLES_CHANGED: t("action.userRolesChanged"),
         USER_ROLES_GRANTED: t("action.userRolesGranted"),
         USER_AVATAR_SET: t("action.userAvatarSet"),

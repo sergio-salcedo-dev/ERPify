@@ -17,7 +17,9 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 interface UserSearchRepository
 {
     /**
+     * @param list<string> $userIds the only people a row may be about, an empty list being nobody
+     *
      * @return Page<UserRow>
      */
-    public function search(SearchCriteria $criteria): Page;
+    public function search(SearchCriteria $criteria, array $userIds): Page;
 }

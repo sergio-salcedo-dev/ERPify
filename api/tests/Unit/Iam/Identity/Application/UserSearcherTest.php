@@ -21,17 +21,23 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SearchUsersQuery::class)]
 final class UserSearcherTest extends TestCase
 {
-    public function testPassesTheCriteriaToTheRepositoryAndReturnsItsPageVerbatim(): void
+    private const string MEMBER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
+
+    private const string WITHDRAWN = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a67';
+
+    public function testItSearchesAmongTheOrganizationsPeopleAndReturnsThePageVerbatim(): void
     {
         $page = new Page(items: [$this->row()], hasNext: false, hasPrev: false);
         $repository = new InMemoryUserSearchRepository($page);
         $criteria = new SearchCriteria(limit: 25, sort: 'email');
 
-        $result = (new UserSearcher($repository))->search(new SearchUsersQuery($criteria));
+        $result = (new UserSearcher($repository, new ListedOrganizationPeople(self::MEMBER, self::WITHDRAWN)))
+            ->search(new SearchUsersQuery($criteria))
+        ;
 
-        // The handler is a thin pass-through: no enrichment, no criteria rewriting.
         $this->assertSame($page, $result);
         $this->assertSame($criteria, $repository->receivedCriteria);
+        $this->assertSame([self::MEMBER, self::WITHDRAWN], $repository->receivedUserIds);
     }
 
     private function row(): UserRow

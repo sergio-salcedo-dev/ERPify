@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Closure;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\KeepOnlyCurrentSession;
@@ -30,6 +29,8 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -92,6 +93,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(RevokeRecoverySecret::class)]
 final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -309,7 +312,14 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
         $this->assertInstanceOf(Clock::class, $clock);
 
         $id = SessionId::generate()->toString();
-        $session = Session::start($id, $userId, Uuid::generate(), 'test-device', null, $clock->now()->modify('+1 day'));
+        $session = Session::start(
+            $id,
+            $userId,
+            $this->enterOrganization(),
+            'test-device',
+            null,
+            $clock->now()->modify('+1 day'),
+        );
         $session->pullDomainEvents();
 
         $this->entityManager->persist($session);
@@ -321,7 +331,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
 
     private function sessionStatus(string $sessionId): string
     {
-        $status = $this->connection->fetchOne(
+        $status = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT status FROM iam_session WHERE id = CAST(:id AS UUID)',
             ['id' => $sessionId],
         );
@@ -460,7 +470,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->connection->getParams());
+            $this->outside = OwnerConnection::openBeside($this->connection);
         }
 
         return $this->outside;

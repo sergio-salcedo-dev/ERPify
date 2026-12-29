@@ -71,7 +71,10 @@ trait DrivesTheAdministrativeReset
         $connection = $this->service(Connection::class);
 
         foreach ([$this->targetId, $this->adminId] as $id) {
-            $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
+            OwnerConnection::beside($connection)->executeStatement(
+                'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
+                ['id' => $id],
+            );
             $connection->executeStatement(
                 'DELETE FROM identity_owed_administrator_alert WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $id],
@@ -224,7 +227,7 @@ trait DrivesTheAdministrativeReset
 
     private function activeSessionsOf(string $userId): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = 'ACTIVE'",
             ['id' => $userId],
         );

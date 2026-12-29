@@ -78,6 +78,7 @@ src/Organization/Membership/Application/GrantMembership.php => Erpify\Organizati
 # GrantMembership use case — the single cross-context seam the bootstrap needs (password hashing and user
 # creation stay local to Iam). The same recurring Iam → Organization direction invitation will reuse.
 src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
+src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\GrantMembership
 
 # Session minting on login → two published seams. The LoginSuccessEvent listener (Iam/Identity
 # Infrastructure) is the post-admission orchestrator: it mints the server-side session via the published
@@ -188,8 +189,10 @@ src/Iam/Identity/Application/FulfilIdentityErasure.php => Erpify\Iam\Session\App
 
 # GDPR erasure re-sweep → the same session purge, for one window after the erasure. ResweepErasedSubjects
 # (Iam/Identity Application) repeats the erasure's passes for a subject whose late request may still have
-# committed a session row after the purge above ran; it consumes the same published use case for the same reason.
+# committed a session row after the purge above ran; it consumes the same published use case for the same reason. An
+# invitation another organization was writing when the erasure ran is the same case.
 src/Iam/Identity/Application/ResweepErasedSubjects.php => Erpify\Iam\Session\Application\PurgeUserSessions
+src/Iam/Identity/Application/ResweepErasedSubjects.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
 
 # GDPR erasure → the two references with no physical foreign key. FulfilIdentityErasure (Iam/Identity
 # Application) consumes the published PurgeUserMembership (Organization/Membership) and PurgeUserInvitations
@@ -246,7 +249,19 @@ src/Backoffice/BankAccount/Application/Evidence/LiveEvidenceGuard.php => Erpify\
 # Organization's own memberships and composes each page with identity display data through Iam's PUBLISHED
 # batch read port — an Application interface and the plain DTO it returns, consumed by one use case; no Iam
 # entity, repository or table is reached from Organization (docs/rules/database.md, Level 1).
-src/Organization/Organization/Application/OrganizationProfileFinder.php => Erpify\Organization\Membership\Application\ResolveCallerOrganizationId
 src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify\Iam\Identity\Application\Directory\IdentitySummaries
 src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify\Iam\Identity\Application\Directory\IdentitySummary
 src/Organization/Membership/Infrastructure/MembershipAdministratorMailboxes.php => Erpify\Iam\Identity\Application\Directory\IdentitySummaries
+
+# Who administers, is told about or may be reached in an organization is a question over its members, and the roles and
+# the lifecycle are the identity's: Membership publishes the ids of the organization in context and Identity narrows
+# its own rows to them. The two mail-out use cases ask which organization a locked person belongs to, to act for it.
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAdministratorAddressBook.php => Erpify\Organization\Membership\Application\OrganizationMembers
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalOrganizationPeople.php => Erpify\Organization\Membership\Application\OrganizationMembers
+src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministratorDirectory.php => Erpify\Organization\Membership\Application\OrganizationMembers
+src/Iam/Identity/Application/AlertAdministratorsOfLockouts.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+src/Iam/Identity/Application/DeliverOwedAdministratorAlerts.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+
+# An address some other organization knows is invited like a fresh one, and one this organization already has is refused:
+# the membership is half of the difference.
+src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\OrganizationMembers

@@ -7,14 +7,15 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 use Doctrine\DBAL\Driver\Connection;
 
 /**
- * Keeps the setting the policies read equal to the organization of the work in flight, by comparing the two before
- * every statement instead of setting it when a unit of work starts and clearing it when one ends.
+ * Keeps the two settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in
+ * flight, its organization and its proven key, by comparing them before every statement instead of setting them when
+ * a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
- * ran, an exception or a killed handler leaves nothing behind: the value may still be on the idle connection, and
+ * ran, an exception or a killed handler leaves nothing behind: a value may still be on the idle connection, and
  * no statement can run under it.
  *
- * It is a session setting because most reads run outside a transaction, where `SET LOCAL` has no effect. PostgreSQL
+ * They are session settings because most reads run outside a transaction, where `SET LOCAL` has no effect. PostgreSQL
  * undoes a session setting changed inside a transaction when that transaction, or the savepoint it was changed
  * under, is rolled back, so what the server holds is unknown after any end of one and is sent again. The same is
  * true of a new connection, whose state is a new instance of this class.
@@ -28,6 +29,8 @@ final class RowSecuritySetting
 {
     public const string NAME = 'app.organization_id';
 
+    public const string PROVEN_KEY = 'app.proven_key';
+
     /** What may stand ahead of the first keyword. */
     private const string LEAD = '(?:\s|--[^\n]*\n|\/\*.*?\*\/)*';
 
@@ -40,8 +43,8 @@ final class RowSecuritySetting
      */
     private const string UNWINDS = '/^' . self::LEAD . 'ROLLBACK\b[^;]*;?\s*$/is';
 
-    /** What the server is known to hold, or `null` when that is not known. */
-    private ?string $held = null;
+    /** @var array<string, string> what the server is known to hold, by setting; one that is not known is absent */
+    private array $held = [];
 
     public function __construct(
         private readonly Connection $connection,
@@ -55,20 +58,32 @@ final class RowSecuritySetting
             return;
         }
 
-        $organizationId = $this->organization->current();
+        $wanted = [
+            self::NAME => $this->organization->current(),
+            self::PROVEN_KEY => $this->organization->provenKey(),
+        ];
+        $moved = \array_diff_assoc($wanted, $this->held);
 
-        if ($organizationId === $this->held) {
+        if ([] === $moved) {
             return;
         }
 
-        $this->held = null;
-        $this->connection->exec('SET ' . self::NAME . ' = ' . $this->connection->quote($organizationId));
-        $this->held = $organizationId;
+        $this->held = [];
+        $this->connection->exec(\implode('; ', \array_map(
+            fn (string $name, string $value): string => \sprintf(
+                'SET %s = %s',
+                $name,
+                $this->connection->quote($value),
+            ),
+            \array_keys($moved),
+            $moved,
+        )));
+        $this->held = $wanted;
     }
 
     public function forget(): void
     {
-        $this->held = null;
+        $this->held = [];
     }
 
     public function forgetAfter(string $sql): void

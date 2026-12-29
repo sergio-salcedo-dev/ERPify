@@ -6,7 +6,7 @@
 # and the queues are raw-DBAL tables no metadata walk returns.
 #
 # Format, one per line:
-#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: no policy until mt-<n>: <reason>]
+#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: read by proven key <column>[, <column>]: <reason>] [:: no policy until mt-<n>: <reason>]
 #   <table> => identity [:: <note>]
 #   <table> => shared-log :: <column> nullable | <how its rows reach an organization>
 #   <table> => platform :: <reason>
@@ -18,6 +18,9 @@
 #                 `$organizationId` readonly, because a row never changes owner; and one forced row-level security
 #                 policy compares the column with the organization of the connection, for the rows read and for those
 #                 written. A `no policy until` clause names the story that owes the policy and why it has to wait.
+#                 A `read by proven key` clause is the only other policy such a table may have: it shows the rows
+#                 whose named columns equal the id the caller has proven, and it is `FOR SELECT`, so it neither
+#                 writes, deletes nor locks any. The gate compares the clause with the policy's own expression.
 #   identity      the row belongs to a person, who may be a member of several organizations. It reaches an
 #                 organization only through `membership`.
 #   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked,
@@ -56,16 +59,16 @@ upload_intent                   => tenant-owned :: unscoped until mt-6
 # Whose row an avatar is stays undecided until that story: it belongs to a person, who may work in several
 # organizations. A bank's logo belongs to the bank's.
 image                           => tenant-owned :: unscoped until mt-7
-iam_invitation                  => tenant-owned :: unscoped until mt-8
-iam_session                     => tenant-owned :: unscoped until mt-8
-membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed :: no policy until mt-8: a sign-in reads it to learn which organization it is for
+iam_invitation                  => tenant-owned :: read by proven key id, invited_user_id: the link of a mail names the invitation before anybody is in context, and an erasure finds every organization that invited the person
+iam_session                     => tenant-owned :: read by proven key id, user_id: a request is admitted by its session before its organization is known, and signing out everywhere reaches every organization the person is signed in to
+membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed :: read by proven key user_id: a sign-in reads it to learn which organization it is for
 
 # —— identity ——
 identity_user                   => identity
 identity_password_reset_token   => identity
 identity_recovery_secret        => identity
 identity_totp_factor            => identity
-identity_owed_administrator_alert => identity :: owed about a person, to administrators :: unscoped until mt-8
+identity_owed_administrator_alert => identity :: owed about a person, to the administrators of that person's organization
 identity_erasure_resweep        => identity
 iam_user_preferences            => identity
 

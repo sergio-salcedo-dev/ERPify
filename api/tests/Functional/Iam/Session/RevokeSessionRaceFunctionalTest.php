@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Iam\Session;
 
 use Closure;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Session\Application\RevokeSession;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -18,6 +17,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Iam\Session\Fixtures\RivalBeforeLockSessionRepository;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -42,6 +42,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class RevokeSessionRaceFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string REVOKED_EVENT = 'erpify.iam.session.revoked';
 
@@ -76,7 +77,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
             'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid)',
             ['id' => $this->sessionId],
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:u AS uuid)',
             ['u' => $this->userId],
         );
@@ -97,7 +98,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
         $this->assertSame(0, $this->revokedEventCount(), 'no SessionRevoked for a revocation that already happened');
         $this->assertSame(
             $rivalRevokedAt,
-            $this->connection->fetchOne(
+            OwnerConnection::beside($this->connection)->fetchOne(
                 'SELECT revoked_at FROM iam_session WHERE id = CAST(:id AS uuid)',
                 ['id' => $this->sessionId],
             ),
@@ -116,7 +117,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
 
         $this->assertSame(0, $this->revokedEventCount(), 'no event names the erased row');
         $this->assertFalse(
-            $this->connection->fetchOne(
+            OwnerConnection::beside($this->connection)->fetchOne(
                 'SELECT 1 FROM iam_session WHERE id = CAST(:id AS uuid)',
                 ['id' => $this->sessionId],
             ),
@@ -135,7 +136,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
 
         $this->assertSame(
             'REVOKED',
-            $this->connection->fetchOne(
+            OwnerConnection::beside($this->connection)->fetchOne(
                 'SELECT status FROM iam_session WHERE id = CAST(:id AS uuid)',
                 ['id' => $this->sessionId],
             ),
@@ -160,7 +161,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
         $session = Session::start(
             $id,
             $this->userId,
-            Uuid::generate(),
+            $this->enterOrganization(),
             'test-device',
             null,
             $this->service(Clock::class)->now()->modify('+1 day'),
@@ -189,7 +190,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->connection->getParams());
+            $this->outside = OwnerConnection::openBeside($this->connection);
         }
 
         return $this->outside;

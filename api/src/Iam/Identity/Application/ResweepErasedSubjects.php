@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
@@ -28,12 +29,12 @@ use Throwable;
  *
  * {@see FulfilIdentityErasure} rewrites every row naming the subject that exists when it runs. A request
  * already in flight when it starts can still commit one afterwards — an access-log or request-boundary audit
- * row, a session row, a session event — and those writers are an open set rather than a list. This covers
- * the class instead: whatever names the subject on either audit axis, in `event_store` or in `iam_session`
- * while its row is scheduled is rewritten on the next tick that runs, whoever wrote it. A subject is
- * scheduled for one window ({@see ErasureResweep::WINDOW}) from the instant the erasure built its row, and
- * forgotten by the first successful tick after that. `docs/adr/audit-activity-log.md` D4.2 is the decision
- * and records what it leaves uncovered.
+ * row, a session row, a session event, another organization's invitation to them — and those writers are an open
+ * set rather than a list. This covers the class instead: whatever names the subject on either audit axis, in
+ * `event_store`, in `iam_session` or in `iam_invitation` while its row is scheduled is rewritten on the next tick
+ * that runs, whoever wrote it. A subject is scheduled for one window
+ * ({@see ErasureResweep::WINDOW}) from the instant the erasure built its row, and forgotten by the first successful
+ * tick after that. `docs/adr/audit-activity-log.md` D4.2 is the decision and records what it leaves uncovered.
  *
  * **The passes are the erasure's own, unchanged.** Each matches by value and a second run over clean tables
  * rewrites nothing, so re-running them adds no mutation to the closed set either log admits. The event-store
@@ -58,9 +59,9 @@ use Throwable;
  * read before it, so nothing after the failure depends on the manager that failed. The failures are raised
  * together once the others are done ({@see ErasureResweepIncomplete}), which is what keeps the tick visible at
  * `critical`; a failing subject keeps its row, is retried on the next tick, and is reported by the detective
- * source once it outlives its window. The lock order is the erasure's — audit rows, then sessions, then the
- * business log, then the Documents rows, for the reason {@see FulfilIdentityErasure} purges sessions first —
- * with `identity_user` absent because the row is gone.
+ * source once it outlives its window. The lock order is the erasure's — invitations, then audit rows, then
+ * sessions, then the business log, then the Documents rows, for the reason {@see FulfilIdentityErasure} purges
+ * sessions first — with `identity_user` absent because the row is gone.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -78,6 +79,7 @@ final readonly class ResweepErasedSubjects
         private TransactionManager $transactionManager,
         private Clock $clock,
         private PersonReferenceErasure $personReferenceErasure,
+        private PurgeUserInvitations $purgeUserInvitations,
     ) {
     }
 
@@ -127,6 +129,7 @@ final readonly class ResweepErasedSubjects
             return 0;
         }
 
+        $invitationsDeleted = $this->purgeUserInvitations->purge($subjectId);
         $subject = AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $subjectId);
 
         $anonymisation = $this->auditTrail->beginForSubject($subject);
@@ -146,7 +149,8 @@ final readonly class ResweepErasedSubjects
         // row, a preferences row — and this is where that row is rewritten or removed.
         $contextReferences = $this->personReferenceErasure->eraseReferencesTo($subjectId)->total();
 
-        $rewritten = $anonymisation->affectedRows + $resourceRows + $eventRows + $sessionsDeleted + $contextReferences;
+        $rewritten = $anonymisation->affectedRows + $resourceRows + $eventRows + $sessionsDeleted + $invitationsDeleted
+            + $contextReferences;
 
         if ($rewritten > 0) {
             $this->auditLogger->log(self::ERASURE_ACTION, AuditLevel::SECURITY, null, [
@@ -155,6 +159,7 @@ final readonly class ResweepErasedSubjects
                 'anonymized_resource_rows' => $resourceRows,
                 'anonymized_event_rows' => $eventRows,
                 'sessions_deleted' => $sessionsDeleted,
+                'invitations_deleted' => $invitationsDeleted,
                 'context_references_erased' => $contextReferences,
                 'resweep' => true,
             ]);

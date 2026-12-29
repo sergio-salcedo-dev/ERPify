@@ -19,7 +19,8 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 /**
- * A request leaves nothing of its organization to the one that follows it on the same database session.
+ * A request leaves nothing of its organization, nor of what it had proven, to the one that follows it on the same
+ * database session.
  *
  * It is asked of Caddy and one worker, because a connection outlives a request only there; and of a server of its
  * own in `prod`, because in `dev` a listener closes the connections between requests, which would answer for the
@@ -50,6 +51,9 @@ final class RowSecurityResetGateTest extends KernelTestCase
         'a connection dropped' => 200,
         'a query once answered' => 200,
     ];
+
+    /** What a request of nobody reads. */
+    private const array NOTHING = ['seen' => '', 'banks' => 0, 'seenKey' => '', 'sessions' => 0];
 
     private Process $server;
 
@@ -91,24 +95,29 @@ final class RowSecurityResetGateTest extends KernelTestCase
         $sessions = [];
         $reads = [];
 
-        foreach (self::ENDINGS as $end => $expected) {
-            [$status, $body, $own] = $this->send($administrator, self::BANKS, $end);
-            $this->assertSame($expected, $status, $end . ': ' . $body);
-            $this->assertSame([$this->organization->id, true], [$own['seen'], $own['banks'] > 0], $end);
+        foreach ([null, $this->organization->administratorId] as $key) {
+            foreach (self::ENDINGS as $ending => $expected) {
+                $end = $ending . (null === $key ? '' : ', with a proven key');
+                [$status, $body, $own] = $this->send($administrator, self::BANKS, $ending, provenKey: $key);
+                $this->assertSame($expected, $status, $end . ': ' . $body);
+                $this->assertSame([$this->organization->id, true], [$own['seen'], 0 < $own['banks']], $end);
+                $this->assertSame([$key ?? '', true], [$own['seenKey'], 0 < $own['sessions']], $end);
 
-            [$status, , $nobody] = $this->send($this->browser(), self::BANKS);
-            $this->assertSame(401, $status, $end);
-            $this->assertSame($own['session'], $nobody['session'], $end . ': another database session answered');
-            $this->assertSame($this->organization->id, $nobody['held'], $end . ': the connection held nobody already');
-            $reads[$end] = ['seen' => $nobody['seen'], 'banks' => $nobody['banks']];
-            $session = $nobody['session'];
-            $this->assertIsInt($session);
-            $sessions[] = $session;
+                [$status, , $nobody] = $this->send($this->browser(), self::BANKS);
+                $this->assertSame(401, $status, $end);
+                $this->assertSame($own['session'], $nobody['session'], $end . ': another database session answered');
+                $this->assertSame($this->organization->id, $nobody['held'], $end . ': it held nobody already');
+                $this->assertSame($key ?? '', $nobody['heldKey'], $end . ': it held another key');
+                $reads[$end] = \array_intersect_key($nobody, self::NOTHING);
+                $session = $nobody['session'];
+                $this->assertIsInt($session);
+                $sessions[] = $session;
+            }
         }
 
-        $this->assertSame(\array_fill_keys(\array_keys(self::ENDINGS), ['seen' => '', 'banks' => 0]), $reads);
-        // One session for every ending but the drop, which opens the second.
-        $this->assertCount(2, \array_unique($sessions), 'the requests did not share a database session');
+        $this->assertSame(\array_fill_keys(\array_keys($reads), self::NOTHING), $reads);
+        // Each drop, one with a key and one without, opens another session, and nothing else does.
+        $this->assertCount(3, \array_unique($sessions), 'the requests did not share a database session');
     }
 
     private function browser(): CurlHandle
@@ -184,13 +193,21 @@ final class RowSecurityResetGateTest extends KernelTestCase
     /**
      * @param CurlHandle $client keeps the cookies it is given, so one is one browser
      *
-     * @return array{int, string, array{held: mixed, seen: mixed, banks: mixed, session: mixed}} the status, 0 when
-     *                                                                                           nothing answered, the
-     *                                                                                           body and what the
-     *                                                                                           request read
+     * @return array{
+     *     int,
+     *     string,
+     *     array{
+     *         held: mixed, seen: mixed, banks: mixed, heldKey: mixed, seenKey: mixed, sessions: mixed, session: mixed
+     *     }
+     * } the status, 0 when nothing answered, the body and what the request read
      */
-    private function send(CurlHandle $client, string $path, string $endsBy = '', ?string $body = null): array
-    {
+    private function send(
+        CurlHandle $client,
+        string $path,
+        string $endsBy = '',
+        ?string $body = null,
+        ?string $provenKey = null,
+    ): array {
         \curl_setopt_array($client, [
             CURLOPT_URL => $this->origin . $path,
             CURLOPT_COOKIEFILE => '',
@@ -201,6 +218,7 @@ final class RowSecurityResetGateTest extends KernelTestCase
                 'Content-Type: application/json',
                 'Origin: ' . $this->origin,
                 ProbeKernel::ENDS_BY . ': ' . $endsBy,
+                ...(null === $provenKey ? [] : [ProbeKernel::PROVEN_KEY . ': ' . $provenKey]),
             ],
         ]);
         null === $body
@@ -225,6 +243,9 @@ final class RowSecurityResetGateTest extends KernelTestCase
                 'held' => $read['held'] ?? null,
                 'seen' => $read['seen'] ?? null,
                 'banks' => $read['banks'] ?? null,
+                'heldKey' => $read['heldKey'] ?? null,
+                'seenKey' => $read['seenKey'] ?? null,
+                'sessions' => $read['sessions'] ?? null,
                 'session' => $read['session'] ?? null,
             ],
         ];

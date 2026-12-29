@@ -19,6 +19,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -50,6 +51,7 @@ use Symfony\Component\Mime\Email;
 final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string ALERT_SUBJECT = 'An ERPify administrator account was temporarily locked';
 
@@ -78,7 +80,12 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     protected function tearDown(): void
     {
-        $subjectColumns = ['audit_log' => 'resource_id', 'event_store' => 'aggregate_id', 'identity_user' => 'id'];
+        $subjectColumns = [
+            'audit_log' => 'resource_id',
+            'event_store' => 'aggregate_id',
+            'membership' => 'user_id',
+            'identity_user' => 'id',
+        ];
 
         foreach ($this->seeded as $id) {
             foreach ($subjectColumns as $table => $column) {
@@ -287,6 +294,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
+        $this->seatMember($id);
         $this->seeded[] = $id;
 
         return [$id, $email];

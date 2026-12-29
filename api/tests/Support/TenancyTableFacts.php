@@ -24,6 +24,9 @@ final readonly class TenancyTableFacts
      *                                                                                       read and each row written
      *                                                                                       with the organization of
      *                                                                                       the connection
+     * @param list<string>                                       $provenKeyColumns           those a second policy, for
+     *                                                                                       reads alone, compares with
+     *                                                                                       the proven key
      */
     public function __construct(
         public array $columns,
@@ -32,6 +35,7 @@ final readonly class TenancyTableFacts
         public array $uniquesWithoutOrganization,
         public ?bool $entityFixesOrganization,
         public bool $holdsRowsToOrganization,
+        public array $provenKeyColumns = [],
     ) {
     }
 }

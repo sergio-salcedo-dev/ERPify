@@ -6,6 +6,7 @@ namespace Erpify\Iam\Invitation\Infrastructure\Cli;
 
 use Erpify\Iam\Invitation\Application\ResendInvitation;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -39,6 +40,7 @@ final class ResendInvitationCommand extends Command
     #[Override]
     protected function configure(): void
     {
+        $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
             ->addArgument('invitationId', InputArgument::REQUIRED, 'The invitation id (UUID)')
             ->addOption(

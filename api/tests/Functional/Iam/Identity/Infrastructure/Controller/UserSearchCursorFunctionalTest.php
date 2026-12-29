@@ -60,8 +60,10 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
 
         // Three users with ordered emails so `sort=email ASC` is a deterministic cursor-1 → cursor-3 walk.
         foreach (['cursor-1', 'cursor-2', 'cursor-3'] as $label) {
+            $id = Uuid::v7()->toRfc4122();
+            $this->seatMember($id);
             $this->entityManager()->persist(UserFixtureFactory::create(
-                Uuid::v7()->toRfc4122(),
+                $id,
                 $label . '@erpify.test',
                 'seed-password',
                 [Role::VIEWER->value],
@@ -133,6 +135,7 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
         // `cursor-1` in it: the database is shared with every other class and keeps the users they leave.
         $widest = 'cursor-' . \str_repeat('0', 255 - \strlen('cursor-@erpify.test')) . '@erpify.test';
         $id = Uuid::v7()->toRfc4122();
+        $this->seatMember($id);
         $this->entityManager()->persist(
             UserFixtureFactory::create($id, $widest, 'seed-password', [Role::VIEWER->value]),
         );

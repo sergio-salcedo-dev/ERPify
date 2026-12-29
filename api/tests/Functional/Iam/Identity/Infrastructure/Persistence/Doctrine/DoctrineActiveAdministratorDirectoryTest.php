@@ -7,9 +7,14 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Persistence\Doctri
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -38,6 +43,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineActiveAdministratorDirectory::class)]
 final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string ADMIN_A = '0190f100-0000-7000-8000-0000000000a1';
 
     private const string ADMIN_B = '0190f100-0000-7000-8000-0000000000a2';
@@ -69,7 +76,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
-        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection);
+        $this->directory = new DoctrineActiveAdministratorDirectory($this->connection, $this->members());
     }
 
     public function testAnotherActiveAdministratorLetsTheSetSurviveTheRemoval(): void
@@ -90,6 +97,21 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
             // Excluded → nothing remains; not excluded → it is the surviving admin.
             $this->assertFalse($this->directory->survivesRemovalOf(self::ADMIN_A));
             $this->assertTrue($this->directory->survivesRemovalOf(self::UNKNOWN_ID));
+        });
+    }
+
+    public function testAnAdministratorOfAnotherOrganizationKeepsNothingAlive(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
+            $this->seed(
+                self::ADMIN_B,
+                'admin-b@erpify.test',
+                [Role::ADMIN->value],
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
+
+            $this->assertFalse($this->directory->survivesRemovalOf(self::ADMIN_A));
         });
     }
 
@@ -223,7 +245,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
                 [
                     'id' => self::ORPHAN_MEMBERSHIP,
                     'userId' => self::UNKNOWN_ID,
-                    'organizationId' => $this->provisionOrganization(),
+                    'organizationId' => FixedTenantContext::ORGANIZATION_ID,
                 ],
             );
 
@@ -275,29 +297,31 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
     /**
      * @param list<string> $roleValues
      */
-    private function seed(string $id, string $email, array $roleValues, string $status = 'ACTIVE'): void
-    {
+    private function seed(
+        string $id,
+        string $email,
+        array $roleValues,
+        string $status = 'ACTIVE',
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): void {
         $this->entityManager->persist(
             UserFixtureFactory::create($id, $email, 'seed-password', $roleValues, $status),
         );
         $this->entityManager->flush();
+        $this->memberships()->save(Membership::grant(Uuid::generate(), $id, $organizationId));
     }
 
-    /**
-     * The organization a membership must point at — `membership.organization_id` carries a real foreign key,
-     * unlike `user_id`. Created by the test rather than taken from ambient data: the CI database is migrated
-     * and never provisioned, so a seed that depended on an organization already existing would insert nothing
-     * there and pass while proving nothing.
-     */
-    private function provisionOrganization(): string
+    private function memberships(): MembershipRepository
     {
-        $organizationId = Uuid::generate();
-        $this->connection->executeStatement(
-            'INSERT INTO organization (id, name, created_at, updated_at) VALUES (:id, :name, NOW(), NOW())',
-            ['id' => $organizationId, 'name' => 'ACME Corp'],
-        );
+        $memberships = self::getContainer()->get(MembershipRepository::class);
+        $this->assertInstanceOf(MembershipRepository::class, $memberships);
 
-        return $organizationId;
+        return $memberships;
+    }
+
+    private function members(): OrganizationMembers
+    {
+        return new OrganizationMembers($this->memberships(), new FixedTenantContext());
     }
 
     private function inRolledBackTransaction(callable $testBody): void
@@ -308,6 +332,8 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
             OwnerConnection::beside($this->connection)->executeStatement(
                 'TRUNCATE identity_user, membership, organization RESTART IDENTITY CASCADE',
             );
+            $this->enterOrganization();
+            $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

@@ -82,6 +82,16 @@ final class InvitationEventsTest extends TestCase
         $this->assertSame(self::OCCURRED_ON, $reconstructed->occurredOn()->format('c'));
     }
 
+    /** A row written before the log named the owner of an event still reads, and says it names nobody. */
+    #[Test]
+    public function aStoredEventThatNamesNoOrganizationIsStillReadable(): void
+    {
+        $stored = InvitationCreated::fromPrimitives(self::INVITED_USER_ID, [], self::EVENT_ID, self::OCCURRED_ON);
+
+        $this->assertFalse($stored->namesAnOrganization());
+        $this->assertSame(self::INVITED_USER_ID, $stored->invitedUserId());
+    }
+
     /**
      * The envelope contract, asserted over every class that shares the trait rather than over a list.
      */

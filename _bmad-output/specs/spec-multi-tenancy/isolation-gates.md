@@ -103,7 +103,7 @@ Every `#[AsCommand]`, every `#[AsMessageHandler]` and every message a schedule e
 Erpify\…\RefreshRealtimeOnBankChanged     => tenant-bound :: stamp
 Erpify\…\ScanDueDocumentsMessage          => platform :: every document whose scan is due
 organization:provision                     => platform :: creates the tenant
-iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8
+iam:invitation:create                      => tenant-bound :: --organization
 ```
 
 - `tenant-bound :: stamp` requires the handler to carry `#[TenantBound]`, which is all the gate reads: that the
@@ -120,6 +120,8 @@ As built, all three in `make php.lint.tenancy`:
 
 - **Presence** (`TenancyTablePolicyGateTest`, with G1's rules): every `tenant-owned` table G1 does not owe has row security
   forced and exactly one policy, permissive, for every command, whose `USING` and `WITH CHECK` are the recipe's expression.
+  A line with `read by proven key <column>: <reason>` (`membership`, `iam_session`, `iam_invitation`) has exactly one more,
+  `FOR SELECT`, whose expression names that column; any other second policy, and any third, is refused.
   Nothing in `public` reads a table as its owner: no view without `security_invoker`, no materialized view, no `SECURITY
   DEFINER` function.
   A line may owe the policy alone: `no policy until mt-<n>: <reason>`. The role is asked of the server at every boot

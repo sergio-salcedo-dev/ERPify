@@ -8,8 +8,10 @@ use Behat\Behat\Context\Context;
 use Behat\Step\Given;
 use Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
+use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use LogicException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\LimiterInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -48,6 +50,7 @@ final class RateLimitContext extends AbstractContext implements Context
         #[Autowire(service: 'limiter.invitation_resend_per_actor_invitee')]
         private readonly RateLimiterFactoryInterface $perActorInviteeLimiter,
         private readonly InvitationResendThrottle $invitationResendThrottle,
+        private readonly OrganizationRepository $organizations,
     ) {
     }
 
@@ -101,7 +104,9 @@ final class RateLimitContext extends AbstractContext implements Context
     public function theInvitationResendBudgetIsExhaustedForInvitee(string $userId): void
     {
         $this->exhaust(
-            $this->perInviteeLimiter->create($this->invitationResendThrottle->keyOf($userId)),
+            $this->perInviteeLimiter->create(
+                $this->invitationResendThrottle->keyOf($this->theOnlyOrganization(), $userId),
+            ),
             'invitation_resend_per_invitee',
         );
     }
@@ -115,10 +120,21 @@ final class RateLimitContext extends AbstractContext implements Context
     {
         $this->exhaust(
             $this->perActorInviteeLimiter->create(
-                $this->invitationResendThrottle->actorKeyOf(ActorContext::forUser($actorId), $userId),
+                $this->invitationResendThrottle->actorKeyOf(
+                    $this->theOnlyOrganization(),
+                    ActorContext::forUser($actorId),
+                    $userId,
+                ),
             ),
             'invitation_resend_per_actor_invitee',
         );
+    }
+
+    /** A step runs with no organization in context; the request it primes for acts for the one the fixtures hold. */
+    private function theOnlyOrganization(): string
+    {
+        return $this->organizations->findTheOne()?->getId()
+            ?? throw new LogicException('The fixtures provision one organization.');
     }
 
     /**

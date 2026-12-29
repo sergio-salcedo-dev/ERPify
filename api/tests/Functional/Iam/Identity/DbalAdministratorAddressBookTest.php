@@ -10,9 +10,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -27,10 +32,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Each test runs inside a rolled-back transaction and leaves nothing behind.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(DbalAdministratorAddressBook::class)]
 final class DbalAdministratorAddressBookTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -44,6 +53,8 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
+        $this->enterOrganization();
+        $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
     }
 
     public function testEveryOtherActiveAdministratorIsAlertedAndNobodyElse(): void
@@ -64,8 +75,9 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
                 $user->suspend();
             });
             $viewer = $this->seed(Role::VIEWER);
+            $elsewhere = $this->seed(Role::ADMIN, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
 
-            $recipients = (new DbalAdministratorAddressBook($this->connection))
+            $recipients = (new DbalAdministratorAddressBook($this->connection, $this->members()))
                 ->activeAdministratorsOtherThan($subject[0])
             ;
             // By id, so an address paired with another administrator's id is a failure.
@@ -76,6 +88,7 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
             $this->assertNotContains($subject[1], $addresses, 'the locked identity is told as the owner, not here');
             $this->assertNotContains($suspended[1], $addresses);
             $this->assertNotContains($viewer[1], $addresses);
+            $this->assertNotContains($elsewhere[1], $addresses, 'an administrator of another organization');
         });
     }
 
@@ -84,8 +97,11 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
      *
      * @return array{string, string} the identity's id and address
      */
-    private function seed(Role $role, ?callable $shape = null): array
-    {
+    private function seed(
+        Role $role,
+        ?callable $shape = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): array {
         $id = Uuid::generate();
         $email = \sprintf('admin-book-%s@erpify.test', \str_replace('-', '', $id));
         $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), $role);
@@ -97,8 +113,22 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
         $user->pullDomainEvents();
         $this->entityManager->persist($user);
         $this->entityManager->flush();
+        $this->memberships()->save(Membership::grant(Uuid::generate(), $id, $organizationId));
 
         return [$id, $email];
+    }
+
+    private function memberships(): MembershipRepository
+    {
+        $memberships = self::getContainer()->get(MembershipRepository::class);
+        $this->assertInstanceOf(MembershipRepository::class, $memberships);
+
+        return $memberships;
+    }
+
+    private function members(): OrganizationMembers
+    {
+        return new OrganizationMembers($this->memberships(), new FixedTenantContext());
     }
 
     private function now(): DateTimeImmutable

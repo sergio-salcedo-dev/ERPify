@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Session\Fixtures;
 
-use DateTimeImmutable;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
-use Erpify\Tests\Unit\Iam\Session\Infrastructure\Persistence\Doctrine\Fixtures\DbalStoreFailure;
 use Override;
 
 /**
@@ -70,21 +68,5 @@ final readonly class UnavailableSessionRepository implements SessionRepository
     public function deleteAllForUser(string $userId): int
     {
         throw SessionStoreUnavailable::storeUnreachable();
-    }
-
-    /**
-     * Raises the RAW DBAL failure rather than the domain one, unlike every other method here. This is the
-     * one method whose double diverges from its port, which declares
-     * {@see SessionStoreUnavailable} for it exactly as it does for the
-     * rest, and from the real adapter, which converts through `convertingStoreFailure()` like every other
-     * statement it runs. Nothing exercises it — the one consumer,
-     * {@see \Erpify\Tests\Functional\Iam\Session\SessionStoreUnavailableAdmissionTest}, drives the read
-     * path — so the divergence is inert rather than load-bearing, and it is recorded here instead of being
-     * repaired blind: a double nobody calls is the wrong place to change behaviour on.
-     */
-    #[Override]
-    public function deleteRetired(DateTimeImmutable $revokedBefore, DateTimeImmutable $expiredBefore): int
-    {
-        throw new DbalStoreFailure('Session store unreachable.');
     }
 }

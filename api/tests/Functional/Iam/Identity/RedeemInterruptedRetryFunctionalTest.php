@@ -17,6 +17,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Iam\Session\Fixtures\RevokingOnFirstLockSessionRepository;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -43,6 +44,8 @@ use Symfony\Component\HttpFoundation\Response;
 #[CoversClass(RedeemRecoverySecretController::class)]
 final class RedeemInterruptedRetryFunctionalTest extends WebTestCase
 {
+    use SeatsAnOrganization;
+
     private const string PATH = '/api/v1/backoffice/recovery/redeem';
 
     #[Test]
@@ -57,7 +60,9 @@ final class RedeemInterruptedRetryFunctionalTest extends WebTestCase
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $clock = self::getContainer()->get(Clock::class);
         $this->assertInstanceOf(Clock::class, $clock);
-        $interfering = new RevokingOnFirstLockSessionRepository(new DoctrineSessionRepository($entityManager, $clock));
+        $interfering = new RevokingOnFirstLockSessionRepository(
+            new DoctrineSessionRepository($entityManager, $clock, $this->rowSecurity()),
+        );
         self::getContainer()->set(SessionRepository::class, $interfering);
 
         $plaintext = $this->seedIdentityHoldingASecret();
@@ -124,15 +129,8 @@ final class RedeemInterruptedRetryFunctionalTest extends WebTestCase
 
         // The login mints its session inside the identity's organization, so an identity with no membership
         // is refused before any lock is taken and the interleaving under test is never reached.
-        $organizationId = Uuid::generate();
-        $organization = Organization::provision($organizationId, 'Interrupted redemption');
-        $organization->pullDomainEvents();
+        $this->seatMember($userId);
 
-        $membership = Membership::grant(Uuid::generate(), $userId, $organizationId);
-        $membership->pullDomainEvents();
-
-        $entityManager->persist($organization);
-        $entityManager->persist($membership);
         $entityManager->persist($user);
         $entityManager->persist($generated->secret);
         $entityManager->flush();

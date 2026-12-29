@@ -11,6 +11,8 @@ use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Session\Infrastructure\Persistence\Doctrine\Fixtures\DbalStoreFailure;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +38,8 @@ use Throwable;
  * one read reaches and another does not is exactly the defect, and a single test cannot see it.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(DoctrineSessionRepository::class)]
 final class DoctrineSessionRepositoryStoreUnavailableTest extends TestCase
@@ -96,6 +100,10 @@ final class DoctrineSessionRepositoryStoreUnavailableTest extends TestCase
             static fn (): QueryBuilder => new QueryBuilder($entityManager),
         );
 
-        return new DoctrineSessionRepository($entityManager, new FixedClock(new DateTimeImmutable(self::NOW)));
+        return new DoctrineSessionRepository(
+            $entityManager,
+            new FixedClock(new DateTimeImmutable(self::NOW)),
+            new RowSecurityOrganization(new ScopedTenantContext()),
+        );
     }
 }

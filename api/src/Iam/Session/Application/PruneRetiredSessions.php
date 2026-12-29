@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Session\Application;
 
 use DateInterval;
-use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Iam\Session\Domain\Repository\RetiredSessions;
 use Erpify\Shared\Clock\Domain\Clock;
 
 /**
@@ -28,7 +28,7 @@ use Erpify\Shared\Clock\Domain\Clock;
  * clock starts at its absolute expiry rather than at a decision anyone made; with the seven-day TTL of
  * {@see StartSession} that puts it about 97 days past the login that minted it. A row goes when the first of
  * its applicable windows elapses, so 97 days is the ceiling rather than a figure a later revocation can push
- * out — see {@see SessionRepository::deleteRetired()}.
+ * out — see {@see RetiredSessions::deleteRetired()}.
  */
 final readonly class PruneRetiredSessions
 {
@@ -37,7 +37,7 @@ final readonly class PruneRetiredSessions
     private const string EXPIRED_RETENTION = 'P90D';
 
     public function __construct(
-        private SessionRepository $sessions,
+        private RetiredSessions $sessions,
         private Clock $clock,
     ) {
     }

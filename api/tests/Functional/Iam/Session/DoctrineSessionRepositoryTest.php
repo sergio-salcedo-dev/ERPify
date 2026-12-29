@@ -13,6 +13,8 @@ use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionReposi
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -29,6 +31,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineSessionRepository::class)]
 final class DoctrineSessionRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string NOW = '2026-07-10T12:00:00+00:00';
 
     private EntityManagerInterface $entityManager;
@@ -48,7 +52,8 @@ final class DoctrineSessionRepositoryTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $clock = FixedClock::at(self::NOW);
         SystemClock::set($clock);
-        $this->repository = new DoctrineSessionRepository($entityManager, $clock);
+        $this->seatOrganization();
+        $this->repository = new DoctrineSessionRepository($entityManager, $clock, $this->rowSecurity());
     }
 
     public function testSaveThenFindActiveByIdRoundTripsAnActiveSession(): void
@@ -238,10 +243,10 @@ final class DoctrineSessionRepositoryTest extends KernelTestCase
 
     private function rowCountForUser(string $userId): int
     {
-        $count = $this->connection->fetchOne(
+        $count = $this->rowSecurity()->provenBy($userId, fn (): mixed => $this->connection->fetchOne(
             'SELECT COUNT(*) FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $userId],
-        );
+        ));
 
         return \is_numeric($count) ? (int) $count : 0;
     }
@@ -252,7 +257,7 @@ final class DoctrineSessionRepositoryTest extends KernelTestCase
         $session = Session::start(
             $id,
             $userId,
-            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             'Chrome on macOS',
             '203.0.113.7',
             $now->modify($expiryOffset),

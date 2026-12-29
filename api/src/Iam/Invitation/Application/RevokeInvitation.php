@@ -14,6 +14,7 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -30,6 +31,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * was rejected: the invitation already put this id in the reproducible log, so a hard delete would strand
  * references whose erasure has a declared owner. The membership has no such reason to stay: it is a pure link,
  * and it states a belonging that never came to be.
+ *
+ * Both entry points reach the invitations of the organization in context and no other: to anybody else's the answer
+ * is that there is none.
  *
  * Two entry points for the same act, because two callers name their target differently. The CLI holds the
  * invitation id it just listed; the console holds a row of the users register, which knows the person and not
@@ -48,6 +52,7 @@ final readonly class RevokeInvitation
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private RecordInvitationAudit $audit,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -59,7 +64,7 @@ final readonly class RevokeInvitation
      * `REVOKED`, publishing a revocation of an invitation that was honoured. The identity's own locked read
      * then finds it `ACTIVE` and leaves it alone, so the pair disagrees and the caller is told it succeeded.
      *
-     * @throws InvitationNotFound when the id resolves to no invitation
+     * @throws InvitationNotFound when the id resolves to no invitation of the organization in context
      * @throws UserNotFound       when the invitation names an identity that no longer exists — a desync no
      *                            write path produces, surfaced rather than swallowed
      */
@@ -68,7 +73,7 @@ final readonly class RevokeInvitation
         Uuid::ensure($invitationId);
 
         $this->transactionManager->transactional(function () use ($invitationId): void {
-            $invitation = $this->invitations->findByIdForUpdate($invitationId)
+            $invitation = $this->invitations->findByIdForUpdate($this->tenant->organizationId(), $invitationId)
                 ?? throw new InvitationNotFound($invitationId);
 
             $this->pull($invitation->invitedUserId(), $invitation);
@@ -100,7 +105,10 @@ final readonly class RevokeInvitation
         Uuid::ensure($userId);
 
         $this->transactionManager->transactional(function () use ($userId): void {
-            $invitations = $this->invitations->findSentByInvitedUserForUpdate($userId);
+            $invitations = $this->invitations->findSentByInvitedUserForUpdate(
+                $this->tenant->organizationId(),
+                $userId,
+            );
 
             if ([] === $invitations) {
                 throw new RevocableInvitationNotFound($userId);
@@ -121,7 +129,9 @@ final readonly class RevokeInvitation
      * exactly that outcome. A `SENT` invitation whose identity has already moved on — withdrawn by an earlier
      * revocation, or activated by an accept that beat this call — would otherwise be unrevocable **by any
      * route**, because every attempt would abort the whole transaction on the identity's guard. The same check
-     * is what keeps an active person's membership: it goes only with an identity this call withdraws.
+     * is what keeps an active person's membership: it goes only with an identity this call withdraws. And only the
+     * organization that created the identity withdraws it: one that invited somebody who was already here takes back
+     * its link and nothing else.
      *
      * The identity is locked after the invitations and before anything is published. What fixes the first half is
      * {@see AcceptInvitation}: it arrives holding a token and learns which identity the invitation concerns only
@@ -144,7 +154,7 @@ final readonly class RevokeInvitation
             $this->eventBus->publish(...$invitation->pullDomainEvents());
         }
 
-        if (!$user->isInvited()) {
+        if (!$user->isInvited() || !$this->provisionedTheIdentity(...$invitations)) {
             return;
         }
 
@@ -153,5 +163,10 @@ final readonly class RevokeInvitation
         $this->users->save($user);
         $this->purgeMembership->purge($userId);
         $this->eventBus->publish(...$user->pullDomainEvents());
+    }
+
+    private function provisionedTheIdentity(Invitation ...$invitations): bool
+    {
+        return \array_any($invitations, static fn (Invitation $invitation): bool => $invitation->provisionsIdentity());
     }
 }

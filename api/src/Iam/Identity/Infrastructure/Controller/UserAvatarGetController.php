@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\UserFinder;
 use Erpify\Iam\Identity\Domain\Exception\UserAvatarNotHeld;
 use Erpify\Iam\Identity\Infrastructure\Security\UserAvatarVoter;
@@ -39,6 +40,7 @@ final readonly class UserAvatarGetController
 
     public function __construct(
         private UserFinder $userFinder,
+        private OrganizationPeople $people,
         private ImageRequestThrottle $imageRequestThrottle,
         private CanonicalImageFinder $canonicalImageFinder,
     ) {
@@ -47,6 +49,8 @@ final readonly class UserAvatarGetController
     public function __invoke(string $id): Response
     {
         $this->imageRequestThrottle->ensureWithinReadBudget();
+
+        $this->people->ensureIncludes($id);
 
         $user = $this->userFinder->find($id);
         $avatarImageId = $user->getAvatarImageId();

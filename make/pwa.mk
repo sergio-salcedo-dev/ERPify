@@ -175,6 +175,18 @@ E2E_TOTP_PASSWORD ?= e2eTotpPassword123
 E2E_LANGUAGE_EMAIL ?= e2e-language@erpify.test
 E2E_LANGUAGE_PASSWORD ?= e2eLanguagePassword123
 
+# An administrator reaches only the people of their organization, so the seeded member needs a membership too. The check
+# divides by the number of memberships, because an insert that selected nobody succeeds.
+E2E_SUSPENDABLE_IDENTITY_SQL = INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, json_build_array('VIEWER'), 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', roles = json_build_array('VIEWER'), updated_at = NOW()
+E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) SELECT gen_random_uuid(), id, (SELECT id FROM organization), NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id) DO NOTHING
+E2E_SUSPENDABLE_CHECK_SQL = SELECT 1 / COUNT(*) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = '$(E2E_SUSPENDABLE_EMAIL)'
+
+# One statement on the connection no row-level security policy holds, because the application's own writes no membership
+# with nobody in context. Each may be repeated, so a failure is a real one: it stops the run and shows what was said.
+define e2e_seed
+said=$$($(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(1)\"" 2>&1) || { echo "$$said"; echo "[e2e] the suspendable member could not be seeded with its membership."; exit 1; }
+endef
+
 pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI_SHARD=N CI_TOTAL_SHARDS=M for sharded runs; pass c='…' for extra args
 	@echo "[e2e] seeding org + admin $(E2E_USER_EMAIL) (idempotent; non-zero is expected when already seeded)…"
 	@$(MAKE) --no-print-directory sf c='organization:provision $(E2E_ORG_NAME)' >/dev/null 2>&1 || true
@@ -198,9 +210,10 @@ pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI
 		&& echo "[e2e] language identity seeded." \
 		|| echo "[e2e] language seed non-zero: fine if already seeded; if the language-real-api spec then fails to log in, admin-create genuinely failed (check the stack)."
 	@echo "[e2e] seeding ACTIVE non-admin $(E2E_SUSPENDABLE_EMAIL) (re-activated each run for the suspend spec)…"
-	@$(MAKE) --no-print-directory sf c="dbal:run-sql \"INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, json_build_array('VIEWER'), 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', roles = json_build_array('VIEWER'), updated_at = NOW()\"" >/dev/null 2>&1 \
-		&& echo "[e2e] suspendable member seeded (ACTIVE, VIEWER)." \
-		|| echo "[e2e] suspendable seed non-zero: check the stack if the change-status/change-roles specs then fail."
+	@$(call e2e_seed,$(E2E_SUSPENDABLE_IDENTITY_SQL))
+	@$(call e2e_seed,$(E2E_SUSPENDABLE_MEMBERSHIP_SQL))
+	@$(call e2e_seed,$(E2E_SUSPENDABLE_CHECK_SQL))
+	@echo "[e2e] suspendable member seeded (ACTIVE, VIEWER, of the organization)."
 	@if [ -n "$(CI_SHARD)" ] && [ -n "$(CI_TOTAL_SHARDS)" ]; then \
 		$(call pwa_cmd,npm run test:e2e:shard -- $(CI_SHARD)/$(CI_TOTAL_SHARDS) $(c)); \
 	else \

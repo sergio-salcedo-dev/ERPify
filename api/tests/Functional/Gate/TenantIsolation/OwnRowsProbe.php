@@ -36,6 +36,8 @@ final readonly class OwnRowsProbe
                 'theBankTopicsAreTheCallersOwn',
                 'theBankAccountTopicsAreTheCallersOwn' => $this->topics($route, $caller, $other),
                 'anInvitationJoinsTheCallersOrganization' => $this->invited($route, $caller, $other),
+                'anInvitationOfAPersonKnownElsewhereCanBeAccepted' => $this->accepted($route, $caller, $other),
+                'anInvitationOfAPersonKnownElsewhereIsListed' => $this->listed($route, $caller, $other),
                 default => throw new LogicException(\sprintf('No assertion is called "%s".', $probe->subject)),
             };
         }
@@ -130,5 +132,42 @@ final readonly class OwnRowsProbe
         yield from $sent->rows->misfiledBy($caller);
 
         yield from $sent->rows->to($other);
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    private function accepted(string $route, SeededOrganization $caller, SeededOrganization $other): Generator
+    {
+        $this->invite($route, $caller, $other);
+
+        if (!$this->exchange->acceptsTheLastInvitationMailed()) {
+            yield 'the link it mailed somebody another organization knows is refused as a dead one.';
+        }
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    private function listed(string $route, SeededOrganization $caller, SeededOrganization $other): Generator
+    {
+        $this->invite($route, $caller, $other);
+        $list = $this->exchange->succeed('backoffice_user_search', $caller, query: ['limit' => '100'])->answer;
+
+        if (!$list->shows($other->value('memberEmail'))) {
+            yield 'the list of its own people does not show whom it invited, when another organization knows them.';
+        }
+    }
+
+    private function invite(string $route, SeededOrganization $caller, SeededOrganization $other): void
+    {
+        $sent = $this->exchange->ask(
+            $route,
+            $caller,
+            TenantRouteProbe::parse('accepts email=memberEmail'),
+            $other->value('memberEmail'),
+        );
+
+        Assert::assertTrue($sent->answer->succeeded(), $sent->answer->body());
     }
 }

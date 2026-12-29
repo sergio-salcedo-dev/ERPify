@@ -94,7 +94,7 @@ every session** (no credential changes, so nothing native would sign a session o
 and records `SECOND_FACTOR_RESET`. **A locked factor is reset only on an explicit confirmation**, decided under the
 factor's lock after the proof, because ten wrong codes behind the right password mean the reset leaves the account to
 that password; the owner's notice says so. The owner is mailed after the commit, best effort; an `ADMIN` target owes
-every other active administrator an alert from the tick (D10), **the caller included** (a stolen session's real owner is
+every other active administrator of their organization an alert from the tick (D10), **the caller included** (a stolen session's real owner is
 best placed to notice). The command line runs the same use case as `system` for the last administrator. Residuals in §7.
 *Discarded:* reusing `users.unlock` (an `ordinary` route); a revoke after the commit.
 
@@ -127,7 +127,7 @@ lock (mfa-5; director under the owner's delegation, 2026-12-01).** Both locks co
 tenth failed attempt on an `ADMIN` counts the lockout (`privileged_lockout_seq`) in the row write the lock already takes
 — no extra statement, no mail, privilege decided at the trip; an ordinal, since an instant stored to the second would
 miss a re-trip inside it. `AlertAdministratorsOfLockouts`, on its own five-minute `identity_maintenance` message, alerts
-every `ACTIVE` administrator but the locked one **at most once per locked identity per day**: only a send that reached
+every `ACTIVE` administrator of the locked person's organization but the locked one **at most once per locked identity per day**: only a send that reached
 someone discharges the lockout it read (`privileged_lockout_reported_seq`) and opens the window
 (`privileged_lockout_alerted_at`), so a lockout tripped in flight or inside the window waits for the next tick (with
 nobody else to tell, it is discharged). *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
