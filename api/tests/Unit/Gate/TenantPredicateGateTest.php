@@ -56,7 +56,7 @@ final class TenantPredicateGateTest extends TestCase
         $this->assertContains('bank_count', $tables);
         $this->assertContains('membership', $tables);
         $this->assertContains('audit_log', $tables);
-        $this->assertNotContains('event_store', $tables);
+        $this->assertContains('event_store', $tables);
         $this->assertArrayHasKey(Bank::class, $this->entitiesOf($tables));
         $this->assertArrayHasKey(Membership::class, $this->entitiesOf($tables));
     }

@@ -62,7 +62,9 @@ final class TenancyTableRulesGateTest extends TestCase
         yield 'an unscoped table that is owed' => ['tenant-owned :: unscoped until mt-3', $bare, null];
         yield 'a declared global unique' => ['tenant-owned :: global-unique uniq_name: a reason', $global, null];
         yield 'an identity table' => ['identity', $bare, null];
-        yield 'a log with its column' => ['shared-log :: tenant_id nullable', $log, null];
+        yield 'a log with a column that is not the organization' => [
+            'shared-log :: scope_id nullable', self::holding('scope_id', 'uuid', nullable: true, scoped: false), null,
+        ];
         yield 'a log with a note' => ['shared-log :: keyed by event', $bare, null];
         yield 'a platform table' => ['platform :: a reason', $bare, null];
 
@@ -100,7 +102,7 @@ final class TenancyTableRulesGateTest extends TestCase
         ];
         yield 'an unknown clause' => ['tenant-owned :: a note', $scoped, 'unknown clause'];
         yield 'a log with no explanation' => ['shared-log', $log, 'states how'];
-        yield 'a log without its column' => ['shared-log :: tenant_id nullable', $bare, 'no nullable uuid column'];
+        yield 'a log without its column' => ['shared-log :: scope_id nullable', $bare, 'no nullable uuid column'];
         yield 'a column clause with a note in it' => [
             'shared-log :: tenant_id nullable, for now', $log, 'says more than its column',
         ];
@@ -179,6 +181,16 @@ final class TenancyTableRulesGateTest extends TestCase
 
         yield 'a log of rows of organizations and of nobody' => [
             $line, new TenancyTableFacts($column, true, true, [], null, false, true), null,
+        ];
+        yield 'one that names the column otherwise' => [
+            'shared-log :: tenant_id nullable :: held by policy',
+            new TenancyTableFacts(['tenant_id' => $column['organization_id']], true, true, [], null, false, true),
+            null,
+        ];
+        yield 'that one without its index' => [
+            'shared-log :: tenant_id nullable :: held by policy',
+            new TenancyTableFacts(['tenant_id' => $column['organization_id']], true, false, [], null, false, true),
+            'no index led by `tenant_id`',
         ];
         yield 'one that is owed' => [
             'shared-log :: one trail :: unscoped until mt-9',

@@ -19,11 +19,13 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * What the application's connection holds beside the organization, a proven key and the people of an erasure, as
- * PostgreSQL answers it: each for its own work alone, and the three told again together whenever the server may have
- * lost them. The organization by itself is {@see RowSecurityConnectionFunctionalTest}'s.
+ * What the application's connection holds beside the organization, a proven key, the people of an erasure and the
+ * events of a projection, as PostgreSQL answers it: each for its own work alone, and all told again together whenever
+ * the server may have lost them. The organization by itself is {@see RowSecurityConnectionFunctionalTest}'s.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(RowSecuritySetting::class)]
 #[CoversClass(RowSecurityOrganization::class)]
@@ -147,6 +149,31 @@ final class RowSecurityReachFunctionalTest extends KernelTestCase
         $this->expectException(InvalidUuidException::class);
 
         $this->service(RowSecurityOrganization::class)->reachingRowsNaming(['a,b'], $this->reached(...));
+    }
+
+    /** What a projection reads follows the work like the rest, and a value that is no list of names opens nothing. */
+    #[Test]
+    public function theEventsOfAProjectionEndWithItsReadAndAreUndoneWithItsTransaction(): void
+    {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $events = fn (): mixed => $this->connection->fetchOne('SELECT events_being_projected()::text');
+
+        $this->assertSame('{a.b,c.d-e}', $organization->projecting(['a.b', 'c.d-e'], $events));
+        $this->assertNull($events());
+
+        $this->connection->beginTransaction();
+
+        try {
+            $organization->projecting(['a.b'], fn (): mixed => $this->connection->fetchOne('SELECT 1 / 0'));
+            $this->fail('the division did not fail');
+        } catch (DriverException) {
+            $this->connection->rollBack();
+        }
+
+        $this->assertNull($events());
+        $this->connection->beginTransaction();
+        $this->connection->fetchOne('SELECT set_config(?, ?, true)', [RowSecuritySetting::PROJECTED_EVENTS, '{']);
+        $this->assertNull($events());
     }
 
     /**

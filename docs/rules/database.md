@@ -383,12 +383,14 @@ carries `organization_id` and every query names it. Decisions:
    because a default is a guess at an owner. **`down()` refuses on the same condition as `up()`**, organizations counted
    and not owners: with a second organization that owns nothing it would pass, and `up()` could then never run again.
    Write each `ADD` and `SET NOT NULL` as a plain literal, never through `sprintf()`: `MigrationColumnDefaultGateTest`
-   reads the literal, and refuses column DDL it cannot read. The aggregate's events are backfilled in the same migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
-   `event_store_<aggregate>_has_organization CHECK (aggregate_type <> '<type>' OR tenant_id IS NOT NULL)`, which `down()`
-   drops first. Without it the previous image, or a stray writer, can log an event no reader accepts, and projections catch
-   up inside the sign-in's transaction, so **one such row stops every sign-in**.
-   `EventStoreOrganizationConstraintFunctionalTest` asks for one per aggregate type of an `OrganizationDomainEvent`. The
-   column goes in `MigrationColumnDefaults::OWNER_COLUMNS`.
+   reads the literal, and refuses column DDL it cannot read. `event_store_organization_presence` is one closed `CHECK`:
+   the aggregates it lists never name an organization and every other always does. An aggregate that is new needs no line
+   when its events extend `OrganizationDomainEvent`; one whose events are nobody's, or that stops being so, needs a
+   migration that rewrites the list, and until then the insert is refused. When an aggregate leaves the list, the same
+   migration backfills its events and renumbers them per stream. A row no reader accepts must not get in: projections
+   catch up inside the sign-in's transaction, so **one such row stops every sign-in**.
+   `EventStoreOrganizationConstraintFunctionalTest` compares the list with the event classes both ways. The column goes in
+   `MigrationColumnDefaults::OWNER_COLUMNS`.
 9. **Policy.** The same migration, after the column is filled, holds the table to the organization of the connection:
 
    ```sql
@@ -430,6 +432,10 @@ carries `organization_id` and every query names it. Decisions:
    holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
    `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to
    read the row, and a row of nobody is readable by nobody.
+   A log whose erasure finds a person **through an index** needs one policy per command (`event_store`,
+   `Version20261229075429`): with one policy for all, the organization's rows are in the same condition and the erasure
+   reads them all. Prove the plan as the application **with an organization in context**; with nobody the difference does
+   not show.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the

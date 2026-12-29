@@ -414,7 +414,7 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
 
     private function eventCount(string $aggregateId, string $eventName): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT count(*) FROM event_store WHERE aggregate_id = CAST(:id AS uuid) AND event_name = :name',
             ['id' => $aggregateId, 'name' => $eventName],
         );

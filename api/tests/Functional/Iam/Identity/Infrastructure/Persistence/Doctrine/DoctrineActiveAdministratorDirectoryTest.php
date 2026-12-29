@@ -330,7 +330,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
 
         try {
             OwnerConnection::beside($this->connection)->executeStatement(
-                'TRUNCATE identity_user, membership, organization RESTART IDENTITY CASCADE',
+                'TRUNCATE identity_user, membership, organization CASCADE',
             );
             $this->enterOrganization();
             $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Tests\Support\ProdBackupScriptTestCase;
+use Erpify\Tests\Support\RepositoryRoot;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Process\Process;
 
 /**
  * The branch logic of `scripts/deploy/restore-prod.sh` that decides whether the writers come back, driven with a fake
@@ -98,7 +100,7 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $this->restore([])['exit']);
         $restores = \array_values(\array_filter(
             $this->calls(),
-            static fn (string $call): bool => \str_contains($call, 'pg_restore -U'),
+            static fn (string $call): bool => \str_contains($call, 'DROP SCHEMA'),
         ));
 
         $this->assertCount(1, $restores);
@@ -156,6 +158,82 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         $this->assertNotSame(0, $result['exit']);
         $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
         $this->assertNotContains('run replay', $this->kinds(), 'nothing to replay over a rolled-back database');
+    }
+
+    /**
+     * To psql a pg_restore that died is the end of its input, so what it was sent may not end in a commit.
+     */
+    #[Test]
+    public function onlyADumpReadToItsEndIsCommitted(): void
+    {
+        $this->assertSame(0, $this->restore([])['exit']);
+        $this->assertStringEndsWith("-- the dump\nCOMMIT;\n", $this->restored());
+
+        $this->assertNotSame(0, $this->restore(['FAKE_PGRESTORE_EXIT' => '1'])['exit']);
+        $this->assertStringEndsWith("-- the dump\n", $this->restored());
+        $this->assertStringStartsWith("BEGIN;\n", $this->restored());
+    }
+
+    /**
+     * An empty database dumps and restores without a complaint, and the live one would be emptied for it.
+     */
+    #[Test]
+    public function aDumpThatIsNotOfThisApplicationStopsNothing(): void
+    {
+        \file_put_contents($this->directory . '/backups/db-S1.dump', "PGDMP\n");
+
+        $result = $this->restore([]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('no readable list of images', $result['output']);
+        $this->assertNotContains('stop', $this->subcommands());
+    }
+
+    #[Test]
+    public function aShellWithoutPipefailRestoresNothing(): void
+    {
+        \file_put_contents($this->directory . '/restored', 'nothing');
+        $shell = new Process(
+            ['bash', '-c', 'set() { return 1; }; ' . $this->command()],
+            null,
+            ['PATH' => $this->directory . '/bin:/usr/bin:/bin', 'FAKE_RESTORED' => $this->directory . '/restored'],
+        );
+
+        $this->assertSame(75, $shell->run());
+        $this->assertSame('nothing', $this->restored());
+    }
+
+    #[Test]
+    public function aStatementTheDatabaseRefusedRestartsTheWriters(): void
+    {
+        $result = $this->restore(['FAKE_PSQL_EXIT' => '3']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('failed and rolled back', $result['output']);
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+    }
+
+    /**
+     * The connection may have been lost while the server was committing.
+     */
+    #[Test]
+    public function aConnectionLostInTheRestoreHoldsTheStack(): void
+    {
+        $result = $this->restore(['FAKE_PSQL_EXIT' => '2']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands());
+        $this->assertStringContainsString('the outcome of pg_restore is unknown', $result['output']);
+    }
+
+    #[Test]
+    public function theRunbookGivesTheCommandTheScriptRuns(): void
+    {
+        $this->assertStringContainsString('pg_restore -f -', $this->command());
+        $this->assertStringContainsString(
+            $this->command(),
+            (string) \file_get_contents(RepositoryRoot::path() . '/docs/vps-deployment.md'),
+        );
     }
 
     #[Test]
@@ -224,6 +302,22 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         return $this->runScript('restore-prod.sh', ['S1'], $environment);
     }
 
+    private function command(): string
+    {
+        return self::shell([
+            'bash',
+            '-c',
+            '. "$1/scripts/deploy/lib/database.sh"; printf %s "$DATABASE_RESTORE"',
+            'bash',
+            (string) RepositoryRoot::path(),
+        ]);
+    }
+
+    private function restored(): string
+    {
+        return (string) \file_get_contents($this->directory . '/restored');
+    }
+
     /**
      * @return list<string> a name for each call that matters, in order
      */
@@ -233,7 +327,7 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
 
         foreach ($this->calls() as $call) {
             $kinds[] = match (true) {
-                \str_contains($call, 'pg_restore -U') => 'pg_restore',
+                \str_contains($call, 'DROP SCHEMA') => 'pg_restore',
                 \str_contains($call, 'database:roles:assert') => 'run roles',
                 \str_contains($call, 'replay-ledger') => 'run replay',
                 \str_contains($call, 'set-override') => 'run set-override',

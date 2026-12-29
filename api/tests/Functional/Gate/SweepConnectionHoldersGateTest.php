@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Gate;
 
 use Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel;
+use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
+use Erpify\Backoffice\BankAccount\Infrastructure\Cli\EraseBankAccountSubjectCommand;
+use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
 use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -42,6 +45,22 @@ final class SweepConnectionHoldersGateTest extends KernelTestCase
         \sort($listed);
 
         $this->assertSame($listed, $this->holders($this->container(), self::SWEEP));
+    }
+
+    /**
+     * The history of an account answers for any id in any organization, so what reaches it is the operator's command
+     * and nothing a request does.
+     */
+    #[Test]
+    public function theHistoryOfAnAccountIsReachedByTheErasureCommandAlone(): void
+    {
+        $container = $this->container();
+
+        $this->assertSame([EraseBankAccountSubject::class], $this->holders($container, DbalBankAccountHistory::class));
+        $this->assertSame(
+            [EraseBankAccountSubjectCommand::class],
+            $this->holders($container, EraseBankAccountSubject::class),
+        );
     }
 
     /** The reader above answers with an empty list for a container it cannot read, so it is shown to find holders. */

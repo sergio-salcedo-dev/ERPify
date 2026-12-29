@@ -30,9 +30,10 @@ use Erpify\Shared\Persistence\Infrastructure\InjectedTableSchemaListener;
  * expression index, and its introspection joins `pg_attribute` on `attnum`, which is 0 for an expression
  * column — measured, so the indexes and the function behind them are invisible to `schema:validate` and to
  * `schema:update --dump-sql`, which therefore neither require nor drop them. Their migration owns them, and
- * `EventStoreUuidIndexSchemaFunctionalTest` is what proves they exist.
+ * `EventStoreUuidIndexSchemaFunctionalTest` is what proves they exist. The same goes for the row-level security
+ * policies and the `CHECK` constraints of the table.
  */
-#[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
+#[AsDoctrineListener(event: ToolEvents::postGenerateSchema, priority: 10)]
 final class EventStoreSchemaListener extends InjectedTableSchemaListener
 {
     public function __construct()
