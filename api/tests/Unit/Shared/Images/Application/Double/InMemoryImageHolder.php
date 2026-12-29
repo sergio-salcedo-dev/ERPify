@@ -39,8 +39,15 @@ final class InMemoryImageHolder implements ImageHolder, Snapshottable
     public function __construct(
         private array $held,
         private readonly RollbackingTransactionManager $transactions,
+        private readonly ?string $organizationId = null,
     ) {
         $transactions->track($this);
+    }
+
+    #[Override]
+    public function organizationOfItsImages(): ?string
+    {
+        return $this->organizationId;
     }
 
     #[Override]

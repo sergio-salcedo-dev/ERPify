@@ -2,7 +2,7 @@
 title: 'mt-12: Several memberships per person, roles per membership, organization switch'
 type: 'feature'
 created: '2026-12-29'
-status: 'draft'
+status: 'in-review'
 baseline_commit: '80a07cc7'
 route: 'dispatch'
 context:
@@ -16,8 +16,56 @@ context:
 
 ## State of this file
 
-A plan. Nothing below is built, run or measured, and no decision in it has been taken by the director or the owner: each is
-a proposal, and the ones that need an answer are in **Open questions**. Statements about the present were read in the code.
+The first of the two pull requests is built: roles and status on the membership, and the read on every request. The rest is
+the plan of the second, which nothing below has built. The story ends with the second, so its status goes to `done` with it.
+
+### Answers to the open questions
+
+By the director under the owner's delegation, 2026-12-29.
+
+| | Answer | What it adds |
+| --- | --- | --- |
+| 1 | a person exists here from acceptance | second pull request. It ends D17's clause about withdrawn people: from then on nobody keeps seeing somebody they withdrew |
+| 2 | acts on the whole account only while it is the person's sole organization; the operator's commands outside | **pending the owner**; one class, `AccountActPolicy` |
+| 3 | another organization's pending invitation survives an administrator's erasure | **pending the owner** |
+| 4 | `membershipId` in the body and in the guard fits the SPEC's rule | the reading is in the memlog |
+| 5, 6, 7 | yes to the three | |
+
+### What the first pull request settled
+
+- **a. The read per request.** A statement of its own (`ActiveMembershipListener`), not folded into the one that admits the
+  session: that one belongs to `Iam/Session`, and the two rows are shown by different policies, so folding them makes the
+  gate of sessions know memberships. One index scan. Measured on `GET /me` in the development kernel, 200 requests in each of
+  three rounds, the read made once and eleven times: 28.2, 28.6 and 34.1 ms against 57.0, 38.7 and 43.0, so about 1 ms each
+  (0.9 to 2.9), debug logging included. A read that fails answers 503. **With nothing bound there is no permission**, and
+  nobody asks for one outside a request: the authorization checker is called from `DeclareVersionController`,
+  `UserPatchRolesController`, `CreateInvitationController`, `UserAvatarVoter` and `#[IsGranted]`, all HTTP. No sweep, handler
+  or command does.
+- **b. The dropped column.** A dump older than the migration is migrated by `restore-prod.sh` before anything starts, so the
+  roles move then. `BankCountProjector` is the only projector and reads no event of a person. `UserRolesChanged` and
+  `UserSuspended` keep their classes so stored rows decode; nothing writes them. None of the two is routed, so no queued
+  message carries one. The previous worker cannot read an identity, and is stopped first, as for mt-6.
+- **c. The organization's row, `FOR NO KEY UPDATE`.** Only `ProvisionOrganization` writes that table, by insert. A foreign key
+  takes `KEY SHARE`, which does not conflict. `erpify_app` has the `UPDATE` the lock needs. Two processes prove the three:
+  two acts on the last two administrators, in both orders, and somebody joining while the lock is held.
+- **h. The guard's header** will carry a value of the session that denotes nobody, not the membership's id: the access log keeps
+  headers in clear, and a redaction would be one more list to keep. It belongs to the second pull request.
+
+### Where it departs from the plan
+
+- **The view came first**, with the register that needs it to filter and sort by role and status. The columns of the
+  membership keep defaults (`[]`, `ACTIVE`): a writer that does not know them creates a member who can do nothing, instead of failing.
+- **A suspended person's right password answers the uniform 401**, not `account-suspended` "as today": today it is a 401, by a
+  decision that closed the oracle on the password (D4 and D12 of the lifecycle ADR). `SuspendedMemberLoginRefusalListener`
+  refuses before the password is verified, when no organization lets the person work. Section 4 reads so.
+- **A lockout that an administrator suffered is alerted by who they are at the tick**, not when it happened. Somebody demoted,
+  suspended or gone in between is not reported.
+- **The refusal of `AccountActPolicy` leaves no audit row yet**: nobody can meet it while a person has one membership.
+- **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
+- **The event log refuses an event of a membership that names no organization**, by a constraint
+  (`event_store_membership_has_organization`). mt-18 replaces the constraints of that kind and has to drop it with the others.
+- Suspending or reinstating somebody whose account is not in service answers 409 `invalid-identity-transition`, and an act on a
+  person who is no longer a member 409 `not-a-member`.
 
 ## Intent
 
@@ -163,7 +211,8 @@ denies a person the list shows.
   Discarded: a sign-in that stops half way to ask, because it is a second kind of session to defend, or it asks for the password and a single-use
   code twice.
 - "Latest" is read from `iam_session`, by the proven person; no new column. Once those rows are pruned it falls to the chooser.
-- No active membership: 403 `account-suspended` when one is suspended, as today; else the refusal of today for an account of no organization.
+- No active membership: the uniform 401 before the password is verified; `account-suspended` is told only to who redeems a recovery
+  secret. An account of no organization keeps the refusal of today.
 - **The tab guard.** The HTTP client sends `X-Active-Membership` with the membership its `/me` answered. A request whose session names another answers 409
   `active-membership-changed` before the controller, and the client reloads the document. The header is only compared, never used to choose.
   It also catches a tab left open by another person on the same browser.
@@ -363,7 +412,7 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 
 Why: the first moves an authority and is the one that may need reverting alone; the second opens what mt-11 waits for. The debt of mt-12 closes with the second.
 
-## Open questions
+## Open questions, as they were asked
 
 1. **A person exists from acceptance, not from the invitation.** Recommended: yes. The rest of the plan assumes it. With a no, sections 1 (second migration), 6 and 7 are
    rewritten over the fallback column of the table.

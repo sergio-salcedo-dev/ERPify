@@ -37,6 +37,7 @@ use PHPUnit\Framework\TestCase;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome
  */
 #[CoversClass(UnlockUserAccount::class)]
 final class UnlockUserAccountTest extends TestCase

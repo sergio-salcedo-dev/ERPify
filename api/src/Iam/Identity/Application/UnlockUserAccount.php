@@ -46,6 +46,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * one's own identity would make it a second, credential-independent path into an account — exactly the
  * authentication bypass the lockout exists to prevent, and precisely the failure mode the recovery channel's design
  * named as non-negotiable.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the identity, its unit of work, the trail, the actor and the
+ * two refusals
  */
 final readonly class UnlockUserAccount
 {

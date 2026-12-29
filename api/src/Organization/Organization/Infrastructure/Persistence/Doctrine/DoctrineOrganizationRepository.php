@@ -57,7 +57,7 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
         $connection = $this->entityManager->getConnection();
 
         if (!$connection->isTransactionActive()) {
-            throw new LogicException("An organization is held for its caller's transaction; it was called outside one.");
+            throw new LogicException("An organization is held for its caller's transaction; it was called outside.");
         }
 
         $connection->fetchOne(

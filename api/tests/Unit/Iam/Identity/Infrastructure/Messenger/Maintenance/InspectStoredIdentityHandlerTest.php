@@ -32,7 +32,9 @@ final class InspectStoredIdentityHandlerTest extends TestCase
     {
         $logger = new RecordingLogger();
 
-        $this->handler(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(), $logger)(new InspectStoredIdentityMessage());
+        $this->handler(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(), $logger)(
+            new InspectStoredIdentityMessage(),
+        );
 
         // An alarm that speaks on every tick is one nobody reads by the second week.
         $this->assertSame([], $logger->records);
@@ -88,7 +90,9 @@ final class InspectStoredIdentityHandlerTest extends TestCase
         $this->expectException(StoredIdentityProbeFailed::class);
 
         try {
-            $this->handler(new FailingStoredIdentityIntegrity(), new FixedStoredMembershipRoles(), $logger)(new InspectStoredIdentityMessage());
+            $this->handler(new FailingStoredIdentityIntegrity(), new FixedStoredMembershipRoles(), $logger)(
+                new InspectStoredIdentityMessage(),
+            );
         } finally {
             $this->assertSame([], $logger->records, 'a run that established nothing reports no finding');
         }

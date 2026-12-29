@@ -35,8 +35,9 @@ php.cs-fixer.dry-run: ## PHP-CS-Fixer check only; pass c= for extra args
 
 ## —— PHP Mess Detector ————————————————————————————————————————————————————————————————
 
+# memory_limit=1G: PDepend holds the syntax tree of every file at once, which the image's 256M no longer fits.
 php.md: ## PHPMD code smell check; pass c= for extra args
-	$(PHP_TEST) php -d error_reporting='E_ALL & ~E_DEPRECATED' \
+	$(PHP_TEST) php -d memory_limit=1G -d error_reporting='E_ALL & ~E_DEPRECATED' \
 		tools/phpmd/phpmd.phar \
 		bin,config,src,tests,tools,public \
 		ansi tools/phpmd/phpmd.xml $(c)

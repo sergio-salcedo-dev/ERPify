@@ -25,31 +25,30 @@ final class FailingImageRepository implements ImageRepository
     }
 
     #[Override]
-    public function remove(Image $image): void
-    {
-    }
-
-    #[Override]
-    public function findById(ImageId $id): ?Image
+    public function find(string $organizationId, ImageId $id): ?Image
     {
         return null;
     }
 
     #[Override]
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    public function findOfNobody(ImageId $id): ?Image
     {
         return null;
     }
 
     #[Override]
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
+    public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image
     {
-        return [];
+        return null;
     }
 
     #[Override]
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array
-    {
+    public function idsByOrigin(
+        string $organizationId,
+        DerivativeOrigin $origin,
+        int $limit,
+        ?ImageId $after = null,
+    ): array {
         return [];
     }
 }

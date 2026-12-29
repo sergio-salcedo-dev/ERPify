@@ -11,6 +11,7 @@ use Erpify\Shared\Images\Application\ReadFailureReporter;
 use Erpify\Shared\Images\Infrastructure\Controller\ImageGetController;
 use Erpify\Shared\Images\Infrastructure\Http\HttpCacheValidator;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Application\PermanentlyFailingImageStorage;
 use Erpify\Tests\Unit\Shared\Images\Application\UnreadableImageRepository;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\Http\ImageThrottles;
@@ -31,6 +32,8 @@ use Symfony\Component\HttpFoundation\Request;
  * ceiling with no reader served by the merge.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") every collaborator of the finder is built by hand
  */
 #[CoversClass(ImageGetController::class)]
 final class ImageGetControllerIdentityGuardTest extends TestCase
@@ -42,6 +45,7 @@ final class ImageGetControllerIdentityGuardTest extends TestCase
                 new UnreadableImageRepository(),
                 new PermanentlyFailingImageStorage(),
                 new ReadFailureReporter(new RecordingLogger(), new FailureSignalWindow(new NativeClock())),
+                new FixedTenantContext(),
                 1_048_576,
             ),
             new HttpCacheValidator(),

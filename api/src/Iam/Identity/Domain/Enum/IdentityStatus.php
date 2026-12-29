@@ -10,14 +10,15 @@ namespace Erpify\Iam\Identity\Domain\Enum;
  *
  * `INVITED` is an identity provisioned by invitation whose credential is not yet set (its `password_hash`
  * stays null until it activates); `DEACTIVATED` is the post-active wall: a deactivated identity is
- * retired. Being suspended is not a state of the identity but of its membership of one organization. There is deliberately no `PENDING`: invitation,
- * not a pending self-registration, is how an identity comes into being.
+ * retired. Being suspended is not a state of the identity but of its membership of one organization. There is
+ * deliberately no `PENDING`: invitation, not a pending self-registration, is how an identity comes into being.
  *
  * `REVOKED` is the terminal state of an identity that never came into service: its invitation was withdrawn
  * before it was accepted. It is deliberately NOT `DEACTIVATED` — the two answer different questions about a
  * person, and collapsing them would tell an incident responder that a withdrawn invitation is a retired
  * member. It is equally deliberately a state and not a deletion: the invitation already put this id in the
- * reproducible log, so removing the row would strand references whose erasure has a declared owner. A `REVOKED` identity holds no membership: it belongs to no organization.
+ * reproducible log, so removing the row would strand references whose erasure has a declared owner. A `REVOKED`
+ * identity holds no membership: it belongs to no organization.
  *
  * The enum is pure vocabulary, mirroring {@see Role}: no method here ranks a state or encodes a transition.
  * The legal-transition machine lives on the {@see \Erpify\Iam\Identity\Domain\Entity\User} aggregate and the

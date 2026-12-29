@@ -10,6 +10,7 @@ use Erpify\Organization\Membership\Domain\Event\MembershipReinstated;
 use Erpify\Organization\Membership\Domain\Event\MembershipRolesChanged;
 use Erpify\Organization\Membership\Domain\Event\MembershipSuspended;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -59,7 +60,7 @@ final class MembershipEventTest extends TestCase
         $this->assertSame($name, $class::eventName());
         $this->assertSame('Organization.Membership', $class::aggregateType());
         $this->assertSame(['userId' => self::USER_ID], $event->toPrimitives());
-        $this->assertSame($event, $read);
+        $this->assertSame(self::facts($event), self::facts($read));
     }
 
     /**
@@ -86,7 +87,7 @@ final class MembershipEventTest extends TestCase
         $this->assertSame('erpify.organization.membership.roles-changed', $event::eventName());
         $this->assertSame('Organization.Membership', $event::aggregateType());
         $this->assertSame($stored, $event->toPrimitives());
-        $this->assertSame($event, $this->rolesChangedFrom($stored));
+        $this->assertSame(self::facts($event), self::facts($this->rolesChangedFrom($stored)));
     }
 
     #[Test]
@@ -116,5 +117,17 @@ final class MembershipEventTest extends TestCase
             self::EVENT_ID,
             self::OCCURRED_ON,
         );
+    }
+
+    /** @return list<mixed> */
+    private static function facts(DomainEvent $event): array
+    {
+        return [
+            $event::class,
+            $event->aggregateId(),
+            $event->eventId(),
+            $event->occurredOn()->getTimestamp(),
+            $event->toPrimitives(),
+        ];
     }
 }

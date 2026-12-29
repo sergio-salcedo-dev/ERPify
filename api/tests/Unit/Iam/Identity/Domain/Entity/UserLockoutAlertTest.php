@@ -13,9 +13,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Whether a lockout of this identity is still to be dealt with: counted by the lock that tripped it, alike for everybody,
- * kept through a lift, dealt with once the alert about it is owed and held, not dropped, by the window. Whether anybody
- * is owed one at all is asked of the memberships, which the identity does not know.
+ * Whether a lockout of this identity is still to be dealt with: counted by the lock that tripped it, alike for
+ * everybody, kept through a lift, dealt with once the alert about it is owed and held, not dropped, by the window.
+ * Whether anybody is owed one at all is asked of the memberships, which the identity does not know.
  *
  * @internal
  */

@@ -110,7 +110,10 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         $this->assertSame(Command::SUCCESS, $this->grant($lost, self::ANOTHER));
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());
         $this->assertSame([[$lost, self::ANOTHER]], $this->grantsInTheTrail());
-        $this->assertSame([['["VIEWER"]', 'ACTIVE']], $this->owner->fetchAllNumeric('SELECT roles::text, status FROM membership'));
+        $this->assertSame(
+            [['["VIEWER"]', 'ACTIVE']],
+            $this->owner->fetchAllNumeric('SELECT roles::text, status FROM membership'),
+        );
 
         $this->assertSame(Command::FAILURE, $this->grant($lost, self::ORGANIZATION), 'a member was given away');
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());

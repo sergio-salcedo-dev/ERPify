@@ -19,8 +19,8 @@ use Erpify\Shared\Tenancy\Application\TenantNotInContext;
  * may work in it. It acts for the organization in context and takes no other, so it cannot reach what the person is
  * anywhere else.
  *
- * It changes and publishes, and decides nothing: who may ask, whether an administrator would be left and what is written
- * in the trail belong to the context that owns the act. Call it inside that act's transaction, after
+ * It changes and publishes, and decides nothing: who may ask, whether an administrator would be left and what is
+ * written in the trail belong to the context that owns the act. Call it inside that act's transaction, after
  * {@see standingForUpdate()}, which is what makes the person still a member while the rest is decided.
  */
 final readonly class ChangeMembership

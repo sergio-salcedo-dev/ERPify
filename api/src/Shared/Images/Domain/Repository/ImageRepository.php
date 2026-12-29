@@ -28,41 +28,39 @@ interface ImageRepository
     public function save(Image $image): void;
 
     /**
-     * Deletes the row, and is NOT a lifecycle API. Only the physical-deletion handler may call it: what
-     * decides that an image is no longer needed is the consuming aggregate, never this module. Exposed
-     * as a general primitive, nothing would stop other code from deleting the row outside that protocol
-     * and stranding the stored object with no reference to it — the bookkeeping this module refuses to
-     * build, and therefore cannot use to find it again.
+     * The organization's image. One of another organization, and one of nobody, are absent like one that never existed.
+     *
+     * `null` means the row is CONFIRMED ABSENT, never that the lookup failed: a database failure raises. Where a caller
+     * goes on to delete, reading "I could not look" as "it is not there" destroys something that is.
      */
-    public function remove(Image $image): void;
+    public function find(string $organizationId, ImageId $id): ?Image;
 
     /**
-     * `null` means the row is CONFIRMED ABSENT, never that the lookup failed: a database failure raises.
-     * The distinction is load-bearing on the deletion path, where reading "I could not look" as "it is
-     * not there" reports an erasure that never happened.
+     * The image of nobody that has this id: a person's, who may work in several organizations. An organization's is
+     * absent here. `null` as for {@see find()}.
+     *
+     * The id comes from the row of whoever holds the image, never from a request: this read asks nobody's leave, and
+     * the caller has already decided who may see that person.
      */
-    public function findById(ImageId $id): ?Image;
+    public function findOfNobody(ImageId $id): ?Image;
 
     /**
-     * The derivative of `$origin` that renders its part `$part`, or null when none exists; at most one can (a unique
-     * constraint). `null` is a confirmed absence, as for {@see findById()}.
+     * The organization's derivative of `$origin` that renders its part `$part`, or null when none exists; at most one
+     * can (a unique constraint). `null` as for {@see find()}.
      */
-    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image;
+    public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image;
 
     /**
-     * The ids of the images that derive from `$origin`, ascending, after `$after` when given, at most `$limit`. Read
-     * fresh on every call: the release re-derives what to delete from the rows that exist, never from a list built
-     * once.
+     * The ids of the organization's images that derive from `$origin`, ascending, after `$after` when given, at most
+     * `$limit`. Read fresh on every call: the release re-derives what to delete from the rows that exist, never from a
+     * list built once.
      *
      * @return list<ImageId>
      */
-    public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array;
-
-    /**
-     * The distinct ids of the origins of type `$type` that images still derive from, ascending after `$afterId` when
-     * given, at most `$limit`: what an owner sweeps to find derivatives its own records no longer account for.
-     *
-     * @return list<string>
-     */
-    public function originIdsOfType(string $type, int $limit, ?string $afterId = null): array;
+    public function idsByOrigin(
+        string $organizationId,
+        DerivativeOrigin $origin,
+        int $limit,
+        ?ImageId $after = null,
+    ): array;
 }

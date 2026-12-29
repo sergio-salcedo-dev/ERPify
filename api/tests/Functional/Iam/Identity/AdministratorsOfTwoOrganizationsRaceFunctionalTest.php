@@ -110,8 +110,8 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
     }
 
     /**
-     * A membership names its organization by a foreign key, and writing one takes a share of that organization's row. The
-     * lock leaves the share free, so nobody waits to join while administration changes hands.
+     * A membership names its organization by a foreign key, and writing one takes a share of that organization's row.
+     * The lock leaves the share free, so nobody waits to join while administration changes hands.
      */
     #[Test]
     public function somebodyJoinsTheOrganizationWhileItsAdministrationIsHeld(): void

@@ -77,7 +77,9 @@ final class GrantMissingMembershipCommand extends Command
             return Command::FAILURE;
         }
 
-        $io->success('The account is a member of the organization named. It holds the roles named, there and nowhere else.');
+        $io->success(
+            'The account is a member of the organization named. It holds the roles named, there and nowhere else.',
+        );
 
         return Command::SUCCESS;
     }

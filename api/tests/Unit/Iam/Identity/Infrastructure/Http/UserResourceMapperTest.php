@@ -123,6 +123,8 @@ final class UserResourceMapperTest extends TestCase
 
     /**
      * @param list<string> $roles
+     *
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") the row's own column
      */
     private function row(string $email, bool $hasAvatar = true, array $roles = ['VIEWER']): UserRow
     {

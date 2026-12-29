@@ -113,7 +113,11 @@ RUN --mount=type=secret,id=sentry_auth_token \
 RUN find .next/standalone -type f -name '*.map' -delete
 
 # Production — copy standalone output (same idea as upstream `prod` stage)
-FROM node_upstream AS prod
+#
+# The slim variant of the Node release `node_upstream` is: the server needs Node and glibc, while the full image carries a
+# compiler and the development packages of every library npm might build against, each with its own vulnerabilities. The
+# tag stays beside the digest because Dependabot reads the variant from it; a bare digest would be moved to the full image.
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS prod
 
 WORKDIR /app/pwa
 

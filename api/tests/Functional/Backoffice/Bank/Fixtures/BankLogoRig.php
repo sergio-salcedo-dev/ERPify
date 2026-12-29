@@ -13,9 +13,10 @@ use Erpify\Backoffice\Bank\Domain\Repository\BankRepository;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Images\Application\ImageAttachment;
 use Erpify\Shared\Images\Application\UploadImage;
+use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
-use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -116,7 +117,11 @@ trait BankLogoRig
 
     private function holder(): BankLogoHolder
     {
-        return new BankLogoHolder($this->service(BankRepository::class), $this->service(BankFinder::class));
+        return new BankLogoHolder(
+            $this->service(BankRepository::class),
+            $this->service(BankFinder::class),
+            $this->service(TenantContext::class),
+        );
     }
 
     private function deleter(?BankRepository $repository = null): BankDeleter
@@ -142,7 +147,7 @@ trait BankLogoRig
             new UploadImage(
                 $this->processor(),
                 LocalImageStorages::rootedAt($this->root),
-                new DoctrineImageRepository($this->entityManager),
+                $this->service(ImageRepository::class),
                 $transactions,
             ),
             $transactions,

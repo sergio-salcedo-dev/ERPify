@@ -111,8 +111,8 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
     }
 
     /**
-     * What the organization being entered says of an active account: its member may work, a suspended one may not, and one
-     * of another organization alone is nobody there.
+     * What the organization being entered says of an active account: its member may work, a suspended one may not, and
+     * one of another organization alone is nobody there.
      */
     #[DataProvider('provideAnActiveAccountIsAdmittedAsTheOrganizationSaysCases')]
     public function testAnActiveAccountIsAdmittedAsTheOrganizationSays(

@@ -23,8 +23,8 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 
 /**
- * The half of the lockout alert that decides who is owed one: every organization the locked person actively administers,
- * once a day per person, and nobody for anybody else — in one unit of work per person with their row held.
+ * The half of the lockout alert that decides who is owed one: every organization the locked person actively
+ * administers, once a day per person, and nobody for anybody else — in one unit of work per person with their row held.
  *
  * @internal
  *

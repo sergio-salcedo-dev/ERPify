@@ -21,8 +21,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * differs and a non-`ACTIVE` identity counts no failed attempt. The lockout, orthogonal to the status, is refused
  * at the same point by {@see LockedIdentityLoginRefusalListener}, which `Security::login()` does not run.
  *
- * A suspension is not a status of the account but one organization's decision about one of its members, so it is refused
- * at the same point by {@see SuspendedMemberLoginRefusalListener}, which reads their memberships.
+ * A suspension is not a status of the account but one organization's decision about one of its members, so it is
+ * refused at the same point by {@see SuspendedMemberLoginRefusalListener}, which reads their memberships.
  */
 final readonly class UserChecker implements UserCheckerInterface
 {

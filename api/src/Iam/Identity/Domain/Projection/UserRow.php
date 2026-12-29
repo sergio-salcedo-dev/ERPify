@@ -26,8 +26,8 @@ use SensitiveParameter;
  * `roles` column hydrates as a `list<string>`, `status` as its {@see PersonStatus} enum and the two
  * timestamps as `DateTimeImmutable`; the resource mapper resolves the enum and roles to their wire form.
  *
- * `hasAvatar` is computed by the view from the nullable image id, and the id itself is not one of its columns:
- * a projection that carried it could hand it to a caller, and the shared image route serves any id to any session.
+ * `hasAvatar` is computed by the view from the nullable image id, and the id itself is not one of its columns: nobody
+ * needs it, because the avatar is read by the person's id.
  */
 final readonly class UserRow
 {

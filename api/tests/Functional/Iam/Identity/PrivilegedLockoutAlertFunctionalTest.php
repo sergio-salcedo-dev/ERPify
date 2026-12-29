@@ -257,7 +257,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $this->tick();
 
             $this->assertSame([], $this->alertedAmong([$memberEmail, $adminEmail]));
-            $this->assertSame(1, $this->ordinal($memberId, 'lockout_reported_seq'), 'the lockout is settled and not asked again');
+            $this->assertSame(1, $this->ordinal($memberId, 'lockout_reported_seq'), 'the lockout is settled');
             $this->assertSame(0, $this->alertRows($memberId));
         });
     }

@@ -29,6 +29,8 @@ use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") a real passport, with its badges, and both ports
  */
 #[CoversClass(SuspendedMemberLoginRefusalListener::class)]
 #[CoversClass(UnverifiedPasswordLogin::class)]

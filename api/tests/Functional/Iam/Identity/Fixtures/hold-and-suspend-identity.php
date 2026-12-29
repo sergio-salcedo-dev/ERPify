@@ -16,10 +16,10 @@ declare(strict_types=1);
  *    lock takes, and the one `FOR KEY SHARE` does not wait for.
  *
  * Usage: php hold-and-suspend-identity.php <subject-id> <for-update|plain> <status>, with the
- * parameters of a connection that reads every membership as one JSON object on stdin, so the password never appears in the process list.
- * Prints `locked`, then `waited` or `never-waited`, then `committed <rows>`. Exits 0 once a waiter was seen,
- * 4 when none was (having committed anyway, so the login is never left blocked), and 3, having
- * written nothing, when the server it reaches is not serving a test database.
+ * parameters of a connection that reads every membership as one JSON object on stdin, so the password never appears in
+ * the process list. Prints `locked`, then `waited` or `never-waited`, then `committed <rows>`. Exits 0 once a waiter
+ * was seen, 4 when none was (having committed anyway, so the login is never left blocked), and 3, having written
+ * nothing, when the server it reaches is not serving a test database.
  */
 
 use Doctrine\DBAL\DriverManager;

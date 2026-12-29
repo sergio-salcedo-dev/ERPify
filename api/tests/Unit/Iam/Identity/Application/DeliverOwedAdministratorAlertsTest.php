@@ -44,6 +44,7 @@ use RuntimeException;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's rows, identities, address book, mail, audit and clock
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of a delivery
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") every outcome of a delivery, over the same doubles
  */
 #[CoversClass(DeliverOwedAdministratorAlerts::class)]
 final class DeliverOwedAdministratorAlertsTest extends TestCase

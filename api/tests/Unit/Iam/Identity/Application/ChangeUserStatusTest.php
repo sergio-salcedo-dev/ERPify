@@ -44,6 +44,7 @@ use Psr\Log\NullLogger;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the three transitions
+ * @SuppressWarnings("PHPMD.TooManyMethods") one test per outcome of the three transitions
  */
 #[CoversClass(ChangeUserStatus::class)]
 #[CoversClass(ChangeMembership::class)]

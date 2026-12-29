@@ -102,8 +102,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * reasons about the administrator set, and that set invariant is enforced by the role and status transitions
  * that can actually shrink it.
  *
- * And one that only an administrator of an organization meets: a person who is a member of another one too is not theirs
- * to erase ({@see AccountActPolicy}). The operator's command is outside it, because it acts for the person.
+ * And one that only an administrator of an organization meets: a person who is a member of another one too is not
+ * theirs to erase ({@see AccountActPolicy}). The operator's command is outside it, because it acts for the person.
  *
  * Absent-id handling is deliberately delegated: this service does not throw `UserNotFound`. It returns a
  * {@see FulfilIdentityErasureResult} whose `identityErased` is `false` when nothing was live, so the HTTP
@@ -196,12 +196,7 @@ final readonly class FulfilIdentityErasure
                 // that names the subject — the lockout, lockout-notice, recovery-throttle and recovery-secret
                 // writers. That holds only while it is taken BEFORE the trail pass and held to commit: taken
                 // after, a writer could commit its row between the pass and the lock, never to be redacted.
-                if ($this->administrators->holdsAdministratorRoleForUpdate($subjectId)) {
-                    throw AdministratorErasureRequiresDemotion::forUser($subjectId);
-                }
-
-                // Under the lock just taken, which whoever grants a membership takes too.
-                $this->accountActs->ensureSoleOrganization($subjectId);
+                $this->refuseHoldingTheRow($subjectId);
 
                 // One value, three uses: the axis lock, the compliance entry's resource, and the pass that
                 // clears it. Whoever writes the subject's real id into the trail is the one that clears it,
@@ -245,6 +240,16 @@ final readonly class FulfilIdentityErasure
                 return $result;
             },
         );
+    }
+
+    /** Whoever grants a membership takes the row this locks, so both answers hold until the commit. */
+    private function refuseHoldingTheRow(string $subjectId): void
+    {
+        if ($this->administrators->holdsAdministratorRoleForUpdate($subjectId)) {
+            throw AdministratorErasureRequiresDemotion::forUser($subjectId);
+        }
+
+        $this->accountActs->ensureSoleOrganization($subjectId);
     }
 
     /**

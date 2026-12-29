@@ -19,8 +19,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * What a request may do is what the membership says when it arrives: the session was opened before each change here, and
- * nothing retires it.
+ * What a request may do is what the membership says when it arrives: the session was opened before each change here,
+ * and nothing retires it.
  *
  * @internal
  */

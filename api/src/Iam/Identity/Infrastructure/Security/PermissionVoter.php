@@ -21,9 +21,9 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * attribute that is not a permission at all — a `featureFlag.read`, say. Claiming only published permissions
  * keeps an unknown attribute fail-closed: every voter abstains and the decision manager denies. The roles are
  * those of the person's membership in the organization their session acts for ({@see ActiveMembership}), never the
- * token's, and with nothing bound to the request nothing is permitted. The `$subject` is accepted but never read: authorization here is
- * resource-and-action, not row-level (reading it would make this attribute-based access control — a
- * different model behind a different decision record).
+ * token's, and with nothing bound to the request nothing is permitted. The `$subject` is accepted but never read:
+ * authorization here is resource-and-action, not row-level (reading it would make this attribute-based access control —
+ * a different model behind a different decision record).
  *
  * @extends Voter<string, mixed>
  */

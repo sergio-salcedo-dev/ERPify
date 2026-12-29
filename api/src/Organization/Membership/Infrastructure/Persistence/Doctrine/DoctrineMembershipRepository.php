@@ -25,6 +25,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 /**
  * Membership persistence by COMPOSITION: implements its domain port with an injected
  * {@see EntityManagerInterface} — no `ServiceEntityRepository` inheritance.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one adapter for every read of the port, each with its own type
  */
 #[AsAlias(MembershipRepository::class)]
 final readonly class DoctrineMembershipRepository implements MembershipRepository

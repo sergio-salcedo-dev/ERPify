@@ -38,6 +38,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
  * second port method (e.g. a subject-scoped `permits`) is exactly the ABAC drift D9 forbids.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the whole authorization core at once
  */
 #[CoversClass(PermissionVoter::class)]
 final class AuthorizationCoreIsClosedForModificationTest extends TestCase

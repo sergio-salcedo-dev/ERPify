@@ -157,8 +157,8 @@ final readonly class TwoOrganizations
      */
     private function people(string $organizationId, string $token): array
     {
-        $image = $this->service(UploadImage::class)->upload($this->picture())->id()->toString();
-        $portrait = $this->service(UploadImage::class)->upload($this->picture())->id()->toString();
+        $image = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
+        $portrait = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
         $administrator = $this->user('administrator-' . $token, avatar: $portrait);
         $colleague = $this->user('colleague-' . $token);
         $member = $this->user('member-' . $token, avatar: $image);
@@ -199,7 +199,7 @@ final readonly class TwoOrganizations
             'invitee' => $invitee,
             'invitation' => $invitation,
             'withdrawn' => $this->withdrawn($organizationId, $token),
-            'image' => $image,
+            'avatar' => $image,
             ...$memberships,
         ];
     }
@@ -276,7 +276,7 @@ final readonly class TwoOrganizations
             'emptyBank' => Uuid::generate(),
             'emptyBankName' => 'Empty ' . $token,
             'emptyBankShortName' => 'EM' . $token,
-            'logo' => $this->service(UploadImage::class)->upload($this->picture())->id()->toString(),
+            'logo' => $this->service(UploadImage::class)->upload($organizationId, $this->picture())->id()->toString(),
         ];
         $bank = Bank::create($values['bank'], $organizationId, $values['bankName'], $values['bankShortName']);
         $bank->changeLogo($values['logo']);

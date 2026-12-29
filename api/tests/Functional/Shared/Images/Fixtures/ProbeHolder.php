@@ -27,8 +27,10 @@ final class ProbeHolder implements ImageHolder
     /** Runs once the lock is held, inside the attach transaction. @var (Closure(): void)|null */
     public ?Closure $afterLock = null;
 
-    public function __construct(private readonly EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ?string $organizationId = null,
+    ) {
     }
 
     public static function create(Connection $connection): void
@@ -59,6 +61,12 @@ final class ProbeHolder implements ImageHolder
         $held = $connection->fetchOne('SELECT image_id FROM ' . self::TABLE . ' WHERE owner_id = ?', [$ownerId]);
 
         return \is_string($held) ? $held : null;
+    }
+
+    #[Override]
+    public function organizationOfItsImages(): ?string
+    {
+        return $this->organizationId;
     }
 
     #[Override]

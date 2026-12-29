@@ -128,8 +128,8 @@ trait AuthenticatesFunctionalRequests
 
     /**
      * Ensures an active user exists, is an active member of the organization with exactly those roles, and logs it in
-     * via `loginUser` (no HTTP round trip, no password verification). A stored identity no longer `ACTIVE` is dropped and
-     * recreated rather than reused.
+     * via `loginUser` (no HTTP round trip, no password verification). A stored identity no longer `ACTIVE` is dropped
+     * and recreated rather than reused.
      *
      * @param list<string> $roleValues what the seated user may do in the organization
      */
@@ -201,7 +201,7 @@ trait AuthenticatesFunctionalRequests
      * the functional user and stash its correlation in the session the login seated the token in — the same
      * coupling real login's minting writes.
      *
-     * @param list<string>|null $roleValues what the member may do, or `null` to leave a member already there as they are
+     * @param list<string>|null $roleValues what the member may do, or `null` to leave one already there as it is
      */
     private function seatRegistrySession(
         KernelBrowser $client,

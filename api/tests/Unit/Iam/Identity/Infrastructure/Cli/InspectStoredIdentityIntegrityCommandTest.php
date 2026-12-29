@@ -31,6 +31,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  * failed read reported as `SUCCESS` is a control certifying a table it never managed to look at.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") both stores the command reads, and its trail
  */
 #[CoversClass(InspectStoredIdentityIntegrityCommand::class)]
 final class InspectStoredIdentityIntegrityCommandTest extends TestCase
@@ -56,7 +58,11 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     public function itFailsAndRecordsExactlyOneResourcelessSecurityEntryPerRun(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $tester = $this->tester(new FixedStoredIdentityIntegrity(3), new FixedStoredMembershipRoles(['GHOST_ROLE', 'RETIRED']), $auditLogger);
+        $tester = $this->tester(
+            new FixedStoredIdentityIntegrity(3),
+            new FixedStoredMembershipRoles(['GHOST_ROLE', 'RETIRED']),
+            $auditLogger,
+        );
 
         $tester->execute([]);
 
@@ -159,7 +165,11 @@ final class InspectStoredIdentityIntegrityCommandTest extends TestCase
     #[Test]
     public function itStillReportsTheFindingWhenTheTrailWriteFails(): void
     {
-        $tester = $this->tester(new FixedStoredIdentityIntegrity(0), new FixedStoredMembershipRoles(['GHOST_ROLE']), new FailingAuditLogger());
+        $tester = $this->tester(
+            new FixedStoredIdentityIntegrity(0),
+            new FixedStoredMembershipRoles(['GHOST_ROLE']),
+            new FailingAuditLogger(),
+        );
 
         $tester->execute([]);
 

@@ -13,8 +13,8 @@ use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepo
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 
 /**
- * The real {@see AccountActPolicy} as an administrator meets it, over a person who is in no other organization or in one
- * more.
+ * The real {@see AccountActPolicy} as an administrator meets it, over a person who is in no other organization or in
+ * one more.
  *
  * @internal
  */

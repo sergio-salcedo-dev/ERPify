@@ -336,7 +336,9 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
 
     private function truncate(): void
     {
-        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE identity_user, membership RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($this->connection)
+            ->executeStatement('TRUNCATE identity_user, membership RESTART IDENTITY CASCADE')
+        ;
     }
 
     private function flushAndClear(): void

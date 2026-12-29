@@ -26,11 +26,10 @@ use Throwable;
 
 /**
  * Bootstraps the installation's first administrator: creates the identity and, in the same
- * transaction, its membership, carrying ADMIN, in the already-provisioned organization — so nobody comes into service without
- * a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start.
- * There is no public sign-up; subsequent members arrive by
- * invitation. The plaintext password is hashed here in Infrastructure and never printed or logged; prefer
- * the hidden prompt over the visible argument.
+ * transaction, its membership, carrying ADMIN, in the already-provisioned organization — so nobody comes into service
+ * without a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start. There
+ * is no public sign-up; subsequent members arrive by invitation. The plaintext password is hashed here in
+ * Infrastructure and never printed or logged; prefer the hidden prompt over the visible argument.
  *
  * The coupling is the shape of a composition root, not a smell to refactor away. This command is the one
  * place that joins two bounded contexts — `CreateUser` in Identity and `GrantMembership` in Organization —

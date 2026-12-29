@@ -12,7 +12,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
  * {@see UnreportedLockoutDirectory} over `identity_user`: a lockout whose ordinal is past the last one dealt
- * with. Its rows leave on the tick that finds them, and a scan of the table is the whole plan, as for {@see DoctrineLockedIdentityDirectory}.
+ * with. Its rows leave on the tick that finds them, and a scan of the table is the whole plan, as for
+ * {@see DoctrineLockedIdentityDirectory}.
  */
 #[AsAlias(UnreportedLockoutDirectory::class)]
 final readonly class DbalUnreportedLockoutDirectory implements UnreportedLockoutDirectory

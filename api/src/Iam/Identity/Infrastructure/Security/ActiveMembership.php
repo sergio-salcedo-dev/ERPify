@@ -11,8 +11,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * The roles the person signed in holds in the organization their session acts for, read once per request by
- * {@see ActiveMembershipListener}. It is the only place a permission is decided from: the token carries no role, because
- * a token is restored from the cookie's session and would keep one that has been taken away.
+ * {@see ActiveMembershipListener}. It is the only place a permission is decided from: the token carries no role,
+ * because a token is restored from the cookie's session and would keep one that has been taken away.
  *
  * Nothing bound means no role, and that is the answer wherever nobody was admitted: an anonymous request, a route that
  * proves an identity by itself, a console command, a worker.

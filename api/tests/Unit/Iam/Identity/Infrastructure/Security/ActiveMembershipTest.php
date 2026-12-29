@@ -15,8 +15,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
- * Whose roles these are. Every answer but the one about the person admitted is none, because this is what the permission
- * voter decides from.
+ * Whose roles these are. Every answer but the one about the person admitted is none, because this is what the
+ * permission voter decides from.
  *
  * @internal
  */

@@ -142,16 +142,11 @@ final class ChangeUserRolesTest extends TestCase
     public function testDemotingAnAdministratorWhoCannotWorkSkipsTheGuard(bool $accountOutOfService): void
     {
         $membership = $this->member(Role::ADMIN);
-
-        if ($accountOutOfService) {
-            $user = UserMother::create();
-            $user->deactivate();
-            $user->pullDomainEvents();
-            $this->users = new InMemoryUserRepository($user);
-        } else {
-            $membership->suspend();
-            $membership->pullDomainEvents();
-        }
+        $user = UserMother::create();
+        $accountOutOfService ? $user->deactivate() : $membership->suspend();
+        $user->pullDomainEvents();
+        $membership->pullDomainEvents();
+        $this->users = new InMemoryUserRepository($user);
 
         $this->directory = new InMemoryActiveAdministratorDirectory(self::ONLY_ADMINISTRATOR);
 

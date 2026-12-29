@@ -32,6 +32,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * second has to last as long as that identity does, or nobody could list it or erase it any more.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two organizations and every reader of their people
  */
 #[CoversClass(DoctrineOrganizationPeople::class)]
 #[CoversClass(SendInvitation::class)]

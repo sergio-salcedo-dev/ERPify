@@ -750,6 +750,10 @@ deptrac:
             - Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
             - Erpify\Organization\Membership\Application\FindMembershipStanding
             - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Infrastructure\Security\SuspendedMemberLoginRefusalListener:
+            - Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
         Erpify\Iam\Identity\Infrastructure\Security\ActiveMembership:
             - Erpify\Organization\Membership\Domain\MembershipStanding
         Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineActiveAdministratorDirectory:

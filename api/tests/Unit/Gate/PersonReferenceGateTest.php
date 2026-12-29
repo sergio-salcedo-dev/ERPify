@@ -8,6 +8,7 @@ use Doctrine\ORM\Mapping\Entity;
 use Doctrine\ORM\Mapping\Table;
 use Erpify\Tests\Support\CapturedPersonReferences;
 use Erpify\Tests\Support\PersonReferences;
+use Erpify\Tests\Support\TableEntities;
 use Erpify\Tests\Support\UndeclaredPersonReferences;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -80,8 +81,8 @@ final class PersonReferenceGateTest extends TestCase
     }
 
     /**
-     * What keeps the exemption from covering a table: a migration creates each as a view, none creates it as a table, and
-     * nothing can be written through the class mapped over it.
+     * What keeps the exemption from covering a table: a migration creates each as a view, none creates it as a table,
+     * and nothing can be written through the class mapped over it.
      */
     #[Test]
     public function everyClassLeftOutAsAViewIsMappedOverOneAndIsReadOnly(): void
@@ -92,7 +93,7 @@ final class PersonReferenceGateTest extends TestCase
             $migrations .= (string) \file_get_contents($file);
         }
 
-        foreach (PersonReferences::MAPPED_VIEWS as $class => $view) {
+        foreach (TableEntities::MAPPED_VIEWS as $class => $view) {
             $reflection = new ReflectionClass($class);
             $entity = $reflection->getAttributes(Entity::class)[0] ?? null;
 

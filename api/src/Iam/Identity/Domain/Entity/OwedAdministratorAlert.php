@@ -89,8 +89,8 @@ final class OwedAdministratorAlert
     }
 
     /**
-     * An alert of `$kind` about `$userId`, owed now and due at once, to the administrators of `$organizationId` or, with
-     * none, to those of whichever organizations it turns out to concern.
+     * An alert of `$kind` about `$userId`, owed now and due at once, to the administrators of `$organizationId` or,
+     * with none, to those of whichever organizations it turns out to concern.
      */
     public static function owe(AdministratorAlertKind $kind, string $userId, ?string $organizationId = null): self
     {

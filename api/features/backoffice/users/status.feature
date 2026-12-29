@@ -160,9 +160,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
 
-  # The account is closed whatever the organization had made of the member, so nobody has to be reinstated first. The
-  # member list then shows the account's state, which is the one that decides.
-  Scenario: A suspended member is reinstated, suspended again and deactivated
+  Scenario: A suspended member is reinstated
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
@@ -177,6 +175,9 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the JSON node "data.roles[0]" should be equal to "MANAGER"
     And there should be 1 event stored named "erpify.organization.membership.reinstated"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
+
+  Scenario: Reinstating a member who is not suspended is a 409 invalid-membership-transition
+    Given I am logged in as an administrator
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
     """
     {
@@ -186,6 +187,9 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     """
     Then the response status code should be 409
     And the JSON node "type" should be equal to "invalid-membership-transition"
+
+  Scenario: A reinstated member can be suspended again
+    Given I am logged in as an administrator
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
     """
     {
@@ -195,6 +199,11 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     """
     Then the response status code should be 200
     And the JSON node "data.status" should be equal to "SUSPENDED"
+
+  # The account is closed whatever the organization had made of the member, so nobody has to be reinstated first. The
+  # member list then shows the account's state, which is the one that decides.
+  Scenario: A suspended member is deactivated without being reinstated
+    Given I am logged in as an administrator
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
     """
     {

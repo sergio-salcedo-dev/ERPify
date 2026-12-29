@@ -17,8 +17,8 @@ use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The migration over people in every state an installation can hold, as the owner that runs it and in a transaction that
- * is rolled back.
+ * The migration over people in every state an installation can hold, as the owner that runs it and in a transaction
+ * that is rolled back.
  *
  * @internal
  */
@@ -143,6 +143,7 @@ final class MembershipRolesMigrationTest extends KernelTestCase
         return $id;
     }
 
+    /** @SuppressWarnings("PHPMD.BooleanArgumentFlag") a person with a membership, or with none */
     private function person(string $name, string $status, string $roles, bool $member = true): void
     {
         $id = Uuid::generate();

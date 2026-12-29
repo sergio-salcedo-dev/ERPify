@@ -231,6 +231,7 @@ final class UserAvatarThrottledFunctionalTest extends WebTestCase
 
     private function rows(string $sql): int
     {
+        // The owner's: a role the policies hold counts no row of a person or of another organization.
         $count = OwnerConnection::beside($this->connection())->fetchOne($sql);
 
         return \is_numeric($count) ? (int) $count : -1;

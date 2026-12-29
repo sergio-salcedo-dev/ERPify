@@ -202,8 +202,9 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
 
     /**
      * Grants `ADMIN` to the subject on a second connection and commits, in the window between the refusal
-     * and the delete, behind the identity's row as every change of roles is. Raw SQL rather than the role use case: what is under test is the erasure's guard, and
-     * a contender driven through `ChangeUserRoles` would drag its own locking into the measurement.
+     * and the delete, behind the identity's row as every change of roles is. Raw SQL rather than the role use case:
+     * what is under test is the erasure's guard, and a contender driven through `ChangeUserRoles` would drag its own
+     * locking into the measurement.
      */
     private function grantAdministratorFromASecondConnection(): void
     {

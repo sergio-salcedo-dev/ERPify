@@ -16,7 +16,8 @@ use PHPUnit\Framework\TestCase;
  *
  * The mode is what no verdict shows. A foreign key check takes `KEY SHARE` on the same row for every insert of the
  * organization, which `FOR NO KEY UPDATE` lets through and `FOR UPDATE` does not: with the second one, every sign-in,
- * upload and bank of the organization waits for a change of roles. A shared mode would let two of those acts in at once.
+ * upload and bank of the organization waits for a change of roles. A shared mode would let two of those acts in at
+ * once.
  *
  * **What a green proves:** the statement keeps its mode and is the only lock on that table, and the members' set is
  * locked nowhere else. That a caller reaches it is `DoctrineActiveAdministratorDirectoryTest`'s, that the callers take
@@ -41,8 +42,8 @@ final class AdministratorSetLockStatementGateTest extends TestCase
             "/'SELECT 1 FROM organization WHERE id = CAST\\(:id AS uuid\\) FOR NO KEY UPDATE'/",
             $this->source(self::REPOSITORY),
             'The row that serialises the changes to who administers an organization is no longer locked '
-            . 'FOR NO KEY UPDATE. A stronger mode blocks every insert that names the organization; a weaker one lets two '
-            . 'administrators be removed at once, each believing the other stays.',
+            . 'FOR NO KEY UPDATE. A stronger mode blocks every insert that names the organization; a weaker one lets '
+            . 'two administrators be removed at once, each believing the other stays.',
         );
     }
 
@@ -51,7 +52,10 @@ final class AdministratorSetLockStatementGateTest extends TestCase
     {
         $this->assertSame(
             1,
-            \preg_match_all('/\bFOR\s+(?:NO\s+KEY\s+)?(?:UPDATE|SHARE)\b|PESSIMISTIC_/', $this->source(self::REPOSITORY)),
+            \preg_match_all(
+                '/\bFOR\s+(?:NO\s+KEY\s+)?(?:UPDATE|SHARE)\b|PESSIMISTIC_/',
+                $this->source(self::REPOSITORY),
+            ),
             'The organization is locked by more than one statement, so two acts can hold different locks.',
         );
     }

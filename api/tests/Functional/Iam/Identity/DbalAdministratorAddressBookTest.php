@@ -22,9 +22,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Drives the read of who else must hear about an administrator's locked second step, against real Postgres: every
- * other active account whose membership is active and holds `ADMIN`, and nobody else — **a password lockout included**. An administrator whose
- * password is locked can still read mail, and dropping them from the alert would let an attacker silence every
- * other administrator by locking their passwords first, so the read must never filter `locked_until`.
+ * other active account whose membership is active and holds `ADMIN`, and nobody else — **a password lockout included**.
+ * An administrator whose password is locked can still read mail, and dropping them from the alert would let an attacker
+ * silence every other administrator by locking their passwords first, so the read must never filter `locked_until`.
  *
  * Addresses are generated per run and asserted by containment, so other rows can neither make this pass nor fail it.
  * Each test runs inside a rolled-back transaction and leaves nothing behind.

@@ -27,17 +27,17 @@ use Throwable;
  * reset of an `ADMIN`'s factor. What owes each one wrote its row in its own transaction, so nothing done afterwards — a
  * recovery code lifting the lock, a disable or a reset deleting the factor, a fault after its commit — can lose it.
  *
- * **Each alert is one organization's**, and everything about it happens acting for that one: who is told, and the row of
- * the trail. **One that names no organization is first given its own** ({@see self::organizationsOf()}): one alert for
- * each organization it concerns, in one transaction. The refusal that locks a second step names none, because it does
- * the same work for every identity and asking there would tell an administrator's from anybody else's.
+ * **Each alert is one organization's**, and everything about it happens acting for that one: who is told, and the row
+ * of the trail. **One that names no organization is first given its own** ({@see self::organizationsOf()}): one alert
+ * for each organization it concerns, in one transaction. The refusal that locks a second step names none, because it
+ * does the same work for every identity and asking there would tell an administrator's from anybody else's.
  *
  * **Recipients** are {@see AdministratorAddressBook}'s: every `ACTIVE` administrator of the organization but the person
  * the alert is about, a locked one included, since filtering on `locked_until` would let whoever locks the others out
- * choose who hears about it; the acting administrator of a reset included (owner, 2026-11-30). The mail names no account
- * and carries nothing exercisable. **A second-step lock is alerted only while the person administers the organization**,
- * read here, at delivery: a lock is lifted only by a recovery code or a reset, so it cannot be amplified. The other two
- * were decided privileged when they were owed, and hold while the person is a member at all.
+ * choose who hears about it; the acting administrator of a reset included (owner, 2026-11-30). The mail names no
+ * account and carries nothing exercisable. **A second-step lock is alerted only while the person administers the
+ * organization**, read here, at delivery: a lock is lifted only by a recovery code or a reset, so it cannot be
+ * amplified. The other two were decided privileged when they were owed, and hold while the person is a member at all.
  *
  * **One row, one outcome.** A delivery that reached at least one administrator discharges the row and records the
  * kind's own action on the identity ({@see RecordLockoutNoticeAuditBestEffort}), after the discharge committed; a

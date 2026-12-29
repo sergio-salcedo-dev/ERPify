@@ -24,8 +24,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
 /**
- * What an administrator may do to somebody's standing: suspend them in this organization, lift that, or deactivate their
- * account. Two different things behind one word of the register, and {@see ChangeUserStatus} says which is which.
+ * What an administrator may do to somebody's standing: suspend them in this organization, lift that, or deactivate
+ * their account. Two different things behind one word of the register, and {@see ChangeUserStatus} says which is which.
  *
  * The surface is gated by `users.changeStatus` — a resource is governed, not a
  * route, the same string-literal pattern as the read controllers. Mounts under `/api/v1`, resolving to

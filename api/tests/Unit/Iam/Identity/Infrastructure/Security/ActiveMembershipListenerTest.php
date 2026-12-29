@@ -72,7 +72,7 @@ final class ActiveMembershipListenerTest extends TestCase
             $this->listen($request);
             $this->fail('The request was let through.');
         } catch (SessionNoLongerActive) {
-            $this->assertFalse($request->getSession()->has('something'), 'the browser keeps a session that opens nothing');
+            $this->assertFalse($request->getSession()->has('something'), 'the session was kept');
             $this->assertSame([], $this->boundRoles($request));
         }
     }

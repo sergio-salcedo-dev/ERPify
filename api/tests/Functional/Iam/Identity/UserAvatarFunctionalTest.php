@@ -10,12 +10,21 @@ use Erpify\Iam\Identity\Application\UserAvatarHolder;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Shared\Images\Application\DeleteImage;
+use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
+use Erpify\Shared\Images\Domain\Storage\ImageBytesNotFound;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BeforeNthUnitTransactionManager;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\UserAvatarRig;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\FailingAfterWorkTransactionManager;
+use Erpify\Tests\Functional\Shared\Images\Fixtures\ObservedTransactionManager;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -44,6 +53,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class UserAvatarFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
     use UserAvatarRig;
 
     #[Override]
@@ -95,6 +105,66 @@ final class UserAvatarFunctionalTest extends KernelTestCase
             $this->assertStringNotContainsString($first, $metadata);
             $this->assertStringNotContainsString($second, $metadata);
         }
+    }
+
+    /**
+     * Storing the image acts for nobody while the session acts for a company; attaching it does not. Until the unit
+     * that attaches ends nobody else sees the user, the audit row or the release of the old image, and then all three.
+     */
+    #[Test]
+    public function anAvatarSetInTheSessionOfAnOrganizationCommitsWithItsAuditRowAndItsRelease(): void
+    {
+        $old = Uuid::generate();
+        $userId = $this->seedUser($old);
+        $this->enterOrganization();
+        $committed = fn (): array => [
+            'held' => $this->heldBy($userId),
+            'audited' => \count($this->avatarAuditActions($userId)),
+            'released' => $this->queuedFor($old),
+        ];
+        $seen = [];
+        $manager = new ObservedTransactionManager(
+            $this->transactions(),
+            static function () use (&$seen, $committed): void {
+                $seen[] = $committed();
+            },
+        );
+
+        $new = $this->attachment($manager)->replace($this->holder(), $userId, $this->png())->toString();
+
+        $untouched = ['held' => $old, 'audited' => 0, 'released' => 0];
+        $this->assertSame([$untouched, $untouched], $seen);
+        $this->assertSame(['held' => $new, 'audited' => 1, 'released' => 1], $committed());
+        $this->assertSame(
+            [$new => null],
+            $this->outside->fetchAllKeyValue('SELECT id, organization_id FROM image WHERE id = ?', [$new]),
+            'the picture of a person is of no organization',
+        );
+    }
+
+    /** Whichever organization the erasure runs for, what it queues reaches the picture, which is of none. */
+    #[Test]
+    public function anErasureInTheContextOfAnotherOrganizationReleasesTheAvatar(): void
+    {
+        $userId = $this->seedUser(null);
+        $this->enterOrganization();
+        $avatar = $this->attachment()->replace($this->holder(), $userId, $this->png())->toString();
+        $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+
+        $this->assertSame(1, $this->erasure()->execute($userId)->avatarReleaseQueued);
+        $this->assertSame(1, $this->queuedFor($avatar));
+
+        $storage = LocalImageStorages::rootedAt($this->root);
+        (new DeleteImage(
+            $storage,
+            $this->service(ImagesOfEveryOrganization::class),
+            $this->service(TenantContext::class),
+        ))->delete(ImageId::fromString($avatar));
+
+        $this->assertSame([], $this->mintedImageIds());
+        $this->expectException(ImageBytesNotFound::class);
+
+        $storage->read(ImageId::fromString($avatar));
     }
 
     /**

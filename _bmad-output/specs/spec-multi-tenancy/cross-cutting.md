@@ -45,7 +45,7 @@ the fresh answer, and the 422 is only for an address the inviting organization i
   organization; switching mints a new session row. Roles on `User` then mean "administrator of A is
   administrator of B", so `Membership` becomes the role authority and
   `authorization-model-boundaries` D2 is acted on, reopening #549 deliberately.
-- The twelve `/backoffice/users` routes act on the **identity** today (status, roles, second-factor reset,
+- The twelve `/backoffice/users` routes acted on the **identity** before mt-12 (status, roles, second-factor reset,
   erasure). With a global identity an administrator of A must not lock, reset or erase a person who also works
   for B. mt-12 splits them: membership acts (remove a member, change the role held here) belong to the
   organization; identity acts (lock, reset the second factor, erase the account) stay with the person and
@@ -91,8 +91,8 @@ the fresh answer, and the 422 is only for an address the inviting organization i
   on append and never updated.
 - The scan sweep, the reaper and the completion sweep are platform sweeps in G4.
 - `GET /images/{imageId}`: `image-read-route-contract` D1 settled that the route carries no object-level
-  check. Tenancy tightens it: an image of B is absent for A. mt-7 amends D1. An avatar belongs to a person; its
-  visibility under several memberships is specified in mt-7 under a checkpoint.
+  check. Tenancy tightens it: an image of B is absent for A. mt-7 amended D1. An avatar is of nobody and
+  is read through its person's route alone (`docs/adr/tenancy-model.md` D18).
 
 ## Keyset cursors
 

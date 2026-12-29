@@ -78,9 +78,9 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
     public static function provideAValidSecretOverAnUnadmittedIdentityIsRefusedWithoutConsumingItCases(): iterable
     {
         // The three states behind the wall. The presenter has already proven possession, so an identified refusal
-        // reveals nothing they could not learn by redeeming a working one. The PWA builds a whole terminal wall for `account-deactivated`
-        // and proves it against a double, so this side is where the claim that the API produces that type at
-        // all has to be made.
+        // reveals nothing they could not learn by redeeming a working one. The PWA builds a whole terminal wall for
+        // `account-deactivated` and proves it against a double, so this side is where the claim that the API produces
+        // that type at all has to be made.
         yield 'deactivated' => [static function (): User {
             $user = UserMother::create();
             $user->deactivate();

@@ -42,7 +42,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * before the mint begins.
  *
  * **The membership is read after the identity, without a lock of its own.** Whoever suspends or removes a member takes
- * the identity `FOR UPDATE` first, which this lock waits for, so the statement that follows it sees what they committed.
+ * the identity `FOR UPDATE` first, which this lock waits for, so the statement that follows it sees what they
+ * committed.
  *
  * **The admission rule lives twice**, here and in `User::ensureActive()`, because the session context may not
  * read the identity aggregate. `DbalSessionSubjectLockAdmissionTest` holds the two in agreement over every

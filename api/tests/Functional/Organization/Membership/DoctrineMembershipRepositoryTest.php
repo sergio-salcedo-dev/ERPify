@@ -146,11 +146,15 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
 
             $standings = $this->repository->standingsOf(\strtoupper($userId));
 
-            $this->assertEqualsCanonicalizing([$first, $second], \array_keys($standings));
-            $this->assertSame(new MembershipStanding(MembershipStatus::ACTIVE, [Role::ADMIN]), $standings[$first] ?? null);
             $this->assertSame(
-                new MembershipStanding(MembershipStatus::SUSPENDED, [Role::VIEWER]),
-                $standings[$second] ?? null,
+                [
+                    $first => [MembershipStatus::ACTIVE, [Role::ADMIN]],
+                    $second => [MembershipStatus::SUSPENDED, [Role::VIEWER]],
+                ],
+                \array_map(
+                    static fn (MembershipStanding $standing): array => [$standing->status, $standing->roles],
+                    $standings,
+                ),
             );
             $this->assertSame(
                 $second,

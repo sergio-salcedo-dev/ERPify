@@ -49,7 +49,7 @@ Run **`make`** or **`make help`** for the full target list grouped by section (`
 
 ## Container images
 
-Base images in **`api/Dockerfile`** and **`pwa/Dockerfile`** are **pinned to `sha256` digests** (FrankenPHP, Debian slim, Node Alpine) so upstream tag changes cannot silently enter builds. Dependabot tracks digest bumps for both **`/api`** and **`/pwa`** (see [`.github/dependabot.yaml`](.github/dependabot.yaml)).
+Base images in **`api/Dockerfile`** and **`pwa/Dockerfile`** are **pinned to `sha256` digests** (FrankenPHP, Debian, Node on Debian and its slim variant) so upstream tag changes cannot silently enter builds. Dependabot tracks digest bumps for both **`/api`** and **`/pwa`** (see [`.github/dependabot.yaml`](.github/dependabot.yaml)).
 
 ## Documentation
 

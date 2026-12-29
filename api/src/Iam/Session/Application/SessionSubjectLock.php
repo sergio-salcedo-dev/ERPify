@@ -42,10 +42,10 @@ interface SessionSubjectLock
      * write of the row already in flight is waited for, and its committed outcome is what the answer reflects.
      *
      * The first wall mirrors the identity's own admission rule (`User::ensureActive()`): every non-`ACTIVE` status is
-     * {@see SubjectAdmission::Deactivated}, and an identity with no row {@see SubjectAdmission::Gone}. The second is the
-     * organization's: suspended there is {@see SubjectAdmission::Suspended}, and no longer a member of it is
-     * {@see SubjectAdmission::Gone} too. Whoever changes the membership holds the identity's row first, so both
-     * answers are the committed ones.
+     * {@see SubjectAdmission::Deactivated}, and an identity with no row {@see SubjectAdmission::Gone}. The second is
+     * the organization's: suspended there is {@see SubjectAdmission::Suspended}, and no longer a member of it is
+     * {@see SubjectAdmission::Gone} too. Whoever changes the membership holds the identity's row first, so both answers
+     * are the committed ones.
      *
      * **Must run inside that transaction**, for the reason {@see holdsLive()} gives.
      */

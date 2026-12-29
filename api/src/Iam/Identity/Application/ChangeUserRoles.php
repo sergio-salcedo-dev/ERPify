@@ -23,9 +23,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * Replaces the roles a person holds in the organization in context — an assignment of the whole set, never a
  * grant/revoke delta.
  *
- * The roles are the membership's, written by the context that owns it ({@see ChangeMembership}). What is decided here is
- * what that context cannot know: whether the caller is the person, whether an administrator whose account works is left,
- * and what the compliance trail says of it.
+ * The roles are the membership's, written by the context that owns it ({@see ChangeMembership}). What is decided here
+ * is what that context cannot know: whether the caller is the person, whether an administrator whose account works is
+ * left, and what the compliance trail says of it.
  *
  * It mirrors the pipeline of {@see ChangeUserStatus} (ensure the id, then hold-guard-change inside one transaction,
  * then tear sessions down post-commit) and diverges from it in exactly two places, both because roles are not a

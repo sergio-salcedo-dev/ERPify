@@ -9,6 +9,8 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +21,8 @@ use ReflectionProperty;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") each public method is one rule of the entity
  */
 #[CoversClass(Image::class)]
 final class ImageTest extends TestCase
@@ -28,7 +32,7 @@ final class ImageTest extends TestCase
         $digest = \hash('sha256', 'quadrant-fixture');
         $id = ImageId::generate();
 
-        $image = new Image($id, $digest, 'image/jpeg', 32, 24, 12345);
+        $image = new Image($id, FixedTenantContext::ORGANIZATION_ID, $digest, 'image/jpeg', 32, 24, 12345);
 
         $this->assertTrue($id->equals($image->id()));
         $this->assertSame($digest, $image->digest());
@@ -50,7 +54,7 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), 'abc123', 'image/png', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, 'abc123', 'image/png', 10, 10, 100);
     }
 
     public function testRejectsADigestWithNonHexCharacters(): void
@@ -59,35 +63,59 @@ final class ImageTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), $notHex, 'image/png', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, $notHex, 'image/png', 10, 10, 100);
     }
 
     public function testRejectsANonPositiveWidth(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 0, 10, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            0,
+            10,
+            100,
+        );
     }
 
     public function testRejectsANonPositiveHeight(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 10, 0, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            10,
+            0,
+            100,
+        );
     }
 
     public function testRejectsANonPositiveByteSize(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), 'image/png', 10, 10, 0);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'x'),
+            'image/png',
+            10,
+            10,
+            0,
+        );
     }
 
     public function testRejectsAnEmptyMediaType(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \hash('sha256', 'x'), '   ', 10, 10, 100);
+        new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \hash('sha256', 'x'), '   ', 10, 10, 100);
     }
 
     /**
@@ -99,7 +127,15 @@ final class ImageTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new Image(ImageId::generate(), \str_repeat('a', 63) . "\n", 'image/png', 10, 10, 100);
+        new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 63) . "\n",
+            'image/png',
+            10,
+            10,
+            100,
+        );
     }
 
     /**
@@ -134,11 +170,48 @@ final class ImageTest extends TestCase
         }
     }
 
-    private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
+    public function testAnImageIsOfAnOrganizationOrOfNobody(): void
     {
-        return new Image(ImageId::generate(), \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
+        $this->assertSame(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->ownedBy(FixedTenantContext::ORGANIZATION_ID)->organizationId(),
+        );
+        $this->assertNull($this->ownedBy(null)->organizationId());
+
+        $this->expectException(InvalidUuidException::class);
+        $this->ownedBy('not-a-uuid');
     }
 
+    public function testADerivativeAlwaysHasAnOrganization(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->ownedBy(null, new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01'));
+    }
+
+    private function ownedBy(?string $organizationId, ?DerivativeOrigin $origin = null): Image
+    {
+        return new Image(ImageId::generate(), $organizationId, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin);
+    }
+
+    private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
+    {
+        return new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \str_repeat('a', 64),
+            'image/png',
+            1,
+            1,
+            1,
+            $origin,
+            $part,
+        );
+    }
+
+    /**
+     * @SuppressWarnings("PHPMD.ExcessiveMethodLength") the whole surface of the class, listed
+     */
     public function testHasNoConservationContractSurfaceByConstruction(): void
     {
         $reflection = new ReflectionClass(Image::class);
@@ -155,7 +228,7 @@ final class ImageTest extends TestCase
         );
 
         $this->assertSame(
-            ['id', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin', 'originPart'],
+            ['id', 'organizationId', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin', 'originPart'],
             $parameterNames,
         );
 
@@ -173,13 +246,14 @@ final class ImageTest extends TestCase
                 'height',
                 'id',
                 'mediaType',
+                'organizationId',
                 'originId',
                 'originPart',
                 'originType',
                 'width',
             ],
             $propertyNames,
-            'the persisted state is exactly the ten fields (the origin pair is ADR D8, its part D9); a new property '
+            'the persisted state is exactly the eleven fields (the origin pair is ADR D8, its part D9); a new property '
             . 'is a column',
         );
 
@@ -199,12 +273,13 @@ final class ImageTest extends TestCase
                 'id',
                 'isDependent',
                 'mediaType',
+                'organizationId',
                 'origin',
                 'originPart',
                 'width',
             ],
             $methodNames,
-            'ten readers and the constructor — no mutator, and no method that reclassifies the image',
+            'eleven readers and the constructor — no mutator, and no method that reclassifies the image',
         );
     }
 }

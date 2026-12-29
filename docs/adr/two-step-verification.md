@@ -124,13 +124,14 @@ Shared reconciler would read an Iam token and keep a row per disable for ever).
 
 **D9 — A privileged lock is alerted to the other active administrators from the tick, and the obligation outlives the
 lock (mfa-5; director under the owner's delegation, 2026-12-01).** Both locks count. *Sign-in lockout (CAP-7).* The
-tenth failed attempt on an `ADMIN` counts the lockout (`privileged_lockout_seq`) in the row write the lock already takes
-— no extra statement, no mail, privilege decided at the trip; an ordinal, since an instant stored to the second would
-miss a re-trip inside it. `AlertAdministratorsOfLockouts`, on its own five-minute `identity_maintenance` message, alerts
-every `ACTIVE` administrator of the locked person's organization but the locked one **at most once per locked identity per day**: only a send that reached
-someone discharges the lockout it read (`privileged_lockout_reported_seq`) and opens the window
-(`privileged_lockout_alerted_at`), so a lockout tripped in flight or inside the window waits for the next tick (with
-nobody else to tell, it is discharged). *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
+tenth failed attempt counts the lockout (`lockout_seq`) in the row write the lock already takes
+— no extra statement, no mail, privilege decided at the tick from the memberships; an ordinal, since an instant stored to the second would
+miss a re-trip inside it. `AlertAdministratorsOfLockouts`, on its own five-minute `identity_maintenance`
+message, writes one owed alert (D10) for each organization where the locked person is an active administrator, **at most
+once per locked identity per day**; in the same transaction it discharges the lockout it read (`lockout_reported_seq`)
+and opens the window (`lockout_alerted_at`), so a lockout tripped in flight or inside the window waits for the next tick.
+A lockout of anybody else is discharged with no mail. Privilege was read at the trip while roles were on the account;
+they are the membership's since ([`tenancy-model.md`](./tenancy-model.md) D18), and an attempt has no organization to ask. *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
 audience on its own record (D10), privilege read at delivery: only a recovery code or a reset lifts it, so it cannot be
 amplified, and sharing the sign-in window would let a cheap lockout silence the alert about a known password for a day.
 *Lifted before the tick.* An unlock, reset link, recovery secret or password change leaves the lockout counted; a
@@ -143,7 +144,8 @@ oracle); a second call in the owners' handler (a failed commit there closes the 
 sweep is budgeted (mfa-7; the table, the lock's row written by the locking refusal and the per-send budget are the
 owner's decisions of 2026-12-02, the rest director under the owner's delegation, 2026-12-02).**
 `identity_owed_administrator_alert` holds one state-oriented row per owed alert (`id`, `user_id`, `kind` —
-`second-step-lock` or `factor-reset` — `created_at`, `attempts`, `next_attempt_at`), written by the act in its unit: by
+`sign-in-lock`, `second-step-lock` or `factor-reset` — `created_at`, `attempts`, `next_attempt_at`, and the `organization_id` it is told to, `NULL` until
+it is worked out for an act that had none in context), written by the act in its unit: by
 the locking refusal for every identity (same work whatever the roles; privilege is read at delivery), by the reset of an
 `ADMIN` in its transaction (a refused reset owes nothing); the disable writes none and never touches the lock's row.
 Each audience of a lock thus has its own record and no post-commit alert can be lost. `DeliverOwedAdministratorAlerts`,

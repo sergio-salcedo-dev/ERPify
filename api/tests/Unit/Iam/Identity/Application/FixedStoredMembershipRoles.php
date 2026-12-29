@@ -17,6 +17,8 @@ final readonly class FixedStoredMembershipRoles implements StoredMembershipRoles
 {
     /**
      * @param list<string> $valuesOutsideTheEnum
+     *
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") a double told whether its store can be read
      */
     public function __construct(
         private array $valuesOutsideTheEnum = [],
