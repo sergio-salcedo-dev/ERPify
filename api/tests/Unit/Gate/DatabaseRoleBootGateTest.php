@@ -104,7 +104,7 @@ final class DatabaseRoleBootGateTest extends TestCase
             $this->boot('php', ['DATABASE_OWNER_URL' => false]),
         );
         [$exit, $calls] = $this->boot('php', ['DATABASE_OWNER_URL' => false, 'FAILS' => self::ASSERT]);
-        $this->assertSame([1, self::ASSERT], [$exit, $calls[\count($calls) - 1]]);
+        $this->assertSame([1, self::ASSERT], [$exit, \array_last($calls)]);
     }
 
     #[Test]
@@ -120,7 +120,7 @@ final class DatabaseRoleBootGateTest extends TestCase
         [$exit, $calls] = $this->boot('frankenphp', ['FAILS' => $refused, 'FAILS_WITH' => (string) $with]);
 
         $this->assertNotSame(0, $exit);
-        $this->assertSame($refused, $calls[\count($calls) - 1]);
+        $this->assertSame($refused, \array_last($calls));
     }
 
     /**

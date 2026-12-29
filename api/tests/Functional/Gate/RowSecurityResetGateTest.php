@@ -101,7 +101,9 @@ final class RowSecurityResetGateTest extends KernelTestCase
             $this->assertSame($own['session'], $nobody['session'], $end . ': another database session answered');
             $this->assertSame($this->organization->id, $nobody['held'], $end . ': the connection held nobody already');
             $reads[$end] = ['seen' => $nobody['seen'], 'banks' => $nobody['banks']];
-            $sessions[$end] = $nobody['session'];
+            $session = $nobody['session'];
+            $this->assertIsInt($session);
+            $sessions[] = $session;
         }
 
         $this->assertSame(\array_fill_keys(\array_keys(self::ENDINGS), ['seen' => '', 'banks' => 0]), $reads);

@@ -93,7 +93,7 @@ final class DatabaseRoleHoldersGateTest extends TestCase
         $found = [];
 
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($config)) as $file) {
-            \assert($file instanceof SplFileInfo);
+            $this->assertInstanceOf(SplFileInfo::class, $file);
 
             if (
                 $file->isFile()

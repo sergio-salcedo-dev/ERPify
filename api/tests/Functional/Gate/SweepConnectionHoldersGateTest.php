@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
+use Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel;
 use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -50,7 +51,7 @@ final class SweepConnectionHoldersGateTest extends KernelTestCase
         $container = $this->container();
         $known = $this->holders($container, 'doctrine.dbal.default_connection');
 
-        $this->assertContains('Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel', $known);
+        $this->assertContains(DbalBankCountReadModel::class, $known);
         $this->assertCount(1, $container->xpath(\sprintf('//*[@id="%s"][@class]', self::SWEEP)) ?: []);
 
         $planted = new SimpleXMLElement(

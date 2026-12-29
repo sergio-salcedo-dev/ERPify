@@ -198,7 +198,7 @@ nothing). The step "I try to execute" stays the application's.
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 0 | 8168 tests, 89629 assertions, 19 skipped |
+| `make php.unit` | 0 | 8201 tests, 89843 assertions, 19 skipped |
 | `make php.behat` | 0 | 772 scenarios |
 | `make php.stan` | 0 | |
 | `make -k php.quality`, `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
@@ -207,7 +207,7 @@ nothing). The step "I try to execute" stays the application's.
 | `npx vitest run`, `eslint`, `lint:graph`, `tsc`, Prettier over the two message files | 0 | 4136 tests |
 
 Not run: the opt-in scanner and renderer integration tests, the browser suite (no screen changes, two texts of the roadmap page do)
-and a deployment on a real server. The production entrypoint was run in containers, not the whole production stack.
+and a deployment on a real server. The production entrypoint and `compose.prod.yaml` were run with `php` and the database, not the whole production stack.
 
 ## Where the review layers ran
 
