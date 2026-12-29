@@ -121,23 +121,32 @@ Read and write budgets are per person and route. There is no cap on stored bytes
 person one avatar. The missing cap is a line of the checklist's §7, pending the owner. The one-line-a-minute window of read failures is
 per worker process and says that the storage fails, which is nobody's in particular: it stays as it is.
 
+## Owed to mt-18
+
+`ImageDeletionRequested` carries no organization when what it ends is of nobody, or when a schedule or a console asked for it. So the
+closed list of aggregate types whose event may have none has to hold `Shared.Image`.
+
 ## Tests
 
 | What | Where |
 | --- | --- |
-| foreign logo and any avatar = absent, status, headers and body, `304` included | harness G3; functional test of the shared route |
-| avatar: the person; a reader of the same organization; a reader of another | `UserAvatarFunctionalTest` |
-| each predicate removed, as the owner; each policy, as the application | repository tests; `RowSecurityEfficacyGateTest` |
-| a proven id shows no logo; it lets nothing be written, locked or deleted | policy test |
-| an insert without its organization inside a request is refused | policy test |
+| foreign logo and any avatar = absent, status, headers and body | harness G3 (`shared_image_get`) |
+| the same with the real digest in `If-None-Match` | `ImageOfAnotherOrganizationRevalidationTest` |
+| avatar: a reader of the same organization; a reader of another | harness G3 (`backoffice_user_avatar_get`) |
+| avatar: read under whichever organization | `DoctrineImageRepositoryTest`; the same person in two organizations is mt-12's acceptance |
+| a logo attached while it migrates: found and repaired by the guide's statements | `ImageOrganizationMigrationFunctionalTest` |
+| each predicate removed, as the owner; each policy, as the application | `DoctrineImageRepositoryTest`; `RowSecurityEfficacyGateTest` |
+| a proven id shows no logo; it lets nothing be written, locked or deleted | `RowSecurityEfficacyGateTest` |
+| an insert without its organization inside a request is refused | `RowSecurityEfficacyGateTest` |
 | release of a logo, a preview, an avatar, with and without a stamp, under the real roles | `DeleteImageIntegrationTest` |
-| the orphan search with two organizations, one true orphan | Documents sweep tests |
-| a person erased while another organization is in context | erasure test |
-| migration: each kind of row, refusal, down, up | migration test |
-| plans of the four reads as each role, two organizations, ANALYZEd | plan test |
+| the orphan search with two organizations, one true orphan; one id held by both, across a page | `DocumentDerivativesFunctionalTest` |
+| a person erased while another organization is in context | `UserAvatarFunctionalTest` |
+| migration: each kind of row, refusal, down, up | `ImageOrganizationMigrationFunctionalTest` |
+| plans of the four reads as each role, two organizations, ANALYZEd | `ImagePlansUnderThePolicyFunctionalTest` |
 
 ## Falsified
 
 Each of these, changed by hand, reds the test that names it: the organization taken out of each of the three reads of the
 repository, and "of nobody" out of the fourth; the comparison of the message's organization with the image's; the insert of an
-avatar without acting for nobody; five ways of loosening either policy (`TenancyTablePolicyGateTest`).
+avatar without acting for nobody; each of the three conditions that keep that insert alone; the ownership read that fails, swallowed or
+asked after the bytes; the cursor of the orphan search over the id alone; five ways of loosening either policy (`TenancyTablePolicyGateTest`).
