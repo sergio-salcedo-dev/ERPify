@@ -544,6 +544,27 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         }
     }
 
+    /** A page that ends between the two holders of one id does not lose the second. */
+    #[Test]
+    public function theOrphanSweepReleasesOneDocumentIdForEachOrganizationThatHoldsDerivativesOfIt(): void
+    {
+        $documentId = Uuid::generate();
+        $planted = [];
+
+        foreach ([FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID] as $organizationId) {
+            $this->enterOrganization($organizationId);
+            $planted[] = $this->plantDerivativeOf($documentId, $organizationId);
+        }
+
+        $this->service(ScopedTenantContext::class)->leave();
+
+        $this->assertSame(2, $this->orphanSweep()->run(1));
+
+        foreach ($planted as $imageId) {
+            $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $imageId));
+        }
+    }
+
     #[Test]
     public function aPageReadThatFailsStillReportsTheOrphansAlreadyReleased(): void
     {

@@ -110,21 +110,33 @@ final class InMemoryImageRepository implements ImageRepository, ImagesOfEveryOrg
     }
 
     #[Override]
-    public function originsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
         $origins = [];
 
         foreach ($this->rows as $image) {
             $origin = $image->origin();
 
-            if (null !== $origin && $origin->type === $type && \strcmp($origin->id, $afterId ?? '') > 0) {
-                $origins[$origin->id] = new OwnedOrigin((string) $image->organizationId(), $origin->id);
+            if (null !== $origin && $origin->type === $type) {
+                $owned = new OwnedOrigin((string) $image->organizationId(), $origin->id);
+                $origins[self::position($owned)] = $owned;
             }
         }
 
         \ksort($origins);
+        $origins = \array_filter(
+            $origins,
+            static fn (string $position): bool => !$after instanceof OwnedOrigin
+                || \strcmp($position, self::position($after)) > 0,
+            ARRAY_FILTER_USE_KEY,
+        );
 
         return \array_slice(\array_values($origins), 0, $limit);
+    }
+
+    private static function position(OwnedOrigin $origin): string
+    {
+        return $origin->id . ' ' . $origin->organizationId;
     }
 
     private function ownedBy(?string $organizationId, ImageId $id): ?Image

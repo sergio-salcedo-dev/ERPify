@@ -33,10 +33,10 @@ final readonly class DerivativeOrigins
      * Reads whoever the unit of work acts for, so only a worker or a command may ask.
      *
      * @return list<OwnedOrigin> the origins of type `$type` that images of any organization still derive from,
-     *                           ascending after `$afterId`
+     *                           ascending after `$after`
      */
-    public function ofType(string $type, int $limit, ?string $afterId = null): array
+    public function ofType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
-        return $this->imagesOfEveryOrganization->originsOfType($type, $limit, $afterId);
+        return $this->imagesOfEveryOrganization->originsOfType($type, $limit, $after);
     }
 }

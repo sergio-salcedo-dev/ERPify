@@ -7,8 +7,10 @@ namespace Erpify\Tests\Unit\Shared\Images\Application;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Images\Domain\OwnedOrigin;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
+use LogicException;
 use Override;
 
 /**
@@ -61,11 +63,11 @@ final class UnreadableImageRepository implements ImageRepository, ImagesOfEveryO
     #[Override]
     public function remove(ImageId $id): void
     {
-        throw new StubPersistenceFailure('the row could not be deleted');
+        throw new LogicException('Nothing is deleted once a read has failed.');
     }
 
     #[Override]
-    public function originsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
         throw new StubPersistenceFailure('the rows could not be read');
     }

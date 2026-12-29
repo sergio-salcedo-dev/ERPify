@@ -43,14 +43,16 @@ final readonly class DbalImagesOfEveryOrganization implements ImagesOfEveryOrgan
     }
 
     #[Override]
-    public function originsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
         $parameters = ['type' => $type, 'limit' => $limit];
         $afterClause = '';
 
-        if (null !== $afterId) {
-            $parameters['after'] = \strtolower($afterId);
-            $afterClause = ' AND origin_id > CAST(:after AS UUID)';
+        if ($after instanceof OwnedOrigin) {
+            $parameters['after'] = $after->id;
+            $parameters['after_organization'] = $after->organizationId;
+            $afterClause = ' AND (origin_id, organization_id) '
+                . '> (CAST(:after AS UUID), CAST(:after_organization AS UUID))';
         }
 
         /** @var list<array{organization_id: string, origin_id: string}> $rows */

@@ -12,6 +12,7 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Images\Domain\OwnedOrigin;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DbalImagesOfEveryOrganization;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
@@ -154,7 +155,7 @@ final class ImagePlansUnderThePolicyFunctionalTest extends KernelTestCase
             static fn (DbalImagesOfEveryOrganization $images): mixed => $images->originsOfType(
                 self::TYPE,
                 25,
-                '80000000-0000-4000-8000-000000000000',
+                new OwnedOrigin(FixedTenantContext::ORGANIZATION_ID, '80000000-0000-4000-8000-000000000000'),
             ),
             'idx_image_origin',
         ];

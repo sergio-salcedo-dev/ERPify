@@ -39,7 +39,7 @@ final class ScriptedOriginPages implements ImagesOfEveryOrganization
     }
 
     #[Override]
-    public function originsOfType(string $type, int $limit, ?string $afterId = null): array
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array
     {
         $page = \array_shift($this->pages) ?? [];
 

@@ -30,10 +30,12 @@ interface ImagesOfEveryOrganization
     public function remove(ImageId $id): void;
 
     /**
-     * The distinct origins of type `$type` that images still derive from, ascending by id after `$afterId` when given,
-     * at most `$limit`: what an owner sweeps to find derivatives its own records no longer account for.
+     * The distinct origins of type `$type` that images still derive from, ascending by id and then by organization,
+     * after `$after` when given, at most `$limit`: what an owner sweeps to find derivatives its own records no longer
+     * account for. Two organizations may each hold derivatives of one id, so the id alone does not say where a page
+     * ended.
      *
      * @return list<OwnedOrigin>
      */
-    public function originsOfType(string $type, int $limit, ?string $afterId = null): array;
+    public function originsOfType(string $type, int $limit, ?OwnedOrigin $after = null): array;
 }

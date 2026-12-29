@@ -12,6 +12,7 @@ use Erpify\Shared\Images\Domain\Storage\StorageOperation;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Throwable;
 
 /**
  * Every state the handler can meet, because delivery is at-least-once and the upload path accepts orphans:
@@ -108,15 +109,26 @@ final class DeleteImageTest extends TestCase
 
     /**
      * A failure while READING the row is not the row being absent. Answering absence there would report an
-     * erasure the application never performed.
+     * erasure the application never performed, and the bytes, which cannot be brought back, are still there to retry.
      */
     public function testALookupFailureIsRaisedRatherThanReadAsAnAbsentRow(): void
     {
         $storage = new InMemoryImageStorage();
         $deleteImage = new DeleteImage($storage, new UnreadableImageRepository(), new FixedTenantContext());
 
-        $this->expectException(StubPersistenceFailure::class);
-        $deleteImage->delete(ImageId::generate());
+        $imageId = ImageId::generate();
+        $storage->store($imageId, 'canonical bytes');
+
+        $thrown = null;
+
+        try {
+            $deleteImage->delete($imageId);
+        } catch (Throwable $throwable) {
+            $thrown = $throwable;
+        }
+
+        $this->assertInstanceOf(StubPersistenceFailure::class, $thrown);
+        $this->assertSame('canonical bytes', $storage->read($imageId));
     }
 
     /**

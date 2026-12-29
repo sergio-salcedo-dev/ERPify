@@ -78,7 +78,7 @@ final readonly class SweepOrphanDerivatives
 
             foreach ($page as $origin) {
                 $documentId = $origin->id;
-                $after = $origin->id;
+                $after = $origin;
 
                 if (!$this->isOrphan($states[$documentId] ?? null)) {
                     continue;
