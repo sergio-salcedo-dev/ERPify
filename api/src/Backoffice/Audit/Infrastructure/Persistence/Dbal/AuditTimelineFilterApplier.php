@@ -31,8 +31,18 @@ use InvalidArgumentException;
  */
 final readonly class AuditTimelineFilterApplier
 {
-    public function apply(QueryBuilder $queryBuilder, Filters $filters, SearchFieldMap $fieldMap): void
+    private const string ACTION = 'a.action';
+
+    public function __construct(private OrganizationActions $actions)
     {
+    }
+
+    public function apply(
+        QueryBuilder $queryBuilder,
+        Filters $filters,
+        SearchFieldMap $fieldMap,
+        string $organizationId,
+    ): void {
         $index = 0;
 
         foreach ($filters as $filter) {
@@ -47,17 +57,22 @@ final readonly class AuditTimelineFilterApplier
                 $this->ensureUuidValues($filter);
             }
 
-            $this->applyFilter($queryBuilder, $mapping, $filter, 'f' . $index);
+            $this->applyFilter($queryBuilder, $mapping, $filter, 'f' . $index, $organizationId);
             ++$index;
         }
     }
 
-    private function applyFilter(QueryBuilder $queryBuilder, FieldMapping $mapping, Filter $filter, string $name): void
-    {
+    private function applyFilter(
+        QueryBuilder $queryBuilder,
+        FieldMapping $mapping,
+        Filter $filter,
+        string $name,
+        string $organizationId,
+    ): void {
         match ($filter->operator) {
             FilterOperator::Eq => $this->eq($queryBuilder, $mapping, $filter, $name),
             FilterOperator::In => $this->in($queryBuilder, $mapping, $filter, $name),
-            FilterOperator::Contains => $this->contains($queryBuilder, $mapping, $filter, $name),
+            FilterOperator::Contains => $this->contains($queryBuilder, $mapping, $filter, $name, $organizationId),
             FilterOperator::Gt => $this->range($queryBuilder, $mapping, $filter, $name, '>'),
             FilterOperator::Gte => $this->range($queryBuilder, $mapping, $filter, $name, '>='),
             FilterOperator::Lt => $this->range($queryBuilder, $mapping, $filter, $name, '<'),
@@ -91,13 +106,32 @@ final readonly class AuditTimelineFilterApplier
         ;
     }
 
-    private function contains(QueryBuilder $queryBuilder, FieldMapping $mapping, Filter $filter, string $name): void
-    {
-        $pattern = '%' . $this->escapeLikeWildcards($this->scalarValue($filter)) . '%';
+    /**
+     * The text is resolved to the names it matches, and the rows are read by equality with them
+     * ({@see OrganizationActions}). Only the action has a vocabulary to resolve it in.
+     */
+    private function contains(
+        QueryBuilder $queryBuilder,
+        FieldMapping $mapping,
+        Filter $filter,
+        string $name,
+        string $organizationId,
+    ): void {
+        if (self::ACTION !== $mapping->dqlPath) {
+            throw new InvalidArgumentException('CONTAINS is answered for the action only.');
+        }
+
+        $matching = $this->actions->containing($organizationId, $this->scalarValue($filter));
+
+        if ([] === $matching) {
+            $queryBuilder->andWhere('1 = 0');
+
+            return;
+        }
 
         $queryBuilder
-            ->andWhere(\sprintf('LOWER(%s) LIKE LOWER(:%s)', $mapping->dqlPath, $name))
-            ->setParameter($name, $pattern)
+            ->andWhere(\sprintf('%s IN (:%s)', $mapping->dqlPath, $name))
+            ->setParameter($name, $matching, ArrayParameterType::STRING)
         ;
     }
 
@@ -153,12 +187,5 @@ final readonly class AuditTimelineFilterApplier
         }
 
         return $filter->value;
-    }
-
-    private function escapeLikeWildcards(string $value): string
-    {
-        // Backslash first: it is Postgres' default LIKE escape, so a literal one must not turn the
-        // following %/_ escape into plain text.
-        return \str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $value);
     }
 }

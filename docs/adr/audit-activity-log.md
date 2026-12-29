@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-25 (D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-29 (D5.3 — a row belongs to an organization or to nobody; 2026-12-25: D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -968,6 +968,59 @@ stored or queued (director under the owner's delegation, 2026-12-25).
 - **A file is outside every erasure** (`PRODUCTION_SECURITY_CHECKLIST.md` §7), and the screen says so beside the
   button.
 
+### D5.3 — An organization reads its own trail, and nobody reads the rows of none
+
+`audit_log.organization_id` says whose a row is, and `NULL` means nobody's: [`tenancy-model.md`](./tenancy-model.md) D7
+is the owner's answer to who sees those (no organization, and not the platform operator). The rest is (decision by director
+under the owner's delegation), 2026-12-29.
+
+- **The database stamps the row from what holds it.** `DbalAuditLogWriter` writes `current_organization()`, the function the
+  policy compares with, so a row cannot name an organization other than the one its connection acts for. No producer
+  chooses, and `AuditMetadataKey` gains no key. Discarded: passing the id from PHP, a second source that can
+  disagree with the first, which the policy would turn into a failed write.
+- **What carries no organization**, traced over the whole acceptance suite: a refused or throttled sign-in and recovery
+  (`USER_LOCKED`, `PASSWORD_RECOVERY_THROTTLED`, a second-factor code presented at sign-in), anonymous requests, every schedule (`ACCOUNT_LOCKOUT_NOTIFIED`,
+  `STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's evidence) and every command that does not declare `--organization`
+  (`audit:gdpr:erase`, `bank-account:gdpr:erase-subject`, creating the first administrator). A
+  row about an identity is not attributed through its memberships: a person may have several. Whatever later puts an
+  organization in context for one of these is followed without a change here. **The cost:** an administrator no
+  longer finds these in the timeline, a lockout included; the mail about it is unaffected.
+- **Rows older than the column** go to the only organization when an account did them or they describe a change, and to
+  nobody otherwise. Discarded: giving it every row, which would publish to it the traffic D7 hides.
+- **The query names the organization and the policy holds it**, over the timeline, a record's history, the export and the
+  detail; the row of another organization answers like an id that does not exist. The export's own connection is given
+  its organization by the same middleware. The cursor seals the organization, so one of another, or one issued before,
+  is `invalid-cursor`.
+- **The policy has a second arm, for the rows that name a person who is being erased.** The passes of D4 have to reach every
+  organization and the rows of none, inside the erasure's own transaction, from a request whose process has no credential
+  that passes the policies. `RowSecurityOrganization::reachingRowsNaming()` sets who they are on the connection for the
+  length of the work; a row written under it still has to name one of them, so no row can be handed to anybody else. The
+  methods that call it are pinned by `TenantContextOwnershipGateTest`. Discarded: leaving the rest to the deferred
+  re-sweep, which confirms an erasure to the person before it happened; walking the organizations with
+  `actingFor()`, which never reaches the rows of none; a `SECURITY DEFINER` function, which passes every policy.
+- **The scheduled work uses the sweep connection**: the prune, the two reconcilers and the count of correlated entries. On
+  the application's they would find nothing and report success. Each is a line of `api/.tenant-bypass-allowlist`.
+- **The insert names no conflict target.** `ON CONFLICT (id)` makes PostgreSQL ask whether the writer may read the row, so
+  it refuses every row of nobody.
+- **Indexes led by the organization** for what a page is read by: the timeline, the action and the kind of actor. The
+  actor, the resource, the correlation and the level keep theirs, which narrow to a few rows first. Over 1.5 million rows,
+  beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+- **`action contains` is answered from the organization's vocabulary.** `LIKE` is not leakproof, so the policy runs before
+  it and a trigram index is never used. Over the same rows, a fragment that matches nothing:
+
+  | How | Time |
+  | --- | --- |
+  | reading the organization's trail | 650 to 770 ms |
+  | the same, last 30 days only | 50 ms |
+  | the distinct actions embedded in the page's query | 374 ms |
+  | the distinct actions read first, then the page by equality | 1 to 6 ms, and 0.4 to 0.8 ms |
+
+  The trigram index is dropped (47 MB). It served nobody before either: the filter lowers the column and the index did
+  not (1.7 s with no policy at all). Discarded: marking the operators leakproof, which weakens every policy on the server;
+  requiring a date range, which changes what the screen can ask; a prefix search, which finds less.
+- **An organization with audit rows cannot be deleted**: the foreign key has no cascade. In development, loading the
+  fixtures truncates `organization` and takes the trail with it.
+
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 
 Toda entrada de auditoría (`AuditLogEntry`) nace con `correlation_id` (id de request estable) —salvo la evidencia de un
@@ -1040,6 +1093,7 @@ frágil y se rompe en cuanto entra `api_key`. Descartado: enum más rico (`cron`
 
 ```text
 id              uuid v7      PK (Shared/Domain/Entity/Identifiable, id app-assigned)
+organization_id uuid         NULL = de nadie (D5.3); FK a organization, sellado por la base de datos
 level           enum         activity | security | change — CHECK audit_log_level_check (D7)
 action          string       p.ej. BANK_ACCOUNTS_VIEWED, UNAUTHORIZED_UPDATE_ATTEMPT
 actor_type      enum         anonymous|system|api_key|user — obligatorio (D7); CHECK audit_log_actor_type_check
@@ -1069,7 +1123,8 @@ string-backed (`EnumType` es una constraint de Symfony Validator, no un Doctrine
 enums nativos de Postgres). Los conjuntos cerrados de `actor_type` y de `level` los refuerza cada uno un `CHECK` (D7).
 
 Índices previstos: `(actor_id, occurred_on)` (jornada), `(correlation_id)` (request), `(level,
-occurred_on)` (retención/prune), `(resource_type, resource_id)` (investigación por recurso).
+occurred_on)` (retención/prune), `(resource_type, resource_id)` (investigación por recurso), y los tres encabezados por
+`organization_id` con los que se lee una página (D5.3).
 
 ## Alcance de captura — Fase 1
 

@@ -75,7 +75,7 @@ trait BankLogoRig
             ImageReleaseRig::purge($this->outside);
 
             foreach ($this->bankIds as $bankId) {
-                $this->outside->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$bankId]);
+                OwnerConnection::beside($this->outside)->delete('audit_log', ['resource_id' => $bankId]);
                 $this->outside->executeStatement('DELETE FROM bank WHERE id = ?', [$bankId]);
             }
 

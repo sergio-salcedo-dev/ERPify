@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Shared\Audit\Application\AuditSubjectRowLock;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Domain\Exception\AuditSubjectLockRequiresTransaction;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -33,6 +34,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * statement that took it, so a caller with none open would get the rows, get no error, and hold nothing by
  * the time the anonymisers run — the defect back in place with every gate green.
  *
+ * The rows are the subject's in every organization and in none ({@see RowSecurityOrganization::reachingRowsNaming()}),
+ * which is the set the two anonymisers rewrite: a lock held to the caller's organization would leave the rest to be
+ * taken in whatever order their own statements reach them.
+ *
  * **Why no `AND` narrowing by `resource_erased`/`actor_erased`.** Excluding already-anonymised rows would
  * make the two callers' lock sets diverge, which is the same defect in a new place: the set has to be a
  * function of the subject alone. Idempotency stays where it already is, in the anonymisers' own predicates.
@@ -57,6 +62,7 @@ final readonly class DbalAuditSubjectRowLock implements AuditSubjectRowLock
 {
     public function __construct(
         private Connection $connection,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -67,7 +73,7 @@ final readonly class DbalAuditSubjectRowLock implements AuditSubjectRowLock
             throw AuditSubjectLockRequiresTransaction::forSubject($subject->type);
         }
 
-        \iterator_count($this->connection->iterateColumn(
+        $lock = fn (): int => \iterator_count($this->connection->iterateColumn(
             <<<'SQL'
                 SELECT id
                 FROM audit_log
@@ -81,5 +87,7 @@ final readonly class DbalAuditSubjectRowLock implements AuditSubjectRowLock
                 'resource_type' => $subject->type,
             ],
         ));
+
+        $this->rowSecurity->reachingRowsNaming([$subject->id], $lock);
     }
 }

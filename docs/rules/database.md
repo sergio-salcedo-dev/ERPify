@@ -351,7 +351,7 @@ carries `organization_id` and every query names it. Decisions:
 
 1. **Row.** The factory takes the organization after the id (`Bank::create($id, $organizationId, …)`) and stores it in
    `private readonly string $organizationId`, guarded by `Uuid::ensure()`. No setter, no `ManyToOne`; the foreign key is
-   added by a `postGenerateSchema` listener.
+   added by a `postGenerateSchema` listener. On a table another listener adds, that one needs the higher `priority`.
 2. **Use case.** It reads `TenantContext::organizationId()` and passes the value on. The port throws when there is none,
    so there is no `null` branch to write. The id never comes from a DTO, a route or a query string.
 3. **Repository.** Every method takes `string $organizationId` as its first parameter and its query says
@@ -373,7 +373,7 @@ carries `organization_id` and every query names it. Decisions:
    able to run.
 8. **Migration.** Add the column nullable, fill it from the only organization, refuse when there is not exactly one
    *and* there are rows, then `SET NOT NULL`. The column never has a database default, because a default is a guess at an
-   owner. `down()` refuses once rows of two organizations exist. The aggregate's events are backfilled in the same
+   owner. `down()` refuses in every state from which `up()` could not run again, so it counts organizations and not owners. The aggregate's events are backfilled in the same
    migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
    `event_store_<aggregate>_has_organization CHECK (aggregate_type <> '<type>' OR tenant_id IS NOT NULL)`, which `down()`
    drops first. Without it the previous image, or a stray writer, can log an event no reader accepts, and projections catch
@@ -394,6 +394,10 @@ carries `organization_id` and every query names it. Decisions:
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
    `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
    `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
+   A **log that also holds rows of nobody** keeps the column nullable and says `held by policy` in that registry, whose gate
+   holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
+   `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to
+   read the row, and a row of nobody is readable by nobody.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the
@@ -407,12 +411,19 @@ carries `organization_id` and every query names it. Decisions:
     projector writing the row of an event's organization). **Never around a use case**: it would read the context for its
     predicate and find the policy on another organization, which is no rows and no error. Each method that calls it is
     listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
-    organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
+    organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`. A
+    test of one commits what it plants, or plants it on that connection: it cannot see another's open transaction.
+
+    **The erasure of a person** has to reach every organization from a request, which has no sweep credential. Its adapter
+    wraps its statements in `RowSecurityOrganization::reachingRowsNaming([$personId, $pseudonym], …)`, and the policy of the
+    table has an arm for the rows that name them. A pass that a policy stops reports zero rows and no error, so its test
+    plants the person in two organizations and in none, as the owner, and erases as the application.
 11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
     predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan:
-    `ILIKE` and the trigram operators are not leakproof, so the policy is applied before them and an index that is not led
-    by the organization may stop being used.
+    `LIKE`, `ILIKE` and the trigram operators are not leakproof, so the policy is applied before them and an index that is
+    not led by the organization may stop being used. Where the column holds a short vocabulary, read its distinct values
+    first through a tenant-led index and then the rows by equality (`OrganizationActions`).
 12. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
    `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
 

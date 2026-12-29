@@ -13,7 +13,6 @@ use Doctrine\DBAL\Types\Types;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -181,7 +180,7 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
         );
 
         $thresholds = (new AuditRetentionPolicy(90, 365))->thresholdsAt(new DateTimeImmutable(self::ANCHOR));
-        (new DbalAuditLogPruner($connection, new PostgresAdvisoryLock($connection), new NullLogger(), self::BATCH))
+        (new DbalAuditLogPruner($connection, new NullLogger(), self::BATCH))
             ->prune(...$thresholds)
         ;
 
@@ -214,7 +213,7 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
     private function planFor(string $statement, array $parameters, array $types, int $backlogRows = 0): string
     {
         self::bootKernel();
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $connection);
 
         $connection->beginTransaction();

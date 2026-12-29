@@ -29,14 +29,16 @@ final readonly class AuditTimelineKeysetPaginator
     }
 
     /**
-     * @param string                                 $alias   the table alias of `$baseQuery`
-     * @param callable(array<string, mixed>): object $hydrate maps one result row to a read model item
+     * @param string                                 $alias          the table alias of `$baseQuery`
+     * @param string                                 $organizationId the one `$baseQuery` is scoped to
+     * @param callable(array<string, mixed>): object $hydrate        maps one result row to a read model item
      *
      * @return Page<object>
      */
     public function paginate(
         QueryBuilder $baseQuery,
         string $alias,
+        string $organizationId,
         SearchCriteria $criteria,
         SearchFieldMap $filterMap,
         SortFieldMap $sortMap,
@@ -45,6 +47,7 @@ final readonly class AuditTimelineKeysetPaginator
         $source = new AuditTimelineKeysetSource(
             $baseQuery,
             $alias,
+            $organizationId,
             $criteria->filters,
             $filterMap,
             $this->filterApplier,

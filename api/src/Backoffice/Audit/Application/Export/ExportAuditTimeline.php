@@ -15,11 +15,12 @@ use Erpify\Shared\Audit\Domain\AuditMetadataKey;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Exports every timeline entry a search matches as one CSV file.
+ * Exports every timeline entry of the organization in context that a search matches as one CSV file.
  *
  * One snapshot is walked twice. The first walk renders the file only to measure it, so an invalid filter, a file past
  * {@see self::MAX_ROWS}, a database that fails and one that is too slow are all refusals, before any byte. The row
@@ -44,6 +45,7 @@ final readonly class ExportAuditTimeline
         private AuditTimelineCsv $csv,
         private AuditLogger $auditLogger,
         private Clock $clock,
+        private TenantContext $tenant,
         private LoggerInterface $logger,
     ) {
     }
@@ -57,7 +59,7 @@ final readonly class ExportAuditTimeline
      */
     public function open(SearchCriteria $criteria, CsvSeparator $separator, string $exportedBy): AuditTimelineExport
     {
-        $snapshot = $this->snapshots->open($criteria, $exportedBy);
+        $snapshot = $this->snapshots->open($this->tenant->organizationId(), $criteria, $exportedBy);
 
         try {
             [$rows, $sizeBytes] = $this->measure($snapshot, $separator);

@@ -13,12 +13,18 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * With none, or with anything that is not a UUID, the answer is the empty string, which every policy reads as
  * "nobody's rows".
+ *
+ * It also holds the people whose rows an erasure has to reach whoever those rows belong to, which only the policy of
+ * the audit trail reads.
  */
 final class RowSecurityOrganization
 {
     public const string NONE = '';
 
     private ?string $named = null;
+
+    /** @var list<string> */
+    private array $erasedPeople = [];
 
     public function __construct(private readonly ScopedTenantContext $tenant)
     {
@@ -57,6 +63,45 @@ final class RowSecurityOrganization
             return $work();
         } finally {
             $this->named = $outer;
+        }
+    }
+
+    /**
+     * @return string the people an erasure is reaching, as a PostgreSQL array, or the empty string for nobody
+     */
+    public function erasedPeople(): string
+    {
+        return [] === $this->erasedPeople ? self::NONE : '{' . \implode(',', $this->erasedPeople) . '}';
+    }
+
+    /**
+     * Runs work on the rows of the audit trail that name a person, whichever organization they belong to and those of
+     * none included. An identity is erased from all of them at once, in the transaction of whoever asked, and that may
+     * be a request, whose process has no connection the policies do not hold.
+     *
+     * A row the work rewrites has to stay within reach, or the policy refuses it: name the pseudonym beside the person
+     * it replaces.
+     *
+     * @template T
+     *
+     * @param non-empty-list<string> $personIds
+     * @param callable(): T          $work
+     *
+     * @return T
+     */
+    public function reachingRowsNaming(array $personIds, callable $work): mixed
+    {
+        \array_walk($personIds, static function (string $personId): void {
+            Uuid::ensure($personId);
+        });
+
+        $outer = $this->erasedPeople;
+        $this->erasedPeople = $personIds;
+
+        try {
+            return $work();
+        } finally {
+            $this->erasedPeople = $outer;
         }
     }
 }

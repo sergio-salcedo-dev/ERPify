@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\SymfonyAuditLogger;
 use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -37,6 +38,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[CoversClass(SymfonyAuditLogger::class)]
 final class SymfonyAuditLoggerBranchingTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testActivityWritesSynchronouslyWithTheSealedRequestContext(): void
     {
         self::bootKernel();
@@ -55,6 +58,7 @@ final class SymfonyAuditLoggerBranchingTest extends KernelTestCase
 
         $connection = $this->connection();
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $resourceId = Uuid::generate();
@@ -83,6 +87,7 @@ final class SymfonyAuditLoggerBranchingTest extends KernelTestCase
 
         $connection = $this->connection();
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $resourceId = Uuid::generate();

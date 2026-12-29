@@ -11,9 +11,11 @@ use Erpify\Shared\Audit\Domain\AuditErasureEvidence;
 use Erpify\Shared\Images\Domain\Event\ImageDeletionRequested;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * {@see CorrelatedErasureEntries} via plain DBAL.
+ * {@see CorrelatedErasureEntries} via plain DBAL, on the sweep connection: its answer is a count whose expected value
+ * is zero, and on the application's connection it would be zero whatever the rows of each organization hold.
  *
  * **`audit_log`.** Both flags are raised only by an erasure pass, in the statement that clears the column, and a row
  * nobody was identified on keeps both at `false`, so the predicate matches no legitimate row at any instant. It is a
@@ -34,7 +36,8 @@ final readonly class DbalCorrelatedErasureEntries implements CorrelatedErasureEn
     public const array UNCORRELATED_EVENTS = [ImageDeletionRequested::class];
 
     public function __construct(
-        private Connection $connection,
+        #[Autowire(service: 'doctrine.dbal.sweep_connection')]
+        private Connection $sweepConnection,
     ) {
     }
 
@@ -83,7 +86,7 @@ final readonly class DbalCorrelatedErasureEntries implements CorrelatedErasureEn
             static fn (): ArrayParameterType => ArrayParameterType::STRING,
             \array_filter($parameters, \is_array(...)),
         );
-        $count = $this->connection->fetchOne($sql, $parameters, $types);
+        $count = $this->sweepConnection->fetchOne($sql, $parameters, $types);
 
         return \is_numeric($count) ? (int) $count : 0;
     }

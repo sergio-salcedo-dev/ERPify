@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarPutController;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestThrottle;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -85,7 +86,7 @@ final class UserAvatarThrottledFunctionalTest extends WebTestCase
                 'UPDATE identity_user SET avatar_image_id = NULL WHERE id = ?',
                 [$this->userId],
             );
-            $this->connection()->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$this->userId]);
+            OwnerConnection::beside($this->connection())->delete('audit_log', ['resource_id' => $this->userId]);
         }
 
         parent::tearDown();
@@ -230,7 +231,7 @@ final class UserAvatarThrottledFunctionalTest extends WebTestCase
 
     private function rows(string $sql): int
     {
-        $count = $this->connection()->fetchOne($sql);
+        $count = OwnerConnection::beside($this->connection())->fetchOne($sql);
 
         return \is_numeric($count) ? (int) $count : -1;
     }

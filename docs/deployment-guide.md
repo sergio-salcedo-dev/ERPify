@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; nothing uses it yet |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization; the retention prune and the reconcilers of the audit trail use it |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -345,6 +345,24 @@ restored dump alike; on a development stack `make db.migrate` and `make db.roles
   With that done it signs in, lists, counts and creates, with either set of compose files.
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
+
+**Rolling back the release that gives the audit trail an organization** (`Version20261229014252`):
+
+- **The whole release, its compose files and its image, to one that connects as the owner:** no database step is needed to
+  serve. No policy holds the owner, so the trail is written, read, pruned and erased as before. What it writes belongs to nobody
+  and stays hidden from every organization after rolling forward again.
+- **To an image that connects as `erpify_app`, whichever its compose files: run this migration's `down()` first.** Without it,
+  measured with that release's own statements: every audit row written with nobody in context is refused (a failed sign-in, a
+  schedule), and the request goes on without it; the retention prune deletes nothing and reports success; and **an erasure
+  rewrites only the rows of the organization it was asked from**, leaving the person in the rest while it answers that
+  they are gone.
+
+  ```bash
+  ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229014252" --down --no-interaction'
+  ```
+
+  `down()` drops the column, so which organization a row belonged to is lost and the next `up()` works it out again. It refuses
+  unless there is exactly one organization, as soon as the trail holds a row of one or an act of an account. Run it before the `down()` of any earlier migration.
 
 ### Several `php` replicas starting at once
 
@@ -645,6 +663,14 @@ process, never the operator.
 - DNS, CORS origins, and Mercure cookie/CORS config: see [`pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
 - Backups: `make backup.prod` takes a verified Postgres dump and a verified archive of the stored images; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
 - Xdebug must be disabled in prod images.
+- **The release that gives the audit trail an organization** (migration `Version20261229014252`):
+  - It refuses to start when the trail holds acts of an account or changes, and there is not exactly one organization. The
+    check and the way out are those of the release that gives banks one, below.
+  - **It locks `audit_log` until it commits**, and every audited request waits for it. Measured over 1.5 million rows
+    (950 MB with its indexes): 14 to 17 s up, 10 to 13 s down.
+  - An entry of nobody (a refused sign-in, a scheduled task) is no longer shown in the audit screen. To look at one, as the
+    owner: `make db.shell`, `SELECT … FROM audit_log WHERE organization_id IS NULL`.
+  - Open audit pages get `invalid-cursor` once and restart from the first page.
 - **The release that gives banks an organization** (migration `Version20261228190000`):
   - **Check before starting the new image.** The entrypoint migrates first, and the migration refuses an installation that
     has banks, or bank events, and not exactly one organization: the containers then restart for ever and serve nothing.

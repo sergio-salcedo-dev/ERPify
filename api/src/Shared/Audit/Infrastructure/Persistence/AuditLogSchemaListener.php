@@ -38,6 +38,9 @@ use Erpify\Shared\Persistence\Infrastructure\InjectedTableSchemaListener;
  * that omits the column. That is exactly why `identity_user.status` is the opposite call — the aggregate
  * sets *that* one on insert, so a default there would swallow a write that forgot it.
  *
+ * `organization_id` has one too, and it is not a guess at an owner: it is the organization the connection acts for, the
+ * very value the table's row-level security policy compares the column with. The policy lives only in the migrations.
+ *
  * The writer still supplies every value: a default is not how a row gets written, it is what a row written
  * by the *previous image* gets. A
  * `NOT NULL` column with no default breaks every `INSERT` issued by code that predates the column, and
@@ -45,7 +48,7 @@ use Erpify\Shared\Persistence\Infrastructure\InjectedTableSchemaListener;
  * the migration with it, because `down()` never runs. On this table that is not a degraded
  * trail: the `change` tier writes inside `onFlush` with no `catch`, so the business write fails with it.
  */
-#[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
+#[AsDoctrineListener(event: ToolEvents::postGenerateSchema, priority: 10)]
 final class AuditLogSchemaListener extends InjectedTableSchemaListener
 {
     /** `actor_type` is one of the backing values of `ActorType`. */
@@ -81,6 +84,10 @@ final class AuditLogSchemaListener extends InjectedTableSchemaListener
                 $this->column('resource_erased', Types::BOOLEAN)->setDefaultValue(false)->create(),
                 $this->column('occurred_on', Types::DATETIMETZ_IMMUTABLE)->create(),
                 $this->column('encryption_scope_id', Types::STRING)->setLength(160)->setNotNull(false)->create(),
+                $this->column('organization_id', Types::GUID)
+                    ->setNotNull(false)
+                    ->setDefaultValue('current_organization()')
+                    ->create(),
             )
             ->setPrimaryKeyConstraint(
                 PrimaryKeyConstraint::editor()->setUnquotedColumnNames('id')->create(),
@@ -90,22 +97,21 @@ final class AuditLogSchemaListener extends InjectedTableSchemaListener
                 $this->index('audit_log_correlation_idx', 'correlation_id')->create(),
                 $this->index('audit_log_level_idx', 'level', 'occurred_on')->create(),
                 $this->index('audit_log_resource_idx', 'resource_type', 'resource_id')->create(),
-                // Read-side (investigation) indexes: a btree scans both directions, so (occurred_on, id)
-                // backs the keyset timeline order (and its `id` tie-break) for ASC and DESC, and
-                // (actor_type, occurred_on) backs filtering a timeline by actor kind without a full scan.
-                $this->index('audit_log_timeline_idx', 'occurred_on', 'id')->create(),
-                $this->index('audit_log_actor_type_idx', 'actor_type', 'occurred_on')->create(),
-                // Filtering the timeline by `action` serves the keyset order straight from this index. Without it a
-                // rare action walks `audit_log_timeline_idx` and discards every other row: measured over 1.5M rows,
-                // 866k rows read and 201 ms for 26 results, against 0.1 ms with it. Costs 91 MB there and about
-                // 3 microseconds per audit write.
-                $this->index('audit_log_action_idx', 'action', 'occurred_on', 'id')->create(),
-                // A `contains` filter on `action` is a `LIKE '%…%'`, which no btree serves: 95 ms over 1.5M rows
-                // (a typo that matches nothing pays it in full), 0.1 ms through the trigram index. Declared here as
-                // a plain index on the column, as `bank_account`'s trigram is, because the schema comparison matches
-                // columns and not the access method; the migration creates it as GIN over `gin_trgm_ops`. 32 MB there
-                // and about 8 microseconds per audit write.
-                $this->index('idx_audit_log_action_trgm', 'action')->create(),
+                // The timeline's own indexes lead with the organization, whose predicate every read of it carries.
+                // Together with the key they serve the keyset order in both directions, unfiltered, by action and by
+                // kind of actor: a rare value is found without walking the rest of the organization's trail. The
+                // actor, resource and correlation filters keep the indexes above, because a value of theirs is an id
+                // that one organization's rows hold and the predicate discards next to nothing.
+                $this->index('audit_log_organization_timeline_idx', 'organization_id', 'occurred_on', 'id')->create(),
+                $this->index('audit_log_organization_action_idx', 'organization_id', 'action', 'occurred_on', 'id')
+                    ->create(),
+                $this->index(
+                    'audit_log_organization_actor_type_idx',
+                    'organization_id',
+                    'actor_type',
+                    'occurred_on',
+                    'id',
+                )->create(),
             )
         ;
     }

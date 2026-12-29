@@ -342,7 +342,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     private function alertRows(string $userId): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             "SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED' "
             . 'AND resource_id = CAST(:id AS uuid)',
             ['id' => $userId],

@@ -15,6 +15,7 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -40,7 +41,7 @@ final class EraseActorAuditTrailAtomicityFunctionalTest extends KernelTestCase
     public function testAFailedSelfAuditRestoresTheOriginalActorIdOnEveryRow(): void
     {
         self::bootKernel();
-        $connection = $this->connection();
+        $connection = OwnerConnection::beside($this->connection());
         $actorId = Uuid::generate();
         $correlationIds = [Uuid::generate(), Uuid::generate()];
 
@@ -90,7 +91,7 @@ final class EraseActorAuditTrailAtomicityFunctionalTest extends KernelTestCase
     public function testASuccessfulRunCommitsTheRewriteAndItsEvidenceTogether(): void
     {
         self::bootKernel();
-        $connection = $this->connection();
+        $connection = OwnerConnection::beside($this->connection());
         $actorId = Uuid::generate();
         $correlationIds = [Uuid::generate(), Uuid::generate()];
         $evidenceBefore = $this->countRows(

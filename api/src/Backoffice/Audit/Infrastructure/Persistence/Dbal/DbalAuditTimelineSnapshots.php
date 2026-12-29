@@ -18,7 +18,8 @@ use Throwable;
 /**
  * A snapshot is a `REPEATABLE READ, READ ONLY` transaction on a connection of its own. Its own, because the export
  * writes its audit row while the snapshot is open: on the shared connection that row would sit inside this
- * transaction, uncommitted until the last byte left and lost if the transfer broke.
+ * transaction, uncommitted until the last byte left and lost if the transfer broke. It carries the configuration of the
+ * shared one, and with it the middleware that tells the row-level security policies whose rows these are.
  *
  * An open transaction holds back vacuum and a connection slot, and the transfer goes at the client's pace, so the
  * server ends it after {@see self::MAX_SECONDS}, and any one statement after {@see self::STATEMENT_SECONDS}. Both
@@ -50,7 +51,7 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
     }
 
     #[Override]
-    public function open(SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
+    public function open(string $organizationId, SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
     {
         $dedicated = DriverManager::getConnection(
             $this->connection->getParams(),
@@ -72,6 +73,7 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
         return new DbalAuditTimelineSnapshot(
             $dedicated,
             $this->timeline->readingFrom($dedicated),
+            $organizationId,
             $criteria,
             $this->timeLimit,
         );

@@ -44,15 +44,17 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
     private const string TIE_BREAK_COLUMN = 'id';
 
     /**
-     * @param QueryBuilder                          $baseQuery the repository's SELECT/FROM; never mutated
-     * @param string                                $alias     the table alias of `$baseQuery`
-     * @param SortDirection                         $direction the resolved direction of the `occurred_on` sort
-     * @param int                                   $limit     the policy-clamped page size
-     * @param Closure(array<string, mixed>): object $hydrate   maps one result row to a read model item
+     * @param QueryBuilder                          $baseQuery      the repository's SELECT/FROM; never mutated
+     * @param string                                $alias          the table alias of `$baseQuery`
+     * @param string                                $organizationId the one `$baseQuery` is scoped to
+     * @param SortDirection                         $direction      the resolved direction of the `occurred_on` sort
+     * @param int                                   $limit          the policy-clamped page size
+     * @param Closure(array<string, mixed>): object $hydrate        maps one result row to a read model item
      */
     public function __construct(
         private QueryBuilder $baseQuery,
         private string $alias,
+        private string $organizationId,
         private Filters $filters,
         private SearchFieldMap $filterMap,
         private AuditTimelineFilterApplier $filterApplier,
@@ -69,8 +71,8 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
     }
 
     /**
-     * Strict binding of the cursor to its query: the fingerprint covers the table, the fixed sort column,
-     * the resolved direction, the effective limit, the requested filters and the base query the repository
+     * Strict binding of the cursor to its query: the fingerprint covers the organization, the table, the fixed sort
+     * column, the resolved direction, the effective limit, the requested filters and the base query the repository
      * authored. A follow-up request that changes any of them fails fingerprint validation (422), never
      * silently mixing pages from two different queries.
      *
@@ -80,6 +82,9 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
      * is what stops a cursor minted on one audit listing being replayed on another whose scope lives in the
      * base query rather than in the filters. The SQL is read before any filter or keyset predicate touches the
      * query, because {@see fetch()} works on a clone.
+     *
+     * The organization enters by its value, and has to: the base query says only that there is a scope, so without it a
+     * cursor of one organization would be accepted by another and walk its trail from a stranger's boundary.
      */
     #[Override]
     public function fingerprint(): string
@@ -91,6 +96,7 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
         }
 
         return \hash('xxh128', \json_encode([
+            'organization' => $this->organizationId,
             'table' => 'audit_log',
             'sort' => self::SORT_COLUMN,
             'direction' => $this->direction->value,
@@ -114,7 +120,7 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
             : $this->direction;
 
         $query = clone $this->baseQuery;
-        $this->filterApplier->apply($query, $this->filters, $this->filterMap);
+        $this->filterApplier->apply($query, $this->filters, $this->filterMap, $this->organizationId);
         $this->applyKeysetPredicate($query, $boundary, $scanDirection);
         $this->applyOrderBy($query, $scanDirection);
         $query->setMaxResults($maxResults);

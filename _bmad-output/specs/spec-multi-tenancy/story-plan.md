@@ -158,7 +158,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-9. Audit trail
 
 - `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
-  backfilled from the sole organization by the migration.
+  backfilled from the sole organization by the migration when an account did them or they describe a change; the rest name
+  nobody and stay so (OQ-7).
 - Timeline, record history and every filter are tenant-scoped, and the timeline's own cursor fingerprint carries the
   organization; G3 owes this story no clause any more, over the three audit routes, the export among them. A row with
   no organization is returned to no organization, by list, by detail or by export.

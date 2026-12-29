@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -184,7 +185,7 @@ trait DrivesTotpEnrolment
 
     private function auditRowCount(string $action): int
     {
-        $count = $this->functionalConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne(
             'SELECT count(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS uuid)',
             ['action' => $action, 'id' => $this->identityId()],
         );

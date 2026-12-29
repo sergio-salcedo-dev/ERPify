@@ -13,10 +13,12 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
  * for investigation. There is deliberately no write counterpart here — Backoffice/Audit consumes
  * the audit trail; the writer lives in `Shared/Audit`.
  *
+ * It answers for one organization. Rows that belong to none are in nobody's timeline.
+ *
  * Returns the keyset {@see Page} with OPAQUE cursors; link materialization is the responder's job.
  */
 interface AuditTimelineRepository
 {
     /** @return Page<AuditTimelineEntry> */
-    public function search(SearchCriteria $criteria): Page;
+    public function search(string $organizationId, SearchCriteria $criteria): Page;
 }

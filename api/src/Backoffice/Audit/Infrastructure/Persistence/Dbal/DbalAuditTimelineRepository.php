@@ -6,6 +6,7 @@ namespace Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
 use Erpify\Backoffice\Audit\Domain\AuditEventDetail;
 use Erpify\Backoffice\Audit\Domain\AuditTimelineEntry;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditEventDetailRepository;
@@ -30,14 +31,14 @@ use UnexpectedValueException;
  * unpaginated single-row read that additionally hydrates the JSONB `metadata` diff; it shares the
  * column guards but never the keyset query, so the cursor fingerprint stays untouched.
  *
+ * Both read one organization's rows. A row of no organization is therefore in nobody's timeline.
+ *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[AsAlias(AuditTimelineRepository::class)]
 #[AsAlias(AuditEventDetailRepository::class)]
 final readonly class DbalAuditTimelineRepository implements AuditTimelineRepository, AuditEventDetailRepository
 {
-    private const string ALIAS = 'a';
-
     public function __construct(
         private Connection $connection,
         private AuditTimelineKeysetPaginator $paginator,
@@ -54,7 +55,7 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
      * @return Page<AuditTimelineEntry>
      */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
         $queryBuilder = $this->connection->createQueryBuilder()
             ->select(
@@ -70,13 +71,16 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
                 'a.actor_erased',
                 'a.resource_erased',
             )
-            ->from('audit_log', self::ALIAS)
+            ->from('audit_log', 'a')
+            ->where('a.organization_id = :organizationId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
         ;
 
         /** @phpstan-var Page<AuditTimelineEntry> */
         return $this->paginator->paginate(
             $queryBuilder,
-            self::ALIAS,
+            'a',
+            $organizationId,
             $criteria,
             $this->searchFieldMap(),
             $this->sortFieldMap(),
@@ -90,13 +94,13 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
      * fingerprint is unaffected. The id is bound, not interpolated, and cast to UUID in SQL.
      */
     #[Override]
-    public function findById(string $id): ?AuditEventDetail
+    public function findById(string $organizationId, string $id): ?AuditEventDetail
     {
         $row = $this->connection->fetchAssociative(
             'SELECT id, occurred_on, level, action, actor_type, actor_id, correlation_id, '
             . 'resource_type, resource_id, actor_erased, resource_erased, metadata '
-            . 'FROM audit_log WHERE id = CAST(:id AS UUID)',
-            ['id' => $id],
+            . 'FROM audit_log WHERE id = CAST(:id AS UUID) AND organization_id = CAST(:organization_id AS UUID)',
+            ['id' => $id, 'organization_id' => $organizationId],
         );
 
         if (false === $row) {

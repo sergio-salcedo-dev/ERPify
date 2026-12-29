@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Audit;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Erpify\Shared\Audit\Infrastructure\Http\RequestBoundarySecurityAudit;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -129,7 +129,7 @@ final class RequestBoundarySecurityAuditFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->containerConnection()->getParams());
+            $this->outside = OwnerConnection::openBeside($this->containerConnection());
         }
 
         return $this->outside;

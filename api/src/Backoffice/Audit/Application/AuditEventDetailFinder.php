@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\Audit\Application;
 use Erpify\Backoffice\Audit\Domain\AuditEventDetail;
 use Erpify\Backoffice\Audit\Domain\Exception\AuditEventNotFound;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditEventDetailRepository;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
@@ -21,18 +22,19 @@ final readonly class AuditEventDetailFinder
 {
     public function __construct(
         private AuditEventDetailRepository $auditEventDetailRepository,
+        private TenantContext $tenant,
     ) {
     }
 
     /**
      * @throws InvalidUuidException when $id is not a well-formed RFC 4122 UUID
-     * @throws AuditEventNotFound   when no audit event exists for the given $id
+     * @throws AuditEventNotFound   when the organization in context has no audit event with the given $id
      */
     public function find(string $id): AuditEventDetail
     {
         Uuid::ensure($id);
 
-        $detail = $this->auditEventDetailRepository->findById($id);
+        $detail = $this->auditEventDetailRepository->findById($this->tenant->organizationId(), $id);
 
         if (!$detail instanceof AuditEventDetail) {
             throw AuditEventNotFound::withId($id);

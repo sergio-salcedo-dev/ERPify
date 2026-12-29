@@ -20,6 +20,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -78,13 +79,13 @@ final class SecondStepCredentialFlowsFunctionalTest extends WebTestCase
         $connection = $this->service(Connection::class);
 
         foreach (['identity_password_reset_token', 'identity_recovery_secret', 'iam_session'] as $table) {
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 \sprintf('DELETE FROM %s WHERE user_id = CAST(:id AS uuid)', $table),
                 ['id' => $this->userId],
             );
         }
 
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
