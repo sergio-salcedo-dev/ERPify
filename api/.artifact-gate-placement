@@ -319,3 +319,4 @@ tests/Unit/Gate/MailNamedStepsGateTest.php :: home
 tests/Unit/Gate/ValidationMessageCoverageGateTest.php :: home
 tests/Unit/Gate/ValidationMessageSourceGateTest.php :: home
 tests/Unit/Gate/ProjectedPersonEventGateTest.php :: home
+tests/Unit/Gate/EventLogWriterGateTest.php :: home

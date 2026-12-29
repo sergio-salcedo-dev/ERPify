@@ -282,7 +282,8 @@ organization. Every image from mt-18 on sends that setting with the first statem
 - **Going back to zero is allowed**, so a rebuild may start; the older release's rebuild then stops at its first advance and is rolled back whole.
 - **Seeds, purge and restore** need nothing: the purge truncates, the rebuild runs in this release, and a dump puts triggers after the rows, which it inserts.
 - **`down()`** refuses with more than one organization.
-- **mt-19** changes how a checkpoint advances. It keeps this guard over whatever column it then moves, or replaces it; `story-plan.md` says so.
+- **mt-19** (#1482) moves the same column through the same store, also from a tick every minute with no organization in context, on connections that carry the
+  setting: `CatchUpTickOverTwoOrganizationsFunctionalTest` runs that tick over two organizations and both totals advance.
 - **A rule of the guide only:** not starting an older image, what it reads and writes elsewhere, and undoing an earlier migration by hand.
 
 ## Where the review layers ran

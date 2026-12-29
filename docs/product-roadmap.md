@@ -80,7 +80,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
 - **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, miembros,
   sesiones, invitaciones, auditoría, eventos y tiempo real están aislados por organización en el
   código, y sus tablas también en la base de datos con seguridad a nivel de fila; las cuentas de las
-  personas, solo en el código; una instalación crea más
+  personas, solo en el código; ninguna proyección pierde un evento confirmado tarde y se
+  puede restaurar una copia anterior al esquema actual; una instalación crea más
   organizaciones con `organization:provision`, que se niega mientras quede algo sin
   aislar, y hoy queda: las invitaciones a quien ya tiene cuenta y la supresión de una persona;
   falta también que una persona pertenezca a varias; el perfil de la organización

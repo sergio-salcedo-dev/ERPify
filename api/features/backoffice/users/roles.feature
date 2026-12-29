@@ -68,7 +68,8 @@ Feature: Assign an identity's roles
     # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
     # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
     # of them has an account in service.
-    And 39 requests got executed for doctrine connection "default"
+    # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
+    And 41 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
   # set simply stays inert until the identity can act again. sam holds no registry session (the fixtures seat

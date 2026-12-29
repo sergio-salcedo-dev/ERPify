@@ -133,11 +133,15 @@ Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\PruneAuditLogHandler =>
 Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\PruneAuditLogMessage => platform :: retention over the whole trail
 Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresHandler => platform :: every destroyed key against the row that attests it
 Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresMessage => platform :: every destroyed key against the row that attests it
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\CatchUpProjectionsHandler => platform :: every organization's events have one checkpoint, and each row says whose it is
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\CatchUpProjectionsMessage => platform :: every organization's events have one checkpoint, and each row says whose it is
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneFailedMessagesHandler => platform :: retention over the failure queue
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneFailedMessagesMessage => platform :: retention over the failure queue
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneHandledDomainEventsHandler => platform :: retention over handler claims
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneHandledDomainEventsMessage => platform :: retention over handler claims
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogHandler => platform :: a gauge over the failure queue
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogMessage => platform :: a gauge over the failure queue
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldHandler => platform :: a gauge over the transactions open in the database
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldMessage => platform :: a gauge over the transactions open in the database
 
 # end

@@ -39,18 +39,23 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  *
  * The table's row-level security policy shows an organization its events and nobody those of nobody. {@see append()}
  * writes an event of an organization only while the connection acts for that organization. {@see stream()} is the one
- * reader of the events of every organization, because a projection has one checkpoint for all of them.
+ * reader of the events of every organization, because a projection has one checkpoint for all of them, and it stops
+ * short of any event another transaction may still commit below ({@see DbalEventLogBound}).
  */
 #[AsAlias(EventStore::class)]
 final readonly class DbalEventStore implements EventStore
 {
     private const int JSON_MAX_DEPTH = 512;
 
+    private DbalEventLogBound $bound;
+
     public function __construct(
         private Connection $connection,
         private DomainEventSerializer $serializer,
         private RowSecurityOrganization $rowSecurity,
     ) {
+        // Over the same connection: the floor of an event is held by the transaction that inserts it.
+        $this->bound = new DbalEventLogBound($connection);
     }
 
     #[Override]
@@ -105,10 +110,12 @@ final readonly class DbalEventStore implements EventStore
             . '(event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, '
             . 'payload, metadata, tenant_id, occurred_on, recorded_on) '
             . 'SELECT CAST(:event_id AS UUID), CAST(:aggregate_id AS UUID), :aggregate_type, '
-            . 'COALESCE(MAX(aggregate_version), 0) + 1, :event_name, CAST(:event_version AS SMALLINT), '
+            . 'stream.version, :event_name, CAST(:event_version AS SMALLINT), '
             . 'CAST(:payload AS JSONB), CAST(:metadata AS JSONB), CAST(:tenant_id AS UUID), '
             . 'CAST(:occurred_on AS TIMESTAMPTZ), clock_timestamp() '
-            . 'FROM event_store WHERE aggregate_id = CAST(:aggregate_id AS UUID) AND ' . $owner
+            . 'FROM (SELECT COALESCE(MAX(aggregate_version), 0) + 1 AS version FROM event_store '
+            . 'WHERE aggregate_id = CAST(:aggregate_id AS UUID) AND ' . $owner . ') stream '
+            . 'CROSS JOIN ' . DbalEventLogBound::HOLD . ' floor'
             . ' ON CONFLICT (event_id) DO NOTHING',
             $row,
         );
@@ -152,15 +159,22 @@ final readonly class DbalEventStore implements EventStore
             return;
         }
 
+        $bound = $this->bound->read();
+
+        if ($bound <= $afterSequence) {
+            return;
+        }
+
         $read = fn (): array => $this->connection->fetchAllAssociative(
             'SELECT sequence, event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on '
             . 'FROM event_store '
-            . 'WHERE sequence > :after AND event_name IN (:names) '
+            . 'WHERE sequence > :after AND sequence <= :bound AND event_name IN (:names) '
             . 'ORDER BY sequence ASC LIMIT :limit',
-            ['after' => $afterSequence, 'names' => $eventNames, 'limit' => $limit],
+            ['after' => $afterSequence, 'bound' => $bound, 'names' => $eventNames, 'limit' => $limit],
             [
-                'after' => Types::INTEGER,
+                'after' => Types::BIGINT,
+                'bound' => Types::BIGINT,
                 'names' => ArrayParameterType::STRING,
                 'limit' => Types::INTEGER,
             ],

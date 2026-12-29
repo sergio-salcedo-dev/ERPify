@@ -67,9 +67,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * **A rewritten row loses its `metadata.correlation_id`.** That id is also in the logs of the request that published
  * the event, which no erasure rewrites and some of whose lines name a person; beside the pseudonym this statement
  * writes, it would lead from one to the other. A row this statement does not match keeps it. One whose correlation id
- * IS the person's, which a client may send, gets the pseudonym there, which is that of no request: without the key
- * the row would name nobody, and the policy, which takes only a row that names somebody of the erasure, would refuse
- * it and the whole erasure with it.
+ * IS the person's gets the pseudonym there, which is that of no request: without the key the row would name nobody, and
+ * the policy, which takes only a row that names somebody of the erasure, would refuse it and the whole erasure with it.
+ * The server mints that id for each request, so such a row is one imported or written by hand.
  *
  * **`metadata` is covered even though it holds no person's id, and that goes one column beyond D12's letter.**
  * The reason is NOT that the ADR reserves it for an actor id: D9 names `correlation_id` (written) and

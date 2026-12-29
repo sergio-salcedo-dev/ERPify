@@ -97,6 +97,37 @@ final class ProjectionRunnerTest extends TestCase
     }
 
     #[Test]
+    public function catchUpWhatIsFreeLeavesTheProjectionSomebodyHoldsAndGoesOnToTheNext(): void
+    {
+        $checkpointStore = $this->createMock(ProjectionCheckpointStore::class);
+        $checkpointStore->expects($this->never())->method('lockAndRead');
+        $checkpointStore->expects($this->exactly(2))
+            ->method('lockAndReadIfFree')
+            ->willReturnMap([['held', null], ['free', 4]])
+        ;
+        $checkpointStore->expects($this->once())->method('advance')->with('free', 9);
+        $eventStore = $this->createMock(EventStore::class);
+        $eventStore->expects($this->once())
+            ->method('stream')
+            ->with(4, [], 500)
+            ->willReturn([$this->storedEvent(9)])
+        ;
+        $deserializer = $this->createStub(DomainEventDeserializer::class);
+        $deserializer->method('deserialize')->willReturn($this->createStub(DomainEvent::class));
+        $transactions = new ImmediateTransactionManager();
+
+        $this->runner(
+            $eventStore,
+            $deserializer,
+            $checkpointStore,
+            $transactions,
+            [$this->projectorStub('held'), $this->projectorStub('free')],
+        )->catchUpWhatIsFree();
+
+        $this->assertSame(2, $transactions->committed);
+    }
+
+    #[Test]
     public function rebuildResetsTheCheckpointAndTheReadModelAndReplaysFromZero(): void
     {
         $projector = $this->createMock(Projector::class);

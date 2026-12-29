@@ -193,8 +193,9 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 
 - The defect, reproduced and older than this epic: `sequence` is taken at the insert and seen at the commit, so an event whose
   transaction commits after a later one has been projected stays below the checkpoint and is never projected.
-- The plan compares two repairs, measured: the id of the transaction kept in the row, with the page stopping at the snapshot's
-  `xmin`; and a shared advisory lock taken by the append. It says what each costs a sign-in and a long transaction.
+- The page stops below what an open transaction appended: the append holds a shared advisory lock on the last `sequence` given out. The
+  id of the transaction with the snapshot's `xmin` was measured and loses events; an exclusive lock makes every writer wait.
+- A transaction that appended and stays open is reported, and the guide says how to end it and how to repair what was lost before.
 - A scheduled catch-up is part of it, so an event held back is projected without waiting for the next one, with its transport
   consumed in both stacks.
 - The trigger `projection_checkpoint_of_this_release` (mt-11) refuses a release older than mt-18 the advance of `last_sequence` over several organizations.
