@@ -85,7 +85,9 @@ final class MeResourceMapperSecondFactorTest extends TestCase
 
     private function secondFactorEnabled(TotpFactor ...$factors): bool
     {
-        return $this->mapper(...$factors)->toResource(new SecurityUser(UserMother::create()), $this->session())->secondFactorEnabled;
+        $person = new SecurityUser(UserMother::create());
+
+        return $this->mapper(...$factors)->toResource($person, $this->session())->secondFactorEnabled;
     }
 
     private function session(): ActiveSessionView

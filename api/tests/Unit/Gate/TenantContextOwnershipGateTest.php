@@ -61,6 +61,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
+        'Iam/Identity/Application/AdministeredOrganizations.php' => 'the memberships of the person the operator named',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
@@ -98,6 +99,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
             'deleteAllForInvitedUser',
         ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['revokeActiveIn'],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
             'save',
             'lockActiveById',
@@ -130,14 +132,15 @@ final class TenantContextOwnershipGateTest extends TestCase
             'organizationOf',
             'organizationsThatInvited',
         ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php' => ['lastUsedBy'],
         'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
             'findActiveById',
             'lockActiveById',
             'findByUserId',
             'organizationsOf',
         ],
+        'Organization/Membership/Infrastructure/Persistence/Doctrine/DbalPersonMemberships.php' => ['of'],
         'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
-            'findByUserId',
             'standingsOf',
             'organizationsOf',
         ],
@@ -153,10 +156,12 @@ final class TenantContextOwnershipGateTest extends TestCase
     private const array FINDS_BY_A_PROVEN_KEY = [
         'CanonicalImageFinder' => ['findOfNobody'],
         'FindMembershipStanding' => ['in', 'allOf'],
-        'FindUserOrganizationId' => ['of', 'soleOf'],
         'ImageRepository' => ['findOfNobody'],
         'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
-        'MembershipRepository' => ['findByUserId', 'standingsOf', 'deleteAllForUser'],
+        'MembershipRepository' => ['standingsOf', 'deleteAllForUser'],
+        'OrganizationSessions' => ['lastUsedBy'],
+        'OrganizationsLastUsed' => ['by'],
+        'PersonMemberships' => ['of'],
         'SessionRepository' => [
             'findActiveById',
             'lockActiveById',
@@ -178,16 +183,22 @@ final class TenantContextOwnershipGateTest extends TestCase
      * body of a request is none of these until something compared it with the organization in context.
      */
     private const array CALLS_A_READ_BY_A_PROVEN_KEY = [
+        'Iam/Identity/Application/AdministeredOrganizations.php' => 'the person the operator named; asked for no '
+            . 'other caller',
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
+        'Iam/Identity/Application/ChooseSignInOrganization.php' => 'whoever just signed in',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
         'Iam/Identity/Application/ResetSecondFactor.php' => 'the account the reset holds, asked for among the people '
             . 'of the organization in context by the route, and named by the operator on the console',
+        'Iam/Identity/Application/SwitchOrganization.php' => self::THE_CALLER,
+        'Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php' => 'the person the operator named, answered '
+            . 'to the operator',
         'Iam/Identity/Infrastructure/Controller/UserAvatarGetController.php' => 'the row of a person already found '
             . 'among the people of the organization in context',
+        'Iam/Identity/Infrastructure/Http/ActiveSessionViewFactory.php' => self::THE_CALLER,
         'Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php' => 'whoever is signing in',
         'Iam/Identity/Infrastructure/Security/ActiveMembershipListener.php' => self::THE_CALLER,
-        'Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php' => 'whoever just signed in',
         'Iam/Identity/Infrastructure/Security/SuspendedMemberLoginRefusalListener.php' => 'the person the identity '
             . 'row of the address names; only whether they may sign in, and as the answer a wrong password gets',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the link of a mail; its secret is verified after, and '
@@ -195,6 +206,8 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Invitation/Application/PurgeUserInvitations.php' => self::THE_ERASED,
         'Iam/Invitation/Infrastructure/Mail/CurrentTokenInvitationEmailSender.php' => 'the link this request minted',
         'Iam/Session/Application/EvictOtherSessions.php' => self::THE_CALLER,
+        'Iam/Session/Application/MoveSessionToOrganization.php' => 'the session of the cookie',
+        'Iam/Session/Application/OrganizationsLastUsed.php' => 'its own callers, listed here',
         'Iam/Session/Application/PurgeUserSessions.php' => self::THE_ERASED,
         'Iam/Session/Application/RevokeAllSessions.php' => 'the person whose credential or status an act changed, once '
             . 'the act reached them',
@@ -205,9 +218,8 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Session/Infrastructure/Security/AdmittedSessionProvider.php' => 'the session of the cookie',
         'Iam/Session/Infrastructure/Security/SessionAdmissionGate.php' => 'the session of the cookie',
         'Organization/Membership/Application/FindMembershipStanding.php' => 'its own callers, listed here',
-        'Organization/Membership/Application/FindUserOrganizationId.php' => 'its own callers, listed here',
         'Organization/Membership/Application/GrantMembership.php' => 'an account this transaction created, or one the '
-            . 'operator named; the answer is only that it has a membership',
+            . 'operator named; the answer is only that it is a member of the organization already',
         'Organization/Membership/Application/OrganizationAdministrators.php' => 'an account an act holds; the answer '
             . 'is only whether it administers something',
         'Organization/Membership/Application/OrganizationMembers.php' => 'an account an act holds; the answer is only '
@@ -344,12 +356,12 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function aCallerIsSeenByThePortItNamesAndTheMethodItCalls(): void
     {
-        $caller = 'private MembershipRepository $m; function f(string $id) { return $this->m%sfindByUserId($id); }';
+        $caller = 'private MembershipRepository $m; function f(string $id) { return $this->m%sstandingsOf($id); }';
 
         $this->assertTrue($this->handsOverAProvenKey(\sprintf($caller, '->')));
         $this->assertTrue($this->handsOverAProvenKey(\sprintf($caller, "\n    ?->")));
         $this->assertFalse($this->handsOverAProvenKey(\str_replace('Membership', 'Preferences', $caller)));
-        $this->assertFalse($this->handsOverAProvenKey(\str_replace('findByUserId', 'includes', $caller)));
+        $this->assertFalse($this->handsOverAProvenKey(\str_replace('standingsOf', 'includes', $caller)));
     }
 
     private function handsOverAProvenKey(string $code): bool

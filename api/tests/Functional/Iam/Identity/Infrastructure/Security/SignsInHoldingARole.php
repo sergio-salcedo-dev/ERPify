@@ -35,7 +35,7 @@ trait SignsInHoldingARole
 
         $request = new Request();
         $standing = new MembershipStanding(MembershipStatus::ACTIVE, [$role]);
-        ActiveMembership::bind($request, (string) $person->getId(), $standing);
+        ActiveMembership::bind($request, (string) $person->getId(), $standing, false);
         $requests->push($request);
     }
 }

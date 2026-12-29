@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
 import {
@@ -19,12 +20,15 @@ import {
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { Routes } from "@/context/shared/routing/domain/Routes";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { useSession } from "@/context/shared/access/application/useSession";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
   SecondFactorActivationUnreadable,
   SecondFactorProblemType,
+  type EnabledSecondFactor,
   type TotpEnrolment,
 } from "@/context/shared/access/domain/SecondFactor";
 import { holdCredentialReplacementReload } from "@/context/shared/navigation/infrastructure/credentialReplacement";
@@ -121,6 +125,8 @@ export function SecondFactorPanel() {
   // Only the confirmation's own 409 means the setup closed; the same type elsewhere means no factor is on.
   const [enrolmentClosed, setEnrolmentClosed] = useState(false);
   const [activationUnreadable, setActivationUnreadable] = useState(false);
+  // The organization suspended the person while they enrolled: this device holds no session any more.
+  const [signedOut, setSignedOut] = useState(false);
   // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the codes'
   // acknowledgement once the codes are hidden.
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -174,9 +180,10 @@ export function SecondFactorPanel() {
     }
   };
 
-  const handleEnabled = (codes: readonly string[]): void => {
+  const handleEnabled = ({ recoveryCodes: codes, accessSuspended }: EnabledSecondFactor): void => {
     setEnrolment(null);
     clearNotices();
+    setSignedOut(accessSuspended);
     setRecoveryCodes(codes);
     markEnabled(true);
     toastNotifier.success(t("factor.enrol.done"));
@@ -215,6 +222,7 @@ export function SecondFactorPanel() {
         />
       );
     }
+    if (signedOut) return null;
     if (enrolment) {
       return (
         <EnrolmentStep
@@ -313,6 +321,25 @@ export function SecondFactorPanel() {
           {t("factor.unreadable")}
         </p>
       ) : null}
+      {signedOut ? (
+        <div
+          className="second-factor__signed-out space-y-2"
+          data-testid="second-factor__signed-out"
+        >
+          <p role="alert" className="text-warning-strong text-sm leading-relaxed">
+            {t("factor.withoutAccess")}
+          </p>
+          <Link
+            href={safeHref(Routes.LOGIN)}
+            className="text-foreground text-sm font-medium underline underline-offset-4"
+            aria-label={t("password.signIn")}
+            title={t("password.signIn")}
+            data-testid="second-factor__sign-in"
+          >
+            {t("password.signIn")}
+          </Link>
+        </div>
+      ) : null}
       {enrolmentClosed ? (
         <p
           className="text-foreground text-sm leading-relaxed"
@@ -366,7 +393,7 @@ function EnrolmentStep({
   onCancel,
 }: Readonly<{
   enrolment: TotpEnrolment;
-  onEnabled: (recoveryCodes: readonly string[]) => void;
+  onEnabled: (enabled: EnabledSecondFactor) => void;
   onUnreadable: () => void;
   onProblem: (problem: ProblemDetails) => void;
   onCancel: () => void;
@@ -389,8 +416,7 @@ function EnrolmentStep({
 
   const confirm = handleSubmit(async ({ code }) => {
     try {
-      const enabled = await secondFactors().confirm(code);
-      onEnabled(enabled.recoveryCodes);
+      onEnabled(await secondFactors().confirm(code));
     } catch (error) {
       if (error instanceof SecondFactorActivationUnreadable) {
         onUnreadable();

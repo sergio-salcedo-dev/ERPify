@@ -149,8 +149,9 @@ Feature: Erase an identity (GDPR right to erasure)
     # The Documents references are +3: uploads, documents and custody rows are rewritten organization by
     # organization, in that order, and each of the three asks which organizations there are.
     # The administrator role is the membership's, so the locked reading is two round trips: the identity's row is held and
-    # then the memberships are read. And +1: whether the account is this organization's alone to erase.
-    And 43 requests got executed for doctrine connection "default"
+    # then the memberships are read. And +3: whether the person is this organization's and nobody else's, asked before
+    # anything that would say more about them, and again the second half once their row is held.
+    And 45 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

@@ -106,6 +106,7 @@
     "off": "Off",
     "invite": "Signing in asks for your password only. Turn on two-step verification so that a stolen password is not enough to get into this account.",
     "unreadable": "Two-step verification is very likely on now, but its recovery codes could not be shown. Issue new recovery codes now, so you are not left without a way back in.",
+    "withoutAccess": "Two-step verification is on. Your access was suspended in the meantime, so this device is signed out. Save these recovery codes, ask your administrator to restore your access, then sign in.",
     "closed": "That setup is no longer open: it closes ten minutes after it starts or after five wrong codes. Start again to get a new secret.",
     "enrol": {
       "action": "Set up",

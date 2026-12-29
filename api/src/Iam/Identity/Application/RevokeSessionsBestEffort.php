@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Iam\Session\Application\RevokeOrganizationSessions;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Eager, defence-in-depth session teardown after a credential change: revokes every one of the user's sessions
- * but never lets that failure surface. The credential change already de-authenticates the old sessions through
- * the native `refreshUser` path, so this revoke is never the only barrier — swallowing its failure (logged for
- * ops) is what keeps a session-store outage from stranding an operation whose credential change already
- * committed. Owning the policy here keeps {@see CompletePasswordReset} free of it, and lets the future
- * "change password from my account" flow reuse the same teardown.
+ * Eager, defence-in-depth session teardown after a change that already committed: it never lets its failure surface.
+ *
+ * A credential change ends every session the person has ({@see revoke()}), and the native `refreshUser` path would
+ * de-authenticate them anyway. What one organization decides about its member ends the sessions they hold there
+ * ({@see revokeInOrganization()}), and every request reads the membership again. So neither is the only barrier, and
+ * swallowing a failure (logged for ops) keeps a session-store outage from stranding the change.
  *
  * The subject id is deliberately absent from the log context. This report goes to the always-on
  * `observability` channel, so it is emitted on every occurrence rather than discarded — and a log line is a
@@ -26,17 +27,32 @@ final readonly class RevokeSessionsBestEffort
 {
     public function __construct(
         private RevokeAllSessions $revokeAllSessions,
+        private RevokeOrganizationSessions $revokeOrganizationSessions,
         private LoggerInterface $logger,
     ) {
     }
 
     public function revoke(string $userId): void
     {
+        $this->attempt(fn () => $this->revokeAllSessions->revoke($userId));
+    }
+
+    /** The sessions the person holds in the organization in context, and no other. */
+    public function revokeInOrganization(string $userId): void
+    {
+        $this->attempt(fn () => $this->revokeOrganizationSessions->revoke($userId));
+    }
+
+    /**
+     * @param callable(): void $revocation
+     */
+    private function attempt(callable $revocation): void
+    {
         try {
-            $this->revokeAllSessions->revoke($userId);
+            $revocation();
         } catch (Throwable $throwable) {
             $this->logger->warning(
-                'Credential change committed; eager session revoke skipped (revoke failed).',
+                'The change committed; eager session revoke skipped (revoke failed).',
                 ['exception' => $throwable],
             );
         }

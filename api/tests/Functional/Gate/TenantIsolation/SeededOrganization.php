@@ -38,6 +38,16 @@ final readonly class SeededOrganization
         return new self($this->id, $this->value($resource), $this->values, $this->banks, $this->unowned);
     }
 
+    /**
+     * @param array<string, string> $values by resource name
+     */
+    public function with(array $values): self
+    {
+        $values = [...$this->values, ...$values];
+
+        return new self($this->id, $this->administratorId, $values, $this->banks, $this->unowned);
+    }
+
     public function value(string $resource): string
     {
         return TenantRouteProbe::CALLER === $resource

@@ -415,6 +415,7 @@ export interface ApiSchemas {
   TotpFactorEnabledResource: {
     enabledAt: string;
     recoveryCodes: string[];
+    reason: string | null;
   };
   UpdateBankAccountCommand: {
     holderName: string;

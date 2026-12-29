@@ -9,9 +9,12 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
 use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
@@ -103,12 +106,18 @@ final class EraseIdentitySubjectCommandTest extends TestCase
         // The subject still carries ADMIN: the shared guard rejects the erase until it is demoted. The CLI's
         // `system` actor cannot trip the self-erasure refusal, so off-request this is the guard that binds.
         $directory = new InMemoryActiveAdministratorDirectory([UserMother::DEFAULT_ID => true]);
-        $tester = $this->tester($users, $directory);
+        $memberships = new InMemoryMembershipRepository();
+        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+        $memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::EDITOR);
+
+        $tester = $this->tester($users, $directory, memberships: $memberships);
 
         $exitCode = $tester->execute(['user-id' => UserMother::DEFAULT_ID, '--force' => true]);
 
         $this->assertSame(Command::FAILURE, $exitCode);
-        $this->assertStringContainsString('Erasure failed', $tester->getDisplay());
+        $this->assertStringContainsString('Erasure refused', $tester->getDisplay());
+        $this->assertStringContainsString(FixedTenantContext::ORGANIZATION_ID, $tester->getDisplay());
+        $this->assertStringNotContainsString(FixedTenantContext::OTHER_ORGANIZATION_ID, $tester->getDisplay());
         $this->assertFalse($users->removeCalled);
     }
 
@@ -176,13 +185,15 @@ final class EraseIdentitySubjectCommandTest extends TestCase
     private function tester(
         InMemoryUserRepository $users,
         ?InMemoryActiveAdministratorDirectory $directory = null,
+        ?InMemoryMembershipRepository $memberships = null,
     ): CommandTester {
-        return new CommandTester($this->commandFor($users, $directory));
+        return new CommandTester($this->commandFor($users, $directory, $memberships));
     }
 
     private function commandFor(
         InMemoryUserRepository $users,
         ?InMemoryActiveAdministratorDirectory $directory = null,
+        ?InMemoryMembershipRepository $memberships = null,
     ): EraseIdentitySubjectCommand {
         $audit = new RecordingAuditLogger();
 
@@ -213,6 +224,6 @@ final class EraseIdentitySubjectCommandTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ));
+        ), new FindMembershipStanding($memberships ?? new InMemoryMembershipRepository()));
     }
 }

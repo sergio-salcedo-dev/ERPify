@@ -9,6 +9,8 @@ use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
@@ -22,7 +24,10 @@ use InvalidArgumentException;
  * The account is locked first, so the membership is not granted to a person an erasure is deleting, and the row of the
  * trail about them is not written after the erasure has gone over it. That row is in the trail of the organization
  * given, and an action of its own that names the roles, because nobody inside the organization gave them. The operator
- * names them too: a person of no organization holds none, since a role is held in a membership.
+ * names them too: a person of no organization holds none, since a role is held in a membership. Somebody who belongs to
+ * another organization is refused: that one joins this by an invitation they accept, not on the operator's word.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one transaction over the account, its membership and its trail
  */
 final readonly class GiveAccountToOrganization
 {
@@ -31,6 +36,7 @@ final readonly class GiveAccountToOrganization
     public function __construct(
         private UserRepository $users,
         private GrantMembership $grantMembership,
+        private OrganizationMembers $members,
         private TransactionManager $transactions,
         private TenantContext $tenant,
         private RecordIdentityAudit $audit,
@@ -40,6 +46,7 @@ final readonly class GiveAccountToOrganization
     /**
      * @throws InvalidArgumentException when no role is named: a member with none can sign in and do nothing
      * @throws UserNotFound             when no account has the id, or its invitation was withdrawn
+     * @throws UserAlreadyMember        when an organization has it, this one or another
      */
     public function give(string $userId, Role ...$roles): void
     {
@@ -54,6 +61,10 @@ final readonly class GiveAccountToOrganization
 
             if (!$user instanceof User || IdentityStatus::REVOKED === $user->status()) {
                 throw UserNotFound::withId($userId);
+            }
+
+            if ($this->members->belongsElsewhere($userId)) {
+                throw new UserAlreadyMember($userId);
             }
 
             $this->grantMembership->grantIn($this->tenant->organizationId(), $userId, ...$roles);

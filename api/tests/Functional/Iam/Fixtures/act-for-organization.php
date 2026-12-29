@@ -7,8 +7,9 @@ declare(strict_types=1);
  * organization it is told, on its own connection, and prints how it ended.
  *
  * Usage: php act-for-organization.php <act>, with {"organization": <id>, "subject": <email or id>, "actor": <id|null>}
- * on stdin. With an actor it acts as a request of that person, and without one as the console. The PHPUnit bootstrap
- * supplies the environment and refuses to go on unless it names a test database.
+ * on stdin, where the subject of `switch` is a session. With an actor it acts as a request of that person, and without
+ * one as the console. The PHPUnit bootstrap supplies the environment and refuses to go on unless it names a test
+ * database.
  *
  * Prints "done", or the problem type the use case refused with.
  */
@@ -16,11 +17,17 @@ declare(strict_types=1);
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Session\Domain\Entity\Session as LiveSession;
+use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Kernel;
+use Erpify\Organization\Membership\Application\HeldMembership;
+use Erpify\Organization\Membership\Application\PersonMemberships;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
@@ -28,6 +35,8 @@ use Erpify\Tests\Functional\Iam\Fixtures\TypedServices;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
@@ -64,6 +73,26 @@ if (is_string($actorId)) {
     ;
 }
 
+// Takes a live session to an organization of the person it is of, as the request of the browser that holds it.
+$switchTheSession = static function (string $sessionId) use ($container, $organizationId): void {
+    $request = new Request();
+    $request->setSession(new Session(new MockArraySessionStorage()));
+    $container->service(RequestStack::class)->push($request);
+
+    $current = SessionId::fromString($sessionId);
+    $session = $container->service(SessionRepository::class)->findActiveById($current);
+    assert($session instanceof LiveSession);
+    $chosen = array_find(
+        $container->service(PersonMemberships::class)->of($session->userId()),
+        static fn (HeldMembership $held): bool => $held->isOf($organizationId),
+    );
+    assert($chosen instanceof HeldMembership);
+
+    $container->service(SwitchOrganization::class)
+        ->to($chosen->id, $current, $session->userId(), $session->organizationId())
+    ;
+};
+
 try {
     match ($act) {
         'invite' => $container->service(SendInvitation::class)->invite($subject, Role::EDITOR),
@@ -74,6 +103,7 @@ try {
         'reinstate' => $container->service(ChangeUserStatus::class)->reinstate($subject),
         'deactivate' => $container->service(ChangeUserStatus::class)->deactivate($subject),
         'erase' => $container->service(FulfilIdentityErasure::class)->execute($subject),
+        'switch' => $switchTheSession($subject),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };
 

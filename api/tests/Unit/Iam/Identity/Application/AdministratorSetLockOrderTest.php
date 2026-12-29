@@ -8,16 +8,12 @@ use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -25,7 +21,6 @@ use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * The order in which the write-side transitions of a person acquire their locks, kept apart from the behaviour tests of
@@ -92,6 +87,8 @@ final class AdministratorSetLockOrderTest extends TestCase
     #[Test]
     public function deactivatingTakesTheOrganizationThenTheAccount(): void
     {
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+
         $this->changeStatus()->deactivate(UserMother::DEFAULT_ID);
 
         $this->assertSame(
@@ -159,6 +156,7 @@ final class AdministratorSetLockOrderTest extends TestCase
             new InlineTransactionManager(),
             new FixedActorContextFactory(ActorContext::system()),
             $this->administrationLock(),
+            AdministrationHolds::by(ActorContext::system(), $this->directory, $this->memberships),
         );
     }
 
@@ -169,15 +167,6 @@ final class AdministratorSetLockOrderTest extends TestCase
 
     private function revokeSessions(): RevokeSessionsBestEffort
     {
-        return new RevokeSessionsBestEffort(
-            new RevokeAllSessions(
-                new InMemorySessionRepository(),
-                new RecordingEventBus(),
-                new InlineTransactionManager(),
-                new FixedClock(SystemClock::now()),
-                new RecordingSessionSubjectLock(),
-            ),
-            new NullLogger(),
-        );
+        return SessionRevocations::bestEffort(new InMemorySessionRepository());
     }
 }

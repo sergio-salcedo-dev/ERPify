@@ -12,7 +12,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalOrganizationSessions;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
+use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DbalPersonMemberships;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineMembershipRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Search\Domain\Filter;
@@ -108,9 +110,13 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             'findByIdForUpdate' => ['iam_invitation_pkey'],
             'hasInvited' => [self::INVITATIONS_OF_A_PERSON],
             'findSentByInvitedUserForUpdate' => [self::INVITATIONS_OF_A_PERSON],
-            'findByUserId of the memberships' => ['uniq_86ffd285a76ed395'],
-            'standingsOf' => ['uniq_86ffd285a76ed395'],
-            'findInForUpdate' => ['uniq_86ffd285a76ed395'],
+            'lastUsedBy' => ['idx_iam_session_user_id_status'],
+            'of the memberships a person may switch to' => [
+                'uniq_membership_user_id_organization_id',
+                'organization_pkey',
+            ],
+            'standingsOf' => ['uniq_membership_user_id_organization_id'],
+            'findInForUpdate' => ['uniq_membership_user_id_organization_id'],
         ], \array_map($this->indexesReadBy(...), [
             'findActiveById' => static fn (): mixed => $sessions->findActiveById(SessionId::fromString($sessionId)),
             'lockActiveById' => static fn (): mixed => $sessions->lockActiveById(SessionId::fromString($sessionId)),
@@ -128,7 +134,15 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
                 $this->organizationId,
                 $this->userId,
             ),
-            'findByUserId of the memberships' => fn (): mixed => $memberships->findByUserId($this->userId),
+            'lastUsedBy' => fn (): mixed => (new DbalOrganizationSessions(
+                $this->connection,
+                $this->service(Clock::class),
+                $this->rowSecurity(),
+            ))->lastUsedBy($this->userId),
+            'of the memberships a person may switch to' => fn (): mixed => (new DbalPersonMemberships(
+                $this->connection,
+                $this->rowSecurity(),
+            ))->of($this->userId),
             'standingsOf' => fn (): mixed => $memberships->standingsOf($this->userId),
             'findInForUpdate' => fn (): mixed => $memberships->findInForUpdate(
                 $this->organizationId,

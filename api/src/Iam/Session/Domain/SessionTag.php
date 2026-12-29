@@ -9,9 +9,9 @@ namespace Erpify\Iam\Session\Domain;
  * page was drawn for.
  *
  * It is no secret: it opens nothing, and whoever sends it is admitted by the cookie alone. It is a digest of the id of
- * one session, so it changes at every sign-in and at every change of organization, and in a log it says that two requests
- * came from one session and nothing about whose. Nobody computes it without the id, which is random enough not to be
- * guessed, and nobody gets the id back from it.
+ * one session, so it changes at every sign-in and at every change of organization, and in a log it says that two
+ * requests came from one session and nothing about whose. Nobody computes it without the id, which is random enough not
+ * to be guessed, and nobody gets the id back from it.
  */
 final class SessionTag
 {

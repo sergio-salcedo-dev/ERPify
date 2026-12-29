@@ -7,9 +7,11 @@ namespace Erpify\Iam\Identity\Infrastructure\Controller;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
+use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Application\Resource\TotpFactorEnabledResource;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
@@ -38,7 +40,10 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * device left signed in.
  *
  * Answers **200** with the instant the factor took effect and the ten recovery codes the activation issued, marked
- * `Cache-Control: no-store` because it is the one response that shows them. The secret never appears in it.
+ * `Cache-Control: no-store` because it is the one response that shows them. Somebody suspended while they confirmed
+ * gets the same answer with the `reason` nobody was signed back in. The secret never appears in it.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the HTTP edge of one act and its two outcomes
  */
 #[Route('/me/second-factor/totp/confirm', name: self::ROUTE_NAME, methods: ['POST'])]
 final readonly class ConfirmTotpFactorController
@@ -67,10 +72,14 @@ final readonly class ConfirmTotpFactorController
         $enabledAt = $confirmed->factor->enabledAt()
             ?? throw new LogicException('A confirmed factor must carry its instant.');
 
-        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $confirmed->secondStep);
+        $outcome = $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $confirmed->secondStep);
+
+        $reason = ReauthenticationOutcome::AccessSuspended === $outcome
+            ? SessionNotOpenedResource::ACCESS_SUSPENDED
+            : null;
 
         $response = $this->resourceResponder->respond(
-            new TotpFactorEnabledResource($this->atom($enabledAt), $confirmed->recoveryCodes),
+            new TotpFactorEnabledResource($this->atom($enabledAt), $confirmed->recoveryCodes, $reason),
             Response::HTTP_OK,
         );
         $response->headers->set('Cache-Control', 'no-store');

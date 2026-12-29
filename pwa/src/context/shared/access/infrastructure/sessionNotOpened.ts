@@ -13,7 +13,12 @@ export type CredentialReplacedBody =
 
 const ACCESS_SUSPENDED = "access-suspended";
 
-/** True when the credential was replaced and the person's organization keeps them out. */
-export function leftWithoutAccess(body: CredentialReplacedBody): boolean {
+/**
+ * True when the credential was replaced and the person's organization keeps them out. Confirming a second factor always
+ * answers a body, for the recovery codes in it, and its `reason` is null when the device was signed in.
+ */
+export function leftWithoutAccess(
+  body: CredentialReplacedBody | { data: { reason: string | null } },
+): boolean {
   return body?.data?.reason === ACCESS_SUSPENDED;
 }

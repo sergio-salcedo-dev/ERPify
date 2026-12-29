@@ -8,7 +8,6 @@ use Closure;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
-use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
@@ -16,26 +15,21 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Exception\InvalidMembershipTransition;
 use Erpify\Organization\Membership\Domain\Exception\NotAMember;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * Suspending and reinstating are the organization's, on the membership; deactivating is the account's. The first two
@@ -99,7 +93,7 @@ final class ChangeUserStatusTest extends TestCase
         $this->assertSame([], $this->users->saved);
         $this->assertSame(1, $this->memberships->saves);
         $this->assertCount(1, $this->eventBus->publishedEvents);
-        $this->assertSame([UserMother::DEFAULT_ID], $this->sessions->revokeAllCalls);
+        $this->assertOnlyTheSessionsHeldHereEnded();
     }
 
     public function testReinstatingOpensTheMembershipAgain(): void
@@ -111,7 +105,7 @@ final class ChangeUserStatusTest extends TestCase
         $this->assertTrue($membership->standing()->isActive());
         $this->assertSame(1, $this->memberships->saves);
         $this->assertCount(1, $this->eventBus->publishedEvents);
-        $this->assertSame([], $this->sessions->revokeAllCalls, 'nobody signs in while suspended');
+        $this->assertSame([], $this->sessions->revokeInCalls, 'nobody signs in while suspended');
         $this->assertSame(1, $this->directory->setLocksTaken, 'it hands authority back');
         $this->assertSame([UserMother::DEFAULT_ID], $this->users->forUpdateCalls);
     }
@@ -418,16 +412,7 @@ final class ChangeUserStatusTest extends TestCase
             new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
             $this->directory,
             $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
-            new RevokeSessionsBestEffort(
-                new RevokeAllSessions(
-                    $this->sessions,
-                    new RecordingEventBus(),
-                    new InlineTransactionManager(),
-                    new FixedClock(SystemClock::now()),
-                    new RecordingSessionSubjectLock(),
-                ),
-                new NullLogger(),
-            ),
+            SessionRevocations::bestEffort($this->sessions),
             $this->eventBus,
             $this->audit,
             new InlineTransactionManager(),
@@ -436,6 +421,14 @@ final class ChangeUserStatusTest extends TestCase
                 $this->directory,
                 new FixedActorContextFactory($actor ?? ActorContext::system()),
             ),
+            AdministrationHolds::by($actor ?? ActorContext::system(), $this->directory, $this->memberships),
         );
+    }
+
+    private function assertOnlyTheSessionsHeldHereEnded(): void
+    {
+        $ended = [[FixedTenantContext::ORGANIZATION_ID, UserMother::DEFAULT_ID]];
+        $this->assertSame($ended, $this->sessions->revokeInCalls);
+        $this->assertSame([], $this->sessions->revokeAllCalls, 'what an organization decides ends nothing elsewhere');
     }
 }

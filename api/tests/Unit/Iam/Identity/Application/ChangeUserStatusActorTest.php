@@ -8,26 +8,20 @@ use Closure;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
@@ -176,21 +170,13 @@ final class ChangeUserStatusActorTest extends TestCase
             new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
             $directory,
             AccountActs::onAPersonOfNoOtherOrganization(),
-            new RevokeSessionsBestEffort(
-                new RevokeAllSessions(
-                    $this->sessions,
-                    new RecordingEventBus(),
-                    new InlineTransactionManager(),
-                    new FixedClock(SystemClock::now()),
-                    new RecordingSessionSubjectLock(),
-                ),
-                new NullLogger(),
-            ),
+            SessionRevocations::bestEffort($this->sessions),
             $this->eventBus,
             $this->audit,
             new InlineTransactionManager(),
             $actor,
             new AdministrationLock($directory, $actor),
+            AdministrationHolds::by(ActorContext::forUser($actorId), $directory, $this->memberships),
         );
     }
 }

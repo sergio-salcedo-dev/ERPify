@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
-use Erpify\Iam\Identity\Infrastructure\Http\SelfTargetedActRefusalAuditListener;
+use Erpify\Iam\Identity\Infrastructure\Http\RefusedAccountActAuditListener;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder;
@@ -22,9 +23,11 @@ use Throwable;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the kernel's event and each refusal
  */
-#[CoversClass(SelfTargetedActRefusalAuditListener::class)]
-final class SelfTargetedActRefusalAuditListenerTest extends TestCase
+#[CoversClass(RefusedAccountActAuditListener::class)]
+final class RefusedAccountActAuditListenerTest extends TestCase
 {
     use RequestBoundarySecurityAuditDoubles;
 
@@ -52,6 +55,22 @@ final class SelfTargetedActRefusalAuditListenerTest extends TestCase
 
         $this->assertSame($refusal, $event->getThrowable(), 'a recorded refusal is still answered as its 409');
         $this->assertFalse($event->hasResponse());
+    }
+
+    /**
+     * Who the account is of stays out: the route has it, and the person belongs to another organization.
+     */
+    public function testRecordsAnActOnAnAccountThatIsNotThisOrganizationsToManage(): void
+    {
+        $logger = $this->createMock(AuditLogger::class);
+        $logger->expects($this->once())->method('log')->with(
+            'ACCOUNT_ACT_REFUSED',
+            AuditLevel::SECURITY,
+            null,
+            ['refusal' => 'account-not-manageable', 'route' => 'backoffice_user_unlock'],
+        );
+
+        $this->listener($logger)->onException($this->event(new AccountNotManageable()));
     }
 
     public function testIgnoresAConflictThatIsNotAimedAtTheActor(): void
@@ -141,25 +160,25 @@ final class SelfTargetedActRefusalAuditListenerTest extends TestCase
         // ExceptionEvent extends RequestEvent, whose setResponse() stops propagation, so a listener ordered
         // after the responder would never see the throwable at all.
         // @phpstan-ignore method.alreadyNarrowedType (the assertion IS the test — pins the constant ordering)
-        $this->assertGreaterThan(ExceptionResponder::PRIORITY, SelfTargetedActRefusalAuditListener::PRIORITY);
+        $this->assertGreaterThan(ExceptionResponder::PRIORITY, RefusedAccountActAuditListener::PRIORITY);
     }
 
-    private function listener(AuditLogger $logger): SelfTargetedActRefusalAuditListener
+    private function listener(AuditLogger $logger): RefusedAccountActAuditListener
     {
-        return new SelfTargetedActRefusalAuditListener($this->boundaryAudit($logger), new ApiRequestMatcher());
+        return new RefusedAccountActAuditListener($this->boundaryAudit($logger), new ApiRequestMatcher());
     }
 
     /**
      * A request this listener does not audit must not reach the audit connection at all.
      */
-    private function ignoringListener(AuditLogger $logger): SelfTargetedActRefusalAuditListener
+    private function ignoringListener(AuditLogger $logger): RefusedAccountActAuditListener
     {
-        return new SelfTargetedActRefusalAuditListener($this->untouchedBoundaryAudit($logger), new ApiRequestMatcher());
+        return new RefusedAccountActAuditListener($this->untouchedBoundaryAudit($logger), new ApiRequestMatcher());
     }
 
-    private function listenerOverALeakedTransaction(AuditLogger $logger): SelfTargetedActRefusalAuditListener
+    private function listenerOverALeakedTransaction(AuditLogger $logger): RefusedAccountActAuditListener
     {
-        return new SelfTargetedActRefusalAuditListener(
+        return new RefusedAccountActAuditListener(
             $this->leakedTransactionBoundaryAudit($logger),
             new ApiRequestMatcher(),
         );

@@ -9,8 +9,8 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 /**
  * Every membership of one person, with the name of its organization: what they choose from.
  *
- * It answers across organizations, so the person has to be one the caller has proven, by a session or by a credential, and
- * the answer is for them alone: which other organizations somebody belongs to is told to nobody else.
+ * It answers across organizations, so the person has to be one the caller has proven, by a session or by a credential,
+ * and the answer is for them alone: which other organizations somebody belongs to is told to nobody else.
  */
 interface PersonMemberships
 {

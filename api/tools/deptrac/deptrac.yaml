@@ -662,6 +662,8 @@ deptrac:
         Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Iam\Identity\Application\GiveAccountToOrganization:
+            - Erpify\Organization\Membership\Application\OrganizationMembers
+            - Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
@@ -682,7 +684,6 @@ deptrac:
             - Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable
             - Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible
             - Erpify\Iam\Session\Domain\SubjectAdmission
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
         Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock:
             - Erpify\Iam\Session\Application\SessionSubjectLock
             - Erpify\Iam\Session\Domain\SubjectAdmission
@@ -721,9 +722,20 @@ deptrac:
         Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest:
             - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
         Erpify\Iam\Identity\Application\RecordIdentityAudit:
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+        Erpify\Iam\Identity\Application\ChooseSignInOrganization:
+            - Erpify\Iam\Session\Application\OrganizationsLastUsed
+            - Erpify\Organization\Membership\Application\HeldMembership
+            - Erpify\Organization\Membership\Application\PersonMemberships
+        Erpify\Iam\Identity\Application\AdministeredOrganizations:
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
+        Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand:
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
+            - Erpify\Organization\Membership\Domain\MembershipStanding
         Erpify\Iam\Identity\Application\RevokeSessionsBestEffort:
             - Erpify\Iam\Session\Application\RevokeAllSessions
+            - Erpify\Iam\Session\Application\RevokeOrganizationSessions
         Erpify\Iam\Identity\Application\ResetSecondFactor:
             - Erpify\Iam\Session\Application\RevokeAllSessions
             - Erpify\Organization\Membership\Application\FindMembershipStanding

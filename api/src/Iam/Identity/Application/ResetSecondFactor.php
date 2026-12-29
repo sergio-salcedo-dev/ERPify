@@ -86,7 +86,7 @@ final readonly class ResetSecondFactor
      * @throws AccountNotManageable           when the person is a member of another organization too (409)
      * @throws SecondFactorNotEnrolled        when the identity holds no enabled factor (409)
      * @throws LockedFactorResetUnconfirmed   when the factor is locked and the reset was not confirmed (409)
-     * @throws UserNotFound                   when the id resolves to no identity (404)
+     * @throws UserNotFound                   when the id resolves to nobody of the organization (404)
      */
     public function run(
         string $userId,
