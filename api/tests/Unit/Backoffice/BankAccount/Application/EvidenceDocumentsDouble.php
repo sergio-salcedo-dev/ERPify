@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments;
 use Erpify\Documents\Document\Application\Listing\DocumentNameOpener;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Projection\DocumentListRow;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
  * The Documents seam as the BankAccount use cases meet it in a unit test: the real {@see DescribeEvidenceDocuments}
@@ -61,22 +62,26 @@ final class EvidenceDocumentsDouble
         return $this;
     }
 
-    public function seam(): DescribeEvidenceDocuments
+    /**
+     * @param string $organizationId the one the caller acts for; the documents are always of the default one
+     */
+    public function seam(string $organizationId = FixedTenantContext::ORGANIZATION_ID): DescribeEvidenceDocuments
     {
-        $this->listing = new InMemoryDocumentListing($this->rows);
+        $this->listing = new InMemoryDocumentListing($this->rows, FixedTenantContext::ORGANIZATION_ID);
 
         return new DescribeEvidenceDocuments(
             $this->listing,
             new DocumentNameOpener(new NameOpeningRefusingEncryptor()),
             new FixedErasureLedgerOverride($this->overrideActive),
+            new FixedTenantContext($organizationId),
         );
     }
 
     /**
-     * How many times the seam asked for rows since {@see seam()} last built it.
+     * @return list<string> the organization of each batch of rows the seam asked for since {@see seam()} last built it
      */
-    public function findManyCalls(): int
+    public function askedFor(): array
     {
-        return $this->listing instanceof InMemoryDocumentListing ? $this->listing->findManyCalls : 0;
+        return $this->listing instanceof InMemoryDocumentListing ? $this->listing->askedFor : [];
     }
 }

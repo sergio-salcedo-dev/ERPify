@@ -19,6 +19,8 @@ use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumen
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentScanLeases;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -46,6 +48,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ScanReportAndRescanFunctionalTest extends KernelTestCase
 {
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 
@@ -53,6 +56,7 @@ final class ScanReportAndRescanFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         $this->emptyDocumentTables();
         $this->log = new TestHandler();
@@ -70,7 +74,7 @@ final class ScanReportAndRescanFunctionalTest extends KernelTestCase
     public function aDocumentIsNotReadableInAnyStateButReady(DocumentState $state): void
     {
         $id = $this->plantDocument(Uuid::generate(), $state);
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
 
         $this->expectException(DocumentNotReadable::class);
@@ -93,7 +97,7 @@ final class ScanReportAndRescanFunctionalTest extends KernelTestCase
     public function aReadyDocumentIsReadable(): void
     {
         $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready);
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
 
         $document->assertReadable();

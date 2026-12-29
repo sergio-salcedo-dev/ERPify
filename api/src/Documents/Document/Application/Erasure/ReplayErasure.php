@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Application\Erasure;
 
+use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\ErasureSystemReason;
-use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
+use Erpify\Documents\Document\Domain\Erasure\ScopeOwner;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -20,6 +22,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * case would be one argument away from an erasure with no record and no authorisation; this is a separate class and
  * `ReplayErasureCallersGateTest` holds the classes that construct with it to the restore command and the completion
  * handler.
+ *
+ * **The ledger is one for the installation and says no organization**, so whose scope an entry is comes from the row
+ * that holds it, and the erasure runs for that organization.
  *
  * What it does for a scope the restored database never held (no row): the key is tombstoned, so a writer that arrives
  * later cannot mint one, and — for a restore replay only — whatever object lies under the scope is deleted, because the
@@ -34,8 +39,9 @@ final readonly class ReplayErasure
 {
     public function __construct(
         private ApplyErasure $applyErasure,
-        private DocumentRepository $documents,
+        private DocumentErasureBacklog $backlog,
         private DocumentStorage $storage,
+        private OrganizationScope $organizations,
     ) {
     }
 
@@ -44,19 +50,40 @@ final readonly class ReplayErasure
         Uuid::ensure($scopeId);
 
         $scopeId = \strtolower($scopeId);
-        $documentId = $this->documents->findIdByScope($scopeId);
+        $owner = $this->backlog->ownerOfScope($scopeId);
 
-        if (null === $documentId) {
-            $this->applyErasure->tombstoneScopeWithoutRow($scopeId);
-
-            if (ErasureSystemReason::LedgerReplay === $reason) {
-                $this->storage->delete(StorageArea::Staging, $scopeId);
-                $this->storage->delete(StorageArea::Final, $scopeId);
-            }
+        if (!$owner instanceof ScopeOwner) {
+            $this->closeScopeWithoutDocument($scopeId, null, $reason);
 
             return;
         }
 
-        $this->applyErasure->apply($documentId, null, $reason->value, ErasureSystemReason::LedgerReplay === $reason);
+        $this->organizations->within($owner->organizationId, function () use ($owner, $scopeId, $reason): void {
+            if (null === $owner->documentId) {
+                $this->closeScopeWithoutDocument($scopeId, $owner->organizationId, $reason);
+
+                return;
+            }
+
+            $this->applyErasure->apply(
+                $owner->documentId,
+                null,
+                $reason->value,
+                ErasureSystemReason::LedgerReplay === $reason,
+            );
+        });
+    }
+
+    private function closeScopeWithoutDocument(
+        string $scopeId,
+        ?string $organizationId,
+        ErasureSystemReason $reason,
+    ): void {
+        $this->applyErasure->tombstoneScopeWithoutRow($scopeId, $organizationId);
+
+        if (ErasureSystemReason::LedgerReplay === $reason) {
+            $this->storage->delete(StorageArea::Staging, $scopeId);
+            $this->storage->delete(StorageArea::Final, $scopeId);
+        }
     }
 }

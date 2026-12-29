@@ -12,10 +12,12 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * {@see ErasureProgress} over `document` and `dek_keystore`: reads only, in bounded batches so a long ledger is never
- * one oversized `IN` list.
+ * one oversized `IN` list. On the sweep connection: the ledger is the installation's, and a document of an organization
+ * the connection could not see would count as one that never existed, that is, as erased.
  */
 #[AsAlias(ErasureProgress::class)]
 final readonly class DbalErasureProgress implements ErasureProgress
@@ -23,7 +25,8 @@ final readonly class DbalErasureProgress implements ErasureProgress
     private const int BATCH = 500;
 
     public function __construct(
-        private Connection $connection,
+        #[Target('sweep')]
+        private Connection $sweepConnection,
     ) {
     }
 
@@ -38,7 +41,7 @@ final readonly class DbalErasureProgress implements ErasureProgress
 
         foreach (\array_chunk($valid, self::BATCH) as $batch) {
             /** @var list<string> $finished */
-            $finished = $this->connection->fetchFirstColumn(
+            $finished = $this->sweepConnection->fetchFirstColumn(
                 'SELECT s.scope_id FROM (SELECT unnest(CAST(:scopes AS UUID[])) AS scope_id) s '
                 . "JOIN dek_keystore k ON k.encryption_scope_id = :type || ':' || s.scope_id "
                 . 'AND k.destroyed_at IS NOT NULL '
@@ -67,7 +70,7 @@ final readonly class DbalErasureProgress implements ErasureProgress
         $valid = \array_values(\array_filter($scopeIds, $this->isCanonical(...)));
 
         foreach (\array_chunk($valid, self::BATCH) as $batch) {
-            $found = $this->connection->fetchOne(
+            $found = $this->sweepConnection->fetchOne(
                 'SELECT COUNT(*) FROM document WHERE scope_id IN (:scopes) AND state <> :erased',
                 ['scopes' => $batch, 'erased' => DocumentState::Erased->value],
                 ['scopes' => ArrayParameterType::STRING],

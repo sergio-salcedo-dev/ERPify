@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Documents\Document;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Erpify\Documents\Document\Application\Upload\ClaimUpload;
 use Erpify\Documents\Document\Application\Upload\Command\DeclareUploadCommand;
 use Erpify\Documents\Document\Application\Upload\Command\UploadEvidenceCommand;
@@ -29,8 +28,11 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUpload
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,6 +55,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class UploadHeartbeatFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** Above 30 x 256 KiB, so the deadline (size at the floor + 60 s) lies past a fresh 90 s lease. */
     private const int SIZE = 8 * 1_048_576;
@@ -66,6 +69,7 @@ final class UploadHeartbeatFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void
@@ -215,6 +219,7 @@ final class UploadHeartbeatFunctionalTest extends KernelTestCase
             $this->service(DocumentStorage::class),
             $this->service(UploadIntentRepository::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
             $this->service(UploadTimeBudget::class),
             new NullLogger(),
             heartbeatIntervalSeconds: 0,
@@ -235,7 +240,7 @@ final class UploadHeartbeatFunctionalTest extends KernelTestCase
     private function outside(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->service(Connection::class)->getParams());
+            $this->outside = OwnerConnection::openBeside($this->service(Connection::class));
         }
 
         return $this->outside;

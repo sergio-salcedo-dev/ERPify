@@ -14,6 +14,7 @@ use Erpify\Shared\Crypto\Infrastructure\Persistence\DbalKeystore;
 use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
 use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Shared\Crypto\CountingKeystore;
@@ -28,6 +29,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * costs one read however many documents it holds.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(ReadCustodyTrail::class)]
 #[CoversClass(ListDocuments::class)]
@@ -95,6 +98,7 @@ final class ReadCustodyTrailFunctionalTest extends KernelTestCase
         $lister = new ListDocuments(
             $this->service(DocumentListingRepository::class),
             $this->opener($keystore),
+            $this->service(TenantContext::class),
         );
 
         $page = $lister->list(new SearchCriteria());
@@ -110,6 +114,7 @@ final class ReadCustodyTrailFunctionalTest extends KernelTestCase
             $this->service(DocumentListingRepository::class),
             $this->service(DocumentCustodyRepository::class),
             $this->opener($keystore),
+            $this->service(TenantContext::class),
         );
     }
 

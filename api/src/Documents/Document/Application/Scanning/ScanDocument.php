@@ -27,6 +27,7 @@ use Erpify\Shared\Crypto\Domain\Exception\DecryptionFailed;
 use Erpify\Shared\Crypto\Domain\Exception\DekDestroyed;
 use Erpify\Shared\Crypto\Domain\Exception\StreamTransferFailed;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -66,6 +67,7 @@ final readonly class ScanDocument
         private MalwareScanner $scanner,
         private AppendCustody $custody,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
         private LoggerInterface $logger,
         private int $heartbeatIntervalSeconds = ScanPolicy::HEARTBEAT_SECONDS,
     ) {
@@ -82,13 +84,19 @@ final readonly class ScanDocument
 
     private function scanClaimed(string $documentId, ScanClaim $claim, ScannerHealth $health): ScanResult
     {
-        $document = $this->documents->findById($documentId);
+        $document = $this->documents->findById($this->tenant->organizationId(), $documentId);
 
         if (!$document instanceof Document) {
             return ScanResult::Aborted;
         }
 
-        $session = new ScanSession($this->leases, $documentId, $claim->epoch, $this->heartbeatIntervalSeconds);
+        $session = new ScanSession(
+            $this->leases,
+            $document->organizationId(),
+            $documentId,
+            $claim->epoch,
+            $this->heartbeatIntervalSeconds,
+        );
         $sealed = null;
 
         try {
@@ -132,7 +140,7 @@ final readonly class ScanDocument
     private function claim(string $documentId): ?ScanClaim
     {
         return $this->transactionManager->transactional(function () use ($documentId): ?ScanClaim {
-            $claim = $this->leases->claim($documentId);
+            $claim = $this->leases->claim($this->tenant->organizationId(), $documentId);
 
             if ($claim instanceof ScanClaim && !$claim->firstClaimWasRecorded) {
                 $this->custody->append($documentId, CustodyEvent::ScanClaimed, null);
@@ -239,7 +247,13 @@ final readonly class ScanDocument
         $down = $session->streamingStarted() && $health->isDown();
 
         $outcome = $this->transactionManager->transactional(function () use ($claim, $down): ReturnOutcome {
-            $outcome = $this->leases->returnToReceived($claim->documentId, $claim->epoch, $down, false);
+            $outcome = $this->leases->returnToReceived(
+                $this->tenant->organizationId(),
+                $claim->documentId,
+                $claim->epoch,
+                $down,
+                false,
+            );
 
             if (ReturnOutcome::Failed === $outcome) {
                 $this->custody->append($claim->documentId, CustodyEvent::ScanFailed, null);
@@ -258,7 +272,7 @@ final readonly class ScanDocument
     private function post(ScanClaim $claim, DocumentState $state, CustodyEvent $event): bool
     {
         return $this->transactionManager->transactional(function () use ($claim, $state, $event): bool {
-            if (!$this->leases->settle($claim->documentId, $claim->epoch, $state)) {
+            if (!$this->leases->settle($this->tenant->organizationId(), $claim->documentId, $claim->epoch, $state)) {
                 return false;
             }
 

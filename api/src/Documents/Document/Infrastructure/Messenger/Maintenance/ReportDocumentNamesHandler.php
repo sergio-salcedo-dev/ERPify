@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Application\Listing\NameSource;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -47,7 +48,8 @@ final readonly class ReportDocumentNamesHandler
     private const string START = '00000000-0000-0000-0000-000000000000';
 
     public function __construct(
-        private Connection $connection,
+        #[Target('sweep')]
+        private Connection $sweepConnection,
         private DocumentNameOpener $nameOpener,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
@@ -124,7 +126,7 @@ final readonly class ReportDocumentNamesHandler
      */
     private function nextBatch(string $after): array
     {
-        $rows = $this->connection->fetchAllAssociative(
+        $rows = $this->sweepConnection->fetchAllAssociative(
             'SELECT id, scope_id, filename_ciphertext FROM document '
             . 'WHERE state <> :erased AND filename_ciphertext IS NOT NULL AND id > CAST(:after AS UUID) '
             . 'ORDER BY id LIMIT :limit',

@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Application\Scanning;
 
 use Erpify\Documents\Document\Application\AppendCustody;
+use Erpify\Documents\Document\Application\Upload\SweepBudget;
 use Erpify\Documents\Document\Domain\CustodyEvent;
+use Erpify\Documents\Document\Domain\OwnedRow;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -22,8 +26,10 @@ final readonly class SweepCappedDocuments
 
     public function __construct(
         private DocumentScanLeases $leases,
+        private DocumentScanBacklog $backlog,
         private AppendCustody $custody,
         private TransactionManager $transactionManager,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -33,30 +39,64 @@ final readonly class SweepCappedDocuments
      */
     public function run(int $limit = self::BATCH): int
     {
-        $failed = 0;
+        $budget = new SweepBudget($limit);
+        $after = null;
 
-        foreach ($this->leases->cappedCandidates($limit) as $documentId) {
-            try {
-                $failed += $this->failOne($documentId) ? 1 : 0;
-            } catch (Throwable $throwable) {
-                $this->logger->error('A capped document could not be ended; the batch goes on.', [
-                    'documentId' => $documentId,
-                    'exceptionClass' => $throwable::class,
-                ]);
+        while (!$budget->exhausted()) {
+            $page = $this->backlog->cappedCandidates($limit, $after, $budget->leftOut());
+
+            foreach ($page as $capped) {
+                $after = $capped->id;
+
+                if ($budget->leavesOut($capped->organizationId)) {
+                    continue;
+                }
+
+                $this->failWithin($budget, $capped);
+
+                if ($budget->exhausted()) {
+                    break;
+                }
+            }
+
+            if (\count($page) < $limit) {
+                break;
             }
         }
 
-        return $failed;
+        if ([] !== $budget->setAside()) {
+            $this->logger->error('The cap sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => $budget->setAside(),
+                'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
+                'ended' => $budget->finishedCount(),
+            ]);
+        }
+
+        return $budget->finishedCount();
     }
 
-    private function failOne(string $documentId): bool
+    private function failWithin(SweepBudget $budget, OwnedRow $capped): void
     {
-        return $this->transactionManager->transactional(function () use ($documentId): bool {
-            if (!$this->leases->failCapped($documentId)) {
+        try {
+            $ended = $this->organizations->within($capped->organizationId, fn (): bool => $this->failOne($capped));
+            $ended ? $budget->finished($capped->organizationId) : $budget->passed($capped->organizationId);
+        } catch (Throwable $throwable) {
+            $this->logger->error('A capped document could not be ended; the batch goes on.', [
+                'documentId' => $capped->id,
+                'exceptionClass' => $throwable::class,
+            ]);
+            $budget->failed($capped->organizationId);
+        }
+    }
+
+    private function failOne(OwnedRow $capped): bool
+    {
+        return $this->transactionManager->transactional(function () use ($capped): bool {
+            if (!$this->leases->failCapped($capped->organizationId, $capped->id)) {
                 return false;
             }
 
-            $this->custody->append($documentId, CustodyEvent::ScanFailed, null);
+            $this->custody->append($capped->id, CustodyEvent::ScanFailed, null);
 
             return true;
         });

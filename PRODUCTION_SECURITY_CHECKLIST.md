@@ -3382,8 +3382,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       `messenger_messages` insert, rolls the mark back: the object has moved to `final` and the row stays
       unpromoted until a roll-forward tick retries it, which the scan keyed on `promoted_at` waits for. The delay is
       the roll-forward age plus the one-minute tick, and each failing row is logged by its id; the writer logs a
-      warning with the document's id. The sweep stops after five failures in a row and never examines more than ten
-      times its limit per tick, so an outage cannot hold the single-replica scheduler. **Recorded — a consequence of
+      warning with the document's id. The sweep leaves an organization out after five failures in a row and stops
+      after ten organizations left out, so an outage of the transport or the store costs a tick at most fifty failed
+      items, each with its `error` line, and never more than twenty-five times its limit examined: it cannot hold the
+      single-replica scheduler. **Recorded — a consequence of
       the transactional-publish guard (#872); revisit if the scan stops keying on `promoted_at`.**
 - [x] **Rotating `APP_SECRET` no longer unmatches the stored idempotency keys — closed 2026-11-27.** The key
       hashes on upload intents and documents are HMAC-SHA256 under `DOCUMENTS_IDEMPOTENCY_SECRET`
@@ -3741,8 +3743,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `membership`, `iam_session` and `iam_invitation` are held by the database to the organization of the connection. What
-      stays outside it, by design or by what the platform allows:
+      `membership`, `iam_session`, `iam_invitation` and the four Documents tables are held by the database to the
+      organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3752,9 +3754,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
       any statement may set it. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password.** Five classes open that connection: the session retention, the
-      reconciler's three readings of who is named in a membership, a session and an invitation, and the list of the accounts of no organization, and a gate refuses a
-      holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** The Documents sweeps, alarms and person-reference sources read every
+      organization's rows with it. Each only selects, which a test holds by making the connection read-only, and the
+      role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR

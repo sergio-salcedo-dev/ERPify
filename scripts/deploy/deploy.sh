@@ -116,15 +116,24 @@ check_repo() {
     fi
 }
 
+# No worker runs while a migration changes the tables it reads. A step that fails ends the script through the EXIT
+# trap, which starts them again: a migration that failed changed nothing.
+start_workers() {
+    trap - EXIT
+    run_cmd "3/3: Starting workers" "make docker.workers.start ENV=${DEPLOY_ENV}"
+}
+
 deploy_steps() {
     cd "${REPO_ROOT}"
+    trap start_workers EXIT
+    run_cmd "0/3: Stopping workers" "make docker.workers.stop ENV=${DEPLOY_ENV}"
     if [[ $SKIP_MIGRATIONS -eq 0 ]]; then
         run_cmd "1/3: Database migrations" "make db.migrate ENV=${DEPLOY_ENV}"
     else
         log_warning "Skipping Migrations (SKIP_MIGRATIONS=1)"
     fi
     run_cmd "2/3: Cache warmup" "make sf.cache.warmup ENV=${DEPLOY_ENV}"
-    run_cmd "3/3: Reloading workers" "make sf.messenger.stop-workers ENV=${DEPLOY_ENV}"
+    start_workers
 }
 
 check_health() {
@@ -236,11 +245,11 @@ while [[ $# -gt 0 ]]; do
 Usage: ./scripts/deploy/deploy.sh [PROFILE] [OPTIONS]
 
 Post-deploy operations for an ALREADY-RUNNING stack: migrations, cache
-warmup, worker reload, health checks. To stand the stack up first, use
+warmup, worker restart, health checks. To stand the stack up first, use
 `make deploy.local` (scripts/deploy/deploy-local.sh).
 
 Profiles (omit for an interactive menu):
-  --simple          Migrations -> cache warmup -> worker reload
+  --simple          Workers stopped -> migrations -> cache warmup -> workers started
   --advanced        Health check -> deploy steps -> stabilize -> health check
   --ci              Advanced with structured logs; health failures are fatal
   --check-only      Validate secrets + health + DB status only (no changes)

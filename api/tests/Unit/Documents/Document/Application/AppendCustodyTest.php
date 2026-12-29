@@ -11,6 +11,7 @@ use Erpify\Documents\Document\Domain\Exception\CustodySequenceCollision;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -122,7 +123,11 @@ final class AppendCustodyTest extends TestCase
     {
         $documents = new InMemoryDocumentRepository();
         $transactions = new CountingTransactionManager();
-        $document = (new ReceiveDocument($documents, $transactions))->receive(
+        $document = (new ReceiveDocument(
+            $documents,
+            $transactions,
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+        ))->receive(
             RandomUuid::v4()->toRfc4122(),
             Uuid::generate(),
             self::DIGEST,
@@ -134,7 +139,12 @@ final class AppendCustodyTest extends TestCase
         $documents->calls = [];
 
         return [
-            new AppendCustody($documents, $custody, $transactions),
+            new AppendCustody(
+                $documents,
+                $custody,
+                $transactions,
+                new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+            ),
             $documents,
             $custody,
             (string) $document->getId(),

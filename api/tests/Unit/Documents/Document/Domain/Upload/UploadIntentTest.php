@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Upload\LegalBasis;
 use Erpify\Documents\Document\Domain\Upload\RetentionReason;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\UploadLimits;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,6 +54,7 @@ final class UploadIntentTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         UploadIntent::declare(
             '01a1b009-bc27-7251-8baa-d44799fcf587',
+            FixedTenantContext::ORGANIZATION_ID,
             ErasedPersonMarker::UUID,
             '7f1c2a6e-4f0b-4b8a-9f3e-0b2c4d6e8f10',
             1,
@@ -212,6 +214,7 @@ final class UploadIntentTest extends TestCase
     {
         return UploadIntent::declare(
             '01a1b009-bc27-7251-8baa-d44799fcf587',
+            FixedTenantContext::ORGANIZATION_ID,
             self::ACTOR,
             '7f1c2a6e-4f0b-4b8a-9f3e-0b2c4d6e8f10',
             $size,

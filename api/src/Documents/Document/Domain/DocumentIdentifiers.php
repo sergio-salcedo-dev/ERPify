@@ -8,7 +8,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 
 /**
- * The three ids a document is filed under: its own, the random id of its encryption scope and its uploader's. They are
+ * The four ids a document is filed under: its own, its organization's, the random id of its encryption scope and its
+ * uploader's. They are
  * validated together because the rules relate them — all lower-case UUIDs, the scope never the document's own id, and
  * the uploader never the erased-person marker, which only the erasure writes.
  */
@@ -16,10 +17,11 @@ final readonly class DocumentIdentifiers
 {
     public function __construct(
         public string $id,
+        public string $organizationId,
         public string $scopeId,
         public string $uploaderId,
     ) {
-        foreach ([$id, $scopeId, $uploaderId] as $identifier) {
+        foreach ([$id, $organizationId, $scopeId, $uploaderId] as $identifier) {
             Uuid::ensure($identifier);
 
             if (\strtolower($identifier) !== $identifier) {

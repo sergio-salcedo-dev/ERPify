@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -39,7 +40,8 @@ final readonly class ReportDocumentScansHandler
         . "WHERE c.document_id = d.id), d.created_at AT TIME ZONE 'UTC')";
 
     public function __construct(
-        private Connection $connection,
+        #[Target('sweep')]
+        private Connection $sweepConnection,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -100,7 +102,7 @@ final readonly class ReportDocumentScansHandler
      */
     private function report(string $message, string $select, array $parameters, array $context): void
     {
-        $rows = $this->connection->fetchAllAssociative(
+        $rows = $this->sweepConnection->fetchAllAssociative(
             'SELECT id, COUNT(*) OVER () AS total FROM (' . $select . ') AS found ORDER BY id LIMIT :limit',
             $parameters + ['limit' => self::IDS_PER_LINE],
             ['limit' => Types::INTEGER, 'bound' => Types::INTEGER, 'alarm' => Types::INTEGER,

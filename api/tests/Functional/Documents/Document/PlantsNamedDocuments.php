@@ -11,6 +11,7 @@ use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -36,6 +37,7 @@ trait PlantsNamedDocuments
         ?string $name,
         DocumentState $state = DocumentState::Ready,
         int $ageSeconds = 0,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): array {
         $id = Uuid::generate();
         $scope = RandomUuid::v4()->toRfc4122();
@@ -46,14 +48,17 @@ trait PlantsNamedDocuments
             CommitUpload::filenameAssociatedData($scope),
         );
 
-        $this->plantSeries($id);
+        $this->plantSeries($id, $organizationId);
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, '
+            . 'digest, size_bytes, '
             . 'filename_ciphertext, retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . 'VALUES (:id, :scope, :id, NULL, :uploader, :state, :digest, 10, :ciphertext, :retention, :basis, '
+            . 'VALUES (:id, :organization, :scope, :id, NULL, :uploader, :state, :digest, 10, :ciphertext, '
+            . ':retention, :basis, '
             . 'NOW(), NOW() - make_interval(secs => :age), NOW())',
             [
                 'id' => $id,
+                'organization' => $organizationId,
                 'scope' => $scope,
                 'uploader' => Uuid::generate(),
                 'state' => $state->value,
@@ -105,10 +110,13 @@ trait PlantsNamedDocuments
             $rescan = $seq > 1;
 
             $this->connection()->executeStatement(
-                'INSERT INTO document_custody (id, document_id, seq, event, actor_id, reason, created_at) '
-                . 'VALUES (:id, :document, :seq, :event, :actor, :reason, NOW() + make_interval(secs => :seq))',
+                'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, reason, '
+                . 'created_at) '
+                . 'VALUES (:id, :organization, :document, :seq, :event, :actor, :reason, '
+                . 'NOW() + make_interval(secs => :seq))',
                 [
                     'id' => Uuid::generate(),
+                    'organization' => FixedTenantContext::ORGANIZATION_ID,
                     'document' => $documentId,
                     'seq' => $seq,
                     'event' => $rescan ? CustodyEvent::RescanRequested->value : CustodyEvent::Received->value,

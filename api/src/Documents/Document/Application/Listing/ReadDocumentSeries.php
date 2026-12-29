@@ -7,6 +7,7 @@ namespace Erpify\Documents\Document\Application\Listing;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -20,6 +21,7 @@ final readonly class ReadDocumentSeries
 {
     public function __construct(
         private DocumentSeriesRepository $series,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -33,14 +35,15 @@ final readonly class ReadDocumentSeries
     {
         Uuid::ensure($seriesId);
         $seriesId = \strtolower($seriesId);
+        $organizationId = $this->tenant->organizationId();
 
-        if (!$this->series->exists($seriesId)) {
+        if (!$this->series->exists($organizationId, $seriesId)) {
             throw DocumentNotFound::create();
         }
 
         $limit = \max(1, \min($limit, SearchCriteria::MAX_LIMIT));
         // One more than the page: its presence is what says another page exists, and it is never returned.
-        $fetched = $this->series->versionsOf($seriesId, $afterId, $limit + 1);
+        $fetched = $this->series->versionsOf($organizationId, $seriesId, $afterId, $limit + 1);
         $versions = \array_slice($fetched, 0, $limit);
         $last = [] === $versions ? null : \array_last($versions);
 

@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -40,6 +41,7 @@ final readonly class AppendCustody
         private DocumentRepository $documents,
         private DocumentCustodyRepository $custody,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -82,10 +84,11 @@ final readonly class AppendCustody
         ?string $actorId,
         ?string $reason,
     ): DocumentCustody {
-        $locked = $this->documents->lockForUpdate($documentId);
+        $locked = $this->documents->lockForUpdate($this->tenant->organizationId(), $documentId);
 
         $custody = DocumentCustody::record(
             Uuid::generate(),
+            $locked->organizationId(),
             $documentId,
             $this->custody->nextSequenceFor($locked),
             $event,

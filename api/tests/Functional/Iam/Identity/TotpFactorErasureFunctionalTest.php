@@ -31,6 +31,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -279,7 +280,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
             $name = $column['column_name'] ?? null;
             $this->assertIsString($table);
             $this->assertIsString($name);
-            $count = $this->connection()->fetchOne(
+            $count = OwnerConnection::beside($this->connection())->fetchOne(
                 \sprintf('SELECT COUNT(*) FROM "%s" WHERE CAST("%s" AS TEXT) ILIKE :needle', $table, $name),
                 ['needle' => '%' . $this->subjectId . '%'],
             );

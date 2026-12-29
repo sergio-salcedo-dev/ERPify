@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Domain\Scanning\RescanReason;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,7 +40,14 @@ final class DocumentCustodyTest extends TestCase
         $document = Uuid::generate();
         $actor = Uuid::generate();
 
-        $row = DocumentCustody::record($id, $document, 3, CustodyEvent::Received, $actor);
+        $row = DocumentCustody::record(
+            $id,
+            FixedTenantContext::ORGANIZATION_ID,
+            $document,
+            3,
+            CustodyEvent::Received,
+            $actor,
+        );
 
         $this->assertSame($id, $row->id());
         $this->assertSame($document, $row->documentId());
@@ -53,7 +61,14 @@ final class DocumentCustodyTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        DocumentCustody::record(Uuid::generate(), Uuid::generate(), 0, CustodyEvent::Received, Uuid::generate());
+        DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            0,
+            CustodyEvent::Received,
+            Uuid::generate(),
+        );
     }
 
     #[Test]
@@ -79,6 +94,7 @@ final class DocumentCustodyTest extends TestCase
 
         DocumentCustody::record(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             Uuid::generate(),
             1,
             CustodyEvent::Received,
@@ -90,13 +106,27 @@ final class DocumentCustodyTest extends TestCase
     #[DataProvider('provideTheSystemsFacts')]
     public function aScanFactIsTheSystemsAndNamesNoActor(CustodyEvent $event): void
     {
-        $row = DocumentCustody::record(Uuid::generate(), Uuid::generate(), 2, $event, null);
+        $row = DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            2,
+            $event,
+            null,
+        );
 
         $this->assertNull($row->actorId());
         $this->assertNull($row->reason());
 
         $this->expectException(InvalidArgumentException::class);
-        DocumentCustody::record(Uuid::generate(), Uuid::generate(), 2, $event, Uuid::generate());
+        DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            2,
+            $event,
+            Uuid::generate(),
+        );
     }
 
     #[Test]
@@ -105,7 +135,15 @@ final class DocumentCustodyTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        DocumentCustody::record(Uuid::generate(), Uuid::generate(), 2, $event, null, 'failure_investigated');
+        DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            2,
+            $event,
+            null,
+            'failure_investigated',
+        );
     }
 
     /**
@@ -133,6 +171,7 @@ final class DocumentCustodyTest extends TestCase
 
             $row = DocumentCustody::record(
                 Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
                 Uuid::generate(),
                 2,
                 CustodyEvent::Erased,
@@ -151,6 +190,7 @@ final class DocumentCustodyTest extends TestCase
         foreach (ErasureSystemReason::cases() as $reason) {
             $row = DocumentCustody::record(
                 Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
                 Uuid::generate(),
                 2,
                 CustodyEvent::Erased,
@@ -169,7 +209,15 @@ final class DocumentCustodyTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        DocumentCustody::record(Uuid::generate(), Uuid::generate(), 2, CustodyEvent::Erased, $actor, $reason);
+        DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            2,
+            CustodyEvent::Erased,
+            $actor,
+            $reason,
+        );
     }
 
     /**
@@ -209,6 +257,7 @@ final class DocumentCustodyTest extends TestCase
 
             $row = DocumentCustody::record(
                 Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
                 Uuid::generate(),
                 3,
                 CustodyEvent::RescanRequested,
@@ -227,7 +276,15 @@ final class DocumentCustodyTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        DocumentCustody::record(Uuid::generate(), Uuid::generate(), 3, CustodyEvent::RescanRequested, $actor, $reason);
+        DocumentCustody::record(
+            Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+            3,
+            CustodyEvent::RescanRequested,
+            $actor,
+            $reason,
+        );
     }
 
     /**
@@ -249,6 +306,7 @@ final class DocumentCustodyTest extends TestCase
 
         DocumentCustody::record(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             Uuid::generate(),
             3,
             CustodyEvent::RescanRequested,
@@ -264,6 +322,7 @@ final class DocumentCustodyTest extends TestCase
 
         DocumentCustody::record(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             Uuid::generate(),
             1,
             CustodyEvent::Received,

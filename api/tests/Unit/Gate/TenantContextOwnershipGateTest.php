@@ -51,6 +51,15 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document it cleans up',
+        'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document it releases',
+        'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the row that holds the scope of a ledger entry',
+        'Documents/Document/Application/Scanning/ExpireScanLeases.php' => 'the document whose lease lapsed',
+        'Documents/Document/Application/Scanning/ScanDueDocuments.php' => 'the document that is due',
+        'Documents/Document/Application/Scanning/SweepCappedDocuments.php' => 'the document that spent its attempts',
+        'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
+        'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
+        'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the membership of the person locked out',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the membership of the person it is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
@@ -67,10 +76,24 @@ final class TenantContextOwnershipGateTest extends TestCase
 
     /**
      * The methods that may run a statement on the rows of an organization the unit of work does not act for. The
-     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it.
+     * read model's `total()` is not one: it answers for whoever is in context, so the policy can contradict it. A class
+     * that holds `EachOrganization` is listed by its constructor as well as by the methods that use it.
      */
     private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
         'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php' => ['execute'],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentCustodyRepository.php' => [
+            '__construct',
+            'anonymiseActor',
+        ],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineDocumentRepository.php' => [
+            '__construct',
+            'anonymiseUploader',
+        ],
+        'Documents/Document/Infrastructure/Persistence/Doctrine/DoctrineUploadIntentRepository.php' => [
+            '__construct',
+            'liveStreams',
+            'anonymiseActor',
+        ],
         'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
             'deleteAllForInvitedUser',
         ],
@@ -83,6 +106,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             'save',
             'deleteAllForUser',
         ],
+        'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
     ];
 
@@ -218,7 +242,8 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
     {
-        $found = $this->methodsNaming('actingFor');
+        // A class that holds `EachOrganization` acts for each one it goes through.
+        $found = $this->methodsNaming('\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b');
 
         $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
             . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
@@ -228,7 +253,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsReadByAProvenKey(): void
     {
-        $found = $this->methodsNaming('provenBy');
+        $found = $this->methodsNaming('\bprovenBy\b');
 
         $this->assertSame(self::READS_BY_A_PROVEN_KEY, $found, 'The policies of the database show the row of that '
             . 'key whoever the unit of work acts for, so a method that names one has to be handed something its '
@@ -284,14 +309,14 @@ final class TenantContextOwnershipGateTest extends TestCase
     /**
      * @return array<string, list<string>> the methods whose body names it, by path under `src`
      */
-    private function methodsNaming(string $method): array
+    private function methodsNaming(string $pattern): array
     {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match(\sprintf('/\b%s\b/', $method), $piece)) {
+                if (1 === \preg_match('/' . $pattern . '/', $piece)) {
                     $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
                 }
             }

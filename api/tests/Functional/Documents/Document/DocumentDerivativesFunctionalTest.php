@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Application\Derivative\MaterialiseDocumentDerivati
 use Erpify\Documents\Document\Application\Erasure\ReleaseErasedDerivatives;
 use Erpify\Documents\Document\Application\Erasure\SweepOrphanDerivatives;
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Documents\Document\Domain\Erasure\DerivativeReleaseBacklog;
 use Erpify\Documents\Document\Domain\Erasure\DocumentDerivativeReleases;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
@@ -34,8 +35,12 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Erpify\Tests\Unit\Shared\Images\Application\Double\UndeletableImageStorage;
 use FilesystemIterator;
@@ -83,6 +88,7 @@ use Throwable;
 final class DocumentDerivativesFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     private const string ALARM = 'Derivatives of erased documents are older than the bound.';
 
@@ -97,6 +103,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->outside = DriverManager::getConnection($this->connection()->getParams());
         $this->emptyDocumentTables();
         ImageReleaseRig::purge($this->outside);
@@ -178,7 +185,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
     public function theGuardHoldsTheDocumentRowAgainstTheErasureUntilItsTransactionEnds(): void
     {
         $document = $this->plantNamedDocument(null, DocumentState::Ready);
-        $connection = $this->connection();
+        $connection = $this->application();
         $connection->beginTransaction();
 
         try {
@@ -372,12 +379,17 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
             'UPDATE document SET derivatives_released_at = NOW() WHERE id = CAST(:id AS UUID)',
             ['id' => $document['id']],
         );
-        $releases = $this->service(DocumentDerivativeReleases::class);
+        $backlog = $this->service(DerivativeReleaseBacklog::class);
 
-        $this->assertTrue($this->service(DocumentErasures::class)->reopenObjectDeletion($document['id']));
+        $this->assertTrue(
+            $this->service(DocumentErasures::class)->reopenObjectDeletion(
+                FixedTenantContext::ORGANIZATION_ID,
+                $document['id'],
+            ),
+        );
         $this->assertSame(
             [],
-            $releases->derivativesOverdue(ErasureLimits::DERIVATIVE_ALARM_SECONDS, 10),
+            $backlog->derivativesOverdue(ErasureLimits::DERIVATIVE_ALARM_SECONDS, 10),
             'a restore does not make an old erasure overdue at once',
         );
 
@@ -388,7 +400,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         );
         $this->assertSame(
             [$document['id']],
-            $releases->derivativesOverdue(ErasureLimits::DERIVATIVE_ALARM_SECONDS, 10),
+            $backlog->derivativesOverdue(ErasureLimits::DERIVATIVE_ALARM_SECONDS, 10),
             'past the bound since the reopen it is overdue again',
         );
     }
@@ -404,7 +416,12 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
             ['id' => $document['id']],
         );
 
-        $this->assertTrue($this->service(DocumentErasures::class)->reopenObjectDeletion($document['id']));
+        $this->assertTrue(
+            $this->service(DocumentErasures::class)->reopenObjectDeletion(
+                FixedTenantContext::ORGANIZATION_ID,
+                $document['id'],
+            ),
+        );
 
         $this->assertNotNull($this->outside->fetchOne(
             'SELECT erasure_reopened_at FROM document WHERE id = CAST(:id AS UUID)',
@@ -454,6 +471,31 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
         $expected = [\strtolower($absent), $confirmed['id']];
         \sort($expected);
         $this->assertSame($expected, $ids);
+    }
+
+    /**
+     * As the scheduler runs it: with nobody in context, over the previews of two organizations.
+     */
+    #[Test]
+    public function theOrphanSweepReleasesThePreviewNoOrganizationAccountsForAndNoOther(): void
+    {
+        $organizations = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
+        $kept = \array_map(
+            fn (string $organizationId): string => $this->plantDerivativeOf(
+                $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: $organizationId),
+            ),
+            $organizations,
+        );
+        $orphan = $this->plantDerivativeOf(Uuid::generate());
+        $this->service(ScopedTenantContext::class)->enter(null);
+
+        $this->assertSame(1, $this->orphanSweep()->run(1));
+
+        $this->assertSame(1, ImageReleaseRig::queuedFor($this->outside, $orphan));
+
+        foreach ($kept as $imageId) {
+            $this->assertSame(0, ImageReleaseRig::queuedFor($this->outside, $imageId), 'a Ready document keeps it');
+        }
     }
 
     #[Test]
@@ -590,7 +632,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
 
     private function guard(): DbalDocumentOriginGuard
     {
-        return new DbalDocumentOriginGuard($this->connection());
+        return new DbalDocumentOriginGuard($this->application(), $this->service(TenantContext::class));
     }
 
     private function release(): ReleaseDerivatives
@@ -608,8 +650,10 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
     {
         return new ReleaseErasedDerivatives(
             $this->service(DocumentDerivativeReleases::class),
+            $this->service(DerivativeReleaseBacklog::class),
             $this->release(),
             $this->origins(),
+            $this->service(OrganizationScope::class),
             new Logger('test', [$this->log]),
         );
     }
@@ -626,7 +670,7 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
 
         return new SweepOrphanDerivatives(
             $origins,
-            $this->service(DocumentDerivativeReleases::class),
+            $this->service(DerivativeReleaseBacklog::class),
             $this->release(),
             new Logger('test', [$this->log]),
         );
@@ -672,10 +716,11 @@ final class DocumentDerivativesFunctionalTest extends KernelTestCase
             ['id' => $documentId],
         );
         $this->connection()->executeStatement(
-            'INSERT INTO document_custody (id, document_id, seq, event, actor_id, reason, created_at) '
-            . 'VALUES (:id, :document, 1, :event, NULL, :reason, NOW() - make_interval(secs => :age))',
+            'INSERT INTO document_custody (id, organization_id, document_id, seq, event, actor_id, reason, created_at) '
+            . 'VALUES (:id, :organization, :document, 1, :event, NULL, :reason, NOW() - make_interval(secs => :age))',
             [
                 'id' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
                 'document' => $documentId,
                 'event' => 'erased',
                 'reason' => 'ledger-completion',

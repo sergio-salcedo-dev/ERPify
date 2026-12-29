@@ -68,6 +68,7 @@ final class PreviewDocumentRouteFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         $this->beginPreviewCase();
     }
 

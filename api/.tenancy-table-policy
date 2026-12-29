@@ -52,10 +52,10 @@ bank                            => tenant-owned
 bank_count                      => tenant-owned
 bank_account                    => tenant-owned
 bank_account_evidence           => tenant-owned :: global-unique uniq_bank_account_evidence_document: a document is the evidence of at most one account anywhere
-document                        => tenant-owned :: unscoped until mt-6
-document_series                 => tenant-owned :: unscoped until mt-6
-document_custody                => tenant-owned :: unscoped until mt-6
-upload_intent                   => tenant-owned :: unscoped until mt-6
+document                        => tenant-owned :: global-unique uniq_document_scope_id: the scope names one key of the installation's keystore, and this application generates it
+document_series                 => tenant-owned
+document_custody                => tenant-owned :: global-unique uniq_document_custody_document_seq: led by a document, which has one organization
+upload_intent                   => tenant-owned :: global-unique uniq_upload_intent_scope_id: the scope names one key of the installation's keystore, and this application generates it
 # Whose row an avatar is stays undecided until that story: it belongs to a person, who may work in several
 # organizations. A bank's logo belongs to the bank's.
 image                           => tenant-owned :: unscoped until mt-7

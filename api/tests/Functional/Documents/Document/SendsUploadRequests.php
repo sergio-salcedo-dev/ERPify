@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
@@ -134,6 +135,6 @@ trait SendsUploadRequests
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
-        return $entityManager->getConnection();
+        return OwnerConnection::beside($entityManager->getConnection());
     }
 }

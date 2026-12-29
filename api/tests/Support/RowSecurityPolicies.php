@@ -16,7 +16,11 @@ namespace Erpify\Tests\Support;
  */
 final readonly class RowSecurityPolicies
 {
-    private const string ORGANIZATION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+    /** The second answers with an error, not with nothing, to a connection that names no organization. */
+    private const array ORGANIZATION = [
+        '(organization_id = ( SELECT current_organization() AS current_organization))',
+        '(organization_id = ( SELECT required_organization() AS required_organization))',
+    ];
 
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
 
@@ -57,12 +61,12 @@ final readonly class RowSecurityPolicies
      */
     private static function isOfOrganization(array $policy): bool
     {
-        return [
+        return \in_array($policy['using'], self::ORGANIZATION, true) && [
             'permissive' => true,
             'command' => '*',
             'roles' => '{0}',
-            'using' => self::ORGANIZATION,
-            'check' => self::ORGANIZATION,
+            'using' => $policy['using'],
+            'check' => $policy['using'],
         ] === $policy;
     }
 

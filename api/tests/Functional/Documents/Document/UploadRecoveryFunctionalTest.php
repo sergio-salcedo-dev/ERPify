@@ -15,13 +15,17 @@ use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
+use Erpify\Documents\Document\Domain\Upload\UploadBacklog;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUploadIntentRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -55,6 +59,7 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
 {
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** @var list<string> */
     private array $scopes = [];
@@ -71,6 +76,7 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void
@@ -165,6 +171,7 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
                 $this->service(DocumentRepository::class),
                 $crashWhileWaking,
                 $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
             ))->promote($document->documentId(), $document->scopeId());
             $this->fail('The simulated crash did not happen.');
         } catch (RuntimeException) {
@@ -292,13 +299,23 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
         $recording = new RecordingScanWakeUp($this->service(Connection::class));
         $wakeUp ??= $recording;
         $documents = $this->service(DocumentRepository::class);
-        $this->promoting = new ScriptedDocumentStorage($this->storage());
+        $storage = new ScriptedDocumentStorage($this->storage());
+        $this->promoting = $storage;
 
         $promoted = (new RollForwardPromotions(
             $documents,
-            new PromoteDocument($this->promoting, $documents, $wakeUp, $this->service(TransactionManager::class)),
+            $this->service(UploadBacklog::class),
+            new PromoteDocument(
+                $storage,
+                $documents,
+                $wakeUp,
+                $this->service(TransactionManager::class),
+                $this->service(TenantContext::class),
+            ),
             $wakeUp,
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
+            $this->service(OrganizationScope::class),
             $logger ?? new NullLogger(),
         ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
 

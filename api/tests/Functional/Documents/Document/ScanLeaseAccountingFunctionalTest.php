@@ -16,6 +16,7 @@ use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
 use Erpify\Documents\Document\Application\Scanning\WriteCallbackStream;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\ScanClaim;
 use Erpify\Documents\Document\Domain\Scanning\ScanInterrupted;
@@ -26,7 +27,10 @@ use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -61,11 +65,13 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
 {
     use BuildsScanServices;
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         $this->emptyDocumentTables();
         $this->log = new TestHandler();
@@ -132,14 +138,14 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('waiting for a verdict');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
         $this->connection()->executeStatement(
             "UPDATE document SET lease_expires_at = NOW() + INTERVAL '10 seconds' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
         );
         $before = $this->leaseSeconds($id);
-        $session = new ScanSession($leases, $id, $claim->epoch, 1);
+        $session = new ScanSession($leases, FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, 1);
 
         $this->assertTrue($session->keepAlive());
         $this->assertEqualsWithDelta($before, $this->leaseSeconds($id), 1.0, 'no beat before the interval');
@@ -155,14 +161,14 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
     {
         $id = $this->fileScannableDocument('streaming');
         $leases = $this->service(DocumentScanLeases::class);
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
         $this->connection()->executeStatement(
             "UPDATE document SET lease_expires_at = NOW() + INTERVAL '10 seconds' WHERE id = CAST(:id AS UUID)",
             ['id' => $id],
         );
         $before = $this->leaseSeconds($id);
-        $session = new ScanSession($leases, $id, $claim->epoch, 1);
+        $session = new ScanSession($leases, FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, 1);
         $sink = \fopen('php://memory', 'w+');
         $this->assertIsResource($sink);
 
@@ -185,7 +191,10 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
             'UPDATE document SET scan_attempts = 2 WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->connection()->executeStatement(
             "UPDATE document SET scan_streaming_started_at = NOW(), lease_expires_at = NOW() - INTERVAL '1 second' "
             . 'WHERE id = CAST(:id AS UUID)',
@@ -207,7 +216,10 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
             'UPDATE document SET scan_outage_returns = 9 WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->lapseTheLease($id);
 
         $this->assertSame(1, $this->expiry(new ProbeOnlyScanner(false))->run());
@@ -227,8 +239,10 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
         );
         $sweep = new SweepCappedDocuments(
             $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
 
@@ -294,9 +308,9 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
         $leases = $this->service(DocumentScanLeases::class);
         $documents = $this->service(DocumentRepository::class);
 
-        $claim = $leases->claim($id);
+        $claim = $leases->claim(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(ScanClaim::class, $claim);
-        $claimed = $documents->findById($id);
+        $claimed = $documents->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $claimed);
         $this->assertSame([1, true, 0, 0], [
             $claimed->leaseEpoch(),
@@ -308,13 +322,13 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
         $this->assertInstanceOf(DateTimeImmutable::class, $claimed->claimedAt());
         $this->assertGreaterThan($claimed->claimedAt(), $claimed->leaseExpiresAt());
 
-        $this->assertTrue($leases->markStreaming($id, $claim->epoch));
-        $streaming = $documents->findById($id);
+        $this->assertTrue($leases->markStreaming(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch));
+        $streaming = $documents->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $streaming);
         $this->assertInstanceOf(DateTimeImmutable::class, $streaming->scanStreamingStartedAt());
 
-        $leases->returnToReceived($id, $claim->epoch, false, false);
-        $returned = $documents->findById($id);
+        $leases->returnToReceived(FixedTenantContext::ORGANIZATION_ID, $id, $claim->epoch, false, false);
+        $returned = $documents->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $returned);
         $this->assertSame([1, 0], [$returned->scanAttempts(), $returned->scanOutageReturns()]);
         $this->assertNull($returned->claimedAt(), 'cleared by the return');
@@ -325,7 +339,7 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
     private function abortedByADestroyedKey(): string
     {
         $id = $this->fileScannableDocument('sealed under a key about to be destroyed');
-        $document = $this->service(DocumentRepository::class)->findById($id);
+        $document = $this->service(DocumentRepository::class)->findById(FixedTenantContext::ORGANIZATION_ID, $id);
         $this->assertInstanceOf(Document::class, $document);
         $this->service(TransactionManager::class)->transactional(
             fn () => $this->service(Keystore::class)->destroy(

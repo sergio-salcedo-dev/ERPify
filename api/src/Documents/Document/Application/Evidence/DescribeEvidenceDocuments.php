@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Exception\DocumentGone;
 use Erpify\Documents\Document\Domain\Projection\DocumentListRow;
 use Erpify\Documents\Document\Domain\Repository\DocumentListingRepository;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * The seam Documents publishes to a context that references documents by id as evidence (the first is
@@ -31,6 +32,7 @@ final readonly class DescribeEvidenceDocuments
         private DocumentListingRepository $documents,
         private DocumentNameOpener $nameOpener,
         private ErasureLedgerOverride $ledgerOverride,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -49,7 +51,7 @@ final readonly class DescribeEvidenceDocuments
             return [];
         }
 
-        $rows = $this->documents->findMany($documentIds);
+        $rows = $this->documents->findMany($this->tenant->organizationId(), $documentIds);
         $names = $this->nameOpener->open(\array_map(NameSource::fromRow(...), $rows));
 
         $described = [];
@@ -92,7 +94,7 @@ final readonly class DescribeEvidenceDocuments
     {
         $states = [];
 
-        foreach ($this->documents->findMany($documentIds) as $row) {
+        foreach ($this->documents->findMany($this->tenant->organizationId(), $documentIds) as $row) {
             $states[\strtolower($row->id)] = $this->describeRow($row, OpenedName::absent());
         }
 

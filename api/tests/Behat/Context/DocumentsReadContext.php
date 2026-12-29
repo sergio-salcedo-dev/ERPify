@@ -18,6 +18,8 @@ use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\State\HttpResponseContainer;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\Uid\Uuid as RandomUuid;
@@ -96,17 +98,20 @@ final class DocumentsReadContext extends AbstractContext implements Context
         $this->storage->promote($scope);
         $this->sealed[$id] = $scope;
 
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW()) ON CONFLICT DO NOTHING',
-            ['id' => $id],
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW()) '
+            . 'ON CONFLICT DO NOTHING',
+            ['id' => $id, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
-        $this->entityManager->getConnection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, promoted_at, '
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, '
+            . 'size_bytes, promoted_at, '
             . 'next_scan_at, created_at, updated_at) '
-            . "VALUES (:id, :scope, :id, :uploader, 'ready', :digest, :size, NOW(), NOW(), NOW(), NOW())",
+            . "VALUES (:id, :organization, :scope, :id, :uploader, 'ready', :digest, :size, NOW(), NOW(), NOW(), "
+            . 'NOW())',
             [
                 'id' => $id,
-                'scope' => $scope,
+                'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => $scope,
                 'uploader' => Uuid::generate(),
                 'digest' => \hash('sha256', $content),
                 'size' => \strlen($content),
