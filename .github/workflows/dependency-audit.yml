@@ -1,0 +1,115 @@
+name: Dependency audit
+
+# Fails when a committed lock file, api/composer.lock or pwa/package-lock.json, holds a package under a published
+# advisory. What counts, and why each registry's own endpoint is asked, is in tools/supply-chain/audit-lock.sh.
+#
+# Its own workflow, and not a step of ci.yml, for the reason image-scan.yml gives: the answer changes overnight with
+# nobody touching the tree, and an advisory against an unchanged lock must not block every open pull request. So it runs
+# where the diff can move the answer (the paths below), and daily for everything else: it takes seconds, and the days
+# between an advisory and its fix are the ones that count.
+#
+# The `report` job opens an issue when the daily run is red, because GitHub mails a scheduled failure only to whoever last
+# edited the cron line. While it stays red the issue is updated, and commented on only when what is reported changes.
+# Closing it is manual, after a green run. A registry that does not answer after the script's attempts is red as well,
+# the text says it is no verdict, and an open issue then keeps its body and gets a comment.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/dependency-audit.yml
+      - api/composer.json
+      - api/composer.lock
+      - make/supply-chain.mk
+      - pwa/package.json
+      - pwa/package-lock.json
+      - tools/supply-chain/audit-lock.sh
+      - tools/supply-chain/compose.yaml
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: dependency-audit-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Lock file advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.audit.outputs.report }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # `shell: bash` is what sets pipefail. Less time than the job has, so that what was found is kept either way.
+      - name: Audit both lock files
+        shell: bash
+        timeout-minutes: 12
+        run: make -s deps.audit | tee report.txt
+
+      - name: Keep what it said
+        id: audit
+        if: ${{ !cancelled() }}
+        run: |
+          # A delimiter the text cannot guess: the titles in it are a stranger's.
+          delimiter="report-$(openssl rand -hex 16)"
+          { echo "report<<$delimiter"; cat report.txt; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report a red daily audit
+    needs: audit
+    if: always() && github.event_name == 'schedule' && needs.audit.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No checkout and no third-party code beside the one write permission of this workflow.
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The daily dependency audit is red
+          REPORT: ${{ needs.audit.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The daily run of the \`Dependency audit\` workflow fails, or could not reach a verdict, on \`main\`:
+
+          \`\`\`text
+          ${REPORT:-The job ended before it could report.}
+          \`\`\`
+
+          \`make deps.audit\` repeats it. Fix it by moving the package (a security fix does not wait for the cooldown), then re-run the workflow and close this issue."
+          # A lookup, an edit or a comment that fails still ends in an issue: a duplicate is better than silence.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq 'map(select(.title == env.TITLE and (has("pull_request") | not))) | .[0].number // empty')" || open=""
+          if [ -n "$open" ]; then
+            # A day without an answer says nothing about what is already reported: the body stays, and so does the finding.
+            case "$REPORT" in
+              '' | *'NO VERDICT'*)
+                gh issue comment "$open" --body "$body
+
+          $RUN_URL" && exit 0
+                ;;
+            esac
+            told="$(gh api "repos/$GH_REPO/issues/$open" --jq .body | tr -d '\r')" || told=""
+            if [ "$told" = "$body" ]; then
+              echo "Issue #$open already says this."
+              exit 0
+            fi
+            if gh issue edit "$open" --body "$body" && gh issue comment "$open" --body "What the audit reports has changed: $RUN_URL"; then
+              exit 0
+            fi
+          fi
+          gh issue create --title "$TITLE" --body "$body"

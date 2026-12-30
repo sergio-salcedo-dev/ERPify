@@ -144,6 +144,14 @@ final readonly class SendInvitation
         $this->validator->ensure($email, [
             new Assert\NotBlank(normalizer: 'trim'),
             new Assert\Length(max: 255),
+            new Assert\Regex(
+                pattern: Email::LINE_BREAK_OR_CONTROL,
+                message: 'This value is not a valid email address.',
+                match: false,
+                // `trim()` would take a NUL off the ends too, and the value object, which keeps it, would refuse it
+                // with no violation to show.
+                normalizer: static fn (string $typed): string => \trim($typed, " \t\n\r\x0B"),
+            ),
         ], propertyPath: 'email');
 
         $address = Email::from($email);

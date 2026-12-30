@@ -80,6 +80,7 @@ Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice::reauthenticate
 Erpify\Iam\Identity\Domain\Email::__construct($value) => sensitive
 Erpify\Iam\Identity\Domain\Email::from($raw) => sensitive
 Erpify\Iam\Identity\Domain\Email::tryFrom($raw) => sensitive
+Erpify\Iam\Identity\Domain\Email::stored($address) => sensitive
 Erpify\Iam\Identity\Domain\Email::canonicalise($raw) => sensitive
 Erpify\Iam\Identity\Domain\Email::equals($other) => sensitive
 Erpify\Iam\Identity\Domain\Repository\UserRepository::findByEmail($email) => sensitive

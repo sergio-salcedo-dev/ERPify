@@ -16,6 +16,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Http\SecurityRequestAttributes;
 use Throwable;
 
 /**
@@ -76,9 +77,12 @@ trait BuildsFailureHandler
         return new ProblemDetailsAuthenticationFailureHandler($registrar);
     }
 
+    /**
+     * The request as the failure handler meets it: `login_throttling` has left on it the identifier it was charged for.
+     */
     private function loginRequest(string $email): Request
     {
-        return Request::create(
+        $request = Request::create(
             '/login',
             Request::METHOD_POST,
             [],
@@ -87,5 +91,8 @@ trait BuildsFailureHandler
             ['CONTENT_TYPE' => 'application/json'],
             (string) \json_encode(['email' => $email]),
         );
+        $request->attributes->set(SecurityRequestAttributes::LAST_USERNAME, $email);
+
+        return $request;
     }
 }

@@ -10,12 +10,13 @@ use Erpify\Iam\Identity\Infrastructure\Http\LockoutAuditListener;
 use Erpify\Shared\Persistence\Domain\Exception\ReferentialIntegrityViolation;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Override;
-use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 use Symfony\Component\Security\Core\Exception\TooManyLoginAttemptsAuthenticationException;
 use Symfony\Component\Security\Http\Authentication\AuthenticationFailureHandlerInterface;
+use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
 /**
  * Handles a login failure: it records the failed attempt against the target identity (feeding the persisted
@@ -42,6 +43,11 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationFailureHandlerI
  * ({@see TooManyLoginAttemptsAuthenticationException}) is NOT recorded: it never reached a credential check, so
  * counting it would let a single IP drive the persistent per-identity lock that the per-IP throttle exists to
  * stop short of.
+ *
+ * For the same reason the identifier recorded is the one `login_throttling` was charged for, which that listener leaves
+ * on the request, and not one read from the body. A failure before it, as when the framework refuses an identifier for
+ * its length, leaves none and counts nothing: padding would otherwise move the counter of the account it trims to while
+ * its throttle bucket stayed full.
  */
 final readonly class ProblemDetailsAuthenticationFailureHandler implements AuthenticationFailureHandlerInterface
 {
@@ -62,8 +68,10 @@ final readonly class ProblemDetailsAuthenticationFailureHandler implements Authe
     #[Override]
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        if (!$exception instanceof TooManyLoginAttemptsAuthenticationException) {
-            $this->recordFailureBestEffort($request);
+        $throttledIdentifier = $request->attributes->get(SecurityRequestAttributes::LAST_USERNAME);
+
+        if (!$exception instanceof TooManyLoginAttemptsAuthenticationException && \is_string($throttledIdentifier)) {
+            $this->recordFailureBestEffort($request, $throttledIdentifier);
         }
 
         $request->attributes->set(self::UNIFORM_FAILURE_ATTRIBUTE, true);
@@ -82,29 +90,14 @@ final readonly class ProblemDetailsAuthenticationFailureHandler implements Authe
      * because the failure path has nothing downstream that needs the shared unit of work, so it can swallow and stay
      * neutral.
      */
-    private function recordFailureBestEffort(Request $request): void
+    private function recordFailureBestEffort(Request $request, #[SensitiveParameter] string $identifier): void
     {
         try {
-            $lockedUserId = $this->loginAttempts->recordFailure($this->submittedIdentifier($request));
+            $lockedUserId = $this->loginAttempts->recordFailure($identifier);
             $request->attributes->set(LockoutAuditListener::LOCKED_IDENTITY_ATTRIBUTE, $lockedUserId);
         } catch (DbalException|ReferentialIntegrityViolation|TransientTransactionFailure) {
             // Best-effort: a store fault recording the attempt must not surface to the client as a 500 or an
             // enumeration oracle; the neutral graded response wins over persisting this one increment.
-        }
-    }
-
-    /**
-     * The email the caller submitted, read from the same `email` field the `json_login` firewall keys on. A
-     * missing or non-JSON body, or a non-scalar `email`, raises a `RequestExceptionInterface`; it yields an
-     * empty identifier, which the registrar treats as "no identity", so a malformed request stays on the
-     * neutral failure path rather than escaping as an error.
-     */
-    private function submittedIdentifier(Request $request): string
-    {
-        try {
-            return $request->getPayload()->getString('email');
-        } catch (RequestExceptionInterface) {
-            return '';
         }
     }
 }

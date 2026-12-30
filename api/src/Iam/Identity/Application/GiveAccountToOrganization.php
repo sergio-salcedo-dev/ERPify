@@ -62,7 +62,7 @@ final readonly class GiveAccountToOrganization
         Uuid::ensure($userId);
 
         $this->transactions->transactional(function () use ($userId, $roles): void {
-            $address = Email::from($this->users->findById($userId)?->email() ?? throw UserNotFound::withId($userId));
+            $address = Email::stored($this->users->findById($userId)?->email() ?? throw UserNotFound::withId($userId));
             $this->addressLock->hold($address);
 
             $user = $this->users->findByIdForUpdate($userId);

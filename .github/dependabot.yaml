@@ -36,7 +36,7 @@ updates:
   # `axllent/mailpit` yields neither and is skipped as silently as an interpolated tag.
   # Pin every image this lane is meant to watch.
   #
-  # `/tools/supply-chain` holds the pins of the two scanners CI runs (make/supply-chain.mk).
+  # `/tools/supply-chain` holds the pins of the scanners and registry clients CI runs (make/supply-chain.mk).
   - package-ecosystem: docker-compose
     directories:
       - /
