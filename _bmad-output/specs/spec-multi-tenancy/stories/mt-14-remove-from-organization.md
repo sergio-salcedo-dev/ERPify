@@ -80,6 +80,10 @@ changed, to try again, and to ask the operator if it repeats. The command has no
 | the answer does not say which it was | `theAnswerIsTheSameWhetherOrNotTheAccountWent` |
 | a failure after the writes undoes them, in both ends | `RemoveFromOrganizationFunctionalTest`, four cases |
 | the whole act has its time, however many statements it is | `aRemovalWhoseStatementsAddUpToMoreThanItHasChangesNothing`, `DbalTimeBoundTransactionTest` |
+| nothing is committed once that time is over | `DbalTimeBoundTransactionTest::nothingIsCommittedOnceTheTimeIsOver` |
+| somebody of another organization is not waited for, and an ex-administrator is told only that | `somebodyOfAnotherOrganizationIsAnAbsentOneAtOnce`, `whoeverNoLongerAdministersLearnsNothingOfAnId` |
+| a late row somebody holds does not stop the tick | `aLateRowSomebodyHoldsDoesNotStopTheSweepOfTheNext` |
+| an alert in flight about somebody who leaves is in nobody's trail | `whoLeavesWhileTheirMailIsInFlightIsWrittenAboutToNobody` |
 | rows of another organization are not held | `theirRowsOfAnotherOrganizationAreNotHeld` |
 | an organization that holds nothing of the person is told so, and nothing is recorded | `theCommandRefusesAPersonTheOrganizationHoldsNothingOf` |
 | a re-sweep that finds nothing waits for nobody; one that finds rows spares who is admitted back | `aSweepThatFindsNothingWaitsForNobody`, `whoIsAdmittedBackWhileTheirRowsAreSweptKeepsThem` |
@@ -122,3 +126,5 @@ erasure's own specification, whose control now shares its body with this one.
 
 On pull request #1489, over `ac38dc40`: the Blind Hunter, the Edge Case Hunter, the Acceptance Auditor and the adversarial pass.
 None found a GRAVE. What they found is applied on the same pull request.
+
+What changed after `main` was merged had a second hostile read, over `5e65a63f`: nothing grave or major and six minor findings, applied there too.
