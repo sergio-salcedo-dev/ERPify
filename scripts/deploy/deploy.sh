@@ -24,6 +24,8 @@ esac
 # an exported SERVER_NAME still wins, and erpify.local is the last resort.
 # shellcheck source=scripts/deploy/lib/prod-env.sh
 source "$REPO_ROOT/scripts/deploy/lib/prod-env.sh"
+# shellcheck source=scripts/deploy/lib/terminal.sh
+source "$REPO_ROOT/scripts/deploy/lib/terminal.sh"
 SERVER_NAME="${SERVER_NAME:-$(prod_env_value SERVER_NAME "$REPO_ROOT/${PROD_ENV_FILE:-.env.prod.local}" 2>/dev/null || true)}"
 SERVER_NAME="${SERVER_NAME:-erpify.local}"
 HEALTH_URL="${HEALTH_URL:-https://${SERVER_NAME}/api/v1/health}"
@@ -46,9 +48,9 @@ log_info() {
     local timestamp
     if [[ $CI_MODE -eq 1 ]]; then
         timestamp=$(date +"$LOG_TS_FMT")
-        echo "[$timestamp] [INFO] $*"
+        echo "[$timestamp] [INFO] $*" || true
     else
-        echo -e "${BLUE}ℹ ${*}${NC}"
+        echo -e "${BLUE}ℹ ${*}${NC}" || true
     fi
 }
 
@@ -56,9 +58,9 @@ log_success() {
     local timestamp
     if [[ $CI_MODE -eq 1 ]]; then
         timestamp=$(date +"$LOG_TS_FMT")
-        echo "[$timestamp] [SUCCESS] $*"
+        echo "[$timestamp] [SUCCESS] $*" || true
     else
-        echo -e "${GREEN}✔ ${*}${NC}"
+        echo -e "${GREEN}✔ ${*}${NC}" || true
     fi
 }
 
@@ -66,9 +68,9 @@ log_warning() {
     local timestamp
     if [[ $CI_MODE -eq 1 ]]; then
         timestamp=$(date +"$LOG_TS_FMT")
-        echo "[$timestamp] [WARN] $*"
+        echo "[$timestamp] [WARN] $*" || true
     else
-        echo -e "${YELLOW}⚠ ${*}${NC}"
+        echo -e "${YELLOW}⚠ ${*}${NC}" || true
     fi
 }
 
@@ -76,9 +78,9 @@ log_error() {
     local timestamp
     if [[ $CI_MODE -eq 1 ]]; then
         timestamp=$(date +"$LOG_TS_FMT")
-        echo "[$timestamp] [ERROR] $*" >&2
+        echo "[$timestamp] [ERROR] $*" >&2 || true
     else
-        echo -e "${RED}✖ ${*}${NC}" >&2
+        echo -e "${RED}✖ ${*}${NC}" >&2 || true
     fi
 }
 
@@ -89,12 +91,12 @@ run_cmd() {
 
     log_info "${desc}..."
     if [[ $DRY_RUN -eq 1 ]]; then
-        echo -e "${YELLOW}[DRY-RUN]${NC} Would execute: $cmd"
+        echo -e "${YELLOW}[DRY-RUN]${NC} Would execute: $cmd" || true
         return 0
     fi
 
     set +e
-    eval "$cmd"
+    aloud eval "$cmd"
     exit_code=$?
     set -e
 
@@ -133,6 +135,7 @@ start_workers() {
 
 deploy_steps() {
     cd "${REPO_ROOT}"
+    survive_the_terminal
     trap start_workers EXIT
     run_cmd "0/3: Stopping workers" "make docker.workers.stop ENV=${DEPLOY_ENV}"
     if [[ $SKIP_MIGRATIONS -eq 0 ]]; then

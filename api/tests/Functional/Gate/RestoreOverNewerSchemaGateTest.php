@@ -9,6 +9,8 @@ use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261229075429;
 use DoctrineMigrations\Version20261229110000;
 use DoctrineMigrations\Version20261229170000;
+use DoctrineMigrations\Version20261230051300;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\RepositoryRoot;
 use Override;
@@ -20,7 +22,8 @@ use Symfony\Component\Process\Process;
 
 /**
  * Runs the very command `restore-prod.sh` runs in the database container, over two throwaway databases of the test
- * server: a dump taken under the schema of two migrations ago is loaded over the current one.
+ * server: a dump taken under the schema of two migrations ago is loaded over the current one. And the statement that
+ * asks each of them who may enter, which the script runs before and after that.
  *
  * The clients of PostgreSQL are in that container and not in this one, so the server runs them: `COPY … PROGRAM`, as
  * the owner, which is a superuser here.
@@ -55,6 +58,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229075429.php';
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229110000.php';
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229170000.php';
+        require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261230051300.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -120,25 +124,169 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
     }
 
     /**
-     * @param string $through what the dump passes through on its way to the restore
+     * What the live database said of itself is compared with the older dump once that one is migrated, so both are read
+     * in the same shape: the older one kept the roles in the account and the address of an invitation in another table,
+     * and could retire an account, which is then said to be suspended where it was a member.
      */
-    private function restore(string $through): int
+    #[Test]
+    public function whoAnOlderDumpLetsBackInIsSaid(): void
+    {
+        [$organization, $person, $invited, $withdrawn, $joined, $accepted, $retired] = \array_map(
+            Uuid::generate(...),
+            \range(1, 7),
+        );
+        self::nameAnOrganization($this->live, "Of\nboth", $organization);
+        self::plantAnAccount($this->live, $invited, 'INVITED');
+        self::plantAnInvitation($this->live, $withdrawn, $organization, $invited, 'REVOKED');
+        self::plantAnInvitation($this->live, $accepted, $organization, $joined, 'ACCEPTED');
+        $older = OwnerConnection::openBeside($this->live, $this->olderName);
+        self::nameAnOrganization($older, 'Of both', $organization);
+        self::plantAnAccount($older, $person, 'ACTIVE', ['roles' => '["VIEWER","ADMIN"]']);
+        self::plantAMembership($older, $person, $organization);
+        self::plantAnAccount($older, $retired, 'DEACTIVATED', ['roles' => '["VIEWER"]']);
+        self::plantAMembership($older, $retired, $organization);
+
+        foreach ([$withdrawn => $invited, $accepted => $joined] as $invitation => $whom) {
+            self::plantAnAccount($older, $whom, 'INVITED', ['roles' => '["VIEWER"]']);
+            self::plantAMembership($older, $whom, $organization);
+            self::plantAnInvitation($older, $invitation, $organization, $whom, 'SENT', [
+                'provisions_identity' => 'true',
+            ]);
+        }
+        $older->close();
+
+        $before = $this->whatIsLive('ACCESS_STATE');
+        $this->assertStringContainsString("organization\t" . $organization . "\t-\tOf both\n", $before);
+        $this->assertSame(0, $this->restore('cat'));
+        self::migrate($this->live, 'up');
+        $after = $this->whatIsLive('ACCESS_STATE');
+
+        $said = $this->differences($before, $after);
+        $open = 'open until 9999-12-31 00:00:00';
+
+        $quoted = \preg_quote(' in ' . $organization . ' (Of both): ', '/');
+        $lines = [
+            'organization \S+: Of today',
+            'account ' . $person . ': ACTIVE',
+            'membership ' . $person . $quoted . 'ACTIVE, ADMIN, VIEWER',
+            'account ' . $retired . ': ACTIVE',
+            'membership ' . $retired . $quoted . 'SUSPENDED, VIEWER',
+            'invitation ' . $withdrawn . $quoted . 'REVOKED -> ' . $open,
+            'invitation ' . $accepted . $quoted . 'ACCEPTED by ' . $joined . ', membership absent -> ' . $open,
+        ];
+
+        foreach ($lines as $line) {
+            $this->assertMatchesRegularExpression('/^    ' . $line . '$/m', $said);
+        }
+        $this->assertStringNotContainsString('account ' . $invited, $said);
+        $this->assertSame('', $this->differences($after, $after));
+    }
+
+    /** Asked of the dump before it is migrated, so of both shapes. */
+    #[Test]
+    public function whichDatabaseIsTheNewerOneIsReadInBothShapes(): void
+    {
+        $this->assertSame("latest\t\n", $this->whatIsLive('ACCESS_LATEST', $this->olderName));
+
+        $older = OwnerConnection::openBeside($this->live, $this->olderName);
+        self::plantAnEvent($older, '2026-12-03 12:00:00+02');
+        $older->close();
+        self::plantAnEvent($this->live, '2026-12-02 10:00:00+00');
+
+        $this->assertSame(
+            "latest\t2026-12-03 10:00:00.000000\n",
+            $this->whatIsLive('ACCESS_LATEST', $this->olderName),
+        );
+        $this->assertStringStartsWith("latest\t2026-12-02 10:00:00.000000\n", $this->whatIsLive('ACCESS_STATE'));
+    }
+
+    #[Test]
+    public function aDatabaseWithNothingInItLetsNobodyIn(): void
+    {
+        $this->assertSame("end\n", $this->whatIsLive('ACCESS_STATE', 'postgres'));
+    }
+
+    /** One of a shape the statement does not know is refused, so that it is never taken for a shorter list. */
+    #[Test]
+    public function aDatabaseOfAnotherShapeIsAnError(): void
+    {
+        $this->live->executeStatement('ALTER TABLE membership DROP COLUMN status CASCADE');
+
+        $this->assertSame(3, $this->ask('ACCESS_STATE', $this->liveName));
+    }
+
+    /**
+     * @param string $statement the variable of the script that holds it
+     */
+    private function whatIsLive(string $statement, ?string $database = null): string
+    {
+        $this->assertSame(0, $this->ask($statement, $database ?? $this->liveName));
+
+        $said = $this->server->fetchOne('SELECT string_agg(line, chr(10) ORDER BY number) FROM said');
+        $this->assertIsString($said);
+
+        return $said . "\n";
+    }
+
+    private function ask(string $statement, string $database): int
+    {
+        $file = '/tmp/' . $database . '.said';
+        $status = $this->inTheDatabaseContainer(\sprintf(
+            'printf %%s %s | psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "%s" -f - > %s',
+            \escapeshellarg(self::ofTheScripts('access.sh', 'printf %s "$' . $statement . '"')),
+            $database,
+            $file,
+        ));
+        $this->server->executeStatement('DROP TABLE IF EXISTS said');
+        $this->server->executeStatement('CREATE TEMP TABLE said (number serial, line text)');
+        $this->server->executeStatement(\sprintf(
+            "COPY said (line) FROM PROGRAM 'cat %1\$s; rm %1\$s' "
+            . "(FORMAT csv, NULL E'\\x03', DELIMITER E'\\x01', QUOTE E'\\x02')",
+            $file,
+        ));
+
+        return $status;
+    }
+
+    private function differences(string $before, string $after): string
+    {
+        return self::ofTheScripts(
+            'access.sh',
+            'access_differences <(printf %s "$2") <(printf %s "$3")',
+            $before,
+            $after,
+        );
+    }
+
+    /**
+     * Runs something of a library of the scripts, in this container.
+     */
+    private static function ofTheScripts(string $library, string $command, string ...$arguments): string
     {
         $script = new Process([
             'bash',
             '-c',
-            '. "$1/scripts/deploy/lib/database.sh"; printf %s "$DATABASE_RESTORE"',
+            '. "$1/scripts/deploy/lib/' . $library . '"; ' . $command,
             'bash',
             (string) RepositoryRoot::path(),
+            ...$arguments,
         ]);
         $script->mustRun();
 
+        return $script->getOutput();
+    }
+
+    /**
+     * @param string $through what the dump passes through on its way to the restore
+     */
+    private function restore(string $through): int
+    {
         return $this->inTheDatabaseContainer(\sprintf(
             'pg_dump -U "$POSTGRES_USER" -Fc "%s" | %s | POSTGRES_DB="%s" sh -c %s',
             $this->olderName,
             $through,
             $this->liveName,
-            \escapeshellarg($script->getOutput()),
+            \escapeshellarg(self::ofTheScripts('database.sh', 'printf %s "$DATABASE_RESTORE"')),
         ));
     }
 
@@ -173,12 +321,82 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         return $this->live->fetchFirstColumn('SELECT name FROM organization');
     }
 
-    private static function nameAnOrganization(Connection $connection, string $name): void
+    private static function nameAnOrganization(Connection $connection, string $name, ?string $id = null): void
     {
-        $connection->executeStatement(
-            'INSERT INTO organization (id, name, created_at, updated_at) VALUES (gen_random_uuid(), ?, now(), now())',
-            [$name],
-        );
+        self::plant($connection, 'organization', ['id' => $id ?? Uuid::generate(), 'name' => $name]);
+    }
+
+    /**
+     * @param array<string, string> $ofTheOlderSchema
+     */
+    private static function plantAnAccount(
+        Connection $connection,
+        string $id,
+        string $status,
+        array $ofTheOlderSchema = [],
+    ): void {
+        self::plant($connection, 'identity_user', [
+            'id' => $id,
+            'email' => $id . '@example.com',
+            'status' => $status,
+            'failed_attempts' => 0,
+            ...$ofTheOlderSchema,
+        ]);
+    }
+
+    private static function plantAMembership(Connection $connection, string $person, string $organization): void
+    {
+        self::plant($connection, 'membership', [
+            'id' => Uuid::generate(),
+            'user_id' => $person,
+            'organization_id' => $organization,
+        ]);
+    }
+
+    /**
+     * @param array<string, string> $ofTheOlderSchema
+     */
+    private static function plantAnInvitation(
+        Connection $connection,
+        string $id,
+        string $organization,
+        string $invited,
+        string $status,
+        array $ofTheOlderSchema = [],
+    ): void {
+        self::plant($connection, 'iam_invitation', [
+            'id' => $id,
+            'organization_id' => $organization,
+            'invited_user_id' => $invited,
+            'token_hash' => \hash('sha256', $id),
+            'status' => $status,
+            'expires_at' => '9999-12-31',
+            ...$ofTheOlderSchema,
+        ]);
+    }
+
+    private static function plantAnEvent(Connection $connection, string $recordedOn): void
+    {
+        $connection->insert('event_store', [
+            'event_id' => Uuid::generate(),
+            'aggregate_id' => Uuid::generate(),
+            'tenant_id' => $connection->fetchOne('SELECT id FROM organization'),
+            'aggregate_type' => 'Any.thing',
+            'aggregate_version' => 1,
+            'event_name' => 'any.thing',
+            'payload' => '{}',
+            'metadata' => '{}',
+            'occurred_on' => $recordedOn,
+            'recorded_on' => $recordedOn,
+        ]);
+    }
+
+    /**
+     * @param array<string, int|string> $row
+     */
+    private static function plant(Connection $connection, string $table, array $row): void
+    {
+        $connection->insert($table, $row + ['created_at' => '2026-12-01', 'updated_at' => '2026-12-01']);
     }
 
     private static function migrate(Connection $connection, string $direction): void
@@ -186,13 +404,17 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         $log = new Version20261229075429($connection, new NullLogger());
         $roles = new Version20261229110000($connection, new NullLogger());
         $invitations = new Version20261229170000($connection, new NullLogger());
+        $retired = new Version20261230051300($connection, new NullLogger());
+        $inOrder = [$log, $roles, $invitations, $retired];
 
-        foreach ('up' === $direction ? [$log, $roles, $invitations] : [$invitations, $roles, $log] as $migration) {
+        foreach ('up' === $direction ? $inOrder : \array_reverse($inOrder) as $migration) {
             'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
 
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement());
-            }
+            $connection->transactional(static function () use ($connection, $migration): void {
+                foreach ($migration->getSql() as $query) {
+                    $connection->executeStatement($query->getStatement());
+                }
+            });
         }
     }
 }

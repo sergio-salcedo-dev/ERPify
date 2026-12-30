@@ -28,6 +28,20 @@ abstract class ProdBackupScriptTestCase extends TestCase
     private const string FAKE_DOCKER = <<<'SH'
         #!/usr/bin/env bash
         # Records `<sub-command> <arguments>` of every `docker compose` call and answers from FAKE_* variables.
+        #
+        # The script itself, whatever subshell of it called: the outermost process of its name.
+        script_pid() {
+          local pid="$PPID" up
+          while up="$(awk '{ print $4 }' "/proc/$pid/stat")" && grep -qa scripts/deploy/ "/proc/$up/cmdline"; do
+            pid="$up"
+          done
+          echo "$pid"
+        }
+        if [[ -n "${FAKE_READER_LOST_AT:-}" && "$*" == *"$FAKE_READER_LOST_AT"* ]]; then
+          kill "$(cat "$FAKE_READER")" 2> /dev/null
+          while kill -0 "$(cat "$FAKE_READER")" 2> /dev/null; do sleep 0.05; done
+        fi
+        if [[ "$1" == inspect ]]; then cat "$FAKE_STARTED"; exit 0; fi
         shift
         while [[ "$1" == -* ]]; do
           case "$1" in -p | --env-file | -f) shift 2 ;; *) shift ;; esac
@@ -53,20 +67,40 @@ abstract class ProdBackupScriptTestCase extends TestCase
         case "$sub" in
           ps)
             if [[ "$*" != *--format* ]]; then echo fake-container
+            elif [[ "$1" == -a ]]; then [[ ! -e "$FAKE_STARTED" ]] || echo "False fake-container"
             elif [[ -e "$FAKE_STOPPED" ]]; then echo True
             else echo False; fi
             ;;
-          stop) touch "$FAKE_STOPPED" ;;
-          start) rm -f "$FAKE_STOPPED" ;;
+          stop) script_pid > "$FAKE_STOPPED" ;;
+          start)
+            [[ -z "${FAKE_START_EXIT:-}" ]] || exit "$FAKE_START_EXIT"
+            rm -f "$FAKE_STOPPED"
+            echo "fake-container $(date +%s%N)" > "$FAKE_STARTED"
+            ;;
           config) printf '%s\n' "$FAKE_SERVICES" ;;
           exec)
             case "$*" in
-              *"DROP SCHEMA"*) FAKE_SCRIPT_PID=$PPID exec bash -c "${*: -1}" ;;
+              *"DROP SCHEMA"*)
+                FAKE_SCRIPT_PID="$(script_pid)" bash -c "${*: -1}" || exit $?
+                cp "$FAKE_ACCESS/of-the-dump" "$FAKE_ACCESS/live"
+                ;;
               *"pg_restore -f - "*) cat ;;
               *pg_dump*) cat "$FAKE_DUMP" ;;
               *"psql "*)
                 statement="${*: -1}"
                 [[ "$statement" != *"-f -"* ]] || statement="$(cat)"
+                if [[ "$statement" == *"max(recorded_on)"* && "$statement" != *identity_user* ]]; then
+                  grep '^latest' "$FAKE_ACCESS/live"
+                  exit $?
+                fi
+                if [[ "$statement" == *identity_user* ]]; then
+                  if [[ -n "${FAKE_COMPARISON_SIGNAL:-}" && -e "$FAKE_RESTORED" ]]; then
+                    kill -s "$FAKE_COMPARISON_SIGNAL" "$(cat "$FAKE_STOPPED")"
+                  fi
+                  cat "$FAKE_ACCESS/live"
+                  [[ "$(tail -n 1 "$FAKE_ACCESS/live")" == end ]] || exit "${FAKE_ACCESS_EXIT:-0}"
+                  exit 0
+                fi
                 printf '%s\n' "$statement" >> "$FAKE_SQL"
                 case "$statement" in
                   *"SELECT "*) cat "$FAKE_LIVE_KEYS" ;;
@@ -78,7 +112,9 @@ abstract class ProdBackupScriptTestCase extends TestCase
             ;;
           run)
             if [[ "$*" == *database:roles:assert* ]]; then exit "${FAKE_ROLES_EXIT:-0}"; fi
-            if [[ "$*" == *replay-ledger* ]]; then exit "${FAKE_REPLAY_EXIT:-0}"; fi
+            if [[ "$*" == *replay-ledger* ]]; then
+              exit "${FAKE_REPLAY_EXIT:-0}"
+            fi
             if [[ "$*" == *set-override* ]]; then
               echo 00000000-0000-4000-8000-000000000000
               exit "${FAKE_OVERRIDE_EXIT:-0}"
@@ -122,6 +158,10 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \mkdir($this->directory . '/bin', 0o777, true);
         \mkdir($this->directory . '/backups');
         \mkdir($this->directory . '/container-tmp');
+        \mkdir($this->directory . '/access');
+        \file_put_contents($this->directory . '/started', "fake-container 1\n");
+        \file_put_contents($this->directory . '/access/live', "end\n");
+        \file_put_contents($this->directory . '/access/of-the-dump', "end\n");
         \mkdir($this->directory . '/volume/images', 0o777, true);
         \file_put_contents($this->directory . '/env', "SERVER_NAME=erpify.local\n");
         \file_put_contents($this->directory . '/live-keys', '');
@@ -149,16 +189,22 @@ abstract class ProdBackupScriptTestCase extends TestCase
     /**
      * @param list<string>          $arguments
      * @param array<string, string> $environment
+     * @param string|null           $through     what runs the script instead of bash alone, with its path as `$1`
      *
      * @return array{exit: int, output: string}
      */
-    protected function runScript(string $script, array $arguments, array $environment): array
+    protected function runScript(string $script, array $arguments, array $environment, ?string $through = null): array
     {
         $root = RepositoryRoot::path();
         $this->assertNotNull($root, 'The repository root is unreachable (/app/repo bind mount).');
 
         $process = new Process(
-            ['bash', $root . '/scripts/deploy/' . $script, ...$arguments],
+            [
+                'bash',
+                ...(null === $through ? [] : ['-c', $through, 'bash']),
+                $root . '/scripts/deploy/' . $script,
+                ...$arguments,
+            ],
             null,
             $environment + [
                 'PATH' => $this->directory . '/bin:' . (\getenv('PATH') ?: '/usr/bin:/bin'),
@@ -167,11 +213,14 @@ abstract class ProdBackupScriptTestCase extends TestCase
                 'BACKUP_MIN_FREE_MB' => '1',
                 'COMPOSE_PROJECT_NAME' => 'backup-test',
                 'RESTORE_YES' => '1',
+                'FAKE_ACCESS' => $this->directory . '/access',
                 'FAKE_CALLS' => $this->directory . '/calls',
                 'FAKE_DUMP' => $this->directory . '/dump',
                 'FAKE_LIVE_KEYS' => $this->directory . '/live-keys',
                 'FAKE_CONTAINER_TMP' => $this->directory . '/container-tmp',
+                'FAKE_STARTED' => $this->directory . '/started',
                 'FAKE_STOPPED' => $this->directory . '/stopped',
+                'FAKE_READER' => $this->directory . '/reader',
                 'FAKE_RESTORED' => $this->directory . '/restored',
                 'FAKE_SQL' => $this->directory . '/sql',
                 'FAKE_VOLUME' => $this->directory . '/volume',

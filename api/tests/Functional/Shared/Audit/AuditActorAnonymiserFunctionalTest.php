@@ -59,7 +59,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
 
             $anonymiser = new DbalAuditActorAnonymiser($connection, $this->rowSecurity());
 
-            $this->assertSame(2, $anonymiser->countFor($subjectId), 'two rows attributed to the subject');
+            $this->assertSame(2, $anonymiser->trailOf($subjectId)->rows, 'two rows attributed to the subject');
 
             $trailBefore = $this->survivingTrail($connection, $subjectRowA);
 

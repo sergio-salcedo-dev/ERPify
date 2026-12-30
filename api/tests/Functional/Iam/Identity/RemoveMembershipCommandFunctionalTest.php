@@ -109,6 +109,21 @@ final class RemoveMembershipCommandFunctionalTest extends KernelTestCase
         $this->assertSame([], $this->tablesNaming($this->person, self::FIRST));
     }
 
+    /** The host acts for every organization, so the operator is told what an administrator is not. */
+    #[Test]
+    public function theOperatorIsToldWhichOfTheTwoEndsItWas(): void
+    {
+        [, $said] = $this->ask('yes', self::FIRST);
+        $this->assertStringContainsString('Their account stays, because another organization has them', $said);
+        $this->assertContains('membership', $this->tablesNaming($this->person, self::SECOND));
+
+        [, $said] = $this->ask('yes', self::SECOND);
+        $this->assertStringContainsString('No other organization had them, so their account was erased', $said);
+        $this->assertFalse(
+            $this->owner()->fetchOne('SELECT 1 FROM identity_user WHERE id = ?', [$this->person]),
+        );
+    }
+
     #[Test]
     public function aRemovalThatFailsIsSaidToBeUndone(): void
     {
@@ -162,14 +177,14 @@ final class RemoveMembershipCommandFunctionalTest extends KernelTestCase
     /**
      * @return array{int, string}
      */
-    private function ask(string $answer): array
+    private function ask(string $answer, string $organizationId = self::FIRST): array
     {
         $console = $this->console();
         $console->setInputs([$answer]);
         $exit = $console->run([
             'command' => 'identity:membership:remove',
             'userId' => $this->person,
-            '--organization' => self::FIRST,
+            '--organization' => $organizationId,
         ], ['interactive' => true]);
 
         return [$exit, (string) \preg_replace('/\s+/', ' ', $console->getDisplay())];

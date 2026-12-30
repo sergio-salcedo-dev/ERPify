@@ -67,7 +67,7 @@ final class EraseActorAuditTrailCommandConfirmationTest extends TestCase
         $this->assertStringContainsString('--force', $tester->getDisplay());
         $this->assertCount(0, $anonymiser->anonymisedActorIds);
         $this->assertCount(0, $logger->records);
-        $this->assertSame(0, $anonymiser->countForCalls, 'a run that will refuse never queries the trail');
+        $this->assertSame(0, $anonymiser->previews, 'a run that will refuse never queries the trail');
     }
 
     /**
@@ -96,9 +96,9 @@ final class EraseActorAuditTrailCommandConfirmationTest extends TestCase
         $this->assertCount(0, $logger->records);
         // One, not zero — and the asymmetry with the refusal above is the point. The input WAS interactive
         // when the question was put, so the preview it feeds was legitimately taken; what refuses here is the
-        // re-read afterwards. Copying the `countForCalls === 0` assertion into this test would assert the
+        // re-read afterwards. Copying the `previews === 0` assertion into this test would assert the
         // command skipped a preview it was right to take.
-        $this->assertSame(1, $anonymiser->countForCalls, 'a question that was put needs its magnitude first');
+        $this->assertSame(1, $anonymiser->previews, 'a question that was put needs its magnitude first');
     }
 
     /**
@@ -180,7 +180,7 @@ final class EraseActorAuditTrailCommandConfirmationTest extends TestCase
 
         $this->assertSame(Command::INVALID, $exitCode);
         $this->assertStringNotContainsString('Rows matched', $tester->getDisplay());
-        $this->assertSame(0, $anonymiser->countForCalls);
+        $this->assertSame(0, $anonymiser->previews);
         $this->assertCount(0, $anonymiser->anonymisedActorIds);
         $this->assertCount(0, $logger->records);
     }
@@ -223,7 +223,7 @@ final class EraseActorAuditTrailCommandConfirmationTest extends TestCase
 
         $this->assertSame(Command::INVALID, $exitCode);
         $this->assertStringContainsString('Refusing', $output->fetch());
-        $this->assertSame(0, $anonymiser->countForCalls, 'a stream nobody can read is refused before the preview');
+        $this->assertSame(0, $anonymiser->previews, 'a stream nobody can read is refused before the preview');
         $this->assertCount(0, $anonymiser->anonymisedActorIds);
         $this->assertCount(0, $logger->records);
     }

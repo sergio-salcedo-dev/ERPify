@@ -6,6 +6,7 @@ namespace Erpify\Shared\Audit\Infrastructure\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Erpify\Shared\Audit\Domain\AuditRedaction;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
@@ -62,16 +63,25 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function countFor(string $actorId): int
+    public function trailOf(string $actorId): ActorTrail
     {
         Uuid::ensure($actorId);
 
-        $count = $this->rowSecurity->reachingRowsNaming([$actorId], fn (): mixed => $this->connection->fetchOne(
-            'SELECT COUNT(*) FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID)',
-            ['actor_id' => $actorId],
-        ));
+        $counted = $this->rowSecurity->reachingRowsNaming(
+            [$actorId],
+            fn (): array|false => $this->connection->fetchAssociative(
+                'SELECT COUNT(*) AS rows, COUNT(DISTINCT organization_id) AS organizations FROM audit_log '
+                . 'WHERE actor_id = CAST(:actor_id AS UUID)',
+                ['actor_id' => $actorId],
+            ),
+        );
+        $rows = $counted['rows'] ?? null;
+        $organizations = $counted['organizations'] ?? null;
 
-        return \is_numeric($count) ? (int) $count : 0;
+        return new ActorTrail(
+            \is_numeric($rows) ? (int) $rows : 0,
+            \is_numeric($organizations) ? (int) $organizations : 0,
+        );
     }
 
     #[Override]

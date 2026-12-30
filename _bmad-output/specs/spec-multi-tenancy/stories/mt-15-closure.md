@@ -86,6 +86,13 @@ limiter and the sweep connection injected into a controller's action, each repor
 
 **Not run:** Playwright on this machine (CI runs it and it passes), a build of the production image, and any deployment.
 
+## Found by the whole suite on the merged tree
+
+A time bound that ended right before a nested transaction refused its savepoint after DBAL had counted the level, so the request ended with a
+transaction nobody undid. The erasure from the console, which mt-20 put under such a bound, showed it. `StatementDeadlineConnection` lets through what
+opens or closes a nested transaction, and the settings the row-level security sends ahead of it; the next statement or the commit is refused.
+`DbalTimeBoundTransactionTest::aTimeThatEndsAroundANestedTransactionLeavesNoneOpen`, red before with two levels open.
+
 ## Whole-epic adversarial pass
 
 Three independent reads of the whole epic over `c03f5b58`, 2026-12-30, by reviewers who had written none of it. **No GRAVE, and none found
@@ -95,15 +102,15 @@ concurrency, real restore or real mail.
 | Finding | Closed in |
 | --- | --- |
 | MAJOR. An administrator who deactivates somebody retires their account in every organization, and a later invitation gets a dead link | closed in #1492 (mt-20) |
-| MAJOR. A restore for one organization brings back, in all of them, people, access, roles and invitations taken away since, and says only part of it. Found by two of the reads | to be fixed in mt-21, #1491 |
+| MAJOR. A restore for one organization brings back, in all of them, people, access, roles and invitations taken away since, and says only part of it. Found by two of the reads | closed in #1491 (mt-21) |
 | MINOR. A lock of a person of several organizations is in nobody's trail, so its absence tells an administrator that they work elsewhere | stated in §7 by #1492 (mt-20); nobody has accepted it, and it is the owner's |
 | MINOR. The erasure, the reset of a second step and the unlock do not ask again whether the actor still administers | closed in #1492 (mt-20) |
 | MINOR. The alert of a locked second step sends the reader to a row that is not in the trail | closed in #1492 (mt-20) |
 | MINOR. One organization that owes many alerts delays another's | closed in #1492 (mt-20) |
-| MINOR. Replaying a removal after a restore erases the account when the backup has the person nowhere else | to be fixed in mt-21, #1491 |
-| MINOR. `audit:gdpr:erase` reaches every organization and does not say so | to be fixed in mt-21, #1491 |
+| MINOR. Replaying a removal after a restore erases the account when the backup has the person nowhere else | closed in #1491 (mt-21) |
+| MINOR. `audit:gdpr:erase` reaches every organization and does not say so | closed in #1491 (mt-21) |
 
-mt-20 and mt-21 are pull requests of their own; this one is merged after both. The epic folder stays open because mt-16 and mt-17 wait for
+Both are on `main`, and each was checked in the code there. The epic folder stays open because mt-16 and mt-17 wait for
 the owner.
 
 ## Where the review layers ran

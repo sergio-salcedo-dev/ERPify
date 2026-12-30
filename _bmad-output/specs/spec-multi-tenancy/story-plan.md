@@ -1,7 +1,7 @@
 # Story plan
 
-Twenty stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
-recorded adversarial pass besides the three review layers; eighteen of twenty do, because the epic is
+Twenty-one stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; eighteen of twenty-one do, because the epic is
 authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 ## Order, dependencies, blocks
@@ -25,6 +25,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
 | mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
 | mt-20 | No organization retires an account | M | no | mt-11, mt-12, mt-14 | none |
+| mt-21 | A restore says what it undoes, in every organization | M | no | mt-11, mt-14 | none |
 | mt-16 | Platform operator principal | L | yes | mt-11 | OQ-9 |
 | mt-17 | Platform screen: list and register organizations | M | yes | mt-11, mt-16 | none |
 | mt-15 | Closure: nothing left unscoped | S | yes | all but mt-16 and mt-17 | none |

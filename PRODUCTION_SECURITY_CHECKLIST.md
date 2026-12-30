@@ -373,7 +373,8 @@ you change anything here.
       permits only while a **second active administrator exists** — and that administrator has
       to perform it: a self-targeted role change is refused (409 `self-role-change-forbidden`).
       The operator CLI `audit:gdpr:erase` reaches those same columns for any UUID with **no
-      role check at all**. The CLI paths write `ip`/`user_agent` `NULL` on the rows they mint.
+      role check at all**, in the trail of **every organization**: it says how many before it asks, and a request made to one
+      organization is `identity:membership:remove --organization=<id>`. The CLI paths write `ip`/`user_agent` `NULL` on the rows they mint.
       **Residual, accepted:** the `actor_id` of an exempt row outlives anything that could check
       it for `GDPR_ERASURE_EXECUTED` (its `change` rows go at five years); one exemption for both
       actions is the recorded choice (`docs/adr/audit-activity-log.md` D4). Reopened if the
@@ -2567,7 +2568,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       operator log and on a person, as the keystore item below says for the row. A **removal from one organization** comes
       undone the same way: the person is a member again, with their role and sessions there, and that organization's rows name
       them. `identity:membership:remove <id> --organization=<id> --force` does it again, if the off-host log kept both ids:
-      the command prints neither, and a removal made from the screen is written there by nobody; **(c)** a user who removed or
+      the command prints neither, and a removal made from the screen is written there by nobody. The restore lists both from the
+      database it replaces, when that one can still be read; **(c)** a user who removed or
       replaced their OWN avatar after the backup, and kept the account, gets the old picture back on a restore.
       Nothing detects it and no procedure repairs it: no off-host log holds an entry, the `USER_AVATAR_REMOVED`
       row is rolled back with everything else, and re-running the erasure would delete the account. The restore's
@@ -2946,6 +2948,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       can spend the month's events and hide every later issue until the quota resets. Each sweep reads the
       organisation's dropped-event stats first, because nothing else would notice the quota running out. Re-assess
       before the first customer, on leaving the free plan, or the first time a sweep finds the quota spent.
+- [ ] **After a restore, people whose access was taken away can enter until somebody takes it away again.** A dump holds
+      every organization, so a restore wanted by one brings back in all of them whoever was erased, removed or suspended since,
+      ADMIN roles taken away and invitations withdrawn, together with the loss of the rows that recorded it. `restore-prod.sh`
+      compares the database it replaces with the restored one and lists what differs; what to do about it, in an order that
+      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`). What stays open:
+      **(a)** the writers start **before** the list is dealt with, so everybody in it can enter meanwhile, and the
+      suspensions wait for an administrator of each organization. Keeping the writers stopped until then closes it and makes the restore
+      last as long as that work. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
+      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does; an offsite hook that copies the
+      whole directory takes them along. The dumps beside it hold the same people whole for the same time. **(c)** When the live
+      database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** The list
+      has accounts, memberships, invitations and organizations. Undone too, and not in it: changes of password, second factors,
+      recovery secrets, open password resets and sessions, avatars and logos removed or replaced, bank accounts erased, and trails erased with
+      `audit:gdpr:erase`. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
+      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet; the owner
+      decides (a) with the hold described in the next item. **What reopens it:** the first restore of an installation with customers.
 - [ ] **A restore from an older backup resurrects keys destroyed since, and nothing detects it.** The
       crypto-shredding keystore lives in the database being restored: `DbalKeystore::destroy()` sets
       `destroyed_at` and nulls `wrapped_dek` on the row, and a dump taken before that instant carries the row
@@ -3851,7 +3869,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       - One company working hard can make the application slow for the others, or make them wait for an upload, an export or a preview.
       - One damaged record of one company stops the counts of all of them until somebody repairs it by hand in the database
         (`docs/deployment-guide.md`, "Repairing an event nobody can read"). Everything else goes on.
-      - Going back to a backup because of one company takes all of them back to the same moment.
+      - Going back to a backup because of one company takes all of them back to the same moment: whoever any of them had erased, removed or
+        suspended since can enter again, administrators who had lost that role have it back, withdrawn invitations work again, and a
+        company created since disappears.
       - A single company can be neither restored, nor exported, nor deleted as a whole.
       - Once there are two companies, going back to an older version can mix or lose their data, and only one of the ways it can is stopped by the software.
 
