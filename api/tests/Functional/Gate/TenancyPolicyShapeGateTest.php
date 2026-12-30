@@ -57,10 +57,11 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
      */
     public static function provideAWiderReadArmIsNotOneCases(): iterable
     {
-        $arm = 'CREATE POLICY arm ON membership FOR SELECT USING (user_id = (SELECT proven_key()))';
+        $arm = 'CREATE POLICY arm ON membership FOR SELECT '
+            . 'USING (NULLIF(user_id = (SELECT proven_key()), false) IS NOT NULL)';
 
         yield 'for every command' => [
-            'CREATE POLICY arm ON membership USING (user_id = (SELECT proven_key())) WITH CHECK (false)',
+            \str_replace(' FOR SELECT', '', $arm) . ' WITH CHECK (false)',
         ];
         yield 'for every command, with no check' => [\str_replace(' FOR SELECT', '', $arm)];
         yield 'for update' => [\str_replace('SELECT USING', 'UPDATE USING', $arm)];
@@ -69,6 +70,8 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
         ];
         yield 'for one role' => [\str_replace(' USING', ' TO CURRENT_USER USING', $arm)];
         yield 'of another expression' => [\str_replace('USING (', 'USING (true OR ', $arm)];
+        yield 'of an expression that is never null' => [\str_replace(', false) IS', ', true) IS', $arm)];
+        yield 'with the key compared bare' => [\str_replace(['NULLIF(', ', false) IS NOT NULL'], '', $arm)];
         yield 'beside another' => [$arm . ';' . \str_replace('arm', 'second', $arm)];
         yield 'beside a third' => [$arm . '; CREATE POLICY third ON membership FOR DELETE USING (true)'];
         yield 'instead of the first' => [$arm . '; DROP POLICY membership_organization ON membership'];
@@ -82,7 +85,8 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
         $this->andUndone(function (Connection $owner): void {
             $this->assertTrue($this->isHeld($owner, 'document'));
             $owner->executeStatement(
-                'CREATE POLICY arm ON document FOR SELECT USING (uploader_id = (SELECT proven_key()))',
+                'CREATE POLICY arm ON document FOR SELECT '
+                . 'USING (NULLIF(uploader_id = (SELECT proven_key()), false) IS NOT NULL)',
             );
             $this->assertFalse($this->isHeld($owner, 'document'));
         });
@@ -100,7 +104,8 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
         $policies = [
             'image_organization' => 'USING (organization_id = (SELECT required_organization())) '
                 . 'WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))',
-            'image_proven_key' => 'FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))',
+            'image_proven_key' => 'FOR SELECT USING ('
+                . 'NULLIF(organization_id IS NULL AND id = (SELECT proven_key()), false) IS NOT NULL)',
         ];
 
         $this->andUndone(function (Connection $owner) use ($policies, $policy, $was, $becomes): void {
@@ -133,6 +138,34 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
         yield 'the row of an organization, by its key' => ['image_proven_key', 'organization_id IS NULL AND ', ''];
         yield 'every row of nobody' => ['image_proven_key', ' AND id = (SELECT proven_key())', ''];
         yield 'a write by the key' => ['image_proven_key', 'FOR SELECT ', ''];
+        yield 'any row whose key is known not to be the proven one' => ['image_proven_key', ', false)', ', true)'];
+    }
+
+    #[DataProvider('provideAWiderAuditTrailIsNotOneCases')]
+    #[Test]
+    public function aWiderAuditTrailIsNotOne(string $condition): void
+    {
+        $this->andUndone(function (Connection $owner) use ($condition): void {
+            $this->assertTrue($this->isALog($owner, 'audit_log'));
+            $owner->executeStatement('ALTER POLICY audit_log_organization ON audit_log USING (' . $condition . ')');
+            $this->assertFalse($this->isALog($owner, 'audit_log'));
+        });
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAWiderAuditTrailIsNotOneCases(): iterable
+    {
+        $people = 'CAST((SELECT people_being_erased()) AS uuid[])';
+        $named = \sprintf('actor_id = ANY (%1$s) OR resource_id = ANY (%1$s)', $people);
+        $own = 'organization_id = (SELECT current_organization()) OR ';
+
+        yield 'everything' => ['true'];
+        yield 'rows of nobody' => [$own . 'organization_id IS NULL OR NULLIF(' . $named . ', false) IS NOT NULL'];
+        yield 'any row that names somebody else' => [$own . 'NULLIF(' . $named . ', true) IS NOT NULL'];
+        yield 'any row while somebody is being erased' => [$own . '(' . $named . ') IS NOT NULL'];
+        yield 'the people compared bare' => [$own . $named];
     }
 
     /** What each way of widening the policies of the event log does to a table whose line stays as it is. */
@@ -141,9 +174,9 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
     public function aWiderEventLogIsNotOne(string $statement): void
     {
         $this->andUndone(function (Connection $owner) use ($statement): void {
-            $this->assertTrue($this->isTheEventLog($owner));
+            $this->assertTrue($this->isALog($owner, 'event_store'));
             $owner->executeStatement($statement);
-            $this->assertFalse($this->isTheEventLog($owner));
+            $this->assertFalse($this->isALog($owner, 'event_store'));
         });
     }
 
@@ -166,12 +199,9 @@ final class TenancyPolicyShapeGateTest extends KernelTestCase
         yield 'not forced' => ['ALTER TABLE event_store NO FORCE ROW LEVEL SECURITY'];
     }
 
-    private function isTheEventLog(Connection $connection): bool
+    private function isALog(Connection $connection, string $table): bool
     {
-        $policies = TablePolicies::of($connection);
-        $this->assertArrayHasKey('event_store', $policies);
-
-        return $policies['event_store']->holdRowsOfALog();
+        return (TablePolicies::of($connection)[$table] ?? null)?->holdRowsOfALog() ?? false;
     }
 
     private function isHeld(Connection $connection, string $table): bool

@@ -59,6 +59,12 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         self::INVITATIONS_OF_A_PERSON,
     ];
 
+    /** So many that reading them all is well dearer than finding the hundred of an organization one by one. */
+    private const int PEOPLE_ELSEWHERE = 39900;
+
+    /** What the tests fill. */
+    private const array FILLED = ['organization', 'identity_user', 'membership', 'iam_session', 'iam_invitation'];
+
     private Connection $connection;
 
     private EntityManager $entityManager;
@@ -74,6 +80,8 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
         $manager = $this->service(EntityManagerInterface::class);
+        // What earlier runs left makes reading a whole table dearer, and hides a plan that does.
+        OwnerConnection::compact($manager->getConnection(), ...self::FILLED);
         $this->sent = new BufferingLogger();
         $this->connection = DriverManager::getConnection(
             $manager->getConnection()->getParams(),
@@ -163,7 +171,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     #[Test]
     public function thePageOfTheRegisterReadsThePeopleOfTheOrganizationAndNobodyElse(): void
     {
-        $this->seedTwoOrganizations(here: 100, elsewhere: 9900);
+        $this->seedTwoOrganizations(here: 100, elsewhere: self::PEOPLE_ELSEWHERE);
         $this->service(ScopedTenantContext::class)->enter($this->organizationId);
         $memberships = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
         $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
@@ -189,7 +197,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     #[Test]
     public function everyOrderAndTheFilterOfTheRegisterReadTheOrganizationByItsIndex(): void
     {
-        $this->seedTwoOrganizations(here: 100, elsewhere: 9900);
+        $this->seedTwoOrganizations(here: 100, elsewhere: self::PEOPLE_ELSEWHERE);
         $this->service(ScopedTenantContext::class)->enter($this->organizationId);
         $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
         $active = new Filters(Filter::eq('status', 'ACTIVE'));
@@ -315,7 +323,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             . "SELECT gen_random_uuid(), 'Plan', now(), now() FROM generate_series(1, 1000)",
         );
 
-        foreach (['organization', 'identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
+        foreach (self::FILLED as $table) {
             OwnerConnection::letAnalyze($this->connection, $table);
         }
     }

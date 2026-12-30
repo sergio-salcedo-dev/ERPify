@@ -22,10 +22,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * the application connects as, so each plan carries the policy's own comparison.
  *
  * The page is right whichever index answers, so nothing behavioural notices one going: the cost is of reading and
- * discarding rows. Two populations make it visible. A small organization whose few rows are all older than a large
- * one's reaches its first page through the time order alone only after reading the large one's trail. And inside the
- * large one, a rare action is as far. The rows are `ANALYZE`d, because a plan asserted over ambient data is a property
- * of the data, and live in a transaction that is rolled back.
+ * discarding rows, or of reading and sorting them all. Three populations make it visible. A small organization whose
+ * few rows are all older than a large one's reaches its first page through the time order alone only after reading the
+ * large one's trail. Inside the large one, a rare action is as far. And beside them are many organizations, by whose
+ * number a policy can make the planner divide the rows it expects of each. The rows are `ANALYZE`d, because a plan
+ * asserted over ambient data is a property of the data, and live in a transaction that is rolled back.
  *
  * @internal
  */
@@ -42,7 +43,10 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
     /** Several pages of them, so that sorting them all is dearer than reading the first page in order. */
     private const int SMALL_ROWS = 400;
 
-    private const int OTHER_ROWS = 5000;
+    /** Enough organizations that an estimate divided by them is one row, each with a share of the others' rows. */
+    private const int OTHER_ORGANIZATIONS = 200;
+
+    private const int OTHER_ROWS_EACH = 25;
 
     private const int PAGE_SIZE = 26;
 
@@ -59,6 +63,9 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
         $connection = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $connection);
         $this->connection = $connection;
+        // A vacuum that ends while the rows go in would have them fill the room earlier runs left, all over the table,
+        // and an index over rows out of order is dearer to read.
+        OwnerConnection::compact($connection, 'audit_log');
         $this->large = Uuid::generate();
         $this->small = Uuid::generate();
 
@@ -68,9 +75,13 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
         $this->plant('PLAN_RARE', 'system', self::RARE_ROWS, "interval '3 years' + g * interval '1 day'", 'security');
         $this->enterOrganization($this->small);
         $this->plant('PLAN_SMALL', 'user', self::SMALL_ROWS, "interval '3 years' + g * interval '1 day'");
-        // The level that is rare in the large one is what most rows of another are.
-        $this->enterOrganization(Uuid::generate());
-        $this->plant('PLAN_OTHER', 'user', self::OTHER_ROWS, "g * interval '1 minute'", 'security');
+
+        for ($other = 0; $other < self::OTHER_ORGANIZATIONS; ++$other) {
+            // The level that is rare in the large one is what most rows of the others are.
+            $this->enterOrganization(Uuid::generate());
+            $this->plant('PLAN_OTHER', 'user', self::OTHER_ROWS_EACH, "g * interval '1 minute'", 'security');
+        }
+
         OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 
@@ -82,8 +93,12 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
 
     #[DataProvider('provideAPageIsReadInOrderFromAnIndexOfItsOrganizationCases')]
     #[Test]
-    public function aPageIsReadInOrderFromAnIndexOfItsOrganization(bool $isSmall, Filters $filters, string $index): void
-    {
+    public function aPageIsReadInOrderFromAnIndexOfItsOrganization(
+        bool $isSmall,
+        Filters $filters,
+        string $index,
+        ?int $matching,
+    ): void {
         [$rows] = $this->firstAndLastStatementOfAPage($isSmall ? $this->small : $this->large, $filters, 1);
         $plan = $this->planOf($this->connection, $rows);
 
@@ -95,25 +110,45 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
         ));
         $this->assertStringContainsString('"Subplan Name": "InitPlan', $plan, 'the policy asks the settings once');
         $this->assertDoesNotMatchRegularExpression('/"Node Type": "(?:Seq Scan|Sort)"/', $plan);
+
+        if (null !== $matching) {
+            $this->assertSame(1, \preg_match('/"Index Name": .+?"Plan Rows": (\d+)/s', $plan, $estimate), $plan);
+            $this->assertGreaterThan($matching / 10, (int) $estimate[1], $plan);
+            $this->assertLessThan($matching * 10, (int) $estimate[1], $plan);
+        }
     }
 
     /**
-     * @return iterable<string, array{bool, Filters, string}>
+     * How many rows match is left out where the planner cannot tell: it does not know that one organization has fewer
+     * rows of a level than the others do.
+     *
+     * @return iterable<string, array{bool, Filters, string, ?int}>
      */
     public static function provideAPageIsReadInOrderFromAnIndexOfItsOrganizationCases(): iterable
     {
         yield 'a small organization beside a large one' => [
-            true, new Filters(), 'audit_log_organization_timeline_idx',
+            true, new Filters(), 'audit_log_organization_timeline_idx', self::SMALL_ROWS,
         ];
-        yield 'a large organization' => [false, new Filters(), 'audit_log_organization_timeline_idx'];
+        yield 'a large organization' => [
+            false, new Filters(), 'audit_log_organization_timeline_idx', self::FREQUENT_ROWS + self::RARE_ROWS,
+        ];
+        yield 'an action that is most of a trail' => [
+            false,
+            new Filters(Filter::eq('action', 'PLAN_FREQUENT')),
+            'audit_log_organization_action_idx',
+            self::FREQUENT_ROWS,
+        ];
         yield 'a rare action' => [
-            false, new Filters(Filter::eq('action', 'PLAN_RARE')), 'audit_log_organization_action_idx',
+            false, new Filters(Filter::eq('action', 'PLAN_RARE')), 'audit_log_organization_action_idx', self::RARE_ROWS,
         ];
         yield 'a rare kind of actor' => [
-            false, new Filters(Filter::eq('actorType', 'system')), 'audit_log_organization_actor_type_idx',
+            false,
+            new Filters(Filter::eq('actorType', 'system')),
+            'audit_log_organization_actor_type_idx',
+            self::RARE_ROWS,
         ];
         yield 'a level that is rare in this organization alone' => [
-            false, new Filters(Filter::eq('level', 'security')), 'audit_log_organization_level_idx',
+            false, new Filters(Filter::eq('level', 'security')), 'audit_log_organization_level_idx', null,
         ];
     }
 

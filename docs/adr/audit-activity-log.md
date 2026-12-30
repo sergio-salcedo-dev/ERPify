@@ -1023,6 +1023,9 @@ under the owner's delegation), 2026-12-29.
 - **Indexes led by the organization** for what a page is read by: the timeline, the action, the level and the kind of
   actor. The actor, the resource and the correlation keep theirs, whose values name a few rows whoever holds them. Over
   1.5 million rows, beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+  That population has few organizations. With hundreds the policy's `OR` made the planner sort the whole trail, up to
+  85 ms for a plain page of 70,000 rows among 1,000 organizations; written as [`tenancy-model.md`](./tenancy-model.md) D15 says, each
+  page measured takes under 0.8 ms at 1, 10, 200 and 1,000 organizations over 700,000 rows.
   A level an organization rarely has took 200 to 240 ms by the timeline, and takes under 0.1 ms.
   The one by level replaces `(level, occurred_on)`: kept beside it, the planner took the old one for the timeline
   and discarded the rows of the others. The prune reads the new one, one descent for each organization: at most 15 ms a
