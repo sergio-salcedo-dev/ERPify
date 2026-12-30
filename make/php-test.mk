@@ -16,16 +16,16 @@
 # install (api/tools/phpunit holds only bootstrap.php + phpunit.dist.xml).
 #
 # PHPUNIT_MEMORY_LIMIT (make/config.mk, default 512M): the whole suite runs in
-# one process and peaks at 127–145 MB — PHPUnit's own `Memory:` line over a full
-# run, which is only observable under an already-raised limit because the run
-# dies first otherwise. That figure drifts up as the suite and its dependencies
-# grow — a doctrine-bundle minor moved it several MB — so read it as a floor for
-# the ceiling, not a fixed number. The peak falls in the functional phase and
-# lands on the image's 128M default, so whichever test makes the next allocation
-# is the one that dies, a different one each run. Filtered runs stay below it (a
-# `--filter` gate peaks ~55 MB), which is why php.bench and the php.lint.* gates
-# need no flag. Raised on this invocation only: the image default keeps bounding
-# real HTTP requests. 512M is margin over the measured peak, not a measured need.
+# one process here and peaks at about 435 MB — PHPUnit's own `Memory:` line over
+# a full run. That figure drifts up as the suite and its dependencies grow, so
+# read it as a floor for the ceiling, not a fixed number. Past it the run dies on
+# whichever test makes the next allocation, a different one each time. Filtered
+# runs stay far below it, which is why php.bench and the php.lint.* gates need no
+# flag. Raised on this invocation only: the image default keeps bounding real HTTP
+# requests.
+#
+# CI never makes this run: it splits the suite in shards, each its own process
+# under the same ceiling, so the whole run can outgrow it here with CI green.
 php.unit: db.test.prepare ## PHPUnit; pass c='…' for extra args (e.g. c='--filter SomeTest')
 	@$(PHP_TEST) php -d memory_limit=$(PHPUNIT_MEMORY_LIMIT) bin/phpunit $(c)
 
@@ -46,7 +46,7 @@ php.scanner.integration: ## Real-clamd integration test (opt-in; starts the `sca
 # runs the `renderer` group with RUN_RENDERER_INTEGRATION set. It measures what only the real sidecar can: that a page of
 # a real PDF comes back as an image the pipeline takes, that a page past the last one, a damaged file and an abandoned
 # exchange each get their own answer, and that the bounds PreviewPolicy repeats are the ones the server enforces. Not a
-# member of any quality sweep; CI runs it as a step of the API Tests job.
+# member of any quality sweep; CI runs it as a step of the first API Tests shard.
 php.renderer.integration: ## Real page-renderer integration test (builds and starts the `renderer` profile, stops it afterwards)
 	$(DOCKER_COMPOSE) --profile renderer up --wait --build --detach renderer
 	@status=0; \
