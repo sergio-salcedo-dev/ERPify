@@ -8,6 +8,9 @@ name: Dependency audit
 # where the diff can move the answer (the paths below), and daily for everything else: it takes seconds, and the days
 # between an advisory and its fix are the ones that count.
 #
+# The daily run also fails when a lane of dependabot.yaml failed the last time it ran (tools/supply-chain/dependabot-lanes.sh):
+# a lane that is down proposes nothing, and nothing else here says so. Not on a pull request, which cannot have caused it.
+#
 # The `report` job opens an issue when the daily run is red, because GitHub mails a scheduled failure only to whoever last
 # edited the cron line. While it stays red the issue is updated, and commented on only when what is reported changes.
 # Closing it is manual, after a green run. A registry that does not answer after the script's attempts is red as well,
@@ -25,6 +28,7 @@ on:
       - pwa/package-lock.json
       - tools/supply-chain/audit-lock.sh
       - tools/supply-chain/compose.yaml
+      - tools/supply-chain/dependabot-lanes.sh
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:
@@ -42,6 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     outputs:
       report: ${{ steps.audit.outputs.report }}
@@ -56,6 +61,15 @@ jobs:
         shell: bash
         timeout-minutes: 12
         run: make -s deps.audit | tee report.txt
+
+      - name: Read the last run of each Dependabot lane
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        shell: bash
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: tools/supply-chain/dependabot-lanes.sh | tee -a report.txt
 
       - name: Keep what it said
         id: audit
@@ -90,7 +104,7 @@ jobs:
           ${REPORT:-The job ended before it could report.}
           \`\`\`
 
-          \`make deps.audit\` repeats it. Fix it by moving the package (a security fix does not wait for the cooldown), then re-run the workflow and close this issue."
+          \`make deps.audit\` repeats the audit. Fix it by moving the package (a security fix does not wait for the cooldown). A failed Dependabot lane is repaired from the log its line links, and runs again from the Dependabot tab. Then re-run the workflow and close this issue."
           # A lookup, an edit or a comment that fails still ends in an issue: a duplicate is better than silence.
           open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq 'map(select(.title == env.TITLE and (has("pull_request") | not))) | .[0].number // empty')" || open=""

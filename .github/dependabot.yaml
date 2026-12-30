@@ -1,5 +1,9 @@
 version: 2
 updates:
+  # Every `FROM` keeps its tag beside the digest. A bare digest follows the image's `latest` tag, into its next major
+  # too, and beside a tagged reference to the same image in one directory it breaks the lane: the checker compares it
+  # with the other one's tag, finds an update for ever, and the updater has nothing to write ("No files changed!").
+  # A failed lane shows in no pull request and no check. The daily `Dependency audit` workflow reads the last run of each.
   - package-ecosystem: docker
     directories:
       - /api
@@ -136,7 +140,8 @@ updates:
           - "github/codeql-action*"
 
   # An aliased package is skipped, so this lane never moves TypeScript: `typescript` and `@typescript/native` are both
-  # aliases in pwa/package.json. /deps-update moves them, and pwa/tests/typescript-versions.test.ts says when to go back
+  # aliases in pwa/package.json. /deps-update moves them, `make deps.audit` reads their advisories (this lane would open nothing for one), and
+  # pwa/tests/typescript-versions.test.ts says when to go back
   # to one package that this lane watches.
   - package-ecosystem: npm
     directory: /pwa

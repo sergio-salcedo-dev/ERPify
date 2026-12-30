@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   },
   // No `remotePatterns`: every allowed remote host makes `/_next/image` an anonymous fetch-and-transcode proxy
   // for that host, paid in this server's CPU and image cache. Add one only for a host the app renders from.
+  // Next also follows a redirect that an internal route answers, with no pattern to stop it, so no internal route may
+  // redirect off-site.
   images: {
     formats: ["image/avif", "image/webp"], // Optimizes image loading for PWAs
     minimumCacheTTL: 60 * 60 * 24, // 1 day in seconds, to ensure images are cached effectively for offline use

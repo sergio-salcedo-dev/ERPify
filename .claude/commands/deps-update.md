@@ -299,7 +299,9 @@ Document both in the PR.
 
 **Dependabot skips an npm alias**, so no PR ever names the two TypeScript ones
 (`typescript` → `@typescript/typescript6`, `@typescript/native` → `typescript`). Read them off
-`cd pwa && npm outdated`, and move them here once past the cooldown.
+`cd pwa && npm outdated`, and move them here once past the cooldown. No PR names an advisory on
+them either: the daily `Dependency audit` workflow does, since `npm audit` reads the package behind
+the alias.
 `pwa/tests/typescript-versions.test.ts` goes red on the typescript-eslint bump that lets the
 pair be one package again.
 

@@ -45,7 +45,7 @@
         "sentry/sentry": "^4.40.0",
         "sentry/sentry-symfony": "^5.18.0",
         "symfony/cache-contracts": "^3.8.1",
-        "symfony/clock": "^8.2.0",
+        "symfony/clock": "^8.2.3",
         "symfony/config": "^8.2.2",
         "symfony/console": "^8.2.2",
         "symfony/dependency-injection": "^8.2.2",

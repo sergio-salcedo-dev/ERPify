@@ -19,6 +19,14 @@ type InstalledManifest = {
 
 const installed = (path: string) => require(`${path}/package.json`) as InstalledManifest;
 
+const admitted = () => installed("@typescript-eslint/parser").peerDependencies?.typescript ?? "";
+
+// The copy typescript-eslint reads its own bounds with.
+const semver = createRequire(require.resolve("@typescript-eslint/typescript-estree"))("semver") as {
+  satisfies: (version: string, range: string) => boolean;
+  intersects: (one: string, other: string) => boolean;
+};
+
 describe("the two TypeScript versions", () => {
   it("checks types with 7", () => {
     const native = installed("@typescript/native");
@@ -30,14 +38,20 @@ describe("the two TypeScript versions", () => {
   });
 
   it("gives 6 to the tools that read the compiler's API", () => {
-    expect(installed("typescript").version).toMatch(/^6\./);
+    // The compiler and not its package: the alias is a wrapper with a version of its own.
+    const compiler = (require("typescript") as { version: string }).version;
+
+    expect(compiler).toMatch(/^6\./);
+    expect(semver.satisfies(compiler, admitted()), `typescript-eslint admits ${admitted()}`).toBe(
+      true,
+    );
   });
 
   it("still needs 6, because typescript-eslint admits nothing later", () => {
     expect(
-      installed("@typescript-eslint/parser").peerDependencies?.typescript,
-      "typescript-eslint has moved its upper bound. If it admits 7: set `typescript` to ^7 in package.json, remove " +
+      semver.intersects(admitted(), ">=6.1.0"),
+      `typescript-eslint now admits ${admitted()}. If that holds 7: set \`typescript\` to ^7 in package.json, remove ` +
         "`@typescript/native` and this file, and let Dependabot watch it again. If not, correct the bound here.",
-    ).toMatch(/ <6\.1\.0$/);
+    ).toBe(false);
   });
 });
