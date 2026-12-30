@@ -7,7 +7,6 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SecondStep;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
@@ -43,9 +42,10 @@ use Throwable;
  *   malformed statement alike, by the convention `DoctrineSessionRepository::convertingStoreFailure()` applies
  *   to its own statements. The membership adapter raises DBAL untranslated, and so does the subject lock the
  *   minting takes outside the session repository, so it is translated here, where the session's vocabulary is;
- * - an identity with no membership is {@see SessionAdmissionUnresolvable} (500), a data gap no retry fixes;
- * - an identity suspended or deactivated while the login was in flight is refused by the mint itself, under the
- *   identity's row lock, and answered 403 `account-suspended` / `account-deactivated`. The firewall answers the
+ * - an identity with no membership is {@see SessionAdmissionUnresolvable} (500), a data gap no retry fixes. A sign-in
+ *   by password never gets here: {@see SuspendedMemberLoginRefusalListener} refuses it before the password is read;
+ * - a person suspended while the login was in flight is refused by the mint itself, under the
+ *   identity's row lock, and answered 403 `account-suspended`. The firewall answers the
  *   same status with the uniform 401 when the write lands first, so this window is the one login path where a
  *   correct password draws a different answer — a race on an administrator's write, accepted as a residual
  *   rather than an oracle anyone can drive; one erased in that window keeps the mint's own uniform 401. The
@@ -169,7 +169,6 @@ final readonly class SessionMintingSuccessListener
 
         return match ($throwable->reason()) {
             SubjectAdmission::Suspended => new AccountSuspended(),
-            SubjectAdmission::Deactivated => new AccountDeactivated(),
             SubjectAdmission::Gone, SubjectAdmission::Admissible => $throwable,
         };
     }

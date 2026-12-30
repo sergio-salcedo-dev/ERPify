@@ -20,14 +20,14 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * `FOR KEY SHARE` is the weakest mode that still conflicts with the erasure: it waits on the erasure's
  * `FOR UPDATE` and its `DELETE`, and Postgres re-reads the row once the erasure commits, finding none. It does not
  * conflict with a plain `UPDATE` that leaves the key alone. That is the right strength for a revocation, which
- * acts on identities that are no longer active.
+ * acts on people whatever became of them.
  *
  * A login takes {@see holdForAdmission()} instead: `FOR SHARE`, which conflicts with every lock a writer of the
  * row takes — the erasure's, a `FOR UPDATE` read, and the `FOR NO KEY UPDATE` a plain `UPDATE` takes on its own —
  * so a write in flight is waited for, and the status the statement returns is the committed one (a locking read
  * under `READ COMMITTED` follows the row to its latest version once the wait ends). Measured with
  * `FOR KEY SHARE` in its place, a change of status committed while the mint was in flight, its revoke-everything ran
- * before the new row existed, and the mint then committed an `ACTIVE` session for an identity no longer in service.
+ * before the new row existed, and the mint then committed an `ACTIVE` session for somebody stopped by then.
  *
  * **What the stronger mode costs.** The status writers (`ChangeUserStatus`, the role, password, reset, recovery
  * and unlock flows) and the failed-login counter (`LoginAttemptRegistrar`, through `findByEmailForUpdate`) take
@@ -102,8 +102,7 @@ final readonly class DbalSessionSubjectLock implements SessionSubjectLock
         return match (IdentityStatus::from($status)) {
             IdentityStatus::ACTIVE => $this->admissionTo($organizationId, $userId),
             IdentityStatus::INVITED,
-            IdentityStatus::DEACTIVATED,
-            IdentityStatus::REVOKED => SubjectAdmission::Deactivated,
+            IdentityStatus::REVOKED => SubjectAdmission::Gone,
         };
     }
 

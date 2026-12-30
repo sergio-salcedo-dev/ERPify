@@ -52,19 +52,6 @@ describe("ApiLoginRepository.login", () => {
     expect(outcome.kind).toBe(LoginOutcomeKind.SUSPENDED);
   });
 
-  it("maps 403 account-deactivated to deactivated", async () => {
-    const post = vi
-      .fn()
-      .mockRejectedValue(new HttpError(problem(HttpStatus.FORBIDDEN, "account-deactivated")));
-
-    const outcome = await new ApiLoginRepository(httpClientPosting(post)).login({
-      email: "a@b.com",
-      password: "x",
-    });
-
-    expect(outcome.kind).toBe(LoginOutcomeKind.DEACTIVATED);
-  });
-
   it("re-throws a generic 403 forbidden (origin/CSRF rejection) — it is not a login outcome", async () => {
     const error = new HttpError(problem(HttpStatus.FORBIDDEN, "forbidden"));
     const post = vi.fn().mockRejectedValue(error);

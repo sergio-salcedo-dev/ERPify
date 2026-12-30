@@ -18,7 +18,7 @@ use SensitiveParameter;
 
 /**
  * The "forgot my password" use case. Its whole contract is a UNIFORM outcome: whatever the email — unknown,
- * `INVITED`, `DEACTIVATED` or `ACTIVE` — the caller observes the same thing, because only an
+ * `INVITED`, `REVOKED` or `ACTIVE` — the caller observes the same thing, because only an
  * `ACTIVE` identity does any work and that work (a token row, an outbox event, a mailed link) is never visible
  * to the anonymous requester. So the response cannot be used to enumerate accounts — before identity is proven,
  * status, shape and timing are uniform (`docs/adr/identity-invitation-lifecycle.md` D10).

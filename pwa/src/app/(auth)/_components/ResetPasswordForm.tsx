@@ -37,7 +37,7 @@ const PASSWORD_FIELD = "password";
  * persisted, or rendered; the query string is then stripped from the address
  * bar so the token survives only in memory. A missing or dead token collapses
  * to the neutral invalid-link wall (indistinguishable from every other
- * dead-token reason); a suspended/deactivated account shows the matching wall,
+ * dead-token reason); a suspended person sees the matching wall,
  * and one the reset succeeded for without opening a session says so on its own;
  * a successful reset signs the user in and hands off to the
  * {@link SecuritySignal} success surface (which reports that other sessions
@@ -136,10 +136,6 @@ export function ResetPasswordForm() {
     }
     if (outcome.kind === ResetPasswordOutcomeKind.SUSPENDED) {
       setWall(AccessWallVariant.SUSPENDED);
-      return;
-    }
-    if (outcome.kind === ResetPasswordOutcomeKind.DEACTIVATED) {
-      setWall(AccessWallVariant.DEACTIVATED);
       return;
     }
     // Validation error: map each password violation onto the same RHF error

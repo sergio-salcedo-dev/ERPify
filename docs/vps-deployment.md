@@ -630,7 +630,7 @@ the images with the digests of their rows; and nothing lists who is back.
 
 #### After a restore
 
-In this order, which leaves what cannot be undone for last. Each command is
+In this order: no erasure before its address, its organizations and its invitations were looked at, and no invitation before the erasures. Each command is
 `docker compose <the files of the stack> exec php bin/console <command>`, and each statement goes to `ENV=prod make db.shell`.
 `<id>` is a person, `<org>` an organization, both as the list has them.
 
@@ -652,7 +652,8 @@ and not in the replaced database" may only have joined in between. Steps 1 to 3 
 3. **Suspensions and roles**, by an administrator of each organization, from its Users page: no command does either, except taking `ADMIN` away.
    The list has both values: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an administrator and is not now. **Suspend here whoever waits for
    a later step**, too. What shuts somebody out of an organization is the suspension of their membership there, and nothing in an account does:
-   `account … INVITED -> ACTIVE` and the like need nothing by themselves.
+   `account … INVITED -> ACTIVE` needs nothing by itself. Whoever had a deactivated account in a backup of an older release comes back with it in service
+   and suspended in each organization they were in: `ACTIVE -> SUSPENDED` in the list, where it was lifted since.
 4. **Withdraw the invitations** that say `open until` now and were withdrawn, accepted or deleted since. Before any erasure, which deletes the
    invitations of that person: the command then answers that there is none, and exits 1.
 

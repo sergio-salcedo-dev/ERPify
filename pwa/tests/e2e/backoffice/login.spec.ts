@@ -7,8 +7,8 @@ import { E2E_USER_EMAIL, E2E_USER_PASSWORD } from "../constants";
  * `/api/v1/backoffice/login`, then the client routes the RFC 9457 outcome. A fresh, unauthenticated
  * context so the form is reachable without the setup session.
  *
- * A suspended, deactivated or locked identity answers this same neutral error (API Behat `login.feature`).
- * The suspended / deactivated walls a login can still meet — a status write racing the session mint — are
+ * A suspended or locked identity answers this same neutral error (API Behat `login.feature`).
+ * The suspended wall a login can still meet — a status write racing the session mint — is
  * covered by the PWA unit tests (loginForm / AccessWall / ApiLoginRepository).
  */
 test.use({ storageState: { cookies: [], origins: [] } });

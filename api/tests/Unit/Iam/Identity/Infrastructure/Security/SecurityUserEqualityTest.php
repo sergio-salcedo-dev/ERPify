@@ -39,15 +39,13 @@ final class SecurityUserEqualityTest extends TestCase
         $this->assertFalse($securityUser->isEqualTo($reloaded));
     }
 
-    public function testIsNotEqualWhenTheReloadedIdentityWasDeactivated(): void
+    public function testIsNotEqualWhenTheReloadedIdentityIsNotInService(): void
     {
-        // A deactivation leaves the credential as it was, so this clause is what ejects a live session when the
-        // post-commit revoke that should have done it fails.
         $securityUser = new SecurityUser(UserMother::create());
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
+        $notInService = UserMother::create();
+        UserMother::putOutOfService($notInService);
 
-        $this->assertFalse($securityUser->isEqualTo(new SecurityUser($deactivated)));
+        $this->assertFalse($securityUser->isEqualTo(new SecurityUser($notInService)));
     }
 
     public function testIsNotEqualWhenTheIdentifierDiffers(): void

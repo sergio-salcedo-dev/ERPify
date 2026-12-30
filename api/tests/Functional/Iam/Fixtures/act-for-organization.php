@@ -150,7 +150,6 @@ try {
         'demote' => $container->service(ChangeUserRoles::class)->run($subject, Role::EDITOR),
         'suspend' => $container->service(ChangeUserStatus::class)->suspend($subject),
         'reinstate' => $container->service(ChangeUserStatus::class)->reinstate($subject),
-        'deactivate' => $container->service(ChangeUserStatus::class)->deactivate($subject),
         'erase' => $container->service(FulfilIdentityErasure::class)->execute($subject),
         'erase-by-address' => $container->service(EraseSubjectByAddress::class)->execute(Email::from($subject)),
         'unlock' => $container->service(UnlockUserAccount::class)->run($subject),

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Closure;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -28,11 +28,8 @@ use SensitiveParameter;
  * only ever learns "matches" / "does not match", and receives the new credential already opaque.
  *
  * The ordering is the contract, and it is why both refusals are free of side effects on the credential:
- *   1. Wall an identity that is no longer `ACTIVE`, in the vocabulary the rest of the product uses for it —
- *      403 `account-deactivated`, the same wall {@see CompletePasswordReset} raises from
- *      the same position. It sits ahead of every comparison so a walled identity pays no KDF at all, and it is
- *      what keeps the aggregate's own `InvalidIdentityTransition` a defensive floor rather than the answer a
- *      caller meets, which would speak of a lifecycle transition nobody asked for.
+ *   1. Wall an identity that is not `ACTIVE`, as {@see CompletePasswordReset} does from the same position. It sits
+ *      ahead of every comparison so a walled identity pays no KDF at all.
  *   2. Refuse a wrong current password ({@see InvalidCurrentPassword}), and a missing or refused code when the
  *      identity holds an enabled factor, before anything mutates, through {@see ProveCurrentPassword} — the
  *      policy shared with {@see MintRecoverySecret} and {@see RevokeRecoverySecret}, the other flows that
@@ -99,12 +96,12 @@ final readonly class ChangeMyPassword
      * @param string|null                   $code            the code from the identity's second factor, required
      *                                                       when it holds an enabled one
      *
-     * @throws AccountDeactivated      when the identity is DEACTIVATED or still INVITED (403)
-     * @throws InvalidCurrentPassword  when the submitted current password does not match the stored one (403)
-     * @throws InvalidSecondFactorCode when the identity holds an enabled factor and the code is missing or refused
-     *                                 (403); the password is not changed
-     * @throws NewPasswordMustDiffer   when the submitted new password is the one already stored (422)
-     * @throws UserNotFound            when the id resolves to no identity (404)
+     * @throws InvalidIdentityTransition when the identity never had a credential (409)
+     * @throws InvalidCurrentPassword    when the submitted current password does not match the stored one (403)
+     * @throws InvalidSecondFactorCode   when the identity holds an enabled factor and the code is missing or refused
+     *                                   (403); the password is not changed
+     * @throws NewPasswordMustDiffer     when the submitted new password is the one already stored (422)
+     * @throws UserNotFound              when the id resolves to no identity (404)
      *
      * @return SignInGrant the address and the second step's conclusion the device's re-login carries
      */

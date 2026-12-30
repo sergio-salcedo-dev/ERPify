@@ -61,7 +61,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
-        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the organization the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Identity/Application/ResweepErasedSubjects.php' => 'the scheduled re-sweep of somebody who left it',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
@@ -187,8 +187,8 @@ final class TenantContextOwnershipGateTest extends TestCase
      */
     private const array CALLS_A_READ_BY_A_PROVEN_KEY = [
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
+        'Iam/Identity/Application/AlertedOrganizations.php' => 'the account the owed alert names',
         'Iam/Identity/Application/ChooseSignInOrganization.php' => 'whoever just signed in',
-        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
         'Iam/Identity/Application/ResetSecondFactor.php' => 'the account the reset holds, asked for among the people '
             . 'of the organization in context by the route, and named by the operator on the console',

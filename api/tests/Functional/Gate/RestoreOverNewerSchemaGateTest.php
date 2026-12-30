@@ -9,6 +9,7 @@ use Doctrine\DBAL\Schema\Schema;
 use DoctrineMigrations\Version20261229075429;
 use DoctrineMigrations\Version20261229110000;
 use DoctrineMigrations\Version20261229170000;
+use DoctrineMigrations\Version20261230051300;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\RepositoryRoot;
@@ -57,6 +58,7 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229075429.php';
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229110000.php';
         require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261229170000.php';
+        require_once \dirname(__DIR__, 3) . '/migrations/2026/Version20261230051300.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -123,14 +125,15 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
 
     /**
      * What the live database said of itself is compared with the older dump once that one is migrated, so both are read
-     * in the same shape: the older one kept the roles in the account and the address of an invitation in another table.
+     * in the same shape: the older one kept the roles in the account and the address of an invitation in another table, and
+     * could retire an account, which now says that it is suspended where it was a member.
      */
     #[Test]
     public function whoAnOlderDumpLetsBackInIsSaid(): void
     {
-        [$organization, $person, $invited, $withdrawn, $joined, $accepted] = \array_map(
+        [$organization, $person, $invited, $withdrawn, $joined, $accepted, $retired] = \array_map(
             Uuid::generate(...),
-            \range(1, 6),
+            \range(1, 7),
         );
         self::nameAnOrganization($this->live, "Of\nboth", $organization);
         self::plantAnAccount($this->live, $invited, 'INVITED');
@@ -140,6 +143,8 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         self::nameAnOrganization($older, 'Of both', $organization);
         self::plantAnAccount($older, $person, 'ACTIVE', ['roles' => '["VIEWER","ADMIN"]']);
         self::plantAMembership($older, $person, $organization);
+        self::plantAnAccount($older, $retired, 'DEACTIVATED', ['roles' => '["VIEWER"]']);
+        self::plantAMembership($older, $retired, $organization);
 
         foreach ([$withdrawn => $invited, $accepted => $joined] as $invitation => $whom) {
             self::plantAnAccount($older, $whom, 'INVITED', ['roles' => '["VIEWER"]']);
@@ -164,6 +169,8 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
             'organization \S+: Of today',
             'account ' . $person . ': ACTIVE',
             'membership ' . $person . $quoted . 'ACTIVE, ADMIN, VIEWER',
+            'account ' . $retired . ': ACTIVE',
+            'membership ' . $retired . $quoted . 'SUSPENDED, VIEWER',
             'invitation ' . $withdrawn . $quoted . 'REVOKED -> ' . $open,
             'invitation ' . $accepted . $quoted . 'ACCEPTED by ' . $joined . ', membership absent -> ' . $open,
         ];
@@ -397,13 +404,17 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         $log = new Version20261229075429($connection, new NullLogger());
         $roles = new Version20261229110000($connection, new NullLogger());
         $invitations = new Version20261229170000($connection, new NullLogger());
+        $retired = new Version20261230051300($connection, new NullLogger());
+        $inOrder = [$log, $roles, $invitations, $retired];
 
-        foreach ('up' === $direction ? [$log, $roles, $invitations] : [$invitations, $roles, $log] as $migration) {
+        foreach ('up' === $direction ? $inOrder : \array_reverse($inOrder) as $migration) {
             'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
 
-            foreach ($migration->getSql() as $query) {
-                $connection->executeStatement($query->getStatement());
-            }
+            $connection->transactional(static function () use ($connection, $migration): void {
+                foreach ($migration->getSql() as $query) {
+                    $connection->executeStatement($query->getStatement());
+                }
+            });
         }
     }
 }

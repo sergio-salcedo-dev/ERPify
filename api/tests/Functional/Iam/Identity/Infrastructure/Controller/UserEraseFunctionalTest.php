@@ -6,12 +6,20 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Controller;
 
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\EraseIdentityInTime;
+use Erpify\Iam\Identity\Application\IrreversibleActLimits;
+use Erpify\Iam\Identity\Domain\Exception\ErasureTimedOut;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserEraseController;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
+use Erpify\Shared\Persistence\Application\TimeBound;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
+use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Persistence\Infrastructure\TimeBound\DbalTimeBoundTransaction;
+use Erpify\Shared\Persistence\Infrastructure\TimeBound\StatementDeadline;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\FailingAuditActorAnonymiser;
@@ -41,6 +49,9 @@ use Symfony\Component\HttpFoundation\Request;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(UserEraseController::class)]
+#[CoversClass(EraseIdentityInTime::class)]
+#[CoversClass(ErasureTimedOut::class)]
+#[CoversClass(IrreversibleActLimits::class)]
 final class UserEraseFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
@@ -80,6 +91,10 @@ final class UserEraseFunctionalTest extends WebTestCase
         $this->seedSubjectAuditRow();
         $this->seedSubjectSession();
         $this->authenticateAdminClient($this->client);
+        // Counted as a delta: sibling tests leave rows signed by the same administrator.
+        $adminId = $this->idOfEmail(self::FUNCTIONAL_ADMIN_EMAIL);
+        $subjectErasedBefore = $this->countActionByActor('GDPR_SUBJECT_ERASED', $adminId);
+        $erasureExecutedBefore = $this->countActionByActor('GDPR_ERASURE_EXECUTED', $adminId);
 
         $this->erase(self::TARGET_ID, expectedStatusCode: 204);
 
@@ -89,9 +104,8 @@ final class UserEraseFunctionalTest extends WebTestCase
         $this->assertSame(0, $this->countAuditRowsAttributedTo(self::TARGET_ID));
         $this->assertTrue($this->seededAuditRowIsErased());
         // The compliance rows survive, attributed to the acting ADMIN (never the subject).
-        $adminId = $this->idOfEmail(self::FUNCTIONAL_ADMIN_EMAIL);
-        $this->assertSame(1, $this->countActionByActor('GDPR_SUBJECT_ERASED', $adminId));
-        $this->assertSame(1, $this->countActionByActor('GDPR_ERASURE_EXECUTED', $adminId));
+        $this->assertSame($subjectErasedBefore + 1, $this->countActionByActor('GDPR_SUBJECT_ERASED', $adminId));
+        $this->assertSame($erasureExecutedBefore + 1, $this->countActionByActor('GDPR_ERASURE_EXECUTED', $adminId));
     }
 
     /**
@@ -144,6 +158,63 @@ final class UserEraseFunctionalTest extends WebTestCase
         $this->assertFalse($this->seededAuditRowIsErased());
         $this->assertSame($subjectErasedBefore, $this->countActionByActor('GDPR_SUBJECT_ERASED', $adminId));
         $this->assertSame($erasureExecutedBefore, $this->countActionByActor('GDPR_ERASURE_EXECUTED', $adminId));
+    }
+
+    /** Somebody else holds the person's row for longer than a request waits, and with it the organization's. */
+    public function testAnErasureThatRunsOutOfTimeChangesNothingAndMayBeSentAgain(): void
+    {
+        $this->resetSubject();
+        $this->persistSubject();
+        $this->seedSubjectAuditRow();
+        $this->seedSubjectSession();
+        $this->authenticateAdminClient($this->client);
+        $holder = OwnerConnection::openBeside($this->functionalConnection());
+        $holder->beginTransaction();
+        $holder->fetchOne('SELECT id FROM identity_user WHERE id = ? FOR UPDATE', [self::TARGET_ID]);
+
+        try {
+            $this->erase(self::TARGET_ID, expectedStatusCode: 503);
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        $this->assertStringContainsString('"erasure-timed-out"', (string) $this->client->getResponse()->getContent());
+        $this->assertSame(1, $this->countIdentity(self::TARGET_ID));
+        $this->assertSame(1, $this->countActiveSessionRows(self::TARGET_ID));
+        $this->assertSame(1, $this->countAuditRowsAttributedTo(self::TARGET_ID));
+
+        $this->erase(self::TARGET_ID, expectedStatusCode: 204);
+    }
+
+    /** However short each wait and each statement is, what is bound is the whole act. */
+    public function testAnErasureWhoseStatementsAddUpToMoreThanItHasChangesNothing(): void
+    {
+        $this->resetSubject();
+        $this->persistSubject();
+        $this->client->disableReboot();
+        $this->authenticateAdminClient($this->client);
+        $deadline = self::getContainer()->get(StatementDeadline::class);
+        $transactions = self::getContainer()->get(TransactionManager::class);
+        $this->assertInstanceOf(StatementDeadline::class, $deadline);
+        $this->assertInstanceOf(TransactionManager::class, $transactions);
+        $real = new DbalTimeBoundTransaction($deadline, $transactions);
+        $asked = [];
+        $hurried = $this->createStub(TimeBoundTransaction::class);
+        $hurried->method('run')->willReturnCallback(
+            static function (TimeBound $bound, callable $work) use ($real, &$asked): mixed {
+                $asked[] = $bound->wholeMilliseconds;
+
+                return $real->run(new TimeBound($bound->lockMilliseconds, $bound->statementMilliseconds, 3), $work);
+            },
+        );
+        self::getContainer()->set(TimeBoundTransaction::class, $hurried);
+
+        $this->erase(self::TARGET_ID, expectedStatusCode: 503);
+
+        $this->assertStringContainsString('"erasure-timed-out"', (string) $this->client->getResponse()->getContent());
+        $this->assertSame([20_000], $asked);
+        $this->assertSame(1, $this->countIdentity(self::TARGET_ID));
     }
 
     public function testANonAdminIsForbidden(): void

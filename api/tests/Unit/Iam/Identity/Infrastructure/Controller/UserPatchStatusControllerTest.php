@@ -24,7 +24,6 @@ use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -48,7 +47,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 /**
- * What it costs to suspend or deactivate somebody, asserted where the cost is assembled: the real use case,
+ * What it costs to suspend somebody, asserted where the cost is assembled: the real use case,
  * the real credential proof and the real limiter over in-memory storage. The properties are about ORDER
  * between collaborators — budget, then proof, then the write — so a double that answered on a schedule of its
  * own would make each of them a property of the double.
@@ -164,9 +163,7 @@ final class UserPatchStatusControllerTest extends TestCase
                 $users,
                 new ChangeMembership($this->memberships, new RecordingEventBus(), new FixedTenantContext()),
                 new InMemoryActiveAdministratorDirectory([]),
-                AccountActs::onAPersonOfNoOtherOrganization(),
                 $revoke,
-                new RecordingEventBus(),
                 new RecordingAuditLogger(),
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),

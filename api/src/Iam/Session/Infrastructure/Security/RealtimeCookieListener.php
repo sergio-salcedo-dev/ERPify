@@ -23,7 +23,7 @@ use Symfony\Component\Security\Http\Event\TokenDeauthenticatedEvent;
  *
  * A refusal, or an identity dropped, that is answered late cannot be told from any other, and may take the new cookie
  * too: the page asks for it again when the hub refuses it. An identity is dropped whatever the answer is, because it
- * happens once: left for a refusal to come, somebody deactivated would keep the cookie until it expired.
+ * happens once: left for a refusal to come, its person would keep the cookie until it expired.
  */
 final readonly class RealtimeCookieListener
 {

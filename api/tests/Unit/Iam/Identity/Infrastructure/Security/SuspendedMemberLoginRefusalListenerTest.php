@@ -20,6 +20,7 @@ use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepo
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Security\Http\Authenticator\AuthenticatorInterface;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
@@ -40,11 +41,14 @@ final class SuspendedMemberLoginRefusalListenerTest extends TestCase
 
     private CountingPreIdentityTimingFloor $floor;
 
+    private BufferingLogger $logger;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->memberships = new InMemoryMembershipRepository();
         $this->floor = new CountingPreIdentityTimingFloor();
+        $this->logger = new BufferingLogger();
     }
 
     #[Test]
@@ -59,6 +63,7 @@ final class SuspendedMemberLoginRefusalListenerTest extends TestCase
             $this->listen($this->withAPassword());
         } finally {
             $this->assertSame(1, $this->floor->invocations);
+            $this->assertSame([], $this->logger->cleanLogs());
         }
     }
 
@@ -74,11 +79,33 @@ final class SuspendedMemberLoginRefusalListenerTest extends TestCase
     }
 
     #[Test]
-    public function aMemberOfNothingIsLeftToTheMint(): void
+    public function aMemberOfNothingIsRefusedAfterOneFloorAndReportedWithoutNamingThem(): void
     {
-        $this->listen($this->withAPassword());
+        $refused = null;
+
+        try {
+            $this->listen($this->withAPassword());
+        } catch (SuspendedAccountException $refusal) {
+            $refused = $refusal;
+        }
+
+        $this->assertInstanceOf(SuspendedAccountException::class, $refused);
+        $this->assertSame(1, $this->floor->invocations);
+
+        $records = $this->logger->cleanLogs();
+        $this->assertCount(1, $records);
+        $said = \json_encode($records, JSON_THROW_ON_ERROR);
+        $this->assertStringNotContainsString(UserMother::DEFAULT_EMAIL, $said);
+        $this->assertStringNotContainsString(UserMother::DEFAULT_ID, $said);
+    }
+
+    #[Test]
+    public function aMemberOfNothingWhoProvedTheAccountOtherwiseIsLeftToTheMint(): void
+    {
+        $this->listen(new SelfValidatingPassport($this->somebody()));
 
         $this->assertSame(0, $this->floor->invocations);
+        $this->assertSame([], $this->logger->cleanLogs());
     }
 
     #[Test]
@@ -128,6 +155,7 @@ final class SuspendedMemberLoginRefusalListenerTest extends TestCase
         $listener = new SuspendedMemberLoginRefusalListener(
             new FindMembershipStanding($memberships ?? $this->memberships),
             $this->floor,
+            $this->logger,
         );
 
         $listener(new CheckPassportEvent($this->createStub(AuthenticatorInterface::class), $passport));

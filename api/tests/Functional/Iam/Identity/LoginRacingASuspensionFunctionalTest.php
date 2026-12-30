@@ -24,7 +24,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A login whose identity is being suspended or deactivated must not leave that identity a live session once the
+ * A login whose identity is being suspended must not leave that identity a live session once the
  * write has committed. The status writer's revoke-everything runs after its own commit, so a session minted while
  * the write was in flight would land after the revocation and survive it for its whole TTL — the mint therefore
  * holds the identity `FOR SHARE`, waits for the write, and reads the status it committed.
@@ -126,6 +126,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
     public function testALoginArrivingBehindAStatusWriteWaitsForItAndMeetsItsWall(
         string $shape,
         string $status,
+        int $answer,
         string $wall,
     ): void {
         [$process, $stdout, $stderr] = $this->writeInAnotherProcess($shape, $status);
@@ -146,20 +147,23 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
             'the login never waited on the status write in flight: ' . $errors,
         );
         $this->assertSame(0, $exitCode, 'the writing process exited cleanly: ' . $errors);
-        $this->assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertSame($answer, $response->getStatusCode(), (string) $response->getContent());
         $this->assertStringContainsString('"type":"' . $wall . '"', (string) $response->getContent());
         $this->assertSame($status, $this->statusShown());
         $this->assertSame(0, $this->sessionCount('ACTIVE'), 'no live session names the walled identity');
     }
 
     /**
-     * @return iterable<string, array{string, string, string}>
+     * @return iterable<string, array{string, string, int, string}>
      */
     public static function provideALoginArrivingBehindAStatusWriteWaitsForItAndMeetsItsWallCases(): iterable
     {
-        yield 'suspended under FOR UPDATE' => ['for-update', 'SUSPENDED', 'account-suspended'];
-        yield 'deactivated under FOR UPDATE' => ['for-update', 'DEACTIVATED', 'account-deactivated'];
-        yield 'deactivated by a bare UPDATE' => ['plain', 'DEACTIVATED', 'account-deactivated'];
+        $suspended = [Response::HTTP_FORBIDDEN, 'account-suspended'];
+        $nobody = [Response::HTTP_UNAUTHORIZED, 'unauthenticated'];
+
+        yield 'suspended under FOR UPDATE' => ['for-update', 'SUSPENDED', ...$suspended];
+        yield 'out of service under FOR UPDATE' => ['for-update', 'REVOKED', ...$nobody];
+        yield 'out of service by a bare UPDATE' => ['plain', 'REVOKED', ...$nobody];
     }
 
     /**

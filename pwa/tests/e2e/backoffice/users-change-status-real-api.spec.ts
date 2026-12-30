@@ -85,7 +85,7 @@ test.describe("BackOffice - Change user status (real API)", () => {
     const control = page.getByTestId("user-status");
     await expect(control).toBeVisible();
 
-    // The default target is Suspend; apply it, proving who is asking in the confirmation.
+    // Suspend is what an active member is offered; apply it, proving who is asking in the confirmation.
     await control.getByTestId("user-status__save").click();
     await page.getByTestId("user-status__password").fill(E2E_USER_PASSWORD);
     await page.getByTestId("user-status__confirm").click();
@@ -93,8 +93,8 @@ test.describe("BackOffice - Change user status (real API)", () => {
     // reload() re-fetches after the mutation, so the detail badge flips to Suspended…
     await expect(page.getByTestId("users-detail__status-badge")).toContainText("Suspended");
 
-    // …and the control now offers the way back first.
-    await expect(control.getByTestId("user-status__select")).toHaveValue("ACTIVE");
+    // …and the control now offers the way back.
+    await expect(control.getByTestId("user-status__save")).toHaveText("Reinstate");
     await control.getByTestId("user-status__save").click();
     await page.getByTestId("user-status__password").fill(E2E_USER_PASSWORD);
     await page.getByTestId("user-status__confirm").click();

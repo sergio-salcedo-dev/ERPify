@@ -26,8 +26,8 @@ While the lock holds, the state has **two** exits, not three. A successful login
 `ClearLockoutOnLoginSuccess` → `LoginAttemptRegistrar.php:78` is post-expiry cleanup, never an escape.
 What remains is a completed reset (`CompletePasswordReset.php:106`) and a password change from a live
 session (`ChangeMyPassword.php:113`) — and the owner here is signed out by definition. No status
-transition touches the lock: `User::activate()`, `User::deactivate()` and the suspension of a membership, in
-either direction, leave it alone.
+transition touches the lock: `User::activate()` and the suspension of a membership, in either direction, leave
+it alone.
 
 For a **sole ADMIN** the operator path is closed too: erasure refuses any subject still holding `ADMIN`
 (`FulfilIdentityErasure.php:135-137`), no CLI command changes roles, and none of the 14 `AsCommand`
@@ -431,7 +431,7 @@ persistent transports.
 
 *Amendment (2026-11-05, closing #602.)* D7–D10 gave the owner a way back and made it survive a stolen session
 racing it. They left the other half of a stolen **administrator** session: before it is evicted it can invite an
-address it controls with `ADMIN`, grant `ADMIN`, or suspend, deactivate or demote the owner. None of that is
+address it controls with `ADMIN`, grant `ADMIN`, or suspend, remove or demote the owner. None of that is
 undone by evicting the session — the planted administrator holds sessions of its own, and a suspended owner's
 next redemption is refused 403.
 

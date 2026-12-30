@@ -158,10 +158,6 @@ export function RecoveryRedeemForm() {
       setWall(AccessWallVariant.SUSPENDED);
       return;
     }
-    if (outcome.kind === RedeemRecoverySecretOutcomeKind.DEACTIVATED) {
-      setWall(AccessWallVariant.DEACTIVATED);
-      return;
-    }
     setInvalidSecret(true);
   };
 

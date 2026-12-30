@@ -119,7 +119,6 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         yield 'two demotions, the other way round' => [$demotion, 'demote', true];
         yield 'a suspension after a demotion' => [$demotion, 'suspend', false];
         yield 'a demotion after a suspension' => [$suspension, 'demote', false];
-        yield 'a deactivation after a demotion' => [$demotion, 'deactivate', false];
     }
 
     /**
@@ -172,8 +171,10 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         yield 'promote' => ['promote', 'ACTIVE'];
         yield 'suspend' => ['suspend', 'ACTIVE'];
         yield 'reinstate' => ['reinstate', 'SUSPENDED'];
-        yield 'deactivate' => ['deactivate', 'ACTIVE'];
         yield 'remove' => ['remove', 'ACTIVE'];
+        yield 'erase' => ['erase', 'ACTIVE'];
+        yield 'unlock' => ['unlock', 'ACTIVE'];
+        yield 'reset the second factor' => ['reset-second-factor', 'ACTIVE'];
         yield 'invite an administrator' => ['invite-administrator', 'ACTIVE'];
     }
 

@@ -18,7 +18,6 @@
     "invited": "Invited",
     "active": "Active",
     "suspended": "Suspended",
-    "deactivated": "Deactivated",
     "revoked": "Revoked"
   },
   "field": {
@@ -204,11 +203,9 @@
     "done": "Roles updated"
   },
   "transition": {
-    "self": "You cannot suspend or deactivate your own account. Another administrator has to make this change.",
-    "purpose": "Block this member's access while preserving their history. A suspension can be lifted later; deactivating retires the account and cannot be undone from here.",
-    "label": "Status transition",
-    "save": "Change status",
-    "saveHint": "Change {email} status",
+    "self": "You cannot suspend your own access. Another administrator has to make this change.",
+    "purpose": "Block this member's access to this organization while preserving their history. A suspension can be lifted later; to end their membership, remove them from the organization.",
+    "hint": "Change {email} status",
     "done": "Status updated",
     "reinstate": {
       "name": "Reinstate",
@@ -218,12 +215,7 @@
     "suspend": {
       "name": "Suspend",
       "title": "Suspend this member",
-      "body": "Enter your password to suspend {email}. They are signed out and cannot work here until the suspension is lifted."
-    },
-    "deactivate": {
-      "name": "Deactivate",
-      "title": "Deactivate this member",
-      "body": "Enter your password to deactivate {email}. This cannot be undone from here."
+      "body": "Enter your password to suspend {email} in this organization. Their sessions here are closed and they cannot work here until the suspension is lifted. Their account, and any other organization they belong to, are not affected."
     }
   },
   "factor": {

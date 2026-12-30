@@ -330,7 +330,6 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         yield 'invited' => ['INVITED', false];
         yield 'withdrawn' => ['REVOKED', false];
         yield 'one who worked there' => ['ACTIVE', true];
-        yield 'one who was let go' => ['DEACTIVATED', true];
     }
 
     private function holdThePerson(): Connection

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
-use Erpify\Iam\Identity\Infrastructure\Security\DeactivatedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\LockedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
 use Erpify\Iam\Identity\Infrastructure\Security\UniformLoginFailureListener;
@@ -66,8 +65,6 @@ final class UniformLoginFailureListenerTest extends TestCase
      */
     public static function provideEveryFailureIsTheUniformUnauthorisedAnswerCases(): iterable
     {
-        yield 'deactivated' => [new DeactivatedAccountException()];
-
         yield 'locked' => [new LockedAccountException()];
 
         yield 'throttled' => [new TooManyLoginAttemptsAuthenticationException()];

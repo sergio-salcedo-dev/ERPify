@@ -80,10 +80,10 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
             [$member . 'ACTIVE, ADMIN -> ACTIVE, VIEWER'],
         ];
         yield 'an account in another state' => [
-            [$account . 'DEACTIVATED'],
+            [$account . 'INVITED'],
             [$account . 'ACTIVE'],
             $both,
-            ['account ' . self::PERSON . ': DEACTIVATED -> ACTIVE'],
+            ['account ' . self::PERSON . ': INVITED -> ACTIVE'],
         ];
         yield 'an account of a database that kept no status, beside a difference' => [
             [$account, $membership . 'SUSPENDED,_VIEWER'],

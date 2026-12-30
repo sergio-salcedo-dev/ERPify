@@ -10,7 +10,8 @@ use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorType;
 
 /**
- * The first step of every act that changes who may do what in an organization: it takes the organization's lock and
+ * The first step of every act that changes who may do what in an organization, and of every act of one of its
+ * administrators on the account of a person of it: it takes the organization's lock and
  * then asks again whether whoever acts is one of its administrators.
  *
  * The permission of the request was decided when it arrived. Between that and the lock another administrator may have

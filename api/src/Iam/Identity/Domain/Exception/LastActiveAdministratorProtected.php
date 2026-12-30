@@ -9,7 +9,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 
 /**
  * Raised when taking an identity out of the active-administrator set would leave the organization with zero
- * active `ADMIN`s — the last active administrator can be neither suspended, deactivated nor erased.
+ * active `ADMIN`s — the last active administrator can be neither suspended nor erased.
  *
  * A {@see Conflict} (409): the request is well-formed and authorized but collides with a state invariant,
  * like `BankInUseException`. Distinct from {@see AccountSuspended} (403, the post-identity wall): this is

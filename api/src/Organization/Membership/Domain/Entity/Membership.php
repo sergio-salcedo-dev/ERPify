@@ -24,7 +24,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * It is the only authority on both. The identity holds neither, because a person has them in an organization and not by
  * themselves: a role or a suspension here says nothing about any other place the same account signs in to. What the
- * account itself may do, whether it is deactivated or locked, is the identity's.
+ * account itself may do, whether it is in service or locked, is the identity's.
  *
  * A person has one membership for each organization they belong to, and never two of one (the UNIQUE of the pair). It
  * is granted before the person is ever active and removed when the invitation that granted it is revoked unaccepted.

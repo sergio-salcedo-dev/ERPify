@@ -113,8 +113,8 @@ uses "auditoría", "actor" and "recurso", which are taken from there; the rest i
 | Revoke (a secret, an invitation) | Revocar | |
 | Sign out of other devices | Cerrar la sesión en los demás dispositivos | |
 | Viewer, Editor, Manager, Admin, Audit Reader | Lector, Editor, Gestor, Administrador, Lector de auditoría | Role names |
-| Invited, Active, Suspended, Deactivated, Revoked | Invitado, Activo, Suspendido, Desactivado, Revocado | User statuses |
-| Reinstate (a suspended member) | Readmitir | Not "reactivar", which reads as undoing a deactivation |
+| Invited, Active, Suspended, Revoked | Invitado, Activo, Suspendido, Revocado | User statuses |
+| Reinstate (a suspended member) | Readmitir | Not "reactivar", which reads as bringing back an account that was closed |
 | Member | Miembro | A user, in the sentences of an administrative act |
 | Evidence (of a bank account) | Documento justificativo | In the audit action names; the bank-account pages use the same words |
 

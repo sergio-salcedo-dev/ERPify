@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Application\NotifyLockedIdentities;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -28,6 +29,7 @@ use RuntimeException;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's people, mail, clock and audit
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per property of the sweep
  * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same tests
  */
@@ -398,10 +400,10 @@ final class NotifyLockedIdentitiesTest extends TestCase
     {
         $now = new DateTimeImmutable(self::NOW);
 
-        $deactivated = $this->lockedAt($now, self::FIRST_ID);
-        $deactivated->deactivate();
+        $notInService = $this->lockedAt($now, self::FIRST_ID);
+        UserMother::putOutOfService($notInService);
 
-        $repository = $this->repositoryOf($deactivated);
+        $repository = $this->repositoryOf($notInService);
         $sender = new RecordingAccountLockedEmailSender();
 
         $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID);

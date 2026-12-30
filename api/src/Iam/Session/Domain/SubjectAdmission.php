@@ -14,6 +14,5 @@ enum SubjectAdmission
 {
     case Admissible;
     case Suspended;
-    case Deactivated;
     case Gone;
 }

@@ -63,12 +63,12 @@ final class DbalIdentitySummariesTest extends KernelTestCase
     {
         $active = $this->seed('summaries-active@erpify.test', 'ACTIVE');
         $invited = $this->seed('summaries-invited@erpify.test', 'INVITED');
-        $closed = $this->seed('summaries-closed@erpify.test', 'DEACTIVATED');
+        $withdrawn = $this->seed('summaries-withdrawn@erpify.test', 'REVOKED');
         $this->seed('summaries-unasked@erpify.test', 'ACTIVE');
 
-        $summaries = $this->summaries()->forIds([$active, $invited, $closed]);
+        $summaries = $this->summaries()->forIds([$active, $invited, $withdrawn]);
 
-        $this->assertEqualsCanonicalizing([$active, $invited, $closed], \array_keys($summaries));
+        $this->assertEqualsCanonicalizing([$active, $invited, $withdrawn], \array_keys($summaries));
         $this->assertSame(
             [
                 'userId' => $active,
@@ -78,7 +78,7 @@ final class DbalIdentitySummariesTest extends KernelTestCase
             \get_object_vars($this->summaryOf($summaries, $active)),
         );
         $this->assertSame('INVITED', $this->summaryOf($summaries, $invited)->status);
-        $this->assertSame('DEACTIVATED', $this->summaryOf($summaries, $closed)->status);
+        $this->assertSame('REVOKED', $this->summaryOf($summaries, $withdrawn)->status);
     }
 
     public function testAnIdWithNoIdentityIsAbsentRatherThanAnError(): void
