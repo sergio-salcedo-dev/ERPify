@@ -72,9 +72,9 @@ invitation's id, an organization's row, spent before any organization is known.
 | --- | --- |
 | `make php.stan` | 0 |
 | `make -k php.quality.dry-run` on the final code | 2, for `composer.check.missing-deps` alone: the local image has no `apcu`; CI runs it and it passes |
-| `make php.unit`, whole | 0: 9587 tests, 21 skipped |
-| `make php.behat`, whole | 0: 802 scenarios |
-| `npx vitest run`, whole | 0: 4473 passed, 1 skipped |
+| `make php.unit`, whole | 0: 9640 tests, 21 skipped |
+| `make php.behat`, whole | 0: 799 scenarios |
+| `npx vitest run`, whole | 0: 4466 passed, 1 skipped; a run beside other suites had two failures in the profile panels, which pass alone and in this run |
 | `npm run lint`, `lint:graph`, `typecheck`, `format` | 0 |
 | `make bmad.status.audit`, `make secrets.scan`, `make secrets.scan.diff` | 0 |
 
@@ -91,7 +91,7 @@ limiter and the sweep connection injected into a controller's action, each repor
 A time bound that ended right before a nested transaction refused its savepoint after DBAL had counted the level, so the request ended with a
 transaction nobody undid. The erasure from the console, which mt-20 put under such a bound, showed it. `StatementDeadlineConnection` lets through what
 opens or closes a nested transaction, and the settings the row-level security sends ahead of it; the next statement or the commit is refused.
-`DbalTimeBoundTransactionTest::aTimeThatEndsAroundANestedTransactionLeavesNoneOpen`, red before with two levels open.
+`NestedTransactionUnderATimeBoundTest::aTimeThatEndsAroundANestedTransactionLeavesNoneOpen`, red before with two levels open.
 
 ## Whole-epic adversarial pass
 
