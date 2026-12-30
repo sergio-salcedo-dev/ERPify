@@ -1,6 +1,7 @@
 import { inject, injectable } from "inversify";
 import { isProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
+import { UNEXPECTED_PROBLEM_TYPE } from "@/context/shared/error/domain/unexpectedProblem";
 import { parseLocale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "../domain/HttpError";
 import {
@@ -769,7 +770,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       return new HttpError(stated === null ? parsed : receivedIn(parsed, stated));
     }
     return new HttpError({
-      type: "about:blank",
+      type: UNEXPECTED_PROBLEM_TYPE,
       title: `HTTP ${res.status}`,
       status: res.status,
       instance: uuidV7(),

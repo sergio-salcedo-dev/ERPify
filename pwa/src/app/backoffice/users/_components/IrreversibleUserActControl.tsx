@@ -23,7 +23,7 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
-import { isUnansweredProblem } from "@/context/shared/http-client/domain/isUnansweredProblem";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -99,7 +99,7 @@ export function IrreversibleUserActControl({
 
   const { session } = useSession();
 
-  const outcomeUnknown = problem !== null && isUnansweredProblem(problem);
+  const outcomeUnknown = problem !== null && isOutcomeUnknown(problem);
   const confirmed = confirmText === user.email;
 
   function onOpenChange(next: boolean): void {
@@ -134,7 +134,7 @@ export function IrreversibleUserActControl({
       if (isRefusedPasswordProof(err)) throw err;
       setConfirmText("");
       setProblem(err.problem);
-      toastNotifier.error(isUnansweredProblem(err.problem) ? words.unknown : words.failed);
+      toastNotifier.error(isOutcomeUnknown(err.problem) ? words.unknown : words.failed);
     }
   };
 

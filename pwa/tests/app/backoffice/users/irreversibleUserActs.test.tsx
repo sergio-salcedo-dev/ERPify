@@ -91,11 +91,17 @@ async function perform(act: "erase" | "remove"): Promise<void> {
   fireEvent.click(screen.getByTestId(`user-${act}-proof__confirm`));
 }
 
-function unanswered(type: string): HttpError {
+/** What tells apart whoever is still listed because it did not happen from whoever is only listed for now. */
+const STILL_THERE = {
+  [Locale.EN]: "it may not have finished: wait a minute and look again before repeating it",
+  [Locale.ES]: "puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo",
+} as const;
+
+function unanswered(type: string, status = 0): HttpError {
   return new HttpError({
     type,
     title: "No answer",
-    status: 0,
+    status,
     instance: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b60",
     "correlation-id": "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61",
   });
@@ -114,17 +120,26 @@ describe("an irreversible act on a person", () => {
   });
 
   it.each(
-    ACTS.flatMap((each) => [NETWORK_ERROR, REQUEST_TIMEOUT].map((type) => ({ ...each, type }))),
+    ACTS.flatMap((each) =>
+      (
+        [
+          [NETWORK_ERROR, 0],
+          [REQUEST_TIMEOUT, 0],
+          ["about:blank", 502],
+        ] as const
+      ).map(([type, status]) => ({ ...each, type, status })),
+    ),
   )(
-    "is not called a failure when no answer arrived: $act, $locale, $type",
-    async ({ act, locale, type }) => {
-      run.mockRejectedValueOnce(unanswered(type));
+    "is not called a failure when nothing says how it ended: $act, $locale, $type",
+    async ({ act, locale, type, status }) => {
+      run.mockRejectedValueOnce(unanswered(type, status));
       offer(act, locale);
 
       await perform(act);
 
       const [unknown, back] = UNKNOWN[act][locale];
       expect(await screen.findByTestId(`user-${act}__error`)).toHaveTextContent(unknown);
+      expect(screen.getByTestId(`user-${act}__error`)).toHaveTextContent(STILL_THERE[locale]);
       expect(error).toHaveBeenCalledWith(unknown);
       const link = screen.getByTestId(`user-${act}__back`);
       expect(link).toHaveTextContent(back);
@@ -143,8 +158,22 @@ describe("an irreversible act on a person", () => {
     await perform("erase");
 
     expect(await screen.findByTestId("user-erase__error")).toHaveTextContent(unknown);
+    expect(screen.getByTestId("user-erase__error")).toHaveTextContent(STILL_THERE[locale]);
     expect(error).toHaveBeenCalledWith(unknown);
   });
+
+  it.each(["erase", "remove"] as const)(
+    "is a failure when the server says so, however it failed: %s",
+    async (act) => {
+      run.mockRejectedValueOnce(unanswered("removal-timed-out", 503));
+      offer(act, Locale.EN);
+
+      await perform(act);
+
+      expect(await screen.findByTestId(`user-${act}__error`)).not.toHaveTextContent("not known");
+      expect(screen.queryByTestId(`user-${act}__back`)).toBeNull();
+    },
+  );
 
   it.each(ACTS)("is asked for by the words it shows: $act, $locale", async ({ act, locale }) => {
     offer(act, locale);

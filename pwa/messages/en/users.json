@@ -160,7 +160,7 @@
     "done": "User removed from the organization",
     "failed": "Couldn't remove user — see error details",
     "unknown": "It is not known whether the user was removed",
-    "unknownDetail": "No answer arrived, and the removal may have finished. Look for them in the list before you try again: if they are not there, they were removed."
+    "unknownDetail": "No confirmation arrived, and the removal may have finished. Look for them in the list before you try again: if they are not there, they were removed. If they are still there it may not have finished: wait a minute and look again before repeating it."
   },
   "erase": {
     "title": "Erase (GDPR)",
@@ -182,7 +182,7 @@
     "done": "User erased",
     "failed": "Couldn't erase user — see error details",
     "unknown": "It is not known whether the user was erased",
-    "unknownDetail": "No answer arrived, and the erasure may have finished. Look for them in the list before you try again: if they are not there, they were erased.",
+    "unknownDetail": "No confirmation arrived, and the erasure may have finished. Look for them in the list before you try again: if they are not there, they were erased. If they are still there it may not have finished: wait a minute and look again before repeating it.",
     "invitation": {
       "purpose": "Permanently erase this pending invitation and the address it was sent to. It erases no account: this person has not joined your organization. It cannot be undone.",
       "question": "Erase this invitation",
@@ -190,7 +190,7 @@
       "proofBody": "Enter your password to permanently erase the invitation sent to {email}. This cannot be undone.",
       "done": "Invitation erased",
       "unknown": "It is not known whether the invitation was erased",
-      "unknownDetail": "No answer arrived, and the erasure may have finished. Look for the invitation in the list before you try again: if it is not there, it was erased."
+      "unknownDetail": "No confirmation arrived, and the erasure may have finished. Look for the invitation in the list before you try again: if it is not there, it was erased. If it is still there it may not have finished: wait a minute and look again before repeating it."
     }
   },
   "roles": {

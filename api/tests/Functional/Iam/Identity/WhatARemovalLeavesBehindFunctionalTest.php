@@ -157,6 +157,46 @@ final class WhatARemovalLeavesBehindFunctionalTest extends KernelTestCase
         }
     }
 
+    /** Whoever holds a late row stops the sweep of that person for a while, and never the tick. */
+    #[Test]
+    public function aLateRowSomebodyHoldsDoesNotStopTheSweepOfTheNext(): void
+    {
+        $this->removeFromTheFirst();
+        $this->plantAuditRow($this->person, self::FIRST);
+        $next = Uuid::generate();
+        $this->plantAccount($next);
+        $this->seatMember($next, self::FIRST, [Role::VIEWER->value]);
+        $this->seatMember($next, self::SECOND, [Role::VIEWER->value]);
+        $this->service(OrganizationScope::class)->within(
+            self::FIRST,
+            fn () => $this->service(RemoveFromOrganization::class)->run($next),
+        );
+        $this->plantAuditRow($next, self::FIRST);
+        $holder = OwnerConnection::openBeside($this->connection);
+        $holder->beginTransaction();
+        $held = $holder->fetchFirstColumn(
+            'SELECT id FROM audit_log WHERE actor_id = :person OR resource_id = :person FOR UPDATE',
+            ['person' => $this->person],
+        );
+        // A wait with no bound of its own would hang the suite instead of failing it.
+        $this->connection->executeStatement("SET lock_timeout = '8s'");
+
+        try {
+            $this->service(ResweepErasedSubjects::class)->resweep();
+            $this->fail('It rewrote a row somebody else held.');
+        } catch (ErasureResweepIncomplete $incomplete) {
+            $this->assertStringContainsString(TimeRanOut::class, $incomplete->getMessage());
+        } finally {
+            $this->connection->executeStatement('RESET lock_timeout');
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        $this->assertNotSame([], $held);
+        $this->assertSame(['audit_log'], $this->tablesNaming($this->person, self::FIRST));
+        $this->assertSame([], $this->tablesNaming($next, self::FIRST));
+    }
+
     #[Test]
     public function whoIsBackThereIsNotSweptAndTheirScheduleIsForgotten(): void
     {

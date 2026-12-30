@@ -1,6 +1,7 @@
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { ImageProblemType } from "./ImageProblemType";
 
 const INVALID_UUID = "invalid-uuid";
@@ -13,6 +14,7 @@ export const ImageProblemReason = {
   INVALID: "invalid",
   NETWORK: "network",
   TIMEOUT: "timeout",
+  UNCONFIRMED: "unconfirmed",
   UNIDENTIFIED: "unidentified",
   SIGNED_OUT: "signed-out",
   FORBIDDEN: "forbidden",
@@ -77,6 +79,8 @@ export function imageProblemReason(
   action: ImageAction = ImageAction.SAVE,
 ): ImageProblemReason {
   return (
-    REASON_BY_TYPE.get(problem.type) ?? REASON_BY_STATUS.get(problem.status) ?? FALLBACK[action]
+    REASON_BY_TYPE.get(problem.type) ??
+    REASON_BY_STATUS.get(problem.status) ??
+    (isOutcomeUnknown(problem) ? ImageProblemReason.UNCONFIRMED : FALLBACK[action])
   );
 }

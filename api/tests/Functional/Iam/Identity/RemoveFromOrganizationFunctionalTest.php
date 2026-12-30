@@ -61,6 +61,7 @@ use Symfony\Component\HttpFoundation\Request;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyMethods") those cases and what they share
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one case for each thing the act keeps, ends or refuses
  * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same
  */
@@ -232,6 +233,46 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
     {
         yield 'a person of another organization' => [true];
         yield 'an id nobody has' => [false];
+    }
+
+    /** Another organization holds the row of a person of its own, and a request about them from here holds nothing. */
+    #[Test]
+    public function somebodyOfAnotherOrganizationIsAnAbsentOneAtOnce(): void
+    {
+        $stranger = Uuid::generate();
+        $this->plantAccount($stranger);
+        $this->join($stranger, self::SECOND, Role::VIEWER);
+        $holder = OwnerConnection::openBeside($this->connection);
+        $holder->beginTransaction();
+        $holder->fetchOne('SELECT id FROM identity_user WHERE id = ? FOR UPDATE', [$stranger]);
+
+        try {
+            $this->remove($stranger);
+        } finally {
+            $holder->rollBack();
+            $holder->close();
+        }
+
+        self::assertResponseStatusCodeSame(404);
+        $this->assertStringContainsString('"user-not-found"', (string) $this->client->getResponse()->getContent());
+    }
+
+    /** The session was admitted and the caller stopped administering meanwhile: that is all they are told. */
+    #[Test]
+    public function whoeverNoLongerAdministersLearnsNothingOfAnId(): void
+    {
+        $caller = $this->owner()->fetchOne("SELECT user_id FROM membership WHERE roles::jsonb @> '[\"ADMIN\"]'");
+        $this->assertIsString($caller);
+        $this->owner()->executeStatement("UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = ?", [$caller]);
+        $this->reseatSessionFromStoredIdentity($this->client, $caller);
+
+        $this->remove(Uuid::generate());
+
+        self::assertResponseStatusCodeSame(403);
+        $this->assertStringContainsString(
+            '"administration-no-longer-held"',
+            (string) $this->client->getResponse()->getContent(),
+        );
     }
 
     #[Test]

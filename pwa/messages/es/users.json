@@ -160,7 +160,7 @@
     "done": "Usuario quitado de la organización",
     "failed": "No se ha podido quitar al usuario: consulta los detalles del error",
     "unknown": "No se sabe si el usuario se ha quitado de la organización",
-    "unknownDetail": "No ha llegado ninguna respuesta, y puede que ya no esté en la organización. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha quitado."
+    "unknownDetail": "No ha llegado ninguna confirmación, y puede que ya no esté en la organización. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha quitado. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
   },
   "erase": {
     "title": "Suprimir (RGPD)",
@@ -182,7 +182,7 @@
     "done": "Usuario suprimido",
     "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
     "unknown": "No se sabe si el usuario se ha suprimido",
-    "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido.",
+    "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo.",
     "invitation": {
       "purpose": "Suprime de forma permanente esta invitación pendiente y la dirección a la que se envió. No suprime ninguna cuenta: esta persona no se ha unido a tu organización. Esta acción no se puede deshacer.",
       "question": "Suprimir esta invitación",
@@ -190,7 +190,7 @@
       "proofBody": "Introduce tu contraseña para suprimir de forma permanente la invitación enviada a {email}. Esta acción no se puede deshacer.",
       "done": "Invitación suprimida",
       "unknown": "No se sabe si la invitación se ha suprimido",
-      "unknownDetail": "No ha llegado ninguna respuesta, y la supresión puede haber terminado. Busca la invitación en la lista antes de volver a intentarlo: si no está, se ha suprimido."
+      "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca la invitación en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
     }
   },
   "roles": {

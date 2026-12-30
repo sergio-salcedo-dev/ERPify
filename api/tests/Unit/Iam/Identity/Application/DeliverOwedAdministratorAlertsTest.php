@@ -44,6 +44,7 @@ use RuntimeException;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's rows, identities, address book, mail, audit and clock
+ * @SuppressWarnings("PHPMD.TooManyMethods") those tests and what they build
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of a delivery
  * @SuppressWarnings("PHPMD.ExcessiveClassLength") every outcome of a delivery, over the same doubles
  */
@@ -480,6 +481,29 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->assertSame([], $alerts->all());
     }
 
+    /**
+     * With one organization left the row would be that one's, and tell it what the other was told.
+     */
+    #[Test]
+    public function whoLeavesWhileTheirMailIsInFlightIsWrittenAboutToNobody(): void
+    {
+        $alerts = $this->owed(AdministratorAlertKind::FactorReset);
+        $this->emails->onAttempt = function (): void {
+            $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
+            $this->memberships->join(
+                UserMother::DEFAULT_ID,
+                FixedTenantContext::OTHER_ORGANIZATION_ID,
+                Role::VIEWER,
+            );
+        };
+
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertCount(2, $this->emails->sent);
+        $this->assertSame([], $alerts->all());
+        $this->assertSame([], $this->actions());
+    }
+
     private function poison(): OwedAdministratorAlert
     {
         return OwedAdministratorAlert::owe(
@@ -514,7 +538,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($users),
-                IdentityAudits::to($this->audit),
+                IdentityAudits::to($this->audit, $this->memberships),
                 new NullLogger(),
             ),
             FixedClock::at(self::NOW),
@@ -578,7 +602,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($users),
-                IdentityAudits::to($this->audit),
+                IdentityAudits::to($this->audit, $this->memberships),
                 new NullLogger(),
             ),
             $clock,

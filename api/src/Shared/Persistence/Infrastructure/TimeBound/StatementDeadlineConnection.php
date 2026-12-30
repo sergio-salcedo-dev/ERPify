@@ -8,6 +8,7 @@ use Doctrine\DBAL\Driver\Connection;
 use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Result;
 use Doctrine\DBAL\Driver\Statement;
+use Erpify\Shared\Persistence\Application\TimeRanOut;
 use Override;
 
 /**
@@ -58,6 +59,24 @@ final class StatementDeadlineConnection extends AbstractConnectionMiddleware
         $this->held = [];
 
         parent::beginTransaction();
+    }
+
+    /**
+     * A bound the work outlived after its last statement is found here, or it would be told nothing changed over an act
+     * that stands. The refusal undoes the transaction itself: DBAL counts one whose commit raised as ended.
+     */
+    #[Override]
+    public function commit(): void
+    {
+        try {
+            $this->deadline->ensureSomeIsLeft();
+        } catch (TimeRanOut $timeRanOut) {
+            parent::rollBack();
+
+            throw $timeRanOut;
+        }
+
+        parent::commit();
     }
 
     private function tell(string $sql): void

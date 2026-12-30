@@ -7,7 +7,7 @@ import { cn } from "@/components/cn";
 import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { isUnansweredProblem } from "@/context/shared/http-client/domain/isUnansweredProblem";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import {
   checkImageFile,
@@ -67,7 +67,7 @@ function useFailureWords(failure: Failure | null): SurfaceWords | undefined {
   if (failure === null) return undefined;
 
   const { problem, attempt } = failure;
-  const unknown = isUnansweredProblem(problem);
+  const unknown = isOutcomeUnknown(problem);
   if (attempt.kind === "remove") {
     return {
       title: copy.problem(problem, ImageAction.REMOVE),

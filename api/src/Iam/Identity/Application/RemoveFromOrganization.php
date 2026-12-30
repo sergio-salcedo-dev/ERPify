@@ -34,9 +34,12 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * The locks are taken in the order of everybody else: the person's address, the organization, their identity, their
  * membership, and then the rows the passes rewrite. Whoever invites them, accepts or erases them holds the address
  * first, so the invitations that name them need no place of their own in that order. It is read without a lock, since
- * nothing changes it. Everything the request was admitted on is asked again under
- * them: that the caller still administers, that the person is still here, what they are here, and whether they are
- * anywhere else. Whoever grants a membership holds the identity too, so that last answer lasts until the commit.
+ * nothing changes it. **A request about somebody who is not of the organization is answered before any of them but the
+ * organization's**: otherwise it would hold, and wait for, a person of another one.
+ *
+ * Everything the request was admitted on is asked again under them: that the caller still administers, that the person
+ * is still here, what they are here, and whether they are anywhere else. Whoever grants a membership holds
+ * the identity too, so that last answer lasts until the commit.
  *
  * An administrator of this organization is not removed: another takes the role from them first, which leaves in the
  * trail who did it, and is refused for the last one. That they administer another organization is no obstacle here and
@@ -103,6 +106,10 @@ final readonly class RemoveFromOrganization
 
     private function remove(string $userId): void
     {
+        if (!$this->accountActs->isTheOperator()) {
+            $this->ensureNobodyElsesIsHeld($userId);
+        }
+
         $address = $this->users->findById($userId)?->email();
         $address = null === $address ? null : Email::from($address);
 
@@ -131,5 +138,22 @@ final readonly class RemoveFromOrganization
 
         $this->people->ensureIncludes($userId);
         $this->fulfilIdentityErasure->execute($userId);
+    }
+
+    /**
+     * Somebody who no longer administers is told so, and not whether the id is of somebody here.
+     *
+     * @throws AdministrationNoLongerHeld
+     * @throws UserNotFound
+     */
+    private function ensureNobodyElsesIsHeld(string $userId): void
+    {
+        try {
+            $this->people->ensureIncludes($userId);
+        } catch (UserNotFound $userNotFound) {
+            $this->administrationLock->take();
+
+            throw $userNotFound;
+        }
     }
 }

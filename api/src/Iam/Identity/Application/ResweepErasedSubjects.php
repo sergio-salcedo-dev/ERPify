@@ -130,18 +130,21 @@ final readonly class ResweepErasedSubjects
      * Whoever left one organization goes on signing in to another, and their row is what that waits for. Nearly every
      * tick finds nothing of theirs, so the first run holds nobody and stands only when it rewrote nothing. One that
      * found something is undone and run again holding them, since they may have been admitted back meanwhile.
+     * Neither waits long for a lock, so a row somebody holds costs the tick a while and not the persons after this one.
      */
     private function sweepWhoLeft(ErasureResweep $scheduled, bool $windowClosed): int
     {
+        $bound = new TimeBound(self::LOCK_MILLISECONDS);
+
         try {
-            return $this->transactionManager->transactional(function () use ($scheduled, $windowClosed): int {
+            return $this->timeBoundTransaction->run($bound, function () use ($scheduled, $windowClosed): int {
                 $found = $this->resweepSubject($scheduled, $windowClosed);
 
                 return 0 === $found ? 0 : throw new RowsLeftToRewrite();
             });
         } catch (RowsLeftToRewrite) {
             return $this->timeBoundTransaction->run(
-                new TimeBound(self::LOCK_MILLISECONDS),
+                $bound,
                 function () use ($scheduled, $windowClosed): int {
                     $this->returned->hold($scheduled);
 

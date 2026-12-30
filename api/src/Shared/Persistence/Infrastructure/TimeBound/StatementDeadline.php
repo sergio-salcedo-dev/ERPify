@@ -60,6 +60,14 @@ final class StatementDeadline
         return PHP_INT_MAX === $statement ? $settings : [...$settings, 'statement_timeout' => $statement];
     }
 
+    /**
+     * @throws TimeRanOut when nothing is left
+     */
+    public function ensureSomeIsLeft(): void
+    {
+        $this->left($this->bound?->wholeMilliseconds);
+    }
+
     private function left(?int $wholeMilliseconds): ?int
     {
         if (null === $wholeMilliseconds) {

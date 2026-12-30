@@ -462,12 +462,12 @@ final class ResweepErasedSubjectsTest extends TestCase
     /**
      * @param list<int> $lockMilliseconds
      *
-     * Holding who left is what makes their sign-in elsewhere wait, so that run has a bound, and a tick that finds
-     * nothing has no such run
+     * A row somebody else holds, or the person, may stop a run and not the tick, so each run of who left has a bound.
+     * Only a tick that found something has the second one, which holds them
      */
-    #[TestWith([1, [5_000]])]
-    #[TestWith([0, []])]
-    public function testOnlyATickThatFindsRowsOfWhoLeftHoldsThemAndNotForLong(int $rows, array $lockMilliseconds): void
+    #[TestWith([1, [5_000, 5_000]])]
+    #[TestWith([0, [5_000]])]
+    public function testNoRunOverWhoLeftWaitsForLong(int $rows, array $lockMilliseconds): void
     {
         $bounded = new InlineTimeBoundTransaction();
 

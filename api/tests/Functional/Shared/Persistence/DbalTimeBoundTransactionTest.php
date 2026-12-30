@@ -133,6 +133,39 @@ final class DbalTimeBoundTransactionTest extends KernelTestCase
         }
     }
 
+    /** Whoever asked has been told that nothing changed, so what was written in time is undone too. */
+    #[Test]
+    public function nothingIsCommittedOnceTheTimeIsOver(): void
+    {
+        $organizationId = $this->seatOrganization();
+        $name = fn (): mixed => OwnerConnection::beside($this->connection)
+            ->fetchOne('SELECT name FROM organization WHERE id = ?', [$organizationId])
+        ;
+        $before = $name();
+
+        try {
+            $this->transaction->run(new TimeBound(5_000, null, 500), function () use ($organizationId): void {
+                $this->connection->executeStatement(
+                    'UPDATE organization SET name = ? WHERE id = ?',
+                    ['Too late', $organizationId],
+                );
+                \usleep(600_000);
+            });
+            $this->fail('It was committed after the end.');
+        } catch (TimeRanOut) {
+            $this->assertSame($before, $name());
+        }
+
+        $this->assertFalse($this->connection->isTransactionActive());
+        $this->assertSame(1, $this->transaction->run(
+            new TimeBound(5_000),
+            fn (): mixed => $this->connection->fetchOne('SELECT 1'),
+        ));
+        OwnerConnection::beside($this->connection)->executeStatement(
+            "SET lock_timeout = '1s'; UPDATE organization SET name = name WHERE id = '" . $organizationId . "'",
+        );
+    }
+
     #[Test]
     public function theBoundsEndWithTheTransactionAndTheAnswerIsTheWorks(): void
     {

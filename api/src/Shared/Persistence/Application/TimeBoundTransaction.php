@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Persistence\Application;
 
+use Throwable;
+
 /**
  * A {@see TransactionManager} for work that gives up instead of keeping others waiting for the rows it holds.
  */
@@ -17,6 +19,7 @@ interface TimeBoundTransaction
      * @param callable(): T $work
      *
      * @throws TimeRanOut when a lock, a statement or the whole took longer than its bound; nothing was changed
+     * @throws Throwable  whatever else the work raised, as it was; nothing was changed
      *
      * @return T
      */

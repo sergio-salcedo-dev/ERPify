@@ -16,7 +16,10 @@ final class RemovalLimits
 
     public const int STATEMENT_MILLISECONDS = 10_000;
 
-    /** The whole act, leaving the browser's other ten seconds to the proof of the password and to the answer. */
+    /**
+     * The whole act, from its first statement to its commit. The proof of the password runs before it and is not in it,
+     * so the ten seconds the browser still waits are a margin for that and the answer, and nothing holds them to it.
+     */
     public const int WHOLE_MILLISECONDS = 20_000;
 
     /**

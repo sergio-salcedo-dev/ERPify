@@ -133,6 +133,7 @@
       "invalid": "Este archivo no se ha podido leer como imagen. Elige otra imagen.",
       "network": "No se ha podido contactar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
       "timeout": "El servidor no ha respondido a tiempo, así que puede que el cambio no se haya guardado. Inténtalo de nuevo.",
+      "unconfirmed": "El servidor no ha confirmado el cambio.",
       "unidentified": "No se ha podido identificar el elemento al que pertenece esta imagen. Recarga la página.",
       "signedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.",
       "forbidden": "No tienes permiso para cambiar esta imagen.",
