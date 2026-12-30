@@ -90,26 +90,38 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
     {
         try {
             $this->removeFromOrganization->run($userId);
-        } catch (UserNotFound) {
-            $this->fail(
-                $io,
-                'Nobody was removed: there is no such account, or no organization has it, or the one named neither has '
-                . 'the person nor holds a row that names them. Nothing was recorded.',
-            );
-
-            return Command::INVALID;
-        } catch (AdministratorRemovalRequiresDemotion|InvalidUuidException $refused) {
-            $this->fail($io, \sprintf('Nobody was removed: %s', ThrowableSummary::of($refused)));
-
-            return Command::INVALID;
         } catch (Throwable $throwable) {
-            $this->fail($io, \sprintf('The removal failed and was undone: %s', ThrowableSummary::of($throwable)));
+            [$exitCode, $why] = $this->whyNot($throwable);
+            $this->fail($io, $why);
 
-            return Command::FAILURE;
+            return $exitCode;
         }
 
         $io->success('The person was removed. The rows of the organization no longer name them.');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @return array{int, string} the exit code, and what is said
+     */
+    private function whyNot(Throwable $throwable): array
+    {
+        return match (true) {
+            $throwable instanceof UserNotFound => [
+                Command::INVALID,
+                'Nobody was removed: there is no such account, or no organization has it, or the one named neither has '
+                . 'the person nor holds a row that names them. Nothing was recorded.',
+            ],
+            $throwable instanceof AdministratorRemovalRequiresDemotion,
+            $throwable instanceof InvalidUuidException => [
+                Command::INVALID,
+                \sprintf('Nobody was removed: %s', ThrowableSummary::of($throwable)),
+            ],
+            default => [
+                Command::FAILURE,
+                \sprintf('The removal failed and was undone: %s', ThrowableSummary::of($throwable)),
+            ],
+        };
     }
 }
