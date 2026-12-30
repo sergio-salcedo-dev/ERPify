@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Application\ErasedRows;
 use Erpify\Iam\Identity\Application\IdentityErasureResult;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,7 +40,7 @@ final class IdentityErasureResultTest extends TestCase
             $identityErased,
             $resetTokens,
             $recoverySecrets,
-            owedAdministratorAlertsDeleted: $owedAlerts,
+            owedAdministratorAlertsDeleted: new ErasedRows($owedAlerts, $owedAlerts),
         );
 
         $this->assertSame($expected, $result->erasedAnything());

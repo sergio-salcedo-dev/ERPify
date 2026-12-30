@@ -46,7 +46,9 @@ interface OwedAdministratorAlertRepository
     /**
      * Deletes every alert owed about `$userId`, for the identity erasure.
      *
+     * @param string|null $organizationId the one organization whose administrators were owed them, instead of every one
+     *
      * @return int the number of rows deleted
      */
-    public function deleteAllForUser(string $userId): int;
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int;
 }

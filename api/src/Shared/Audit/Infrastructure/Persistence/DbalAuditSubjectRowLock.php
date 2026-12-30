@@ -34,13 +34,14 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * statement that took it, so a caller with none open would get the rows, get no error, and hold nothing by
  * the time the anonymisers run — the defect back in place with every gate green.
  *
- * The rows are the subject's in every organization and in none ({@see RowSecurityOrganization::reachingRowsNaming()}),
- * which is the set the two anonymisers rewrite: a lock held to the caller's organization would leave the rest to be
- * taken in whatever order their own statements reach them.
+ * Unless one organization is named, the rows are the subject's in every organization and in none
+ * ({@see RowSecurityOrganization::reachingRowsNaming()}). Either way they are the set the anonymisers go on to rewrite:
+ * one locked short of it would leave the rest to be taken in whatever order their own statements reach them.
  *
  * **Why no `AND` narrowing by `resource_erased`/`actor_erased`.** Excluding already-anonymised rows would
  * make the two callers' lock sets diverge, which is the same defect in a new place: the set has to be a
- * function of the subject alone. Idempotency stays where it already is, in the anonymisers' own predicates.
+ * function of the subject and the reach alone. Idempotency stays where it already is, in the anonymisers' own
+ * predicates.
  *
  * What it does NOT cover: rows another transaction commits between this lock and the anonymisers' UPDATEs.
  * Under `READ COMMITTED` those are visible to the UPDATE and were never locked here, and they CAN still form a
@@ -67,24 +68,21 @@ final readonly class DbalAuditSubjectRowLock implements AuditSubjectRowLock
     }
 
     #[Override]
-    public function lock(AuditResource $subject): void
+    public function lock(AuditResource $subject, ?string $organizationId = null): void
     {
         if (!$this->connection->isTransactionActive()) {
             throw AuditSubjectLockRequiresTransaction::forSubject($subject->type);
         }
 
         $lock = fn (): int => \iterator_count($this->connection->iterateColumn(
-            <<<'SQL'
-                SELECT id
-                FROM audit_log
-                WHERE actor_id = CAST(:subject_id AS UUID)
-                   OR (resource_type = :resource_type AND resource_id = CAST(:subject_id AS UUID))
-                ORDER BY id
-                FOR UPDATE
-                SQL,
+            'SELECT id FROM audit_log WHERE (actor_id = CAST(:subject_id AS UUID) '
+            . 'OR (resource_type = :resource_type AND resource_id = CAST(:subject_id AS UUID)))'
+            . (null === $organizationId ? '' : ' AND organization_id = CAST(:organization_id AS UUID)')
+            . ' ORDER BY id FOR UPDATE',
             [
                 'subject_id' => $subject->id,
                 'resource_type' => $subject->type,
+                ...(null === $organizationId ? [] : ['organization_id' => $organizationId]),
             ],
         ));
 

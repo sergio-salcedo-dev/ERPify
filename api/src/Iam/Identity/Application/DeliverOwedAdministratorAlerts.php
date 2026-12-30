@@ -118,6 +118,7 @@ final readonly class DeliverOwedAdministratorAlerts
     ): void {
         try {
             $this->scope->within($organizationId, fn () => $this->deliverTo(
+                $organizationId,
                 $this->administrators->activeAdministratorsOtherThan($alert->userId()),
                 $alert,
                 $now,
@@ -203,6 +204,7 @@ final readonly class DeliverOwedAdministratorAlerts
      * @param list<MailRecipient> $recipients
      */
     private function deliverTo(
+        string $organizationId,
         #[SensitiveParameter]
         array $recipients,
         OwedAdministratorAlert $alert,
@@ -227,7 +229,7 @@ final readonly class DeliverOwedAdministratorAlerts
         $this->discharge($alert, $told, $now);
 
         if (0 < $reached) {
-            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId());
+            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId(), $organizationId);
         }
     }
 

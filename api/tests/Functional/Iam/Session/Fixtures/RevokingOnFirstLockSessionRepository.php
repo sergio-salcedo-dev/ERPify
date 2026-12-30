@@ -52,14 +52,14 @@ final class RevokingOnFirstLockSessionRepository implements SessionRepository
     }
 
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
         if (!$this->interfered) {
             $this->interfered = true;
             $this->inner->revokeAllForUser($userId);
         }
 
-        return $this->inner->lockActiveForUser($userId);
+        return $this->inner->lockActiveForUser($userId, $organizationId);
     }
 
     #[Override]
@@ -75,9 +75,9 @@ final class RevokingOnFirstLockSessionRepository implements SessionRepository
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
-        return $this->inner->deleteAllForUser($userId);
+        return $this->inner->deleteAllForUser($userId, $organizationId);
     }
 
     public function interfered(): bool

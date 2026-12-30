@@ -343,18 +343,6 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
         return Command::SUCCESS;
     }
 
-    /** Why nothing was erased is said under `--quiet` too, on the error output; only `--silent` hides it. */
-    private function fail(SymfonyStyle $io, string ...$reasons): void
-    {
-        if ($io->isQuiet()) {
-            $io->getErrorStyle()->writeln($reasons, OutputInterface::VERBOSITY_QUIET);
-
-            return;
-        }
-
-        $io->error($reasons);
-    }
-
     private function reportErasure(SymfonyStyle $io, string $userId, FulfilIdentityErasureResult $result): void
     {
         if ($result->erasedAnything()) {

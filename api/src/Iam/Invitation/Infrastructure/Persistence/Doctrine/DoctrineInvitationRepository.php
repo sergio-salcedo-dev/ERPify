@@ -150,14 +150,15 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
      * nothing.
      */
     #[Override]
-    public function deleteAllForInvitedUser(string $userId): int
+    public function deleteAllForInvitedUser(string $userId, ?string $organizationId = null): int
     {
         $deleted = 0;
+        $organizationIds = null === $organizationId ? $this->organizationsThatInvited($userId) : [$organizationId];
 
-        foreach ($this->organizationsThatInvited($userId) as $organizationId) {
+        foreach ($organizationIds as $each) {
             $deleted += $this->rowSecurity->actingFor(
-                $organizationId,
-                fn (): int => $this->deleteAllOf($organizationId, $userId),
+                $each,
+                fn (): int => $this->deleteAllOf($each, $userId),
             );
         }
 

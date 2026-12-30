@@ -83,7 +83,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   organización los bancos, sus cuentas, los documentos, las imágenes, las personas, la
   auditoría y el registro de eventos, del que ninguna proyección pierde un evento
   confirmado tarde, y se puede restaurar una copia anterior al esquema actual; quien
-  pertenece a varias organizaciones cambia de una a otra en el backoffice; dar de
+  pertenece a varias organizaciones cambia de una a otra en el backoffice; quien
+  administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda
+  en ninguna otra; dar de
   alta una segunda organización está pendiente; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con

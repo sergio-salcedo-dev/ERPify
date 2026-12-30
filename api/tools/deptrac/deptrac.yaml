@@ -770,9 +770,17 @@ deptrac:
             - Erpify\Organization\Membership\Application\PurgeUserMembership
         Erpify\Iam\Identity\Application\EraseSubjectInvitations:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
-        Erpify\Iam\Identity\Application\ResweepErasedSubjects:
+        Erpify\Iam\Identity\Application\EraseSubjectReferences:
             - Erpify\Iam\Session\Application\PurgeUserSessions
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
+        Erpify\Iam\Identity\Application\ReturnedSubjects:
+            - Erpify\Organization\Membership\Application\OrganizationMembers
+        Erpify\Iam\Identity\Application\LeaveOrganization:
+            - Erpify\Iam\Invitation\Application\PurgeUserInvitations
+            - Erpify\Organization\Membership\Application\PurgeUserMembership
+        Erpify\Iam\Identity\Application\RemoveFromOrganization:
+            - Erpify\Organization\Membership\Application\ChangeMembership
+            - Erpify\Organization\Membership\Application\OrganizationMembers
         Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\EndExpiredInvitationsHandler:
             - Erpify\Iam\Invitation\Application\EndExpiredInvitations
         Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler:

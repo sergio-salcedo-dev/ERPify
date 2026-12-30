@@ -10,6 +10,7 @@ use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\PasswordResetTokenMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\RecoverySecretMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -147,6 +148,7 @@ final class FulfilIdentityErasureCredentialArtefactTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
     }
 }

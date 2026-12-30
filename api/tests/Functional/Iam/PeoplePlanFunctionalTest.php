@@ -36,8 +36,9 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 
 /**
  * What every request and every sign-in reads of a person is reached through an index, over two organizations of people
- * the test seeds and analyzes. The statements are the ones the adapters sent, explained as the application's role, so
- * each plan carries the comparison of both policies.
+ * among many empty ones, which the test seeds and analyzes: every table a plan reads, since a plan over one that is not
+ * depends on when it was last analyzed. The statements are the ones the adapters sent, explained as the application's
+ * role, so each plan carries the comparison of both policies.
  *
  * @internal
  *
@@ -308,8 +309,13 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         $this->organizationId = Uuid::generate();
         $this->userId = $this->seed($this->organizationId, $here);
         $this->seed(Uuid::generate(), $elsewhere);
+        // Enough of them that finding one by its key is cheaper than reading them all.
+        $this->connection->executeStatement(
+            'INSERT INTO organization (id, name, created_at, updated_at) '
+            . "SELECT gen_random_uuid(), 'Plan', now(), now() FROM generate_series(1, 1000)",
+        );
 
-        foreach (['identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
+        foreach (['organization', 'identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
             OwnerConnection::letAnalyze($this->connection, $table);
         }
     }

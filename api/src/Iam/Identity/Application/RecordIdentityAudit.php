@@ -57,6 +57,15 @@ final readonly class RecordIdentityAudit
     }
 
     /**
+     * Whether the organization has the person now, for a row that is its own or nobody's. Ask it holding their identity
+     * row, as whoever ends a membership does.
+     */
+    public function has(string $organizationId, string $userId): bool
+    {
+        return \array_key_exists(\strtolower($organizationId), $this->memberships->allOf($userId));
+    }
+
+    /**
      * The same kind of row when the act resolved to no identity: it names nobody, so it is in nobody's trail.
      *
      * @param array<string, mixed> $metadata

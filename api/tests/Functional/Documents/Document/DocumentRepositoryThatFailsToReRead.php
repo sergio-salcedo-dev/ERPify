@@ -37,9 +37,9 @@ final class DocumentRepositoryThatFailsToReRead implements DocumentRepository
     }
 
     #[Override]
-    public function anonymiseUploader(string $subjectId): int
+    public function anonymiseUploader(string $subjectId, ?string $organizationId = null): int
     {
-        return $this->inner->anonymiseUploader($subjectId);
+        return $this->inner->anonymiseUploader($subjectId, $organizationId);
     }
 
     #[Override]

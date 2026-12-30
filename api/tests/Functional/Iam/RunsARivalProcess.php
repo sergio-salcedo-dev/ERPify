@@ -19,9 +19,10 @@ trait RunsARivalProcess
     private const int RIVAL_DEADLINE_SECONDS = 60;
 
     /**
-     * @param string|null $actorId who is signed in on the other side, or nobody for the console
+     * @param string|null $organizationId `null` for an act of the operator that is for no organization
+     * @param string|null $actorId        who is signed in on the other side, or nobody for the console
      */
-    private function rival(string $act, string $organizationId, string $subject, ?string $actorId = null): Process
+    private function rival(string $act, ?string $organizationId, string $subject, ?string $actorId = null): Process
     {
         $process = new Process(
             [PHP_BINARY, __DIR__ . '/Fixtures/act-for-organization.php', $act],

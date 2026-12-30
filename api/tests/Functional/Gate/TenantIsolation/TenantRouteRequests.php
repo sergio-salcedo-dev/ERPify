@@ -182,7 +182,7 @@ final readonly class TenantRouteRequests
             'backoffice_invitation_create' => ['email' => \strtolower($fresh) . '@erpify.test', 'roles' => ['VIEWER']],
             'backoffice_user_change_roles' => ['roles' => ['EDITOR'], ...$proof],
             'backoffice_user_change_status' => ['status' => 'SUSPENDED', ...$proof],
-            'backoffice_user_erase', 'backoffice_user_reset_second_factor' => $proof,
+            'backoffice_user_erase', 'backoffice_user_remove', 'backoffice_user_reset_second_factor' => $proof,
             'documents_erase', 'documents_series_erase' => ['reason' => 'uploaded_in_error', ...$proof],
             'documents_rescan' => ['reason' => 'failure_investigated'],
             'documents_upload_declare', 'documents_version_declare' => $upload,

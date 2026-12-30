@@ -104,7 +104,7 @@ final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
                 $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR);
                 $rival = $this->rival(
                     'erase',
-                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                    $asAnAdministrator ? FixedTenantContext::OTHER_ORGANIZATION_ID : null,
                     $this->person,
                     $asAnAdministrator ? $administrator : null,
                 );

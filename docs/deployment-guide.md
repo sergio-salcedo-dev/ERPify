@@ -603,6 +603,30 @@ Then, for each, `ENV=prod make sf c='iam:invitation:revoke <id> --organization=<
 ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170000" --down --no-interaction'
 ```
 
+### The release that removes somebody from one organization
+
+`Version20261229224500` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
+subject and the organization. The table holds the erasures being swept, those of the last hour, so it takes no time.
+
+**Deploying.** Stop the workers of the previous image first; the usual deploys do. One that runs over the migrated table reads
+the re-sweep of somebody who left an organization as one of an erased account, finds the person alive and forgets it. An
+erasure asked of the previous image fails whole, because its upsert names a unique that is gone: nobody is erased, and it is
+asked again of the new one.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
+previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229224500" --down --no-interaction'
+```
+
+It refuses while somebody who left an organization is still being swept: until the first tick that works after their hour is
+over. Start the workers of this release, wait and ask again. A sweep that fails on every tick never ends, and then `down()`
+refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
+scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
+`Version20261229170702`.
+
 ### The release that waits for a late commit
 
 It has no migration. Until it, an event whose transaction committed after a later one had been projected was never projected, so a
@@ -1066,7 +1090,8 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: the address of an invitation
+    Coming back from a later release, the order is newest first: the organization of a re-sweep
+    (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
     (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
     event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.

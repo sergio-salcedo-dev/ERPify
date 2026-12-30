@@ -78,6 +78,8 @@ interface UploadIntentRepository
      * Deletes nothing, so the reaper still tombstones a scope that was minted. One statement for each organization,
      * over the subject's rows in ascending id, each locked first, in the caller's transaction; returns how many rows
      * it rewrote.
+     *
+     * @param string|null $organizationId the one organization whose rows are rewritten, instead of every one's
      */
-    public function anonymiseActor(string $subjectId): int;
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int;
 }

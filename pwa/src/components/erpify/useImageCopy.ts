@@ -58,6 +58,8 @@ export function useImageCopy(): ImageCopy {
             return t("image.problem.network");
           case ImageProblemReason.TIMEOUT:
             return t("image.problem.timeout");
+          case ImageProblemReason.UNCONFIRMED:
+            return t("image.problem.unconfirmed");
           case ImageProblemReason.UNIDENTIFIED:
             return t("image.problem.unidentified");
           case ImageProblemReason.SIGNED_OUT:

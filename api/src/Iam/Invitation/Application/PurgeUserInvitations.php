@@ -29,14 +29,15 @@ final readonly class PurgeUserInvitations
     }
 
     /**
-     * Those that name the person, in every organization: the ones they accepted, or the pending one a register shows
-     * by that id.
+     * Those that name the person: the ones they accepted, or the pending one a register shows by that id.
+     *
+     * @param string|null $organizationId the one organization whose invitations go, instead of every one's
      */
-    public function purge(string $userId): int
+    public function purge(string $userId, ?string $organizationId = null): int
     {
         Uuid::ensure($userId);
 
-        return $this->invitations->deleteAllForInvitedUser($userId);
+        return $this->invitations->deleteAllForInvitedUser($userId, $organizationId);
     }
 
     /**

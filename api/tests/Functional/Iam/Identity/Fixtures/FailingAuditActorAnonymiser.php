@@ -26,8 +26,11 @@ final readonly class FailingAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function anonymise(string $actorId): ActorAnonymisationResult
-    {
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult {
         throw new RuntimeException('audit trail store unavailable');
     }
 }

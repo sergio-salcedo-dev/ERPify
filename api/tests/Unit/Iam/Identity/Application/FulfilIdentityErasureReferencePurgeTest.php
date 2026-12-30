@@ -13,6 +13,7 @@ use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
@@ -187,6 +188,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
             new InMemoryErasureResweepRepository(),
             $documents ?? new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
     }
 

@@ -73,6 +73,9 @@ import { ResendInvitation } from "../../../backoffice/user/application/ResendInv
 import { ApiEraseIdentityRepository } from "../../../backoffice/user/infrastructure/ApiEraseIdentityRepository";
 import type { EraseIdentityRepository } from "../../../backoffice/user/domain/EraseIdentityRepository";
 import { FulfilIdentityErasure } from "../../../backoffice/user/application/FulfilIdentityErasure";
+import { ApiRemoveUserFromOrganizationRepository } from "../../../backoffice/user/infrastructure/ApiRemoveUserFromOrganizationRepository";
+import type { RemoveUserFromOrganizationRepository } from "../../../backoffice/user/domain/RemoveUserFromOrganizationRepository";
+import { RemoveUserFromOrganization } from "../../../backoffice/user/application/RemoveUserFromOrganization";
 import { ApiResetSecondFactorRepository } from "../../../backoffice/user/infrastructure/ApiResetSecondFactorRepository";
 import type { ResetSecondFactorRepository } from "../../../backoffice/user/domain/ResetSecondFactorRepository";
 import { ResetUserSecondFactor } from "../../../backoffice/user/application/ResetUserSecondFactor";
@@ -333,6 +336,13 @@ container
   .to(ApiEraseIdentityRepository)
   .inSingletonScope();
 container.bind<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure").to(FulfilIdentityErasure);
+container
+  .bind<RemoveUserFromOrganizationRepository>("BackOfficeRemoveUserFromOrganizationRepository")
+  .to(ApiRemoveUserFromOrganizationRepository)
+  .inSingletonScope();
+container
+  .bind<RemoveUserFromOrganization>("BackOfficeRemoveUserFromOrganization")
+  .to(RemoveUserFromOrganization);
 
 // Identity write side: the administrative reset of another identity's second factor, an authority write proved by
 // the caller like the role and status changes. Stateless adapter singleton; transient use case.

@@ -810,11 +810,20 @@ escribió la fila.
   dueño de su borrado (el re-barrido) en `api/.person-reference-policy`, y su fuente detectiva sólo lista las
   filas que superan dos ventanas: una fila en ventana es el instrumento del propio borrado, y listarla daría una
   falsa divergencia por cada borrado.
-- **Un segundo borrado del mismo id reinicia la ventana** (`ON CONFLICT (subject_id) DO UPDATE`) en vez de fallar
+- **Un segundo borrado del mismo id reinicia la ventana** (`ON CONFLICT (subject_id, organization_id) DO UPDATE`) en vez de fallar
   sobre el índice único: una identidad recreada con un id fijo —fixtures, seeds— y borrada otra vez dentro de la
   hora tumbaba el borrado con el id del sujeto en la línea `DETAIL` del driver, es decir, en la respuesta y en el log.
 - **Programado, nunca encolado.** El mensaje no lleva payload; un id de persona en un transporte es lo que
   `api/.persistent-transport-policy` prohíbe.
+
+- **A re-sweep may be of one organization** (2026-12-29). Somebody removed from an organization who keeps their account is
+  scheduled with it, and swept in its rows alone, inside `OrganizationScope::within()`, so the entry is that
+  organization's. The key is `(subject_id, organization_id)`, `NULLS NOT DISTINCT`: an erased account and each organization
+  left have a window of their own. It is forgotten without sweeping when the person is a member there again, or was invited
+  again. The first run of a tick holds nobody; one that finds rows is undone and done again holding the person, 5 s at most for
+  the lock, because signing in anywhere waits for that row and nearly every tick finds nothing. Discarded: one row for each person, where the second act would overwrite the reach of the
+  first. One that outlives two windows is reported by the control of each organization, by its age, whether or not the
+  account exists. Discarded: the source of the first control, which only lists people who are gone.
 
 **Lo que no cubre:** una fila confirmada más de una hora después del borrado —la hora cuenta desde que la fila
 pendiente se construye dentro de la transacción del borrado, no desde su commit—. Ni Caddy, ni Postgres ni
@@ -986,6 +995,9 @@ under the owner's delegation), 2026-12-29.
   of a lockout is written after the response, as that of a throttled recovery already was. Discarded: leaving them to nobody,
   which hides from an organization that one of its accounts was locked; one row per membership, which counts one event
   several times.
+- **`GDPR_ERASURE_EXECUTED` counts what its reader may see** (2026-12-29). In the trail of an organization it counts the rows
+  of that organization. The entry of an operator's command, and of the re-sweep of an erased account, belongs to nobody and
+  counts every row. Discarded: the totals in the organization's entry, which tell it that others had the person, and how much.
 - **What carries no organization**: a refused sign-in or recovery that resolved to nobody, an anonymous request, a
   schedule's row about the installation (`STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's evidence) and what a command
   that does not declare `--organization` writes about anything but one member (`audit:gdpr:erase`,

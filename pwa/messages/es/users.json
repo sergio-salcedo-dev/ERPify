@@ -140,6 +140,28 @@
     "done": "Invitación revocada",
     "failed": "No se ha podido revocar la invitación: consulta los detalles del error"
   },
+  "remove": {
+    "title": "Quitar de la organización",
+    "self": "No puedes quitarte de la organización. Tiene que hacerlo otro administrador.",
+    "purpose": "Termina su acceso, sus sesiones y su invitación pendiente en esta organización, y desvincula de su identidad los registros de esta. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar.",
+    "action": "Quitar de la organización a este usuario",
+    "actionHint": "Quitar a {email} de la organización",
+    "question": "Quitar a esta persona de la organización",
+    "consequence": "{email} pierde ahora el acceso a esta organización, y sus registros conservan lo que hizo sin decir que fue esta persona. Si trabaja en otra organización, lo que tiene allí y su inicio de sesión siguen igual. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar. Esta acción no se puede deshacer.",
+    "type": "Escribe {email} para confirmar.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar y no quitar a nadie",
+    "continue": "Continuar",
+    "continueLabel": "Continuar para quitar de la organización",
+    "continueHint": "Continuar para quitar a {email} de la organización",
+    "proofTitle": "Confirma con tu contraseña",
+    "proofBody": "Introduce tu contraseña para quitar a {email} de la organización. Esta acción no se puede deshacer.",
+    "confirm": "Quitar de la organización",
+    "done": "Usuario quitado de la organización",
+    "failed": "No se ha podido quitar al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha quitado de la organización",
+    "unknownDetail": "No ha llegado ninguna confirmación, y puede que ya no esté en la organización. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha quitado. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
+  },
   "erase": {
     "title": "Suprimir (RGPD)",
     "self": "No puedes suprimir tu propia identidad. La supresión tiene que hacerla otro administrador.",
@@ -159,12 +181,16 @@
     "confirm": "Suprimir de forma permanente",
     "done": "Usuario suprimido",
     "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha suprimido",
+    "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo.",
     "invitation": {
       "purpose": "Suprime de forma permanente esta invitación pendiente y la dirección a la que se envió. No suprime ninguna cuenta: esta persona no se ha unido a tu organización. Esta acción no se puede deshacer.",
       "question": "Suprimir esta invitación",
       "consequence": "Esto suprime de forma permanente la invitación que tu organización envió a {email}, y su enlace deja de funcionar. No suprime ninguna cuenta. Esta acción no se puede deshacer.",
       "proofBody": "Introduce tu contraseña para suprimir de forma permanente la invitación enviada a {email}. Esta acción no se puede deshacer.",
-      "done": "Invitación suprimida"
+      "done": "Invitación suprimida",
+      "unknown": "No se sabe si la invitación se ha suprimido",
+      "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca la invitación en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
     }
   },
   "roles": {

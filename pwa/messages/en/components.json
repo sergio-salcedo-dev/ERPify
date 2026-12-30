@@ -133,6 +133,7 @@
       "invalid": "This file could not be read as an image. Choose a different image.",
       "network": "Could not reach the server. Check your connection and try again.",
       "timeout": "The server did not answer in time, so the change may not have been saved. Try again.",
+      "unconfirmed": "The server did not confirm the change.",
       "unidentified": "The item this image belongs to could not be identified. Reload the page.",
       "signedOut": "Your session has expired. Sign in again to continue.",
       "forbidden": "You do not have permission to change this image.",

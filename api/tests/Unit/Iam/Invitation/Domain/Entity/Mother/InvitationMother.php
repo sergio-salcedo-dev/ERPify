@@ -54,9 +54,12 @@ final class InvitationMother
     }
 
     /** One a person accepted, which is the state that names them. */
-    public static function acceptedBy(string $personId, ?string $id = null): Invitation
-    {
-        $invitation = self::pending($id ?? Uuid::generate());
+    public static function acceptedBy(
+        string $personId,
+        ?string $id = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): Invitation {
+        $invitation = self::pending($id ?? Uuid::generate(), organizationId: $organizationId);
         $invitation->accept($personId);
         $invitation->pullDomainEvents();
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
@@ -29,14 +28,12 @@ final readonly class SubjectInvitations
     public static function erasureOver(
         UserRepository $users,
         ?InMemoryInvitationRepository $invitations = null,
-        ?AccountActPolicy $accountActs = null,
         ?RecordingIdentityAddressLock $addressLock = null,
     ): EraseSubjectInvitations {
         return new EraseSubjectInvitations(
             $users,
             $addressLock ?? new RecordingIdentityAddressLock(),
             self::purgeOver($invitations),
-            $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 

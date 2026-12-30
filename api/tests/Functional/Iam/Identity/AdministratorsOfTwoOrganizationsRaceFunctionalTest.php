@@ -173,6 +173,7 @@ final class AdministratorsOfTwoOrganizationsRaceFunctionalTest extends KernelTes
         yield 'suspend' => ['suspend', 'ACTIVE'];
         yield 'reinstate' => ['reinstate', 'SUSPENDED'];
         yield 'deactivate' => ['deactivate', 'ACTIVE'];
+        yield 'remove' => ['remove', 'ACTIVE'];
         yield 'invite an administrator' => ['invite-administrator', 'ACTIVE'];
     }
 

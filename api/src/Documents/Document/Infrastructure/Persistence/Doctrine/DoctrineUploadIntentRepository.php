@@ -257,13 +257,13 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
         Uuid::ensure($subjectId);
         RequiresActiveTransaction::ensure($this->connection, 'Anonymising the actor of an upload intent');
 
         return $this->eachOrganization->sum(
-            fn (string $organizationId): int => (int) $this->connection->executeStatement(
+            fn (string $each): int => (int) $this->connection->executeStatement(
                 'UPDATE upload_intent SET '
                 . 'actor_id = CAST(:marker AS UUID), '
                 . 'key_hash = NULL, '
@@ -275,13 +275,14 @@ final readonly class DoctrineUploadIntentRepository implements UploadIntentRepos
                 . ') AND upload_intent.organization_id = :organization_id',
                 [
                     'marker' => ErasedPersonMarker::UUID,
-                    'organization_id' => $organizationId,
+                    'organization_id' => $each,
                     'subject_id' => \strtolower($subjectId),
                     'declared' => UploadIntentState::Declared->value,
                     'streaming' => UploadIntentState::Streaming->value,
                     'expired' => UploadIntentState::Expired->value,
                 ],
             ),
+            $organizationId,
         );
     }
 

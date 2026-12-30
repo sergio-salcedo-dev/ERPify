@@ -24,6 +24,15 @@ interface AuditActorAnonymiser
      * Irreversibly anonymises $actorId across the whole trail: one freshly minted UUID replaces it in
      * every matched row and `ip`/`user_agent` are redacted, in a single statement. Idempotent — a second
      * pass with the same original id matches nothing.
+     *
+     * @param string|null $organizationId the one organization whose rows are rewritten, or `null` for every
+     *                                    organization's and those of none
+     * @param string|null $pseudonym      the one an earlier pass of the same erasure minted, when this one goes on
+     *                                    with the rest of the same person's rows
      */
-    public function anonymise(string $actorId): ActorAnonymisationResult;
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult;
 }

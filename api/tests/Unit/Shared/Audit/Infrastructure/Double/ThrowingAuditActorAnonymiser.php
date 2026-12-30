@@ -60,8 +60,11 @@ final readonly class ThrowingAuditActorAnonymiser implements AuditActorAnonymise
     }
 
     #[Override]
-    public function anonymise(string $actorId): ActorAnonymisationResult
-    {
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult {
         throw new RuntimeException($this->message);
     }
 }

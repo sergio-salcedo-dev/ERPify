@@ -10,14 +10,16 @@ use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 
-/** The recorder of rows about a person over a double of the logger, for a subject who is in no organization. */
+/** The recorder of rows about a person over a double of the logger, for a subject who is in no organization unless told. */
 final class IdentityAudits
 {
-    public static function to(AuditLogger $auditLogger): RecordIdentityAudit
-    {
+    public static function to(
+        AuditLogger $auditLogger,
+        InMemoryMembershipRepository $memberships = new InMemoryMembershipRepository(),
+    ): RecordIdentityAudit {
         return new RecordIdentityAudit(
             $auditLogger,
-            new FindMembershipStanding(new InMemoryMembershipRepository()),
+            new FindMembershipStanding($memberships),
             new RecordingOrganizationScope(),
         );
     }

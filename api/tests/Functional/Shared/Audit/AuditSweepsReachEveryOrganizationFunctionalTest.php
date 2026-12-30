@@ -7,14 +7,17 @@ namespace Erpify\Tests\Functional\Shared\Audit;
 use DateTimeImmutable;
 use Erpify\Shared\Audit\Application\AuditLogPruner;
 use Erpify\Shared\Audit\Application\CorrelatedErasureEntries;
+use Erpify\Shared\Audit\Application\PeopleNamedByOrganization;
 use Erpify\Shared\Audit\Application\PersonResourceReferences;
 use Erpify\Shared\Audit\Application\SubjectErasureReconciler;
 use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalCorrelatedErasureEntries;
+use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPeopleNamedByOrganization;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPersonResourceReferences;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalSubjectErasureReconciler;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -31,6 +34,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalCorrelatedErasureEntries::class)]
 #[CoversClass(DbalPersonResourceReferences::class)]
 #[CoversClass(DbalSubjectErasureReconciler::class)]
+#[CoversClass(DbalPeopleNamedByOrganization::class)]
 final class AuditSweepsReachEveryOrganizationFunctionalTest extends KernelTestCase
 {
     use PlantsAuditRowsOfEveryone;
@@ -125,6 +129,38 @@ final class AuditSweepsReachEveryOrganizationFunctionalTest extends KernelTestCa
             $people,
             [...$this->service(PersonResourceReferences::class)->unerasedIdsOfType($type)],
         );
+    }
+
+    /** One answer for every organization, on each axis; what is of none, or already erased, is in neither. */
+    #[Test]
+    public function thePeopleEachOrganizationNamesAreReadOnBothAxes(): void
+    {
+        [$subject, $actor, $erased] = [Uuid::generate(), Uuid::generate(), Uuid::generate()];
+        $ofActor = ['actor_type' => 'user', 'actor_id' => $actor];
+        $this->plantOneOfEach([...$ofActor, 'resource_type' => 'SweepTest', 'resource_id' => $subject]);
+        $this->plantOneOfEach([...$ofActor, 'resource_type' => 'AnotherSweepTest', 'resource_id' => $subject]);
+        $this->plantOneOfEach(['resource_type' => 'NotAPerson', 'resource_id' => Uuid::generate()]);
+        $this->plantOneOfEach([
+            'actor_type' => 'user',
+            'actor_id' => $erased,
+            'actor_erased' => 'true',
+            'resource_type' => 'SweepTest',
+            'resource_id' => $erased,
+            'resource_erased' => 'true',
+        ]);
+
+        $people = $this->service(PeopleNamedByOrganization::class);
+        $organizations = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
+
+        $asResource = $people->asResource(['SweepTest', 'AnotherSweepTest']);
+        \ksort($asResource);
+        $this->assertSame(\array_fill_keys($organizations, [$subject]), $asResource);
+
+        foreach ($organizations as $organizationId) {
+            $named = $people->asActor()[$organizationId] ?? [];
+            $this->assertCount(1, \array_keys($named, $actor, true));
+            $this->assertNotContains($erased, $named);
+        }
     }
 
     #[Test]

@@ -68,9 +68,11 @@ interface InvitationRepository
      * Several rows may go, one for each organization the person joined. Idempotent — a second pass over a user with
      * none deletes nothing and returns 0.
      *
+     * @param string|null $organizationId the one organization whose invitations go, instead of every one's
+     *
      * @throws UnexpectedValueException when the store yields no affected-row count
      */
-    public function deleteAllForInvitedUser(string $userId): int;
+    public function deleteAllForInvitedUser(string $userId, ?string $organizationId = null): int;
 
     /**
      * Hard-deletes the invitation the organization has pending for the address, and returns how many rows went.

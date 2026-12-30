@@ -46,7 +46,10 @@ interface AuditResourceAnonymiser
      * and the subject's rows stay linked to each other after the erasure. Minting a second
      * pseudonym would split one person into two anonymous actors for no gain.
      *
+     * @param string|null $organizationId the one organization whose rows are rewritten, or `null` for every
+     *                                    organization's and those of none
+     *
      * @return int rows whose `resource_id` was rewritten
      */
-    public function anonymise(AuditResource $resource, string $pseudonym): int;
+    public function anonymise(AuditResource $resource, string $pseudonym, ?string $organizationId = null): int;
 }

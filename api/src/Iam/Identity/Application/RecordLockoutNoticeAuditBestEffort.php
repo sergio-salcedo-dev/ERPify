@@ -93,42 +93,63 @@ final readonly class RecordLockoutNoticeAuditBestEffort
      * One action per kind, on the identity the alert is about, with no metadata: who was told is the administrator set
      * of the moment, and naming them would put other people's identities on this subject's row. More of these rows than
      * organizations owed is a delivery made twice.
+     *
+     * Somebody who left `$organizationId` while the mail was in flight is owed no row: it would be in the trail of the
+     * one organization they have left, and tell it what another was told.
      */
-    public function recordAdministratorsAlertedOf(AdministratorAlertKind $kind, string $userId): void
-    {
+    public function recordAdministratorsAlertedOf(
+        AdministratorAlertKind $kind,
+        string $userId,
+        string $organizationId,
+    ): void {
         $action = match ($kind) {
             AdministratorAlertKind::SignInLock => self::ADMINISTRATORS_ALERTED_ACTION,
             AdministratorAlertKind::SecondStepLock => self::SECOND_STEP_LOCK_ALERTED_ACTION,
             AdministratorAlertKind::FactorReset => self::FACTOR_RESET_ALERTED_ACTION,
         };
 
-        $this->write($action, $userId, [], "Administrators' owed alert delivered");
+        $this->write($action, $userId, [], "Administrators' owed alert delivered", $organizationId);
     }
 
     /**
      * @param array<string, string> $metadata
+     * @param string|null           $organizationId the one the row is only for, or `null` when it is the person's
      */
-    private function write(string $action, string $userId, array $metadata, string $sent): void
-    {
+    private function write(
+        string $action,
+        string $userId,
+        array $metadata,
+        string $sent,
+        ?string $organizationId = null,
+    ): void {
         $phase = self::PHASE_LOCK;
+        $written = false;
 
         try {
-            $held = $this->identityRows->whileHeld($userId, function () use (
+            $this->identityRows->whileHeld($userId, function () use (
                 $action,
                 $userId,
                 $metadata,
+                $organizationId,
                 &$phase,
+                &$written,
             ): void {
                 $phase = self::PHASE_WRITE;
+
+                if (null !== $organizationId && !$this->audit->has($organizationId, $userId)) {
+                    return;
+                }
+
                 $this->audit->record($action, $userId, $metadata);
+                $written = true;
                 $phase = self::PHASE_COMMIT;
             });
 
-            if (!$held) {
-                // The mail has already left: this line is the only trace that it was sent about an identity
-                // erased before its row could be written.
+            if (!$written) {
+                // The mail has already left: this line is the only trace that it was sent about somebody who was
+                // erased, or left, before their row could be written.
                 $this->reportSafely(fn () => $this->logger->info(
-                    $sent . '; no security audit row owed, the identity is gone.',
+                    $sent . '; no security audit row owed, the person is gone.',
                     ['phase' => self::PHASE_SUBJECT_ABSENT],
                 ));
             }

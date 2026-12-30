@@ -26,6 +26,7 @@ import { RolesBadges } from "./RolesBadges";
 import { UserStatusControl } from "./UserStatusControl";
 import { UserRolesControl } from "./UserRolesControl";
 import { UserEraseControl } from "./UserEraseControl";
+import { UserRemoveControl } from "./UserRemoveControl";
 import { UserSecondFactorControl } from "./UserSecondFactorControl";
 
 /**
@@ -245,6 +246,8 @@ export function UserDetailView() {
               <UserSecondFactorControl user={user} onChanged={() => void reload()} />
             </>
           )}
+
+          <UserRemoveControl user={user} />
 
           <UserEraseControl user={user} />
         </>

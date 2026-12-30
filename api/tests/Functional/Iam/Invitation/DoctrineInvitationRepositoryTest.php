@@ -34,6 +34,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the adapter over the rows of two organizations
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same
  */
 #[CoversClass(DoctrineInvitationRepository::class)]
 final class DoctrineInvitationRepositoryTest extends KernelTestCase
@@ -187,6 +188,28 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $this->assertSame(2, $this->countFor($userId));
             $this->assertSame(2, $this->repository->deleteAllForInvitedUser($userId));
             $this->assertSame(0, $this->countFor($userId));
+        });
+    }
+
+    public function testAnErasureOfOneOrganizationLeavesTheInvitationOfTheOther(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = Uuid::generate();
+            $this->repository->save($this->acceptedBy($userId));
+            $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->repository->save(
+                $this->acceptedBy($userId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+
+            $this->assertSame(
+                1,
+                $this->repository->deleteAllForInvitedUser($userId, FixedTenantContext::ORGANIZATION_ID),
+            );
+            $this->assertSame(1, $this->countFor($userId));
+            $this->assertSame(
+                1,
+                $this->repository->deleteAllForInvitedUser($userId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
         });
     }
 

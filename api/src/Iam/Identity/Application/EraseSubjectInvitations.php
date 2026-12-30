@@ -14,9 +14,9 @@ use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
  * An id that names no person may be the one a pending invitation is shown by, and its address is the one
  * that counts then.
  *
- * **Whose pending ones go depends on who asks.** The operator acts for the person, and takes them all. An
- * administrator acts for one organization and takes that one's: another organization's invitation is not theirs to end,
- * and they are not told that it exists.
+ * **Whose pending ones go depends on whom the act is for.** For no organization it is for the person, and takes them
+ * all. An organization takes its own, whoever acts for it: another one's invitation is not its to end, and outlives the
+ * account, because it is to an address and names nobody.
  *
  * It holds the address before any row, as whoever sends or accepts an invitation does, and that is what makes the
  * answer final: an acceptance in flight commits first and is seen by what follows, or finds its invitation gone. The
@@ -28,28 +28,35 @@ final readonly class EraseSubjectInvitations
         private UserRepository $users,
         private IdentityAddressLock $addressLock,
         private PurgeUserInvitations $invitations,
-        private AccountActPolicy $accountActs,
     ) {
     }
 
     /**
      * MUST run inside the transaction of the erasure, before it takes any row.
      *
-     * @return int how many invitations went
+     * @param string|null $organizationId the organization in context, or `null` when the act is for none
      */
-    public function erase(string $subjectId): int
+    public function erase(string $subjectId, ?string $organizationId): ErasedRows
     {
         $address = $this->addressOf($subjectId);
 
         if (!$address instanceof Email) {
-            return $this->invitations->purge($subjectId);
+            return $this->purge($subjectId, $organizationId);
         }
 
         $this->addressLock->hold($address);
 
-        return $this->invitations->purge($subjectId) + ($this->accountActs->isTheOperator()
+        return $this->purge($subjectId, $organizationId)->with(null === $organizationId
             ? $this->invitations->purgeEveryPendingTo($address->toString())
             : $this->invitations->purgePendingTo($address->toString()));
+    }
+
+    private function purge(string $subjectId, ?string $organizationId): ErasedRows
+    {
+        return ErasedRows::countedBy(
+            fn (?string $of): int => $this->invitations->purge($subjectId, $of),
+            $organizationId,
+        );
     }
 
     /**

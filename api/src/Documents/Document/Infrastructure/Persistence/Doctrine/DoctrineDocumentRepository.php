@@ -99,13 +99,13 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function anonymiseUploader(string $subjectId): int
+    public function anonymiseUploader(string $subjectId, ?string $organizationId = null): int
     {
         Uuid::ensure($subjectId);
         RequiresActiveTransaction::ensure($this->connection, 'Anonymising the uploader of a document');
 
         return $this->eachOrganization->sum(
-            fn (string $organizationId): int => (int) $this->connection->executeStatement(
+            fn (string $each): int => (int) $this->connection->executeStatement(
                 'UPDATE document '
                 . 'SET uploader_id = CAST(:marker AS UUID), idempotency_key_hash = NULL '
                 . 'WHERE id IN ('
@@ -115,9 +115,10 @@ final readonly class DoctrineDocumentRepository implements DocumentRepository
                 [
                     'marker' => ErasedPersonMarker::UUID,
                     'subject_id' => $subjectId,
-                    'organization_id' => $organizationId,
+                    'organization_id' => $each,
                 ],
             ),
+            $organizationId,
         );
     }
 

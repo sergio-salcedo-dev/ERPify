@@ -27,10 +27,14 @@ final readonly class PurgeUserPreferences implements PersonReferenceErasure
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
+    public function eraseReferencesTo(string $subjectId, ?string $organizationId = null): ErasedPersonReferences
     {
         Uuid::ensure($subjectId);
 
-        return ErasedPersonReferences::heldBy(self::HOLDER, $this->preferences->deleteForUser($subjectId));
+        // The row is the person's and of no organization, so leaving one leaves it.
+        return ErasedPersonReferences::heldBy(
+            self::HOLDER,
+            null === $organizationId ? $this->preferences->deleteForUser($subjectId) : 0,
+        );
     }
 }

@@ -28,6 +28,7 @@ use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -201,6 +202,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
             $this->service(ErasureResweepRepository::class),
             $this->service(PersonReferenceErasure::class),
             $this->service(AccountActPolicy::class),
+            new NoTenantContext(),
         );
     }
 

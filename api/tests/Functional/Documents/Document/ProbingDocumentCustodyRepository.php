@@ -81,12 +81,12 @@ final class ProbingDocumentCustodyRepository implements DocumentCustodyRepositor
     }
 
     #[Override]
-    public function anonymiseActor(string $subjectId): int
+    public function anonymiseActor(string $subjectId, ?string $organizationId = null): int
     {
         if ($this->beforeAnonymise instanceof Closure) {
             ($this->beforeAnonymise)();
         }
 
-        return $this->inner->anonymiseActor($subjectId);
+        return $this->inner->anonymiseActor($subjectId, $organizationId);
     }
 }

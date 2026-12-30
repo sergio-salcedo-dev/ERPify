@@ -33,7 +33,7 @@ final readonly class IdentityErasureResult
         public int $totpFactorsDeleted = 0,
         public ?string $erasedTotpScope = null,
         public int $avatarReleaseQueued = 0,
-        public int $owedAdministratorAlertsDeleted = 0,
+        public ErasedRows $owedAdministratorAlertsDeleted = new ErasedRows(0, 0),
     ) {
     }
 
@@ -43,6 +43,6 @@ final readonly class IdentityErasureResult
             || $this->resetTokensDeleted > 0
             || $this->recoverySecretsDeleted > 0
             || $this->totpFactorsDeleted > 0
-            || $this->owedAdministratorAlertsDeleted > 0;
+            || $this->owedAdministratorAlertsDeleted->total > 0;
     }
 }

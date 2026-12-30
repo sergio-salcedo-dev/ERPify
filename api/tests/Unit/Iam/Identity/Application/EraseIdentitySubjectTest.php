@@ -141,7 +141,7 @@ final class EraseIdentitySubjectTest extends TestCase
             alerts: $alerts,
         )->execute(UserMother::DEFAULT_ID);
 
-        $this->assertSame(2, $result->owedAdministratorAlertsDeleted, 'the operator is told how many alerts went');
+        $this->assertSame(2, $result->owedAdministratorAlertsDeleted->total, 'the operator is told how many went');
         $this->assertSame([], $alerts->kindsOwedAbout(UserMother::DEFAULT_ID));
         $this->assertSame([AdministratorAlertKind::FactorReset], $alerts->kindsOwedAbout($other));
     }
@@ -161,7 +161,7 @@ final class EraseIdentitySubjectTest extends TestCase
             ),
         )->execute(UserMother::DEFAULT_ID);
 
-        $this->assertSame(1, $result->owedAdministratorAlertsDeleted);
+        $this->assertSame(1, $result->owedAdministratorAlertsDeleted->total);
         $this->assertTrue($result->erasedAnything());
     }
 

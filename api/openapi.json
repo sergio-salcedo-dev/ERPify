@@ -1644,6 +1644,39 @@
                 }
             }
         },
+        "/api/v1/backoffice/users/{id}/remove": {
+            "post": {
+                "operationId": "backoffice_user_remove",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RemoveFromOrganizationRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
         "/api/v1/backoffice/users/{id}/roles": {
             "patch": {
                 "operationId": "backoffice_user_change_roles",
@@ -4921,6 +4954,27 @@
                 },
                 "required": [
                     "secret"
+                ],
+                "additionalProperties": false
+            },
+            "RemoveFromOrganizationRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
                 ],
                 "additionalProperties": false
             },

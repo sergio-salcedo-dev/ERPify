@@ -263,6 +263,7 @@ describe("ImageUploadField", () => {
   it.each([
     [NETWORK_ERROR, 0],
     [REQUEST_TIMEOUT, 0],
+    ["about:blank", 502],
   ])(
     "says an upload that ended in %s has an unknown outcome and to reload",
     async (type, status) => {
@@ -274,6 +275,7 @@ describe("ImageUploadField", () => {
       expect(error).toHaveTextContent("not known whether");
       expect(error).toHaveTextContent("Reload to see the image on file");
       expect(error).not.toHaveTextContent("is unchanged");
+      expect(error).not.toHaveTextContent("could not be saved");
     },
   );
 

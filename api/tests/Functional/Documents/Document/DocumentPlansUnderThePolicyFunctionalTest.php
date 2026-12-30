@@ -185,6 +185,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         try {
             $this->seed(Uuid::generate(), $queue);
             $this->seed(Uuid::generate(), $queue);
+            OwnerConnection::letAnalyze($queue, 'organization');
             OwnerConnection::letAnalyze($queue, 'document');
             $this->sent->cleanLogs();
 
