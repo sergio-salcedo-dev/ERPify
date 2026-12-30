@@ -8,17 +8,21 @@ use Erpify\Shared\Mailer\Infrastructure\MailAssemblyField;
 use Erpify\Shared\Mailer\Infrastructure\MailDeliveryFailed;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Exception\InvalidArgumentException;
 use Throwable;
 
 /**
  * The half of the mail boundary a transport decorator cannot reach: the message is refused while it is being
  * built, before anything has been handed to a transport at all.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per field and per way its assembly is refused
  *
  * @internal
  */
@@ -205,6 +209,36 @@ final class RedactingMailerTest extends TestCase
         } catch (MailDeliveryFailed) {
             $this->assertNotInstanceOf(Email::class, $mailer->lastEmail);
         }
+    }
+
+    /**
+     * A line break in an address would be read by the mail server as the next SMTP command. The address is refused for
+     * holding a control character, a check made before the e-mail parser is asked, so the refusal does not depend on
+     * which forms that parser admits.
+     */
+    #[Test]
+    #[DataProvider('provideAnAddressHoldingALineBreakIsRefusedBeforeItIsParsedCases')]
+    public function anAddressHoldingALineBreakIsRefusedBeforeItIsParsed(string $address): void
+    {
+        foreach ([$this->assembleAndCatch(from: $address), $this->assembleAndCatch(recipient: $address)] as $thrown) {
+            $this->assertStringContainsString(InvalidArgumentException::class, $thrown->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAnAddressHoldingALineBreakIsRefusedBeforeItIsParsedCases(): iterable
+    {
+        yield 'in a quoted local part' => ["\"a\r\nRCPT TO:<thief@evil.test>\r\nb\"@example.test"];
+
+        yield 'folded in a quoted local part' => ["\"a\r\n b\"@example.test"];
+
+        yield 'in a comment' => ["alice(x\r\ny)@example.test"];
+
+        yield 'in a domain literal' => ["alice@[192.168.1.10\r\nX]"];
+
+        yield 'after a display name' => ["Alice <\"a\r\nb\"@example.test>"];
     }
 
     /**

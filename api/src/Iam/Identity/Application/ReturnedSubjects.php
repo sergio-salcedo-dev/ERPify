@@ -54,7 +54,7 @@ final readonly class ReturnedSubjects
             return;
         }
 
-        $this->addressLock->hold(Email::from($user->email()));
+        $this->addressLock->hold(Email::stored($user->email()));
         $this->users->findByIdForUpdate($scheduled->subjectId());
     }
 }

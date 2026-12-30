@@ -20,6 +20,7 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Positive;
 use Symfony\Component\Validator\Constraints\PositiveOrZero;
 use Symfony\Component\Validator\Constraints\Range;
+use Symfony\Component\Validator\Constraints\Sequentially;
 use Symfony\Component\Validator\Constraints\Uuid;
 use Symfony\Component\Validator\Constraints\Valid;
 use Symfony\Component\Validator\Validation;
@@ -55,10 +56,10 @@ final readonly class PayloadConstraints
 
     public static function of(ReflectionProperty $property): self
     {
-        return new self(\array_map(
+        return new self(self::flatten(...\array_map(
             static fn (ReflectionAttribute $attribute): Constraint => $attribute->newInstance(),
             $property->getAttributes(Constraint::class, ReflectionAttribute::IS_INSTANCEOF),
-        ));
+        )));
     }
 
     /**
@@ -129,6 +130,32 @@ final readonly class PayloadConstraints
         }
 
         return $schema;
+    }
+
+    /**
+     * A `Sequentially` holds when every rule in it does; the order it runs them in is not something a schema states.
+     *
+     * @return list<Constraint>
+     */
+    private static function flatten(Constraint ...$constraints): array
+    {
+        $flat = [];
+
+        foreach ($constraints as $constraint) {
+            if ($constraint instanceof Sequentially) {
+                $nested = \array_filter(
+                    (array) $constraint->constraints,
+                    static fn (mixed $inner): bool => $inner instanceof Constraint,
+                );
+                $flat = [...$flat, ...self::flatten(...\array_values($nested))];
+
+                continue;
+            }
+
+            $flat[] = $constraint;
+        }
+
+        return $flat;
     }
 
     /**

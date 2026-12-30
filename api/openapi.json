@@ -4481,6 +4481,7 @@
                     "email": {
                         "type": "string",
                         "minLength": 1,
+                        "maxLength": 255,
                         "format": "email"
                     }
                 },
@@ -4548,8 +4549,8 @@
                     "email": {
                         "type": "string",
                         "minLength": 1,
-                        "format": "email",
-                        "maxLength": 255
+                        "maxLength": 255,
+                        "format": "email"
                     },
                     "roles": {
                         "type": "array",

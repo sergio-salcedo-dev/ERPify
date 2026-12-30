@@ -52,8 +52,8 @@ the foundation this roadmap builds on. Do **not** re-plan these:
   [`docs/erpify-local-test-deployment.md`](erpify-local-test-deployment.md).
 - **CI and security checks** — [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs
   quality + tests on push/PR (Docker bake build, PHPUnit/Behat/Vitest/Playwright,
-  Composer advisories, SonarQube); `codeql.yml` and `accepted-risk-live-state.yml`
-  run beside it, with repository-owned Semgrep rules and the architecture gate
+  SonarQube); `codeql.yml`, `accepted-risk-live-state.yml` and `dependency-audit.yml`
+  (both lock files against published advisories, also daily) run beside it, with repository-owned Semgrep rules and the architecture gate
   tests. It does **not** publish images or deploy.
 - **Backups and disaster recovery** — `make backup.prod` / `restore.prod`
   ([`scripts/deploy/`](../scripts/deploy/)), a restore drill, retention and an
@@ -104,7 +104,7 @@ These gate the later phases — answers change the implementation:
 
 ## Phase A — Supply chain & image publishing
 
-**Status:** partial — Dependabot (`dependabot.yaml`) and the scan gates (gitleaks in `ci.yml`, Trivy in `image-scan.yml`) shipped; `release.yml`, publishing, SBOM and signing not started.
+**Status:** partial — Dependabot (`dependabot.yaml`) and the scan gates (gitleaks in `ci.yml`, Trivy in `image-scan.yml`, both lock files in `dependency-audit.yml`) shipped; `release.yml`, publishing, SBOM and signing not started.
 
 **Goal:** every merge to `main` and every `vX.Y.Z` tag produces immutable,
 scanned, signed prod images in the registry, addressable by Git SHA.

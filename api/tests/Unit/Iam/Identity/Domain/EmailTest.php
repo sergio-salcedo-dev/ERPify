@@ -12,6 +12,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per rule of the value
+ *
  * @internal
  */
 #[CoversClass(Email::class)]
@@ -87,6 +89,58 @@ final class EmailTest extends TestCase
         $this->expectException(InvalidEmail::class);
 
         Email::from("\xC3\x28@erpify.test");
+    }
+
+    #[DataProvider('provideRefusesACharacterThatEndsALineOrPrintsNothingCases')]
+    public function testRefusesACharacterThatEndsALineOrPrintsNothing(string $raw): void
+    {
+        $this->assertNotInstanceOf(Email::class, Email::tryFrom($raw));
+
+        $this->expectException(InvalidEmail::class);
+
+        Email::from($raw);
+    }
+
+    /**
+     * The grammar admits the first four inside a quoted string, a comment and a domain literal, and a mail server
+     * reads the second line as a command.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function provideRefusesACharacterThatEndsALineOrPrintsNothingCases(): iterable
+    {
+        yield 'a line break in a quoted local part' => ["\"a\r\nRCPT TO:<thief@evil.test>\r\nb\"@erpify.test"];
+
+        yield 'a folded line in a quoted local part' => ["\"a\r\n b\"@erpify.test"];
+
+        yield 'a line break in a comment' => ["alice(x\r\ny)@erpify.test"];
+
+        yield 'a line break in a domain literal' => ["alice@[192.168.1.10\r\nX]"];
+
+        yield 'a bare line feed' => ["ali\nce@erpify.test"];
+
+        yield 'a tab' => ["ali\tce@erpify.test"];
+
+        yield 'NUL, which PostgreSQL text cannot hold' => ["ali\0ce@erpify.test"];
+
+        yield 'NEXT LINE' => ["ali\u{85}ce@erpify.test"];
+
+        yield 'LINE SEPARATOR' => ["ali\u{2028}ce@erpify.test"];
+
+        yield 'PARAGRAPH SEPARATOR' => ["ali\u{2029}ce@erpify.test"];
+    }
+
+    public function testAStoredAddressIsReadAndNotJudgedAgain(): void
+    {
+        $stored = "ali\u{2028}ce@erpify.test";
+
+        $this->assertNotInstanceOf(Email::class, Email::tryFrom($stored));
+        $this->assertSame($stored, Email::stored($stored)->toString());
+        $this->assertTrue(Email::stored('alice@erpify.test')->equals(Email::from(' Alice@ERPify.test')));
+
+        $this->expectException(InvalidEmail::class);
+
+        Email::stored(' ');
     }
 
     public function testTwoDistinctQuotedMailboxesStayDistinct(): void

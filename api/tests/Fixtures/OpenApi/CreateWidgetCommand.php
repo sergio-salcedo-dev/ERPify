@@ -25,8 +25,8 @@ final readonly class CreateWidgetCommand
         #[Assert\LessThanOrEqual(9)]
         public int $priority = 1,
         public bool $fragile = false,
-        // `Length` measures the empty string too, so a floor refuses the empty default.
-        #[Assert\Length(min: 3, max: 8)]
+        // `Length` measures the empty string too, so a floor refuses the empty default. A sequence states its rules.
+        #[Assert\Sequentially([new Assert\Length(min: 3, max: 8)])]
         public string $code = '',
         // Blank is refused, but the default is not blank: the member may be left out.
         #[Assert\NotBlank]
