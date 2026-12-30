@@ -89,7 +89,7 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
     private function remove(SymfonyStyle $io, string $userId): int
     {
         try {
-            $this->removeFromOrganization->run($userId);
+            $end = $this->removeFromOrganization->run($userId);
         } catch (Throwable $throwable) {
             [$exitCode, $why] = $this->whyNot($throwable);
             $this->fail($io, $why);
@@ -97,7 +97,12 @@ final class RemoveMembershipCommand extends ConfirmedErasureCommand
             return $exitCode;
         }
 
-        $io->success('The person was removed. The rows of the organization no longer name them.');
+        $io->success(\sprintf(
+            'The person was removed. The rows of the organization no longer name them. %s',
+            $end->erasedTheAccount()
+                ? 'No other organization had them, so their account was erased.'
+                : 'Their account stays, because another organization has them.',
+        ));
 
         return Command::SUCCESS;
     }

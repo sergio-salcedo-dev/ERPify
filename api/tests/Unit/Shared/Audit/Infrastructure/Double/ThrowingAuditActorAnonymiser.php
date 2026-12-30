@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double;
 
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Override;
 use RuntimeException;
@@ -50,13 +51,13 @@ final readonly class ThrowingAuditActorAnonymiser implements AuditActorAnonymise
     }
 
     #[Override]
-    public function countFor(string $actorId): int
+    public function trailOf(string $actorId): ActorTrail
     {
         if ($this->failOnCount) {
             throw new RuntimeException(self::MESSAGE);
         }
 
-        return $this->matchCount;
+        return new ActorTrail($this->matchCount, 1);
     }
 
     #[Override]

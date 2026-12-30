@@ -190,8 +190,9 @@ fi
 # Retention intentionally runs before offsite sync.
 # Local backups are the source of truth; offsite storage is a secondary copy.
 #
-# It expires the two artifact kinds this script writes, and nothing else: an
-# archive goes with its dump, so no picture outlives the rows it was taken with. A
+# It expires the two artifact kinds this script writes, and what a restore left here
+# about who it let back in, which names people the dumps beside it name too. Nothing
+# else: an archive goes with its dump, so no picture outlives the rows it was taken with. A
 # $BACKUP_DIR holding an objects-<stamp>.tar.gz beside a dump is holding an
 # archive no run here produces or expires: sweeping those is a one-off operator
 # task, documented in docs/vps-deployment.md § Backups.
@@ -199,7 +200,7 @@ fi
 # reading zero lines and the run reporting success over a retention that degraded to a no-op. `-print0` is
 # what makes a filename containing a newline impossible to split into two paths, the second of which would
 # resolve relative to the repo root.
-find "$BACKUP_DIR" -maxdepth 1 \( -name 'db-*.dump' -o -name 'images-*.tar' \) -mtime +"$RETENTION_DAYS" -print0 |
+find "$BACKUP_DIR" -maxdepth 1 \( -name 'db-*.dump' -o -name 'images-*.tar' -o -name 'undone-*.txt' -o -name .restore-live-state \) -mtime +"$RETENTION_DAYS" -print0 |
   while IFS= read -r -d '' expired_artifact; do
     rm -f -- "$expired_artifact"
     log_info "Expired $expired_artifact"

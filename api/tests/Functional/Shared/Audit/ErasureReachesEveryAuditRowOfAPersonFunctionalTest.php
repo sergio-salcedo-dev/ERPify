@@ -73,7 +73,8 @@ final class ErasureReachesEveryAuditRowOfAPersonFunctionalTest extends KernelTes
         $this->actFor($askedBy);
         $anonymiser = $this->service(AuditActorAnonymiser::class);
 
-        $this->assertSame(3, $anonymiser->countFor($this->person));
+        $trail = $anonymiser->trailOf($this->person);
+        $this->assertSame([3, 2], [$trail->rows, $trail->organizations], 'one row is of no organization');
         $result = $anonymiser->anonymise($this->person);
 
         $this->assertSame(3, $result->affectedRows);

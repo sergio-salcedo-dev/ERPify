@@ -236,7 +236,7 @@ final class TenantContextOwnershipGateTest extends TestCase
      * tables.
      */
     private const array REACHES_THE_ROWS_OF_A_PERSON = [
-        'Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php' => ['countFor', 'anonymise'],
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php' => ['trailOf', 'anonymise'],
         'Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php' => ['anonymise'],
         'Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php' => ['lock'],
         'Shared/Event/Infrastructure/Persistence/DbalEventStoreSubjectAnonymiser.php' => ['anonymise'],

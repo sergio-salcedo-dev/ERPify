@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity\Fixtures;
 
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Override;
 use RuntimeException;
@@ -20,7 +21,7 @@ use RuntimeException;
 final readonly class FailingAuditActorAnonymiser implements AuditActorAnonymiser
 {
     #[Override]
-    public function countFor(string $actorId): int
+    public function trailOf(string $actorId): ActorTrail
     {
         throw new RuntimeException('audit trail store unavailable');
     }
