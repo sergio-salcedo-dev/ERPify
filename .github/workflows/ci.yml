@@ -77,11 +77,19 @@ jobs:
             pwa.cache-to=type=gha,scope=pwa-${{ github.ref_name }},mode=max
 
   # -------------------------
-  # API TEST (fast feedback)
+  # API TEST (sharded)
   # -------------------------
+  # In one process the suite takes 7.6 to 11.4 minutes, longer than any other job of the run. Each
+  # entry is a comma-separated list of test suites of phpunit.dist.xml, balanced by time (5.2 and 5.4
+  # minutes on one machine); what they are and how to add one is written there. Two and not five:
+  # every shard pays the setup, and below this API Lint is the longest job.
   api-test:
-    name: API Tests (PHPUnit)
+    name: API Tests (PHPUnit, ${{ matrix.suites }})
     needs: api-build
+    strategy:
+      fail-fast: false
+      matrix:
+        suites: ["functional,iam", "documents,gate,rest"]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -121,16 +129,20 @@ jobs:
       # PHPUNIT_MEMORY_LIMIT (make/config.mk, 512M) with PHPUnit's strictness
       # intact — failOnWarning / failOnNotice / failOnDeprecation from
       # api/tools/phpunit/phpunit.dist.xml, and no
-      # --do-not-fail-on-phpunit-warning. The api-coverage job runs the same suite
+      # --do-not-fail-on-phpunit-warning. The api-coverage job runs the same tests
       # under 1G with PHPUnit warnings relaxed, so this step is the only one that
-      # enforces the ceiling and the only one where such a warning is red.
+      # enforces the ceiling, on each shard, and the only one where such a warning is red.
       - name: PHPUnit (strict gate — 512M ceiling, warnings fatal)
-        run: make php.unit
+        env:
+          SUITES: ${{ matrix.suites }}
+        run: make php.unit c="--testsuite $SUITES"
 
       # The Documents page renderer as the compose file hardens it: the default suite binds a fake renderer, so
       # this is the only place poppler, the server's limits and the wire protocol run together. It builds the
-      # `renderer` image (a few apt packages), starts it behind its profile and stops it afterwards.
+      # `renderer` image (a few apt packages), starts it behind its profile and stops it afterwards. Once is
+      # enough, so the first shard does it, whatever suites it holds.
       - name: Page renderer (real sidecar)
+        if: strategy.job-index == 0
         run: make php.renderer.integration
 
       - name: Debug
@@ -151,19 +163,17 @@ jobs:
   # API COVERAGE (parallel)
   # -------------------------
   # Its own job rather than a step after the strict gate: neither pass reads anything the other
-  # leaves, and in series they outgrew the job's 15 minutes (measured on a slow runner: 4.6 min
-  # strict, 0.6 min renderer, 8.7 min instrumented, 1 min of setup). The instrumented pass alone
-  # reached 12.6, so it runs in parts, the test suites of phpunit.dist.xml, and SonarCloud merges
-  # their reports. The functional tests take 9 to 12 on their own and passed 15 on a slow runner,
-  # which is why those of Documents run apart. The price of each job is its setup, about 1.5 billed
-  # minutes a run.
+  # leaves, and in series they do not fit in one job's 15 minutes. One shard for each test suite of
+  # phpunit.dist.xml, and SonarCloud merges their reports. The same tests take up to 1.7 times
+  # longer on a slow runner than on a fast one, so a shard is sized to stay well under the limit on
+  # a slow one. The price of each is its setup, about 1.5 minutes.
   api-coverage:
     name: API Coverage (PHPUnit, ${{ matrix.suite }})
     needs: api-build
     strategy:
       fail-fast: false
       matrix:
-        suite: [functional, documents, rest]
+        suite: [functional, documents, gate, iam, rest]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
