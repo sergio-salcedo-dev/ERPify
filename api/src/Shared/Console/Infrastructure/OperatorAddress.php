@@ -44,9 +44,7 @@ final class OperatorAddress
             return null;
         }
 
-        $confirmed = $io->confirm(\sprintf('Whoever reads %s %s Is it right?', $address, $consequence), false);
-
-        if (!$input->isInteractive() || !$confirmed) {
+        if (!self::isRight($input, $io, \sprintf('Whoever reads %s %s Is it right?', $address, $consequence))) {
             throw new InvalidArgumentException('The email was not confirmed, and nothing was done.');
         }
 
@@ -77,5 +75,13 @@ final class OperatorAddress
         $address = \is_string($line) ? \trim($line) : '';
 
         return '' === $address ? null : $address;
+    }
+
+    /** A terminal that closes while it is asked turns the input off, and nobody answered. */
+    private static function isRight(InputInterface $input, SymfonyStyle $io, string $question): bool
+    {
+        $confirmed = $io->confirm($question, false);
+
+        return $input->isInteractive() && $confirmed;
     }
 }
