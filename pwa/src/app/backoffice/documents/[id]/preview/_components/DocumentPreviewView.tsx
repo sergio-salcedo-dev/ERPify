@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -24,22 +24,40 @@ import {
  * rides the request), so every visit to this page is one recorded view and the first one renders
  * the page. An `<img>` does not say why it failed, so one message covers a document that has no
  * preview, a page past the last one and a renderer that is busy, and its button asks once more.
+ *
+ * The live region is mounted before it has anything to say, because one inserted with its text is
+ * not reliably announced; and the button stays while it asks again, so the focus is not dropped.
  */
 export function DocumentPreviewView() {
   const t = useTranslations("documents");
   const routes = useTranslations("routes");
   const { id } = useParams<{ id: string }>();
   const page = previewPageOf(useSearchParams().get("page"));
-  const [attempt, setAttempt] = useState(0);
+  // Counted for one page: going to another starts again.
+  const [retry, setRetry] = useState<{ base: string | null; attempt: number }>({
+    base: null,
+    attempt: 0,
+  });
   const [state, setState] = useState<ImageState>("loading");
 
   const base = documentPreviewUrl(id, page);
+  const attempt = retry.base === base ? retry.attempt : 0;
   // A retry changes the URL: the browser asks again, and the image's remembered failure is another URL's.
   const src = base === null || attempt === 0 ? base : `${base}?attempt=${attempt}`;
   const previous = page > 1 ? documentPreviewPagePath(id, page - 1) : null;
   const next =
     page < LAST_PREVIEW_PAGE && state === "loaded" ? documentPreviewPagePath(id, page + 1) : null;
   const unavailable = state === "placeholder";
+  const retrying = attempt > 0 && state === "loading";
+  const noticed = unavailable || retrying;
+
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const retryHadFocus = useRef(false);
+  useEffect(() => {
+    if (noticed || !retryHadFocus.current) return;
+    retryHadFocus.current = false;
+    titleRef.current?.focus();
+  }, [noticed]);
 
   return (
     <section
@@ -47,7 +65,11 @@ export function DocumentPreviewView() {
       data-testid="document-preview"
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-foreground text-xl font-semibold tracking-tight">
+        <h1
+          ref={titleRef}
+          tabIndex={-1}
+          className="text-foreground text-xl font-semibold tracking-tight"
+        >
           {routes("documentPreview")}
         </h1>
         <nav className="flex items-center gap-2" aria-label={t("preview.pages")}>
@@ -80,24 +102,36 @@ export function DocumentPreviewView() {
         </nav>
       </header>
 
-      {unavailable ? (
-        <output
-          className="border-border bg-muted/40 flex flex-col items-start gap-3 rounded-lg border p-4"
-          data-testid="document-preview__unavailable"
-        >
-          <span className="text-foreground text-sm">{t("preview.unavailable")}</span>
+      <div
+        className={
+          noticed
+            ? "border-border bg-muted/40 flex flex-col items-start gap-3 rounded-lg border p-4"
+            : "sr-only"
+        }
+        data-testid={noticed ? "document-preview__unavailable" : undefined}
+      >
+        <output className="text-foreground text-sm">
+          {unavailable ? t("preview.unavailable") : null}
+        </output>
+        {noticed ? (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setAttempt((current) => current + 1)}
+            className="aria-disabled:opacity-50"
+            aria-disabled={retrying}
+            onFocus={() => (retryHadFocus.current = true)}
+            onBlur={() => (retryHadFocus.current = false)}
+            onClick={() => {
+              if (!retrying) setRetry({ base, attempt: attempt + 1 });
+            }}
             data-testid="document-preview__retry"
           >
             <RefreshCw className="size-3.5" aria-hidden="true" />
             {t("preview.retry")}
           </Button>
-        </output>
-      ) : null}
+        ) : null}
+      </div>
 
       <ImageDisplay
         src={src}
