@@ -14,10 +14,10 @@
 # shellcheck shell=bash
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; BLUE='\033[0;34m'; YELLOW='\033[0;33m'; NC='\033[0m'
-log_info()    { echo -e "${BLUE}ℹ ${*}${NC}"; return 0; }
-log_success() { echo -e "${GREEN}✔ ${*}${NC}"; return 0; }
-log_warn()    { echo -e "${YELLOW}! ${*}${NC}"; return 0; }
-log_error()   { echo -e "${RED}✗ ${*}${NC}" >&2; return 0; }
+log_info()    { echo -e "${BLUE}ℹ ${*}${NC}" || true; }
+log_success() { echo -e "${GREEN}✔ ${*}${NC}" || true; }
+log_warn()    { echo -e "${YELLOW}! ${*}${NC}" || true; }
+log_error()   { echo -e "${RED}✗ ${*}${NC}" >&2 || true; }
 
 compose() {
   local files

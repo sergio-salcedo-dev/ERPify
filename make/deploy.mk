@@ -40,7 +40,7 @@ deploy.local.trust: ## Run the PRIVILEGED client-trust steps (hosts + system CA 
 backup.prod: ## Prod backup: verified pg_dump and the stored images it names (knobs: BACKUP_DIR, RETENTION_DAYS, BACKUP_SYNC_CMD)
 	@bash $(PROJECT_ROOT)/scripts/deploy/backup-prod.sh
 
-restore.prod: ## Restore a backup (STAMP=<stamp>, omit to list) — DESTRUCTIVE, for the restore drill / pre-prod check (knobs: BACKUP_DIR, RESTORE_YES, ALLOW_PROD_RESTORE, IMAGE_ARCHIVE_OVERRIDE)
+restore.prod: ## Restore a backup (STAMP=<stamp>, omit to list) — DESTRUCTIVE, for the restore drill / pre-prod check (knobs: BACKUP_DIR, RESTORE_YES, ALLOW_PROD_RESTORE, IMAGE_ARCHIVE_OVERRIDE, LIVE_STATE_OVERRIDE)
 	@STAMP="$(STAMP)" bash $(PROJECT_ROOT)/scripts/deploy/restore-prod.sh
 
 .PHONY: prod.env.check deploy.local deploy.local.down deploy.local.trust backup.prod restore.prod

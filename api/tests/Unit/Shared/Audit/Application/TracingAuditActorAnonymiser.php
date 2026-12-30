@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Audit\Application;
 
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Override;
 
@@ -26,9 +27,9 @@ final readonly class TracingAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function countFor(string $actorId): int
+    public function trailOf(string $actorId): ActorTrail
     {
-        return $this->affectedRows;
+        return new ActorTrail($this->affectedRows, 1);
     }
 
     #[Override]

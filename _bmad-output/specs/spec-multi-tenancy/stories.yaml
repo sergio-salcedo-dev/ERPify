@@ -214,6 +214,15 @@
     Needs mt-11 and mt-16. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-17). The operator
     sees the record and nothing else of an organization: no banks, documents, users or audit. English copy, a
     route title for every new route, generated API types only.
+- id: "mt-21"
+  title: A restore says what it undoes, in every organization
+  description: >-
+    Say, in the restore script, the runbook and the checklist, that a restore undoes what every organization did
+    since the backup, and list who it lets back in with the command that repeats each act (CAP-10).
+  invoke_dev_with: >-
+    Needs mt-11 and mt-14. Scope: scripts/deploy, docs/vps-deployment.md, the restore items of the checklist, and what
+    identity:membership:remove and audit:gdpr:erase tell the operator. Whether the writers stay stopped until the
+    list is dealt with is the owner's.
 - id: "mt-15"
   title: Closure - nothing left unscoped
   description: >-

@@ -116,7 +116,7 @@ Backoffice/BankAccount/Infrastructure/Persistence/DbalBankAccountHistory.php::sw
 Shared/Event/Infrastructure/Persistence/DbalEventStore.php::insert => the next version of one stream: an event of an organization is compared with it in the condition its caller hands over, and one of nobody has none
 Shared/Event/Infrastructure/Persistence/DbalEventStore.php::stream => a projection has one checkpoint over the events of every organization, and one it is not shown is never applied
 Shared/Event/Infrastructure/Persistence/DbalEventStoreSubjectAnonymiser.php::anonymise => the erasure of a person rewrites the events that name them in every organization and in none
-Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::countFor => says how many rows an erasure would rewrite, wherever they are
+Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::trailOf => says how many rows an erasure would rewrite, wherever they are, and of how many organizations
 Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::anonymise => the erasure of a person rewrites their rows in every organization and in none
 Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php::anonymise => the erasure of a person rewrites the rows about them in every organization and in none
 Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php::lock => takes the locks of the two above, over the same rows
