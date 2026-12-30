@@ -148,7 +148,7 @@ make composer c='req symfony/uid'     # install a package
 make composer c='require --dev ...'   # dev dependency
 make composer c='update'              # respect allow-plugins + bump-after-update
 make composer.check.all               # composer-unused + composer-require-checker + platform reqs
-make composer.check.advisories        # api/composer.lock against known advisories (docker + network; CI: the Static job)
+make deps.audit                       # both lock files against published advisories (docker + network; CI: dependency-audit.yml)
 ```
 
 **Never** add `symfony/symfony` (it is in `conflict`) to `api/composer.json`.

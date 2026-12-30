@@ -1,8 +1,8 @@
 # =============================================================================
-# Supply chain — secret scan and vulnerability scan of the production images
+# Supply chain — secret scan, advisory audit of the lock files, vulnerability scan of the production images
 # =============================================================================
 
-# Both scanners run from the digests pinned in tools/supply-chain/compose.yaml, through the scripts beside it.
+# Everything runs from the digests pinned in tools/supply-chain/compose.yaml, through the scripts beside it.
 # Exceptions: .gitleaks.toml and .trivyignore.yaml, one entry each with its reason.
 
 # The commits a branch adds. The commits rather than the net diff: a secret committed and then removed is still
@@ -23,6 +23,9 @@ SCAN_TARGETS_pwa := $(SCAN_IMAGES_PREFIX)app-pwa-prod lock:pwa/package-lock.json
 SCAN_TARGETS_renderer := $(SCAN_IMAGES_PREFIX)app-renderer
 scan_targets = $(foreach service,$(or $(strip $(SCAN_SERVICES)),$(error SCAN_SERVICES is empty: nothing would be scanned)),$(or $(SCAN_TARGETS_$(service)),$(error SCAN_SERVICES: no production image is known for '$(service)')))
 
+# composer | npm — the registry clients whose lock file is audited.
+AUDIT_CLIENTS ?= composer npm
+
 ## —— Supply chain ——
 
 secrets.scan: ## Scan every tracked file for committed secrets (gitleaks, docker)
@@ -42,4 +45,11 @@ images.build.scan: ## Build the production images from scratch, under a tag of t
 images.scan: ## Fail on a fixable HIGH/CRITICAL vulnerability in the images of `images.build.scan` (trivy, docker + network)
 	@$(PROJECT_ROOT)/tools/supply-chain/scan-images.sh $(scan_targets)
 
-.PHONY: secrets.scan secrets.scan.diff images.build.scan images.scan
+# Every lock is audited before the verdict. Not in `ci.quality` nor in ci.yml: an advisory published overnight against
+# an unchanged lock is not the fault of the pull request it would turn red (.github/workflows/dependency-audit.yml).
+deps.audit: ## Check composer.lock and package-lock.json against published advisories (docker + network); scope with `AUDIT_CLIENTS=npm`
+	@status=0; for client in $(or $(strip $(AUDIT_CLIENTS)),$(error AUDIT_CLIENTS is empty: nothing would be audited)); do \
+		$(PROJECT_ROOT)/tools/supply-chain/audit-lock.sh "$$client" || status=1; \
+	done; exit "$$status"
+
+.PHONY: secrets.scan secrets.scan.diff images.build.scan images.scan deps.audit

@@ -1,4 +1,4 @@
-# The two supply-chain scanners, run by make/supply-chain.mk. They live in a compose file rather than in the `.mk`
+# The supply-chain scanners and the two registry clients that audit a lock file, run by make/supply-chain.mk. They live in a compose file rather than in the `.mk`
 # because dependabot's docker-compose lane watches this directory, so a digest pinned here is a digest someone moves;
 # a pin written in a `.mk` is outside every ecosystem .github/dependabot.yaml declares.
 #
@@ -22,5 +22,30 @@ services:
   trivy:
     image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     network_mode: bridge
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # The clients of audit-lock.sh. Each sees one manifest and its lock file, read-only. The versions need not match the
+  # ones the images install with: only the request to the registry and the shape of its answer matter here.
+  composer:
+    image: composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e
+    network_mode: bridge
+    read_only: true
+    working_dir: /audit
+    environment:
+      COMPOSER_HOME: /tmp/composer
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  npm:
+    image: node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+    network_mode: bridge
+    read_only: true
+    working_dir: /audit
+    environment:
+      NPM_CONFIG_CACHE: /tmp/npm
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

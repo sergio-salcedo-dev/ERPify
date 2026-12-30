@@ -382,17 +382,16 @@ jobs:
           echo "=== messenger_worker (last 50 lines) ==="; docker compose logs --tail=50 messenger_worker || true
 
   # -------------------------
-  # STATIC (secret scan, ShellCheck, the ERPify Semgrep rules, the composer advisory check — no stack,
-  # no application image)
+  # STATIC (secret scan, ShellCheck, the ERPify Semgrep rules — no stack, no application image)
   # -------------------------
-  # One job rather than four because each takes seconds and a job is billed by the
+  # One job rather than three because each takes seconds and a job is billed by the
   # started minute: ShellCheck and Semgrep apart were 7 s and 33 s, billed 1 min each,
   # ~630 min a month for 40 s of work. They share nothing but the checkout, so every
   # step runs whatever the ones before it answered (`!cancelled()`): the secret scan and the
-  # Semgrep steps pull their image from Docker Hub and the advisory check reads a feed, and an
-  # outage of any must not hide the other verdicts. Any red step still fails the job.
+  # Semgrep steps pull their image from Docker Hub, and an outage must not hide the other verdicts.
+  # Any red step still fails the job. The advisories against the lock files are dependency-audit.yml's.
   static:
-    name: Static (secrets + ShellCheck + Semgrep + advisories)
+    name: Static (secrets + ShellCheck + Semgrep)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -454,14 +453,6 @@ jobs:
         with:
           sarif_file: .semgrep/erpify-rules.sarif
           category: erpify-semgrep
-
-      # A new advisory on a package the lock already pins turns EVERY run red whatever the diff
-      # touches, as does an unreachable ghcr.io or advisory feed. Reads only api/composer.lock, so it
-      # needs neither the php image nor a built stack. It runs on dependabot pull requests too, where `static` is the
-      # only job: a bump that leaves an advisory standing is red there as well.
-      - name: Security advisories (composer.lock)
-        if: ${{ !cancelled() }}
-        run: make composer.check.advisories
 
   # -------------------------
   # PWA NODE (isolated, fast)
