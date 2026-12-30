@@ -74,7 +74,7 @@ invitation's id, an organization's row, spent before any organization is known.
 | `make -k php.quality.dry-run` on the final code | 2, for `composer.check.missing-deps` alone: the local image has no `apcu`; CI runs it and it passes |
 | `make php.unit`, whole | 0: 9640 tests, 21 skipped |
 | `make php.behat`, whole | 0: 799 scenarios |
-| `npx vitest run`, whole | 0: 4466 passed, 1 skipped; a run beside other suites had two failures in the profile panels, which pass alone and in this run |
+| `npx vitest run`, whole | 0: 4470 passed, 1 skipped; a run beside other suites had two failures in the profile panels, which pass alone and in this run |
 | `npm run lint`, `lint:graph`, `typecheck`, `format` | 0 |
 | `make bmad.status.audit`, `make secrets.scan`, `make secrets.scan.diff` | 0 |
 
