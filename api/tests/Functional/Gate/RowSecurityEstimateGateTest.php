@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Gate;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Event\Domain\DomainEventMapper;
+use Erpify\Shared\Event\Infrastructure\Mapper\ReflectionDomainEventMapper;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -41,6 +45,40 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
     #[Test]
     public function theRowsOfAnOrganizationAreEstimatedWithinAnOrderOfMagnitude(string $table, string $column): void
     {
+        $estimate = $this->estimateOver($table, $column);
+
+        $this->assertGreaterThan(self::ROWS_EACH / 10, $estimate);
+        $this->assertLessThan(self::ROWS_EACH * 10, $estimate);
+    }
+
+    /** The same condition with nothing around it, which is what the planner is misled by. */
+    #[DataProvider('provideAConditionWrittenBareIsSeenCases')]
+    #[Test]
+    public function aConditionWrittenBareIsSeen(string $table): void
+    {
+        $bare = static fn (string $condition): string => (string) \preg_replace(
+            '/NULLIF\((.+), false\) IS NOT NULL/s',
+            '$1',
+            $condition,
+        );
+
+        $this->assertLessThan(self::ROWS_EACH / 10, $this->estimateOver($table, 'organization_id', $bare));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAConditionWrittenBareIsSeenCases(): iterable
+    {
+        yield 'after an OR' => ['audit_log'];
+        yield 'in a policy of its own' => ['membership'];
+    }
+
+    /**
+     * @param (callable(string): string)|null $rewrite what to make of the condition of each policy
+     */
+    private function estimateOver(string $table, string $column, ?callable $rewrite = null): int
+    {
         self::bootKernel();
         $application = $this->service(Connection::class);
         $role = $application->fetchOne('SELECT quote_ident(current_user)');
@@ -49,7 +87,7 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
         $owner->beginTransaction();
 
         try {
-            $organizationId = $this->standInFor($owner, $table, $column, $role);
+            $organizationId = $this->standInFor($owner, $table, $column, $role, $rewrite);
             $owner->executeStatement('SET LOCAL ROLE ' . $role);
             $owner->executeStatement("SELECT set_config('app.organization_id', ?, true)", [$organizationId]);
             $this->assertSame(self::ROWS_EACH, $owner->fetchOne('SELECT COUNT(*) FROM stand_in'), 'the policy holds');
@@ -60,19 +98,37 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
             );
             $this->assertIsString($plan);
             $this->assertSame(1, \preg_match('/"Plan Rows": (\d+)/', $plan, $estimate));
-            $this->assertGreaterThan(self::ROWS_EACH / 10, (int) $estimate[1], $plan);
-            $this->assertLessThan(self::ROWS_EACH * 10, (int) $estimate[1], $plan);
+
+            return (int) $estimate[1];
         } finally {
             $owner->rollBack();
             $owner->close();
         }
     }
 
+    /** The policy of the log of events shows some of them by name, so the fewer names there are the more it expects. */
+    private function namesOfEvents(): int
+    {
+        $classes = (new ReflectionProperty(ReflectionDomainEventMapper::class, 'classByKey'))
+            ->getValue($this->service(DomainEventMapper::class))
+        ;
+        $this->assertIsArray($classes);
+
+        return \count($classes);
+    }
+
     /**
+     * @param (callable(string): string)|null $rewrite
+     *
      * @return string one of the organizations it was filled for
      */
-    private function standInFor(Connection $owner, string $table, string $column, string $role): string
-    {
+    private function standInFor(
+        Connection $owner,
+        string $table,
+        string $column,
+        string $role,
+        ?callable $rewrite,
+    ): string {
         $owner->executeStatement(\sprintf('CREATE TABLE stand_in (LIKE %s)', $table));
         /** @var array<string, string> $columns */
         $columns = $owner->fetchAllKeyValue(
@@ -80,6 +136,7 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
             . "WHERE attrelid = 'stand_in'::regclass AND attnum > 0",
         );
         $values = [];
+        $names = $this->namesOfEvents();
 
         foreach ($columns as $name => $type) {
             $owner->executeStatement(\sprintf('ALTER TABLE stand_in ALTER %s DROP NOT NULL', $name));
@@ -87,8 +144,7 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
                 $name === $column => 'o.id',
                 'uuid' === $type => 'gen_random_uuid()',
                 'jsonb' === $type => "'{}'",
-                // A column of names has a few of them, as the log of events has.
-                \in_array($type, ['character varying', 'text'], true) => "'v' || g % 20",
+                \in_array($type, ['character varying', 'text'], true) => "'v' || g % " . $names,
                 default => 'NULL',
             };
         }
@@ -103,7 +159,7 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
             \implode(', ', $values),
             self::ROWS_EACH,
         ));
-        $this->holdAsTheTableIs($owner, $table);
+        $this->holdAsTheTableIs($owner, $table, $rewrite);
         $owner->executeStatement('GRANT SELECT ON stand_in TO ' . $role);
         $owner->executeStatement('ANALYZE stand_in');
         $organizationId = $owner->fetchOne('SELECT id FROM organizations LIMIT 1');
@@ -112,8 +168,12 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
         return $organizationId;
     }
 
-    /** Gives it the policies the table is read under, with their own text. */
-    private function holdAsTheTableIs(Connection $owner, string $table): void
+    /**
+     * Gives it the policies the table is read under, with their own text unless it is to be rewritten.
+     *
+     * @param (callable(string): string)|null $rewrite
+     */
+    private function holdAsTheTableIs(Connection $owner, string $table, ?callable $rewrite): void
     {
         $policies = $owner->fetchFirstColumn(
             "SELECT qual FROM pg_policies WHERE tablename = ? AND cmd IN ('ALL', 'SELECT')",
@@ -124,6 +184,11 @@ final class RowSecurityEstimateGateTest extends KernelTestCase
 
         foreach ($policies as $number => $condition) {
             $this->assertIsString($condition);
+
+            if (null !== $rewrite) {
+                $condition = $rewrite($condition);
+            }
+
             $owner->executeStatement(
                 \sprintf('CREATE POLICY held_%d ON stand_in FOR SELECT USING (%s)', $number, $condition),
             );

@@ -36,6 +36,7 @@ final readonly class AuditTimelineKeysetPaginator
     }
 
     /**
+     * @param Connection                             $connection     the one `$baseQuery` runs on
      * @param string                                 $alias          the table alias of `$baseQuery`
      * @param string                                 $organizationId the one `$baseQuery` is scoped to
      * @param callable(array<string, mixed>): object $hydrate        maps one result row to a read model item
@@ -43,6 +44,7 @@ final readonly class AuditTimelineKeysetPaginator
      * @return Page<object>
      */
     public function paginate(
+        Connection $connection,
         QueryBuilder $baseQuery,
         string $alias,
         string $organizationId,
@@ -52,6 +54,7 @@ final readonly class AuditTimelineKeysetPaginator
         callable $hydrate,
     ): Page {
         $source = new AuditTimelineKeysetSource(
+            $connection,
             $baseQuery,
             $alias,
             $organizationId,

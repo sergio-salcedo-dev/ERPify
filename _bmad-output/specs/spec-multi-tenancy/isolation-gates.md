@@ -140,7 +140,8 @@ As built, all in `make php.lint.tenancy`:
   (`database:roles:assert`) and in `RowSecurityEfficacyGateTest`, since a role declared in compose and a role connected are
   different claims.
 - **Estimate** (`RowSecurityEstimateGateTest`, the same provider): over 200 organizations the planner expects the rows an
-  organization has in each table within an order of magnitude, through the policies' own text on a table without indexes. The
+  organization has in each table within an order of magnitude, through the policies' own text on a table without indexes. The same text written bare is shown to
+  fail, and the event names of `event_store` are as many as the code declares. The
   plans of the real statements have their own tests.
 - **Efficacy** (`RowSecurityEfficacyGateTest`, provider fed by G1): through the runtime connection, a `SELECT` with no
   predicate returns only the context's organization and no rows with none, and an `INSERT` or an `UPDATE` that stamps another

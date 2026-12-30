@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\NavigationDirection;
@@ -33,6 +34,8 @@ use UnexpectedValueException;
  * A row is the scalar map the Postgres driver returns for the repository's column list, which selects no
  * binary column.
  *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the statement, the search it answers and what pages through it
+ *
  * @implements KeysetSource<array<string, scalar|null>, object>
  */
 final readonly class AuditTimelineKeysetSource implements KeysetSource
@@ -44,6 +47,7 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
     private const string TIE_BREAK_COLUMN = 'id';
 
     /**
+     * @param Connection                            $connection     the one `$baseQuery` runs on
      * @param QueryBuilder                          $baseQuery      the repository's SELECT/FROM; never mutated
      * @param string                                $alias          the table alias of `$baseQuery`
      * @param string                                $organizationId the one `$baseQuery` is scoped to
@@ -52,6 +56,7 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
      * @param Closure(array<string, mixed>): object $hydrate        maps one result row to a read model item
      */
     public function __construct(
+        private Connection $connection,
         private QueryBuilder $baseQuery,
         private string $alias,
         private string $organizationId,
@@ -120,10 +125,15 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
             : $this->direction;
 
         $query = clone $this->baseQuery;
-        $this->filterApplier->apply($query, $this->filters, $this->filterMap, $this->organizationId);
+        $several = $this->filterApplier->apply($query, $this->filters, $this->filterMap, $this->organizationId);
         $this->applyKeysetPredicate($query, $boundary, $scanDirection);
         $this->applyOrderBy($query, $scanDirection);
         $query->setMaxResults($maxResults);
+        $order = \sprintf('%1$s %3$s, %2$s %3$s', self::SORT_COLUMN, self::TIE_BREAK_COLUMN, $scanDirection->value);
+
+        if ($several instanceof SeveralValues) {
+            return $several->pageOf($this->connection, $query, $order, $maxResults);
+        }
 
         /** @var list<array<string, scalar|null>> */
         return $query->executeQuery()->fetchAllAssociative();

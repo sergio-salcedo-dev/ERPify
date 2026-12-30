@@ -21,8 +21,12 @@ Numbers and discarded candidates are in `docs/adr/tenancy-model.md` D15.
    `audit_log`, `membership`, `iam_session`, `iam_invitation` and `image`. The same rows are admitted.
 2. **`event_store` and the tables whose policy is the plain equality keep theirs**: their estimates were right.
 3. **The plan tests own their layout** (`OwnerConnection::compact()`) **and a population that decides the plan.** The people
-   register's had 10,000 people for 100 of the organization, where reading everybody is honestly cheaper; it passed only
-   because the policy halved the estimate. It now has 40,000.
+   register's had 10,000 people for 100 of the organization, where reading everybody is cheaper
+   by the planner's costs; it passed only because the policy halved the estimate. It now has 40,000.
+4. **Several values of one column are read one by one**, when no other filter but dates goes with them, and the type of
+   record has an index led by the organization. `docs/adr/audit-activity-log.md` D5.3 has the numbers and what still walks.
+5. **The migration gives way to the application**: `audit_log` last, 800 ms for a lock, and it looks for a deadlock before
+   the application does.
 
 ## Acceptance criteria and their tests
 
@@ -33,7 +37,23 @@ Numbers and discarded candidates are in `docs/adr/tenancy-model.md` D15.
 | The register is read without a whole-table scan, whatever a vacuum does | `PeoplePlanFunctionalTest` |
 | The same rows are admitted and refused, with no organization too | `RowSecurityEfficacyGateTest` |
 | A wider policy, or the bare spelling, is refused | `TenancyPolicyShapeGateTest`, `RegistryIsolationDebtsFunctionalTest` |
+| Several values are each read from their index, with a custom plan and a generic one | `AuditTimelinePlanFunctionalTest::severalValuesAreEachReadFromTheirIndex` |
+| They give the rows and order of `IN`, over shared instants, both ways | `AuditTimelineSeveralValuesTest` |
+| The migration locks the audit trail last and gives way leaving nothing | `PolicyEstimatesMigrationFunctionalTest` |
+| The estimate gate can fail | `RowSecurityEstimateGateTest::aConditionWrittenBareIsSeen` |
 
 ## Where the review layers ran
 
-Pending: none of the three has run.
+The three ran on 2026-12-30 over `97782d07`. Isolation held. What they found, all applied:
+
+- a page of several rare actions walked the trail: decision 4;
+- the migration locked `audit_log` first, and the application was the victim of the deadlock: decision 5;
+- the rollback guide did not name the migration, and an older `down()` undid it for good: `docs/deployment-guide.md`;
+- a rare type of record walked the trail: decision 4;
+- the ADRs promised a time for every page, and `event_store`'s estimate depends on how many events there are;
+- the estimate gate had no proof that it can fail.
+
+One part differs from what was proposed. Every other filter was to go inside each descent: beside a filter that few rows
+meet that takes 1,500 ms where it took 0.2, so several values are read one by one only alone or with dates.
+
+What was changed after them has had no review.
