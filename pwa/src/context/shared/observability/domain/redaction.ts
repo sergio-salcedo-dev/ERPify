@@ -189,8 +189,7 @@ function withoutArraySuffix(key: string): string {
 
   // Read group by group from the end: an unanchored pattern retries at every `[`, quadratic on a hostile key.
   while (key[end - 1] === "]") {
-    // `lastIndexOf` reads a negative position as 0, which would find a lone "]" again.
-    const previousClose = end < 2 ? -1 : key.lastIndexOf("]", end - 2);
+    const previousClose = key.lastIndexOf("]", end - 2);
     const open = key.indexOf("[", previousClose + 1);
 
     if (open === -1 || open >= end - 1) break;
