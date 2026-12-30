@@ -60,9 +60,9 @@ document is another context's and is not of this story.
 
 | Check | Exit | Result |
 | --- | --- | --- |
-| `make php.unit`, whole | 0 | 9525 tests, 21 skipped |
-| `make php.behat`, whole | 0 | 799 scenarios; the erasure costs 3 queries more, written in its budget |
-| `make -k php.quality`, `make -k php.quality.dry-run` | 2 | only `composer.check.missing-deps`, which this machine fails for its missing `apcu`; no new package under `api/src`; CI is the arbiter. A comment one line too long was corrected afterwards, and `php.cs.dry-run` and `php.cs-fixer.dry-run` run again: 0 |
+| `make php.unit`, whole | 2 | 9540 tests, 21 skipped, one red: `AuditTimelinePlanFunctionalTest`, "a rare action", which asks the planner which index it takes. It is green three times out of three alone and in the whole run before, and nothing here touches it |
+| `make php.behat`, whole | 0 | 799 scenarios; the erasure costs 5 queries more, written in its budget |
+| `make -k php.quality.dry-run` | 2 | only `composer.check.missing-deps`, which this machine fails for its missing `apcu`; no new package under `api/src`; CI is the arbiter |
 | `make sf.openapi`, `make pwa.contract`, `make php.lint.openapi`, `make pwa.contract.dry-run` | 0 | both artifacts committed |
 | PWA `vitest run`, `lint`, `lint:graph`, `typecheck`, `format` | 0 | |
 | The migration up, down and up over a retired person | 0 | suspended, account in service; the refused value errors |
