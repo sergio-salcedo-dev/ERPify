@@ -68,13 +68,59 @@ describe("DocumentPreviewView", () => {
 
     const notice = screen.getByTestId("document-preview__unavailable");
     expect(notice).toHaveTextContent("This preview is not available right now.");
-    expect(notice).toHaveAttribute("role", "status");
+    expect(screen.getByRole("status").tagName).toBe("OUTPUT");
     expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("document-preview__retry"));
 
     expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1?attempt=1`);
+    fireEvent.load(image());
     expect(screen.queryByTestId("document-preview__unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-preview__retry")).not.toBeInTheDocument();
+  });
+
+  it("has its live region in place before there is anything to announce", () => {
+    renderWithIntl(<DocumentPreviewView />);
+    const region = screen.getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+
+    fireEvent.error(image());
+
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("This preview is not available right now.");
+  });
+
+  it("keeps the focus on the retry button while it asks again, and says a second failure", () => {
+    renderWithIntl(<DocumentPreviewView />);
+    fireEvent.error(image());
+    const retry = screen.getByTestId("document-preview__retry");
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    fireEvent.click(retry);
+    expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1?attempt=1`);
+
+    fireEvent.error(image());
+
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("This preview is not available");
+  });
+
+  it("moves the focus to the page title when the retry button leaves with it", () => {
+    renderWithIntl(<DocumentPreviewView />);
+    fireEvent.error(image());
+    const retry = screen.getByTestId("document-preview__retry");
+    retry.focus();
+    fireEvent.click(retry);
+
+    fireEvent.load(image());
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
   it("falls back to the first page for a page the API has no preview for", () => {
@@ -131,6 +177,7 @@ describe("DocumentPreviewView in Spanish", () => {
     expect(misdeclaredWords()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    fireEvent.load(image());
     expect(screen.queryByTestId("document-preview__unavailable")).not.toBeInTheDocument();
   });
 });
