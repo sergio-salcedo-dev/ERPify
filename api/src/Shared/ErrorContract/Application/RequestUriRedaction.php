@@ -94,8 +94,12 @@ enum RequestUriRedaction
     private const string WHOLE_QUERY_PATH
         = '~(?:^|//[^/]*)(?:/index\.php)?/api/v1/documents/uploads/[^/]+/content/?$~i';
 
-    /** Any run of bracketed sub-keys closing a parameter name: `[]`, `[0]`, `[a][b]`. */
-    private const string ARRAY_SUFFIX = '/(?:\[[^\]]*\])+\z/';
+    /**
+     * Nothing but bracketed sub-keys, from the first byte to the last: ``, `[]`, `[0]`, `[a][b]`. Asked of what
+     * follows a cursor's name rather than searched for in the whole key: the key is a stranger's, and a search for a
+     * run that closes it starts again at every `[`, which takes time quadratic in a key of brackets.
+     */
+    private const string ARRAY_SUFFIX = '/\A(?:\[[^\]]*+\])*+\z/';
 
     /**
      * The value axis of the positional search grammar. The index is permissive — empty, negative, any
@@ -343,7 +347,11 @@ enum RequestUriRedaction
     private static function namesASensitiveAxis(string $key): bool
     {
         return \in_array($key, self::IDENTITY_KEYS, true)
-            || \in_array(\preg_replace(self::ARRAY_SUFFIX, '', $key), self::CURSOR_KEYS, true)
+            || \array_any(
+                self::CURSOR_KEYS,
+                static fn (string $cursorKey): bool => \str_starts_with($key, $cursorKey)
+                    && 1 === \preg_match(self::ARRAY_SUFFIX, \substr($key, \strlen($cursorKey))),
+            )
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))
             || \array_any(

@@ -80,6 +80,11 @@ final class RequestUriRedactionTest extends TestCase
             '/api/v1/backoffice/users?after[]=REDACTED&before%5B0%5D=REDACTED&after[a][b]=REDACTED',
         ];
 
+        yield 'an array suffix is whole or it is another parameter' => [
+            '/api/v1/backoffice/users?after[a]b=kept&after[=kept&[]after=kept&after[[a]=b3BhcXVl',
+            '/api/v1/backoffice/users?after[a]b=kept&after[=kept&[]after=kept&after[[a]=REDACTED',
+        ];
+
         yield 'a keyset cursor inside the session-expiry redirect' => [
             '/login?next=%2Fbackoffice%2Fusers%3Fafter%3Db3BhcXVl',
             '/login?next=' . \rawurlencode('/backoffice/users?after=REDACTED'),
