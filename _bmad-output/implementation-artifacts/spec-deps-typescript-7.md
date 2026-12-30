@@ -61,13 +61,15 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 | `npm ci`, clean tree | 0 |
 | `npm run typecheck` (7), `tsc6 --noEmit` (6) | 0 each |
 | `lint`, `lint:graph`, `format`, `contract:check` | 0 each |
-| `npx vitest run` (4 469 passed, 1 skipped) | 0 |
+| `npx vitest run` (4 473 passed, 1 skipped) | 0 |
 | `next build`; with a planted type error | 0; 1 |
 | `docker build --target prod` of `pwa/`, then `GET /login` in it | 0; 200 |
 | `make php.unit` (9 544 tests, 21 skipped) | 0 |
 | `make php.behat` (799 scenarios) | 0 |
 | `make php.lint.config-reference`, on the commit | 0 |
 | `make -k php.quality.dry-run` | 2: `composer.check.missing-deps`, which needs `apcu`, absent in this image, and `php.lint.config-reference`, which reads the commit and ran before it |
+
+`php.unit`, `php.behat` and the quality sweep ran before the last merge of `main`; after it, PHPStan, PHP CS, the 2 382 gate, Sentry and monitoring tests and every PWA check were run again: 0 each.
 
 ## Where the review layers ran
 
