@@ -176,7 +176,9 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
      */
     public static function provideTheSecondIsJudgedByWhatTheFirstLeftCases(): iterable
     {
-        $removal = static fn (self $test) => $test->service(RemoveFromOrganization::class)->run($test->person);
+        $removal = static function (self $test): void {
+            $test->service(RemoveFromOrganization::class)->run($test->person);
+        };
         $theirs = self::SECOND;
         $gone = [false, [], []];
 

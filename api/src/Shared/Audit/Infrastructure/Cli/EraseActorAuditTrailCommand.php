@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Audit\Infrastructure\Cli;
 
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Erpify\Shared\Audit\Application\EraseActorAuditTrail;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
@@ -48,7 +49,7 @@ use Throwable;
  */
 #[AsCommand(
     name: 'audit:gdpr:erase',
-    description: "Irreversibly anonymise one actor's audit trail (GDPR right to erasure)",
+    description: "Irreversibly anonymise one actor's audit trail in every organization (GDPR right to erasure)",
 )]
 final class EraseActorAuditTrailCommand extends Command
 {
@@ -71,6 +72,11 @@ final class EraseActorAuditTrailCommand extends Command
                 one actor: <comment>actor_id</comment> is overwritten with a single fresh random UUID and
                 <comment>ip</comment>/<comment>user_agent</comment> are redacted. Rows are never deleted —
                 the security trail survives, it just stops being attributable to the person.
+
+                <comment>It reaches the trail of every organization</comment>, and the rows of none. Before asking, and
+                with <comment>--dry-run</comment>, it says how many organizations that is. When the person asked one
+                organization only, use <info>identity:membership:remove <user-id> --organization=<id></info>,
+                which rewrites that one's rows and erases the account only when no other organization has them.
 
                 <comment>This is the ACTOR axis only, and it is not a complete GDPR erasure for a person.</comment>
                 Rows that <options=bold>name</> the subject in <comment>resource_id</comment> are untouched
@@ -159,13 +165,13 @@ final class EraseActorAuditTrailCommand extends Command
     /** The one no-op the operator expressed, and the only path that reads the trail without meaning to change it. */
     private function reportDryRun(SymfonyStyle $io, string $actorId): int
     {
-        $matched = $this->reportMatches($io, $actorId);
+        $trail = $this->reportMatches($io, $actorId);
 
-        if (null === $matched) {
+        if (!$trail instanceof ActorTrail) {
             return Command::FAILURE;
         }
 
-        if (0 === $matched) {
+        if (0 === $trail->rows) {
             return $this->reportNothingToErase($io);
         }
 
@@ -189,13 +195,13 @@ final class EraseActorAuditTrailCommand extends Command
      */
     private function confirmMatchedRows(SymfonyStyle $io, InputInterface $input, string $actorId): ?int
     {
-        $matched = $this->reportMatches($io, $actorId);
+        $trail = $this->reportMatches($io, $actorId);
 
-        if (null === $matched) {
+        if (!$trail instanceof ActorTrail) {
             return Command::FAILURE;
         }
 
-        return $this->confirmAnonymisationOf($io, $input, $matched);
+        return $this->confirmAnonymisationOf($io, $input, $trail);
     }
 
     /**
@@ -219,9 +225,14 @@ final class EraseActorAuditTrailCommand extends Command
      *
      * @return int|null the exit code to stop on, or null to proceed with the anonymisation
      */
-    private function confirmAnonymisationOf(SymfonyStyle $io, InputInterface $input, int $matched): ?int
+    private function confirmAnonymisationOf(SymfonyStyle $io, InputInterface $input, ActorTrail $trail): ?int
     {
-        $confirmed = $io->confirm(\sprintf('Irreversibly anonymise %d row(s)?', $matched), false);
+        $confirmed = $io->confirm(\sprintf(
+            'Irreversibly anonymise %d row(s) in every organization, %d of them? A request made to one organization is '
+            . 'identity:membership:remove --organization=<id>.',
+            $trail->rows,
+            $trail->organizations,
+        ), false);
 
         return match (true) {
             !$input->isInteractive() => $this->refuseUnaskableRun($io),
@@ -239,16 +250,16 @@ final class EraseActorAuditTrailCommand extends Command
     }
 
     /**
-     * The row count, or null when the trail could not be read. A failure here is `FAILURE` and not `INVALID`:
+     * What the trail holds, or null when it could not be read. A failure here is `FAILURE` and not `INVALID`:
      * a database that cannot answer is exactly what a caller should retry, and `INVALID` is the one code this
      * command's contract tells it never to retry on.
      *
-     * @return int|null the matching row count, or null when the count could not be taken
+     * @return ActorTrail|null null when the count could not be taken
      */
-    private function reportMatches(SymfonyStyle $io, string $actorId): ?int
+    private function reportMatches(SymfonyStyle $io, string $actorId): ?ActorTrail
     {
         try {
-            $matched = $this->anonymiser->countFor($actorId);
+            $trail = $this->anonymiser->trailOf($actorId);
         } catch (Throwable $throwable) {
             $io->error(\sprintf(
                 'Could not read the trail: %s. Nothing was attempted — this run is safe to repeat with the '
@@ -259,9 +270,13 @@ final class EraseActorAuditTrailCommand extends Command
             return null;
         }
 
-        $io->writeln(\sprintf('Rows matched: %d', $matched));
+        $io->writeln(\sprintf(
+            'Rows matched: %d, of %d organization(s)',
+            $trail->rows,
+            $trail->organizations,
+        ));
 
-        return $matched;
+        return $trail;
     }
 
     private function reportNothingToErase(SymfonyStyle $io): int

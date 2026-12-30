@@ -25,7 +25,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * permission of the erasure, because it ends in one when the person belongs to no other organization.
  *
  * The answer is a `204` with no body in both cases. Which one it was would say whether the person works elsewhere, and
- * {@see RemoveFromOrganization} answers neither way.
+ * neither way is answered here.
  *
  * It re-proves the caller's password before the id is looked at, spending the budget the credential routes share, for
  * the reasons {@see UserEraseController} gives.

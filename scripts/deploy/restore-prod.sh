@@ -27,6 +27,13 @@
 # Page previews of documents are in no archive: their rows are dropped, and the
 # preview route renders them again.
 #
+# Who may enter: a dump holds every organization, so whoever was erased, removed or
+# suspended since is back in all of them. What the replaced database said is read
+# before it is emptied and compared with the restored one (lib/access.sh), and the
+# closing list has the command that repeats each act. It is kept in
+# undone-<stamp>.txt in BACKUP_DIR, for whoever restores to delete once dealt with;
+# backup-prod.sh deletes it after RETENTION_DAYS, as it does the dumps.
+#
 # Environment guard: when SERVER_NAME (from the env file) is anything other than
 # an explicitly local host the run is treated as PRODUCTION and requires a second
 # opt-in (ALLOW_PROD_RESTORE) plus a typed phrase that includes the stamp —
@@ -46,6 +53,8 @@
 #   IMAGE_ARCHIVE_OVERRIDE   archive_missing | archive_incomplete — proceed although this stamp cannot bring every
 #                          stored image back. Bytes the live store still holds intact for a restored row are kept, every other object is
 #                          deleted, and so is the row of an image left without bytes. Production asks for a typed phrase.
+#   LIVE_STATE_OVERRIDE    live_unreadable — proceed although the live database could not be read, so that nobody will
+#                          be able to say who this restore lets back in.
 #
 # Usage: scripts/deploy/restore-prod.sh <stamp>   (or `STAMP=<stamp> make restore.prod`)
 set -euo pipefail
@@ -65,6 +74,8 @@ source "$REPO_ROOT/scripts/deploy/lib/common.sh"
 source "$REPO_ROOT/scripts/deploy/lib/images.sh"
 # shellcheck source=scripts/deploy/lib/database.sh
 source "$REPO_ROOT/scripts/deploy/lib/database.sh"
+# shellcheck source=scripts/deploy/lib/access.sh
+source "$REPO_ROOT/scripts/deploy/lib/access.sh"
 
 list_stamps() {
   find "$BACKUP_DIR" -maxdepth 1 -name 'db-*.dump' -printf '%f\n' 2>/dev/null \
@@ -241,7 +252,9 @@ if [[ "$IS_PROD" == "1" ]]; then
   log_warn "  3. A maintenance window is in effect — php, messenger_worker and the scheduler WILL be stopped (downtime)."
   log_warn "  4. The offsite copy of '$STAMP' is intact, in case this restore goes wrong."
   log_warn "  5. The image store is replaced too: a picture uploaded after '$STAMP' is deleted."
-  log_warn "  6. You are on the correct host (project '$COMPOSE_PROJECT_NAME')."
+  log_warn "  6. EVERY organization goes back to '$STAMP', not only the one that asked: people erased, removed or suspended"
+  log_warn "     since can enter again, and an organization created since is deleted. Its administrators know the moment."
+  log_warn "  7. You are on the correct host (project '$COMPOSE_PROJECT_NAME')."
   if [[ "${ALLOW_PROD_RESTORE:-}" != "1" ]]; then
     log_error "production restore is gated: re-run with ALLOW_PROD_RESTORE=1 once the checklist is satisfied."
     exit 1
@@ -257,6 +270,7 @@ if [[ "$IS_PROD" == "1" ]]; then
 elif [[ "${RESTORE_YES:-}" != "1" ]]; then
   log_warn "This DESTROYS current data in project '$COMPOSE_PROJECT_NAME':"
   log_warn "  • the database is emptied and loaded from db-$STAMP.dump"
+  log_warn "  • EVERY organization goes back to that moment: people erased, removed or suspended since can enter again"
   log_warn "  • the image store is replaced (images-$STAMP.tar)${images_case:+ — override: $images_case}"
   confirm_tty "$COMPOSE_PROJECT_NAME" \
     "Type the project name ($COMPOSE_PROJECT_NAME) to proceed: "
@@ -324,6 +338,32 @@ log_info "Stopping writers (${writers[*]}) …"
 writers_stopped=1
 compose stop "${writers[@]}"
 
+# —— Who may enter, before nobody can say it ———————————————————————————————————
+# Kept outside the work directory until the list is made: a run that ends in recovery mode is run again, and by then
+# the live database is the dump. While the writers stay stopped nothing else changes it, so what the first run saved
+# still holds; once they have run, it says nothing of today.
+#
+# A database that cannot be read stops the run here, where nothing is lost yet and the writers come back: this is the
+# last moment at which the list can be had, and only a person can say that it is not needed.
+live_state="$BACKUP_DIR/.restore-live-state"
+live_state_is_new=0
+if [[ -f "$live_state" && -z "$inherited_hold" ]]; then
+  log_warn "$live_state is of an earlier restore that made no list, and the application has run since: it is replaced."
+  rm -f "$live_state"
+fi
+if [[ -f "$live_state" ]]; then
+  log_info "The restored database will be compared with what an earlier run saved on $(date -r "$live_state" '+%F %T %Z')."
+elif access_state "$work_dir/live"; then
+  mv "$work_dir/live" "$live_state"
+  live_state_is_new=1
+elif [[ "${LIVE_STATE_OVERRIDE:-}" == live_unreadable ]]; then
+  log_warn "The live database could not be read: this restore will not be able to say who it lets back in."
+else
+  log_error "the live database could not be read, so nobody would know who this restore lets back in. Nothing was changed."
+  log_error "If it is lost, LIVE_STATE_OVERRIDE=live_unreadable restores without that list (docs/vps-deployment.md § Restore)."
+  exit 1
+fi
+
 # One transaction, whatever schema the live database has (lib/database.sh): an error leaves it as it was.
 log_info "Restoring database from $db_file …"
 hold_reason="the outcome of pg_restore is unknown"
@@ -331,6 +371,7 @@ status=0
 compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
+  [[ "$live_state_is_new" == 0 ]] || rm -f "$live_state"
   log_error "pg_restore failed and rolled back: the database is what it was before this run."
   exit 1
 elif (( status != 0 )); then
@@ -414,16 +455,62 @@ else
   exit 1
 fi
 
+# —— Who is back ————————————————————————————————————————————————————————————————
+# Read before the writers change anything, and never a reason to keep them stopped. Added to the list an earlier restore
+# of the same stamp may have left with something still owed.
+# `compared`: 0, yes; 3, there was nothing to compare with; 1, it failed.
+undone_file="$BACKUP_DIR/undone-$STAMP.txt"
+compared=0
+if [[ -f "$live_state" ]]; then
+  if access_state "$work_dir/restored"; then
+    access_undone "$live_state" "$work_dir/restored" > "$work_dir/undone" || compared=$?
+    (( compared == 3 )) || (( compared == 0 )) || compared=1
+  else
+    compared=1
+  fi
+else
+  compared=3
+fi
+if (( compared == 0 )) && [[ -s "$work_dir/undone" ]]; then
+  {
+    echo "What the restore of $STAMP brought back or took away, against the database it replaced."
+    echo "Each command: docker compose -p $COMPOSE_PROJECT_NAME --env-file $ENV_FILE $(prod_compose_files "$ENV_FILE") exec php bin/console <command>"
+    echo "What a loss of data took from that database is here too, and is what you wanted back: read before you run."
+    echo "This file holds ids of people. Delete it when nothing in it is owed."
+    echo
+    cat "$work_dir/undone"
+  } >> "$undone_file" || compared=1
+fi
+
 log_info "Starting writers (${writers[*]}) …"
 compose start "${writers[@]}"
 writers_stopped=0
 
 log_success "Restore of $STAMP complete."
-# Said on every run because nothing in the database can say it: only Documents erasures have a ledger.
-log_warn "Identity, bank-account and audit erasures confirmed after $STAMP are undone — the person's avatar included."
-log_warn "So is every avatar or logo its owner removed or replaced since: the old picture is back, and no log lists those."
-log_warn "Re-run each erasure from the off-host operator log now (docs/vps-deployment.md § Disaster-recovery readiness, gate 3)."
-log_warn "A bank account needs its organization, which the log records beside the id: bank-account:gdpr:erase-subject <id> --organization=<organization id> --force."
-log_warn "Removals from one organization are undone too, and give the access back: identity:membership:remove <id> --organization=<organization id> --force."
+# Said on every run, because the rows that said it went with the rest: only Documents erasures have a ledger.
+log_warn "EVERY organization is back at $STAMP. What each did since is undone, and so are the rows of its trail:"
+log_warn "  - people erased or removed can enter again, with the password and the picture they had; so can suspended ones;"
+log_warn "  - an ADMIN role taken away is back, and a withdrawn invitation works again until it expires;"
+log_warn "  - an organization created since is gone, and so is the account of whoever joined any of them since;"
+log_warn "  - a bank account erased since is back; an avatar or logo removed or replaced since is too, and no log lists those."
+log_warn "Tell the administrators of each organization that moment: only they know what they did from the screen."
+if (( compared == 0 )) && [[ -s "$work_dir/undone" ]]; then
+  log_warn "Against the database this one replaced:"
+  cat "$undone_file"
+  log_warn "It is kept in $undone_file. Delete that file when nothing in it is owed."
+elif (( compared == 0 )); then
+  log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
+elif (( compared == 3 )); then
+  log_warn "Who is back could not be compared: the replaced database was not read, or holds none of these organizations."
+else
+  log_warn "Who is back could not be compared. What the replaced database said is in $live_state,"
+  log_warn "to be read by hand (docs/vps-deployment.md § Restore). The next restore replaces it, and a backup deletes it once it is old."
+fi
+(( compared == 1 )) || rm -f "$live_state"
+log_warn "Then repeat what the off-host operator log holds (docs/vps-deployment.md § Disaster-recovery readiness, gate 3), among it:"
+log_warn "  bank-account:gdpr:erase-subject <id> --organization=<organization id> --force"
+log_warn "  identity:membership:demote <id> --organization=<organization id>; iam:invitation:revoke <id> --organization=<organization id>"
+log_warn "  identity:membership:remove <id> --organization=<organization id> --force, which ERASES the account of somebody the"
+log_warn "  backup has nowhere else. If they joined another organization since, invite them there and wait until they accept first."
 log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same section)."
 log_info "Smoke test: confirm the app answers and the recovery point's data is back (runbook: docs/vps-deployment.md § Backups)."

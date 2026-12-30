@@ -14,11 +14,11 @@ namespace Erpify\Shared\Audit\Application;
 interface AuditActorAnonymiser
 {
     /**
-     * How many audit rows are currently attributed to $actorId, without mutating anything — the preview a
-     * dry-run / pre-confirmation shows. Only approximate by the time {@see anonymise()} runs (rows may be
+     * The audit rows currently attributed to $actorId, whichever organization's, without mutating anything — the
+     * preview a dry-run / pre-confirmation shows. Only approximate by the time {@see anonymise()} runs (rows may be
      * inserted or pruned in between); the authoritative figure is the erasure's own result.
      */
-    public function countFor(string $actorId): int;
+    public function trailOf(string $actorId): ActorTrail;
 
     /**
      * Irreversibly anonymises $actorId across the whole trail: one freshly minted UUID replaces it in

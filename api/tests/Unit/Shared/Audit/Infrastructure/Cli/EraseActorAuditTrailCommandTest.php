@@ -39,7 +39,7 @@ final class EraseActorAuditTrailCommandTest extends TestCase
         $exitCode = $tester->execute(['actor-id' => 'not-a-uuid']);
 
         $this->assertSame(Command::INVALID, $exitCode);
-        $this->assertSame(0, $anonymiser->countForCalls, 'a malformed id never reaches the database');
+        $this->assertSame(0, $anonymiser->previews, 'a malformed id never reaches the database');
         $this->assertCount(0, $anonymiser->anonymisedActorIds);
         $this->assertCount(0, $logger->records);
     }
@@ -79,6 +79,20 @@ final class EraseActorAuditTrailCommandTest extends TestCase
         yield 'a trail with none' => [0, 'nothing to erase', 'Dry run'];
     }
 
+    /** A request made to one company is another act, so the operator reads how far this one goes before it goes. */
+    public function testItAsksAboutEveryOrganizationTheRowsAreOf(): void
+    {
+        $tester = $this->testerFor(new RecordingAuditActorAnonymiser(5, holders: 3), new RecordingAuditLogger());
+        $tester->setInputs(['no']);
+
+        $tester->execute(['actor-id' => self::ACTOR_ID]);
+
+        $said = (string) \preg_replace('/\s+/', ' ', $tester->getDisplay());
+        $this->assertStringContainsString('Rows matched: 5, of 3 organization(s)', $said);
+        $this->assertStringContainsString('in every organization, 3 of them', $said);
+        $this->assertStringContainsString('identity:membership:remove', $said);
+    }
+
     /**
      * The operator is asked even when the trail holds nothing, because a question conditional on the subject
      * hands a run that cannot answer it an exit code describing that subject. An affirmative answer then
@@ -96,7 +110,7 @@ final class EraseActorAuditTrailCommandTest extends TestCase
         $exitCode = $tester->execute(['actor-id' => self::ACTOR_ID]);
 
         $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertStringContainsString('Irreversibly anonymise 0 row(s)?', $tester->getDisplay());
+        $this->assertStringContainsString('Irreversibly anonymise 0 row(s)', $tester->getDisplay());
         $this->assertStringContainsString('nothing to erase', $tester->getDisplay());
         $this->assertSame(
             [self::ACTOR_ID],
@@ -128,7 +142,7 @@ final class EraseActorAuditTrailCommandTest extends TestCase
         $this->assertSame($anonymiser->pseudonym, $metadata['anonymized_actor_id']);
         $this->assertSame(2, $metadata['affected_rows']);
         $this->assertNotSame(self::ACTOR_ID, $metadata['anonymized_actor_id'], 'the original id is never logged');
-        $this->assertSame(0, $anonymiser->countForCalls, '--force needs no preview; affectedRows is authoritative');
+        $this->assertSame(0, $anonymiser->previews, '--force needs no preview; affectedRows is authoritative');
     }
 
     /**

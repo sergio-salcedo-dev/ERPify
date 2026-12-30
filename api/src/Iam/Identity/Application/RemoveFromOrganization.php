@@ -29,7 +29,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * **One transaction holds all of it**, whichever of the two it turns out to be. A failure half way leaves the person a
  * member as they were, so there is no removal to resume and no account forgotten between two steps.
  *
- * **Which of the two it was is never answered**, since it says whether the person works elsewhere.
+ * **Which of the two it was is the operator's to know**, since it says whether the person works elsewhere: the route
+ * drops what {@see run()} returns.
  *
  * The locks are taken in the order of everybody else: the person's address, the organization, their identity, their
  * membership, and then the rows the passes rewrite. Whoever invites them, accepts or erases them holds the address
@@ -79,7 +80,7 @@ final readonly class RemoveFromOrganization
      * @throws AdministratorRemovalRequiresDemotion when the person administers the organization (409)
      * @throws RemovalTimedOut                      when it could not finish in time; nothing was changed (503)
      */
-    public function run(string $userId): void
+    public function run(string $userId): RemovalEnd
     {
         Uuid::ensure($userId);
 
@@ -87,24 +88,20 @@ final readonly class RemoveFromOrganization
             throw SelfRemovalForbidden::forActor($userId);
         }
 
-        $remove = function () use ($userId): void {
-            $this->remove($userId);
-        };
+        $remove = fn (): RemovalEnd => $this->remove($userId);
 
         if ($this->accountActs->isTheOperator()) {
-            $this->transactionManager->transactional($remove);
-
-            return;
+            return $this->transactionManager->transactional($remove);
         }
 
         try {
-            $this->timeBoundTransaction->run(RemovalLimits::ofARequest(), $remove);
+            return $this->timeBoundTransaction->run(RemovalLimits::ofARequest(), $remove);
         } catch (TimeRanOut $timeRanOut) {
             throw new RemovalTimedOut($timeRanOut);
         }
     }
 
-    private function remove(string $userId): void
+    private function remove(string $userId): RemovalEnd
     {
         if (!$this->accountActs->isTheOperator()) {
             $this->ensureNobodyElsesIsHeld($userId);
@@ -133,11 +130,13 @@ final readonly class RemoveFromOrganization
         if ($this->members->belongsElsewhere($userId)) {
             $this->leaveOrganization->leave($userId, $address);
 
-            return;
+            return RemovalEnd::ACCOUNT_KEPT;
         }
 
         $this->people->ensureIncludes($userId);
         $this->fulfilIdentityErasure->execute($userId);
+
+        return RemovalEnd::ACCOUNT_ERASED;
     }
 
     /**

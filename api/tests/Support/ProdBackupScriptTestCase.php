@@ -61,12 +61,20 @@ abstract class ProdBackupScriptTestCase extends TestCase
           config) printf '%s\n' "$FAKE_SERVICES" ;;
           exec)
             case "$*" in
-              *"DROP SCHEMA"*) FAKE_SCRIPT_PID=$PPID exec bash -c "${*: -1}" ;;
+              *"DROP SCHEMA"*)
+                FAKE_SCRIPT_PID=$PPID bash -c "${*: -1}" || exit $?
+                cp "$FAKE_ACCESS/of-the-dump" "$FAKE_ACCESS/live"
+                ;;
               *"pg_restore -f - "*) cat ;;
               *pg_dump*) cat "$FAKE_DUMP" ;;
               *"psql "*)
                 statement="${*: -1}"
                 [[ "$statement" != *"-f -"* ]] || statement="$(cat)"
+                if [[ "$statement" == *identity_user* ]]; then
+                  cat "$FAKE_ACCESS/live"
+                  [[ "$(tail -n 1 "$FAKE_ACCESS/live")" == end ]] || exit "${FAKE_ACCESS_EXIT:-0}"
+                  exit 0
+                fi
                 printf '%s\n' "$statement" >> "$FAKE_SQL"
                 case "$statement" in
                   *"SELECT "*) cat "$FAKE_LIVE_KEYS" ;;
@@ -122,6 +130,9 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \mkdir($this->directory . '/bin', 0o777, true);
         \mkdir($this->directory . '/backups');
         \mkdir($this->directory . '/container-tmp');
+        \mkdir($this->directory . '/access');
+        \file_put_contents($this->directory . '/access/live', "end\n");
+        \file_put_contents($this->directory . '/access/of-the-dump', "end\n");
         \mkdir($this->directory . '/volume/images', 0o777, true);
         \file_put_contents($this->directory . '/env', "SERVER_NAME=erpify.local\n");
         \file_put_contents($this->directory . '/live-keys', '');
@@ -167,6 +178,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
                 'BACKUP_MIN_FREE_MB' => '1',
                 'COMPOSE_PROJECT_NAME' => 'backup-test',
                 'RESTORE_YES' => '1',
+                'FAKE_ACCESS' => $this->directory . '/access',
                 'FAKE_CALLS' => $this->directory . '/calls',
                 'FAKE_DUMP' => $this->directory . '/dump',
                 'FAKE_LIVE_KEYS' => $this->directory . '/live-keys',

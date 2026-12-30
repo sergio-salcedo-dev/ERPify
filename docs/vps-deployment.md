@@ -398,8 +398,8 @@ before the sync hook runs, by design.
 
 ### Orphan object archives (an operator sweep, not a one-off)
 
-Retention expires `db-*.dump` and `images-*.tar`, an archive always with its dump, and nothing else. A `BACKUP_DIR`
-may also hold `objects-<stamp>.tar.gz`, from a host that ran the paired backup or from a snapshot-based offsite
+Retention expires `db-*.dump` and `images-*.tar`, an archive always with its dump, and what a restore leaves about who
+it let back in (`undone-*.txt`, `.restore-live-state`), and nothing else. A `BACKUP_DIR` may also hold `objects-<stamp>.tar.gz`, from a host that ran the paired backup or from a snapshot-based offsite
 (`restic`/`borg`) restoring the whole
 directory back. **Those archives carry the same personal data as the dump**, and nothing expires them any
 more — so this is a retention obligation you now own by hand, not housekeeping.
@@ -475,6 +475,40 @@ people that were created since. Nothing reports it as missing. Three things outl
   destroyed and deletes the object. That is the intended end.
 - **The people**, who were told nothing. The organization has to be created again, under a new id.
 
+**What each organization did since is undone in all of them**, and the rows of the trail that recorded it go as well:
+
+- people erased, or removed from an organization, can enter again with the password and the picture they had, and so can suspended ones;
+- an ADMIN role taken away is back;
+- a withdrawn invitation works again until it expires, for whoever has the link.
+
+Most of that was done from the screen, which no operator's log records. So **tell the administrators of every organization, not only of the
+one that asked, the moment restored to**: they know what they did after it, and the Users page is where they repeat a
+suspension or a change of role.
+
+**The script lists what came back.** With the writers stopped, and before it empties anything, it reads from the live
+database who may enter: accounts, memberships with their state and roles, invitations and organizations, by id and with no name or address of a
+person. When the restored database is migrated it reads the same again, and the closing text has the difference, with the
+command that repeats each act. Read it before running anything: what a loss of data took from the live database is in it
+too, and is what you wanted back.
+
+- The list is `undone-<stamp>.txt` in `BACKUP_DIR`, mode 0600. It holds ids of people who were erased. **Whoever restores deletes it
+  when nothing in it is owed**; the nightly backup deletes it after `RETENTION_DAYS`, as it does the dumps, which hold the same
+  people whole.
+- A removal is not always the first step. When the person has joined another organization since, the dump has them only where they were
+  removed, and `identity:membership:remove` **erases the account of somebody no other organization has**. The list says so beside
+  the command: invite them to the later organization (`iam:invitation:create --role=<role> --organization=<id>`), wait until they
+  accept, then remove. `identity:membership:grant` does not serve, because it refuses an account that another
+  organization has. Meanwhile an administrator of the first one can suspend them from the Users page.
+- A new host, or a database with none of the organizations of the dump, has nothing to compare with, and the script says so.
+- **If the live database cannot be read, the script stops before changing anything**, and starts the writers again. When it is lost and there is
+  nothing to save, `LIVE_STATE_OVERRIDE=live_unreadable` restores without the list.
+- A run that ended in recovery mode is run again, and the second one compares with what the first saved
+  (`.restore-live-state`, same mode and same expiry). It is deleted when the list is made. If the comparison itself fails, the
+  writers start all the same, and that file stays to be read by hand.
+
+The writers start before anybody has gone through the list, so for that time everybody in it can enter
+(open in `PRODUCTION_SECURITY_CHECKLIST.md` §7).
+
 Before restoring, compare what is about to be lost: `SELECT id, name, created_at FROM organization` in the live database
 against the moment of the stamp. If an organization is younger than the stamp, restore the dump on a scratch host and
 bring back what is needed from there.
@@ -542,7 +576,8 @@ point. The checklist it enforces:
 3. A maintenance window is in effect — `php`, `messenger_worker` and `scheduler_worker` (where the stack has one) are stopped (downtime).
 4. The offsite copy of `<stamp>` is intact, in case the restore goes wrong.
 5. The image store is replaced too: a picture uploaded after `<stamp>` is deleted.
-6. You are on the correct host (`COMPOSE_PROJECT_NAME`).
+6. **Every** organization goes back to `<stamp>`, not only the one that asked, and its administrators know the moment.
+7. You are on the correct host (`COMPOSE_PROJECT_NAME`).
 
 Under the hood (the raw commands, e.g. for a host without this checkout —
 substitute the project name the backup ran under for `erpify`, and on the
@@ -596,8 +631,8 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
 
 Unlike `make restore.prod`, this raw sequence has no safety net: if step 1
 fails, the writers stay stopped — rerun step 4 yourself to bring them back; if
-step 2 or 3 fails they must stay stopped (recovery mode, below); and nothing compares
-the images with the digests of their rows.
+step 2 or 3 fails they must stay stopped (recovery mode, below); nothing compares
+the images with the digests of their rows; and nothing lists who is back.
 
 ### Restore drill (quarterly)
 
@@ -696,9 +731,14 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      every subject in it, **with `--force` when nobody is there to answer**. **A removal from one organization comes undone
      too**, and gives the person their access back: log it as well, the person's id **and the organization's**, the ones made
      from the screen included, and after a restore run
-     `identity:membership:remove <id> --organization=<organization id> --force` for each. There, 2 means one of: a
+     `identity:membership:remove <id> --organization=<organization id> --force` for each, once you have read above what it does to somebody who
+     joined another organization since. It says which of its two ends it was: the account stays, or it was erased. **Log two more acts the same way**, each with
+     the id of its organization, and repeat them: `identity:membership:demote <id> --organization=<organization id>` and
+     `iam:invitation:revoke <invitation id> --organization=<organization id>`. After a removal, 2 means one of: a
      person's id that is malformed, no such account, an organization that holds nothing of the person, a person no
-     organization has (erase the account instead), or one who administers it in the backup, from whom the role has to be taken first. Check
+     organization has (erase the account instead), or one who administers it in the backup, from whom the role has to be taken first
+     (`identity:membership:demote`; when they are the only administrator there, follow the whole sequence of **A mistyped address** in
+     [`deployment-guide.md`](./deployment-guide.md)). Check
      both ids against the entry before you read it as nothing left to do. **An entry whose command exits non-zero is not
      done**: keep it open and read what it says. For a bank account, 2 means the id is not of an account that organization
      held: check the entry's organization first, and only once it is right does 2 mean the account was opened after the
@@ -708,7 +748,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      **avatar** comes back with them, row and bytes; the identity erasure deletes both again, which it can because the
      restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
-     (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run. It
+     (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run, after its own list of
+     what came back (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is. It
      starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
      window must stay closed.
 

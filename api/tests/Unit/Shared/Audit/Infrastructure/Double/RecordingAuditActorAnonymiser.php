@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double;
 
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
+use Erpify\Shared\Audit\Application\ActorTrail;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Override;
 
@@ -22,7 +23,7 @@ final class RecordingAuditActorAnonymiser implements AuditActorAnonymiser
 
     public string $pseudonym = self::PSEUDONYM;
 
-    public int $countForCalls = 0;
+    public int $previews = 0;
 
     /** @var list<string> */
     public array $anonymisedActorIds = [];
@@ -40,15 +41,16 @@ final class RecordingAuditActorAnonymiser implements AuditActorAnonymiser
     public function __construct(
         private readonly int $matchCount,
         private readonly ?int $affectedRows = null,
+        private readonly int $holders = 1,
     ) {
     }
 
     #[Override]
-    public function countFor(string $actorId): int
+    public function trailOf(string $actorId): ActorTrail
     {
-        ++$this->countForCalls;
+        ++$this->previews;
 
-        return $this->matchCount;
+        return new ActorTrail($this->matchCount, $this->holders);
     }
 
     #[Override]

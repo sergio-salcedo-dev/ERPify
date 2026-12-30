@@ -144,7 +144,7 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
         $this->assertInstanceOf(PersonResourceReferences::class, $references);
         $anonymiser = self::getContainer()->get(AuditActorAnonymiser::class);
         $this->assertInstanceOf(AuditActorAnonymiser::class, $anonymiser);
-        $authored = $anonymiser->countFor($this->userId);
+        $authored = $anonymiser->trailOf($this->userId)->rows;
 
         $this->write('PUT', $target);
 
@@ -154,7 +154,11 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
             $this->assertNotContains($target, $references->unerasedIdsOfType($type), $type);
         }
 
-        $this->assertSame($authored + 1, $anonymiser->countFor($this->userId), "the caller's erasure reaches the row");
+        $this->assertSame(
+            $authored + 1,
+            $anonymiser->trailOf($this->userId)->rows,
+            "the caller's erasure reaches the row",
+        );
     }
 
     /**
