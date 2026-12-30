@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Core\Exception\TooManyLoginAttemptsAuthenticationException;
+use Symfony\Component\Security\Http\SecurityRequestAttributes;
 
 /**
  * @internal
@@ -84,6 +85,19 @@ final class ProblemDetailsAuthenticationFailureHandlerTest extends TestCase
             $this->loginRequest(UserMother::DEFAULT_EMAIL),
             new TooManyLoginAttemptsAuthenticationException(),
         );
+
+        $this->assertSame([], $repository->saved);
+    }
+
+    public function testDoesNotRecordAnAttemptTheThrottleNeverSaw(): void
+    {
+        // An identifier the framework refuses for its length fails before the throttle is asked, and trimming it
+        // would still name the account: counting it would lock somebody out with no budget of theirs spent.
+        $repository = new InMemoryUserRepository(UserMother::create());
+        $request = $this->loginRequest(UserMother::DEFAULT_EMAIL . \str_repeat(' ', 4100));
+        $request->attributes->remove(SecurityRequestAttributes::LAST_USERNAME);
+
+        $this->handler($repository)->onAuthenticationFailure($request, new BadCredentialsException());
 
         $this->assertSame([], $repository->saved);
     }

@@ -120,7 +120,7 @@ make ci                             # Full CI (ci.quality + ci.test).
 make ci.api                         # API only: lint + tests.
 make ci.pwa                         # PWA only: lint + unit + build (no E2E).
 make shell.lint                     # shellcheck over every tracked shell script in one pass (CI: the Static job).
-make composer.check.advisories      # api/composer.lock against known advisories (docker + network; CI: the Static job).
+make deps.audit                     # Both lock files against published advisories (docker + network; CI: dependency-audit.yml, on lock changes and daily).
 make secrets.scan                   # gitleaks over every tracked file (CI: the Static job).
 make secrets.scan.diff              # gitleaks over the commits the branch adds (CI: the Static job on a PR); SECRETS_RANGE=….
 make images.build.scan images.scan  # Build our three production images and fail on a fixable HIGH/CRITICAL CVE (CI: image-scan.yml); SCAN_SERVICES=php|pwa|renderer.

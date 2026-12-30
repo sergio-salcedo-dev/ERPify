@@ -520,7 +520,9 @@ say so in the PR rather than skipping silently. Always cover:
 - **`npm audit` / `composer audit`** — for each advisory, decide **pre-existing vs
   introduced** by checking whether that package's version changed against `main`.
   Never report a pre-existing advisory as this batch's, and never let a new one pass
-  as pre-existing. An unrelated pre-existing advisory is a follow-up PR, not scope creep.
+  as pre-existing. `make deps.audit` asks both registries and CI runs it on any PR that touches a
+  lock file, so a pre-existing advisory in either lock reds the batch until a commit of the batch
+  fixes it: name that commit's advisory apart from the bumps.
 
 ## 10. Ship
 

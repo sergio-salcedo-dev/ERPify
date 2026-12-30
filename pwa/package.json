@@ -83,16 +83,16 @@
   "overrides": {
     "eslint": {
       ".": "$eslint",
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.25"
     },
     "@eslint/config-array": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.25"
     },
     "@ts-morph/common": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.25"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.25"
     },
     "postcss": "$postcss",
     "@babel/plugin-transform-runtime": "^7.29.0",

@@ -150,6 +150,8 @@ src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld
 # The budget on inviting one address is keyed by its canonical spelling, which is Identity's to say.
 src/Iam/Invitation/Infrastructure/Security/InvitationCreateThrottle.php => Erpify\Iam\Identity\Domain\Email
+# The characters an address may not hold are Identity's to say; the payload refuses them with a violation.
+src/Iam/Invitation/Infrastructure/Http/InviteUserRequest.php => Erpify\Iam\Identity\Domain\Email
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Application\ProveActorPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Domain\HashedPassword
 src/Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php => Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
