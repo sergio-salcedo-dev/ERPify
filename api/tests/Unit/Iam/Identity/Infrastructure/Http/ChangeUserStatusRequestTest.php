@@ -45,7 +45,6 @@ final class ChangeUserStatusRequestTest extends TestCase
     {
         yield 'reinstate' => [PersonStatus::ACTIVE];
         yield 'suspend' => [PersonStatus::SUSPENDED];
-        yield 'deactivate' => [PersonStatus::DEACTIVATED];
     }
 
     #[Test]

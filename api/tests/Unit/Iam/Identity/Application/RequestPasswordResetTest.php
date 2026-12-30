@@ -102,11 +102,8 @@ final class RequestPasswordResetTest extends TestCase
      */
     public static function provideNonActiveIdentityTouchesNothingCases(): iterable
     {
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-
         yield 'invited' => [UserMother::invited()];
-        yield 'deactivated' => [$deactivated];
+        yield 'revoked' => [UserMother::revoked()];
     }
 
     public function testTheSupersedeRunsUnderTheUserRowLock(): void

@@ -35,10 +35,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The order in which the erasure chain acquires its four row locks, kept apart from the behaviour tests of
+ * The order in which the erasure chain acquires its row locks, kept apart from the behaviour tests of
  * either use case because it is one claim about both and a failure has to say so.
  *
- * The chain is the only path that reaches all four tables, and it is therefore the only path that can be
+ * The chain is the only path that reaches all these tables, and it is therefore the only path that can be
  * measured against the seven that reach two of them. Those seven already agree with each other:
  * {@see \Erpify\Iam\Invitation\Application\AcceptInvitation} and
  * {@see \Erpify\Iam\Invitation\Application\RevokeInvitation} take `iam_invitation` before `identity_user`;
@@ -126,6 +126,8 @@ final class ErasureLockOrderTest extends TestCase
 
         $this->assertSame(
             [
+                LockOrderJournal::IDENTITY_ADDRESS,
+                LockOrderJournal::ORGANIZATION,
                 LockOrderJournal::IAM_INVITATION,
                 LockOrderJournal::IDENTITY_USER,
                 LockOrderJournal::PASSWORD_RESET_TOKEN,
@@ -316,7 +318,8 @@ final class ErasureLockOrderTest extends TestCase
             // refused inside the transaction, before any of the three tables is reached for
         }
 
-        $this->assertSame([], $journal->tablesLockedInOrder);
+        // The organization alone, to ask whether whoever is answered still administers it.
+        $this->assertSame([LockOrderJournal::ORGANIZATION], $journal->tablesLockedInOrder);
     }
 
     /**
@@ -350,6 +353,9 @@ final class ErasureLockOrderTest extends TestCase
         $administratorDirectory = new InMemoryActiveAdministratorDirectory($administrators);
         $administratorDirectory->lockOrderJournal = $journal;
 
+        $addressLock = new RecordingIdentityAddressLock();
+        $addressLock->lockOrderJournal = $journal;
+
         return new FulfilIdentityErasure(
             new EraseIdentitySubject(
                 $users,
@@ -370,13 +376,13 @@ final class ErasureLockOrderTest extends TestCase
             $administratorDirectory,
             new PurgeUserSessions($sessions ?? new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            SubjectInvitations::erasureOver($users, $invitations),
+            SubjectInvitations::erasureOver($users, $invitations, $addressLock),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             $documents ?? new RecordingPersonReferenceErasure(),
-            AccountActs::onAPersonOfNoOtherOrganization(),
+            AccountActs::onAPersonOfNoOtherOrganization($journal),
             new NoTenantContext(),
         );
     }

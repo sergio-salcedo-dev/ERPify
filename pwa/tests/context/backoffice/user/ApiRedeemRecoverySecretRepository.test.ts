@@ -112,16 +112,14 @@ describe("ApiRedeemRecoverySecretRepository.redeem", () => {
     },
   );
 
-  it.each([
-    [RedeemRecoverySecretProblemType.ACCOUNT_SUSPENDED, RedeemRecoverySecretOutcomeKind.SUSPENDED],
-    [
-      RedeemRecoverySecretProblemType.ACCOUNT_DEACTIVATED,
-      RedeemRecoverySecretOutcomeKind.DEACTIVATED,
-    ],
-  ])("maps a 403 %s to the matching terminal wall", async (type, kind) => {
-    const post = vi.fn().mockRejectedValue(new HttpError(problem(HttpStatus.FORBIDDEN, type)));
+  it("maps a 403 account-suspended to its terminal wall", async () => {
+    const refusal = problem(
+      HttpStatus.FORBIDDEN,
+      RedeemRecoverySecretProblemType.ACCOUNT_SUSPENDED,
+    );
+    const post = vi.fn().mockRejectedValue(new HttpError(refusal));
 
-    expect((await redeemWith(post)).kind).toBe(kind);
+    expect((await redeemWith(post)).kind).toBe(RedeemRecoverySecretOutcomeKind.SUSPENDED);
   });
 
   it("re-throws a generic 403 — an origin or CSRF rejection is not an account state", async () => {

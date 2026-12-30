@@ -8,7 +8,6 @@ use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\NoticeRetry;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\NoticeRetryDelay;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -191,29 +190,17 @@ final class UserLockoutNoticeTest extends TestCase
         $this->assertSame($now->format('U'), $user->latestLockoutAt()?->format('U'));
     }
 
-    #[Test]
-    public function aRetiredIdentityIsOwedNoNotice(): void
-    {
-        $now = new DateTimeImmutable(self::NOW);
-        $user = $this->lockedAt($now);
-
-        $user->deactivate();
-
-        $this->assertNull($user->lockoutOwedToOwner($now, $now->sub(new DateInterval('P1D'))));
-    }
-
     /**
-     * Only an account in use has an owner to warn, whatever the ordinals say: one still invited is locked by nobody,
-     * and one another release retired without discharging its lockouts is not mailed.
+     * Only an account in use has an owner to warn, whatever the ordinals say.
      */
     #[Test]
     public function onlyAnActiveIdentityIsOwedANotice(): void
     {
         $now = new DateTimeImmutable(self::NOW);
         $user = $this->lockedAt($now);
-        (new ReflectionProperty(User::class, 'status'))->setValue($user, IdentityStatus::DEACTIVATED);
+        UserMother::putOutOfService($user);
 
-        $this->assertNull($user->lockoutOwedToOwner($now, $now));
+        $this->assertNull($user->lockoutOwedToOwner($now, $now->sub(new DateInterval('P1D'))));
     }
 
     /**

@@ -216,7 +216,7 @@ the policy — and never persisted state: there is no `User.permissions`, and ad
 authority the policy cannot see.
 
 **An irreversible action carries friction proportional to its irreversibility, and never a surface easier than
-its reversible sibling.** `deactivate` is the everyday action (block access, keep attribution); `erase`
+its reversible sibling.** `suspend` is the everyday action (block access, keep attribution); `erase`
 hard-deletes the identity and is a separate, ADMIN-only compliance surface behind a typed confirmation
 (`PRODUCTION_SECURITY_CHECKLIST.md`, GDPR identity erasure entry). Friction means a strong confirmation, not the
 absence of UI: leaving the right to erasure reachable only through a CLI a developer runs externalises a legal
@@ -280,7 +280,7 @@ ordering by it needs a JOIN across contexts. The sealed cursor keeps any sort va
 string, so it is not the reason.
 
 **Who is listed.** Every membership whose identity exists, whatever its lifecycle state — a suspended
-or deactivated identity is shown with its status, as the register shows it. Somebody invited is not: they hold no
+member is shown with that status, as the register shows it. Somebody invited is not: they hold no
 membership until they accept ([`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D3), and the
 register is where a pending invitation is seen. A membership whose identity is gone is not listed; it is an
 unreconciled erasure, which the privacy reconciler reports.

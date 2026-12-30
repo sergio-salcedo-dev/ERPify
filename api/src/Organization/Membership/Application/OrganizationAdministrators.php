@@ -13,8 +13,8 @@ use Erpify\Shared\Tenancy\Application\TenantNotInContext;
 /**
  * Published read use case for who administers the organization the unit of work acts for.
  *
- * It answers about memberships: an administrator whose account is deactivated is still listed, because only the context
- * that owns accounts knows. That context narrows the answer.
+ * It answers about memberships: an administrator whose account is not in service is still listed, because only the
+ * context that owns accounts knows. That context narrows the answer.
  */
 final readonly class OrganizationAdministrators
 {

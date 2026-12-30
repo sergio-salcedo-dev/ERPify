@@ -296,7 +296,7 @@ container
   .inSingletonScope();
 container.bind<InviteUser>("BackOfficeInviteUser").to(InviteUser);
 
-// Identity write side: status change (suspend/deactivate) through its own identity-shaped port, the sibling
+// Identity write side: status change (suspend/reinstate) through its own identity-shaped port, the sibling
 // of invite — never the generic CrudRepository.update(). Stateless adapter singleton; transient use case.
 container
   .bind<ChangeUserStatusRepository>("BackOfficeChangeUserStatusRepository")

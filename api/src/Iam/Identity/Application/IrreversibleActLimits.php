@@ -7,10 +7,11 @@ namespace Erpify\Iam\Identity\Application;
 use Erpify\Shared\Persistence\Application\TimeBound;
 
 /**
- * How long a removal asked over HTTP may take. It holds the lock every act on the people of the organization takes, and
- * the browser gives up on a request after 30 s: whoever is told it failed must not find it done.
+ * How long a removal or an erasure asked over HTTP may take. Each holds the lock every act on the people of the
+ * organization takes, and the browser gives up on a request after 30 s: whoever is told it failed must not find it
+ * done.
  */
-final class RemovalLimits
+final class IrreversibleActLimits
 {
     public const int LOCK_MILLISECONDS = 5_000;
 

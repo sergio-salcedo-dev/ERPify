@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AlertedOrganizations;
 use Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
@@ -30,8 +31,11 @@ use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use RuntimeException;
 
 /**
@@ -49,6 +53,7 @@ use RuntimeException;
  * @SuppressWarnings("PHPMD.ExcessiveClassLength") every outcome of a delivery, over the same doubles
  */
 #[CoversClass(DeliverOwedAdministratorAlerts::class)]
+#[CoversClass(AlertedOrganizations::class)]
 final class DeliverOwedAdministratorAlertsTest extends TestCase
 {
     private const string NOW = '2041-03-07T10:15:20+00:00';
@@ -222,10 +227,22 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function pastItsBudgetTheSweepLeavesTheRestOwedAndUntouched(): void
     {
-        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
-        $later = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID);
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::SecondStepLock,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
+        $later = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
         $alerts->owe($later);
-        $aboutSomeoneGone = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, self::GONE_ID);
+        $aboutSomeoneGone = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            self::GONE_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
         $alerts->owe($aboutSomeoneGone);
         $clock = ManualClock::at(self::NOW);
         $this->emails->onAttempt = $this->spending($clock, 'PT8S');
@@ -319,7 +336,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     {
         $poison = $this->poison();
         $alerts = new InMemoryOwedAdministratorAlertRepository($poison);
-        $healthy = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID);
+        $healthy = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
         $alerts->owe($healthy);
         $alerts->onSave = static function (): never {
             throw new LogicException('the entity manager is closed');
@@ -431,12 +452,139 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
 
         $this->sweep($alerts, new InMemoryUserRepository(UserMother::create()), FixedClock::at(self::NOW))->deliver();
 
-        $this->assertSame(
+        $this->assertEqualsCanonicalizing(
             [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
             $this->scope->entered,
         );
         $this->assertSame([], $alerts->all());
         $this->assertCount(2, $this->actions());
+    }
+
+    /**
+     * One organization owes three alerts and answers each send in eight seconds; another owes one, due after them all.
+     * Whichever is served first, the other has its turn before the budget of the tick is spent.
+     */
+    #[Test]
+    #[TestWith([1])]
+    #[TestWith([2])]
+    #[TestWith([3])]
+    #[TestWith([4])]
+    public function anOrganizationThatOwesManyAndSendsSlowlyLeavesAnotherItsTurn(int $seed): void
+    {
+        $alerts = new InMemoryOwedAdministratorAlertRepository();
+
+        for ($owed = 0; $owed < 3; ++$owed) {
+            $alerts->owe(OwedAdministratorAlert::owe(
+                AdministratorAlertKind::FactorReset,
+                UserMother::DEFAULT_ID,
+                FixedTenantContext::ORGANIZATION_ID,
+            ));
+        }
+
+        $this->memberships->join(self::POISON_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        SystemClock::set(new FixedClock($this->at('PT1M')));
+        $alerts->owe(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            self::POISON_ID,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+        ));
+        $users = new InMemoryUserRepository(UserMother::create());
+        $users->seeded[] = UserMother::create(self::POISON_ID, 'elsewhere@erpify.test');
+        $clock = new ManualClock($this->at('PT1M'));
+        $this->emails->onAttempt = $this->spending($clock, 'PT8S');
+
+        $this->sweep($alerts, $users, $clock, seed: $seed)->deliver();
+
+        $this->assertEqualsCanonicalizing(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            $this->scope->entered,
+        );
+        $this->assertCount(2, $alerts->all(), 'each organization had one alert delivered');
+    }
+
+    /**
+     * One mailbox answers no send and takes longer than a turn to say so, and another organization always waits. Tried
+     * first on every tick it would be the only one ever tried.
+     */
+    #[Test]
+    #[TestWith([1])]
+    #[TestWith([2])]
+    #[TestWith([3])]
+    #[TestWith([4])]
+    public function aMailboxThatSpendsTheTurnDoesNotKeepTheOthersFromHearing(int $seed): void
+    {
+        $watched = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
+        $alerts = new InMemoryOwedAdministratorAlertRepository($watched);
+        $this->memberships->join(self::POISON_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+        $users = new InMemoryUserRepository(UserMother::create());
+        $users->seeded[] = UserMother::create(self::POISON_ID, 'elsewhere@erpify.test');
+        $clock = ManualClock::at(self::NOW);
+        $this->emails->failFor = [self::FIRST_ADMIN];
+        $this->emails->onAttempt = static function (string $recipient) use ($clock): void {
+            if (self::FIRST_ADMIN === $recipient) {
+                $clock->advance('PT6S');
+            }
+        };
+        $sweep = $this->sweep($alerts, $users, $clock, seed: $seed);
+
+        for ($tick = 0; $tick < 10 && \in_array($watched, $alerts->all(), true); ++$tick) {
+            for ($owed = 0; $owed < 3; ++$owed) {
+                $alerts->owe(OwedAdministratorAlert::owe(
+                    AdministratorAlertKind::FactorReset,
+                    self::POISON_ID,
+                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                ));
+            }
+
+            $sweep->deliver();
+            $clock->advance('P1D');
+        }
+
+        $this->assertNotContains($watched, $alerts->all(), 'nobody of the first organization ever heard');
+    }
+
+    /** Naming the organizations of one alert is a write of its own, and its failure is not the others'. */
+    #[Test]
+    public function anAlertThatCannotBeGivenItsOrganizationsDoesNotKeepTheNamedOnesFromBeingDelivered(): void
+    {
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+        $named = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
+        $alerts->owe($named);
+        $alerts->onSave = static function (): never {
+            throw new LogicException('the entity manager is closed');
+        };
+
+        try {
+            $this->deliver($alerts, Role::ADMIN);
+            $this->fail('a write that cannot be made was absorbed');
+        } catch (LogicException) {
+            $this->assertNotContains($named, $alerts->all());
+        }
+
+        $this->assertSame(['SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED'], $this->actions());
+    }
+
+    /** Alone, an organization has the whole budget: its turn ends for somebody else's sake. */
+    #[Test]
+    public function withNobodyWaitingATurnIsTheWholeBudget(): void
+    {
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+        $clock = ManualClock::at(self::NOW);
+        $this->emails->onAttempt = $this->spending($clock, 'PT8S');
+
+        $this->deliver($alerts, Role::ADMIN, $clock);
+
+        $this->assertCount(2, $this->emails->sent);
     }
 
     /**
@@ -448,18 +596,23 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
         $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
         $clock = ManualClock::at(self::NOW);
-        $this->emails->onAttempt = $this->spending($clock, 'PT8S');
+        $this->emails->onAttempt = $this->spending($clock, 'PT16S');
 
         $this->sweep($alerts, new InMemoryUserRepository(UserMother::create()), $clock)->deliver();
 
+        $told = $this->scope->entered[0] ?? null;
+        $left = \array_values(\array_diff(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            [$told],
+        ));
         $this->assertSame(
-            [[FixedTenantContext::OTHER_ORGANIZATION_ID, 0]],
+            [[$left[0] ?? null, 0]],
             \array_map(
                 static fn (OwedAdministratorAlert $alert): array => [$alert->organizationId(), $alert->attempts()],
                 $alerts->all(),
             ),
         );
-        $this->assertCount(2, $this->emails->sent);
+        $this->assertCount(1, $this->emails->sent);
     }
 
     /**
@@ -522,7 +675,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
 
         return new DeliverOwedAdministratorAlerts(
             $alerts,
-            $users,
+            new AlertedOrganizations($users, new FindMembershipStanding($this->memberships)),
             new PoisonedAdministratorAddressBook(
                 self::POISON_ID,
                 self::POISON_MESSAGE,
@@ -531,7 +684,6 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                     new MailRecipient(self::SECOND_ADMIN_ID, self::SECOND_ADMIN),
                 ],
             ),
-            new FindMembershipStanding($this->memberships),
             $this->scope,
             new InlineTransactionManager(),
             new SendAccountLockedEmailBestEffort($this->lockedEmails, new NullLogger()),
@@ -543,6 +695,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             ),
             FixedClock::at(self::NOW),
             $logger,
+            new Randomizer(new Mt19937(1)),
         );
     }
 
@@ -586,16 +739,16 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         InMemoryUserRepository $users,
         Clock $clock,
         ?array $administrators = null,
+        int $seed = 1,
     ): DeliverOwedAdministratorAlerts {
         return new DeliverOwedAdministratorAlerts(
             $alerts,
-            $users,
+            new AlertedOrganizations($users, new FindMembershipStanding($this->memberships)),
             new FixedSecondStepNoticeDirectory([], $administrators ?? [
                 UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
                 self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
-            new FindMembershipStanding($this->memberships),
             $this->scope,
             new InlineTransactionManager(),
             new SendAccountLockedEmailBestEffort($this->lockedEmails, new NullLogger()),
@@ -607,6 +760,7 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             ),
             $clock,
             new NullLogger(),
+            new Randomizer(new Mt19937($seed)),
         );
     }
 

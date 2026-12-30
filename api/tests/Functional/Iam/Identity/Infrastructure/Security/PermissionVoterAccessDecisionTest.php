@@ -170,7 +170,7 @@ final class PermissionVoterAccessDecisionTest extends WebTestCase
         );
 
         // ...while an ADMIN reaches it through its explicit grant, the same admin-only shape as users.read but
-        // for the write action the console gates the suspend/deactivate control on.
+        // for the write action the console gates the suspend/reinstate control on.
         $this->signIn($client, Role::ADMIN);
         $this->assertTrue(
             $authorizationChecker->isGranted('users.changeStatus'),

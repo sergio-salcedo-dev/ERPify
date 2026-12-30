@@ -7,8 +7,8 @@
  * a presented secret was right. The client therefore has nothing finer to branch on, and
  * inventing finer copy would describe a distinction the wire does not carry.
  *
- * The two 403 types are the account's state, not the secret's, and each maps to an existing
- * access wall. A generic `forbidden` 403 (an origin or CSRF rejection) is neither and is
+ * The 403 type is the person's access, not the secret's state, and maps to an existing
+ * access wall. A generic `forbidden` 403 (an origin or CSRF rejection) is not it and is
  * rethrown — the type, never the status alone, decides the outcome.
  */
 export const RedeemRecoverySecretProblemType = {
@@ -18,7 +18,6 @@ export const RedeemRecoverySecretProblemType = {
   UNAUTHENTICATED: "unauthenticated",
   RATE_LIMITED: "rate-limited",
   ACCOUNT_SUSPENDED: "account-suspended",
-  ACCOUNT_DEACTIVATED: "account-deactivated",
 } as const;
 export type RedeemRecoverySecretProblemType =
   (typeof RedeemRecoverySecretProblemType)[keyof typeof RedeemRecoverySecretProblemType];
@@ -31,7 +30,6 @@ export const RedeemRecoverySecretOutcomeKind = {
   RATE_LIMITED: "rate-limited",
   INVALID_SECRET: "invalid-secret",
   SUSPENDED: "suspended",
-  DEACTIVATED: "deactivated",
 } as const;
 export type RedeemRecoverySecretOutcomeKind =
   (typeof RedeemRecoverySecretOutcomeKind)[keyof typeof RedeemRecoverySecretOutcomeKind];
@@ -45,7 +43,7 @@ export type RedeemRecoverySecretOutcomeKind =
  *  - `invalid-secret` — the single opaque failure; the screen restates one message and lets
  *    the user try again, because a typo and a spent secret are indistinguishable here and a
  *    typo is the recoverable one.
- *  - `suspended` / `deactivated` — 403; the account cannot be recovered this way at all, so
+ *  - `suspended` — 403; the person cannot get back in this way at all, so
  *    the screen shows the matching terminal wall rather than inviting a retry.
  *  - `second-factor-required` — the secret is live and the identity holds an enabled second
  *    factor, which the secret never bypasses; nothing was spent, and the same request repeated
@@ -63,5 +61,4 @@ export type RedeemRecoverySecretOutcome =
   | { kind: typeof RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REFUSED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.RATE_LIMITED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.INVALID_SECRET }
-  | { kind: typeof RedeemRecoverySecretOutcomeKind.SUSPENDED }
-  | { kind: typeof RedeemRecoverySecretOutcomeKind.DEACTIVATED };
+  | { kind: typeof RedeemRecoverySecretOutcomeKind.SUSPENDED };

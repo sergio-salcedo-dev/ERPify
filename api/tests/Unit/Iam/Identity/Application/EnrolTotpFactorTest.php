@@ -9,8 +9,8 @@ use DateInterval;
 use Erpify\Iam\Identity\Application\EnrolTotpFactor;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -118,14 +118,12 @@ final class EnrolTotpFactorTest extends TestCase
     #[Test]
     public function aNonActiveIdentityIsWalledBeforeItsCredentialIsReadAndNothingIsWritten(): void
     {
-        $user = UserMother::create();
-        $user->deactivate();
-        $user->pullDomainEvents();
+        $user = UserMother::revoked();
 
         $factors = new InMemoryTotpFactorRepository();
         $audit = new RecordingAuditLogger();
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         try {
             $this->useCase(new InMemoryUserRepository($user), $factors, audit: $audit)
@@ -225,7 +223,7 @@ final class EnrolTotpFactorTest extends TestCase
     {
         $factors = new InMemoryTotpFactorRepository();
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         try {
             $this->useCase(new InMemoryUserRepository(UserMother::invited()), $factors)

@@ -19,7 +19,7 @@ use Erpify\Shared\Clock\Domain\Clock;
  * send it refuses ends the sweep. What it did not reach stays owed exactly as it was: the sweeps stamp only what a
  * delivery reported.
  *
- * **The bound, stated as what it is.** The four mail sweeps of a tick spend at most 4 × {@see WALL_CLOCK} sending,
+ * **The bound, stated as what it is.** The three mail sweeps of a tick spend at most 3 × {@see WALL_CLOCK} sending,
  * plus one send's overrun each. A send is an SMTP conversation of several operations — connect, greeting, STARTTLS,
  * the envelope, the data — and `MAILER_SMTP_TIMEOUT` (3 s by default) bounds each operation, not the conversation, so
  * one send against a host that answers every command at the last moment costs its round trips × 3 s. That overrun is
@@ -30,7 +30,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 final class MailSweepBudget
 {
     /**
-     * Fifteen seconds: the four mail sweeps of a five-minute schedule together spend about a minute sending in the
+     * Fifteen seconds: the three mail sweeps of a five-minute schedule together spend under a minute sending in the
      * worst tick and leave the worker to the other schedules for the rest of it.
      */
     public const string WALL_CLOCK = 'PT15S';
@@ -44,6 +44,15 @@ final class MailSweepBudget
     public static function startingNow(Clock $clock): self
     {
         return new self($clock, $clock->now()->add(new DateInterval(self::WALL_CLOCK)));
+    }
+
+    /**
+     * A part of what is left, ending `$interval` from now and never later than the whole: for a sweep that has
+     * somebody else waiting. A part that refuses a send ends itself and not the sweep.
+     */
+    public function turnOf(string $interval): self
+    {
+        return new self($this->clock, \min($this->deadline, $this->clock->now()->add(new DateInterval($interval))));
     }
 
     /**

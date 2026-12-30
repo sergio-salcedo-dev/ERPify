@@ -121,11 +121,9 @@ final class UserLockoutTest extends TestCase
     {
         $now = new DateTimeImmutable(self::NOW);
 
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-        $deactivated->pullDomainEvents();
+        $notInService = UserMother::revoked();
 
-        foreach ([UserMother::invited(), $deactivated] as $user) {
+        foreach ([UserMother::invited(), $notInService] as $user) {
             for ($attempt = 0; $attempt <= User::MAX_FAILED_ATTEMPTS; ++$attempt) {
                 $user->recordFailedAttempt($now);
             }

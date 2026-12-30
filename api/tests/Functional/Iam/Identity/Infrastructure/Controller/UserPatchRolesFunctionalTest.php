@@ -341,7 +341,7 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
     private function closeTheActorsAccountBeneathItsSession(string $actorId): void
     {
         $this->entityManager()->getConnection()->executeStatement(
-            "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = CAST(:id AS uuid)",
+            "UPDATE identity_user SET status = 'REVOKED' WHERE id = CAST(:id AS uuid)",
             ['id' => $actorId],
         );
         $this->closedActorId = $actorId;

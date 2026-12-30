@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { CircleCheck, CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
+import { CircleCheck, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,6 @@ import { cn } from "@/components/cn";
 
 export const AccessWallVariant = {
   SUSPENDED: "suspended",
-  DEACTIVATED: "deactivated",
   ALREADY_MEMBER: "already-member",
   PASSWORD_SET_SUSPENDED: "password-set-suspended",
   INVALID_LINK: "invalid-link",
@@ -76,14 +75,6 @@ function useWallCopy(variant: AccessWallVariant): AccessWallCopy {
         status: t("wall.suspended.status"),
         title: t("wall.passwordSetSuspended.title"),
         description: t("wall.passwordSetSuspended.body"),
-        actions: [signIn],
-      };
-    case AccessWallVariant.DEACTIVATED:
-      return {
-        icon: CircleSlash,
-        status: t("wall.deactivated.status"),
-        title: t("wall.deactivated.title"),
-        description: t("wall.deactivated.body"),
         actions: [signIn],
       };
     // An invitation accepted by somebody who joined by another way meanwhile: there is nothing left to accept.
@@ -162,8 +153,8 @@ interface AccessWallProps {
 }
 
 /**
- * Card-content shown in place of a form when the API answers 403 for a suspended or
- * deactivated account on a path the person has proved themselves on (a reset or
+ * Card-content shown in place of a form when the API answers 403 for a suspended
+ * person on a path the person has proved themselves on (a reset or
  * invitation link, a recovery secret), on a login whose status changed between the
  * password check and the session mint, or when a link is no longer valid. It renders INSIDE the centered
  * `AuthLayout` card (not the full-screen `ErrorScreen`), so it carries no

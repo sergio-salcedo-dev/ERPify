@@ -85,19 +85,6 @@ final class AdministratorSetLockOrderTest extends TestCase
     }
 
     #[Test]
-    public function deactivatingTakesTheOrganizationThenTheAccount(): void
-    {
-        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
-
-        $this->changeStatus()->deactivate(UserMother::DEFAULT_ID);
-
-        $this->assertSame(
-            [LockOrderJournal::ORGANIZATION, LockOrderJournal::IDENTITY_USER],
-            $this->journal->crossTableOrder(),
-        );
-    }
-
-    #[Test]
     public function reinstatingTakesTheOrganizationThenTheAccountThenTheMembership(): void
     {
         \array_first($this->memberships->saved)?->suspend();
@@ -149,9 +136,7 @@ final class AdministratorSetLockOrderTest extends TestCase
             $this->users,
             new ChangeMembership($this->memberships, new RecordingEventBus(), new FixedTenantContext()),
             $this->directory,
-            AccountActs::onAPersonOfNoOtherOrganization(),
             $this->revokeSessions(),
-            new RecordingEventBus(),
             new RecordingAuditLogger(),
             new InlineTransactionManager(),
             new FixedActorContextFactory(ActorContext::system()),

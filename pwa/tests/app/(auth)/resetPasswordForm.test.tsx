@@ -140,15 +140,6 @@ describe("ResetPasswordForm — reset outcomes", () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it("shows the deactivated wall on a deactivated account", async () => {
-    outcome = { kind: ResetPasswordOutcomeKind.DEACTIVATED };
-    renderWithIntl(<ResetPasswordForm />);
-    submitWithPassword("a-strong-password");
-
-    expect(await screen.findByTestId("access-wall--deactivated")).toBeInTheDocument();
-    expect(login).not.toHaveBeenCalled();
-  });
-
   it("swallows a second concurrent submit while the reset is in flight", async () => {
     let resolveReset: (result: ResetPasswordOutcome) => void = () => {};
     repoReset.mockImplementationOnce(

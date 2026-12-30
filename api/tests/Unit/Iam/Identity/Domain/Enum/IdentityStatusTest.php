@@ -32,7 +32,6 @@ final class IdentityStatusTest extends TestCase
     {
         yield 'INVITED' => ['INVITED', IdentityStatus::INVITED];
         yield 'ACTIVE' => ['ACTIVE', IdentityStatus::ACTIVE];
-        yield 'DEACTIVATED' => ['DEACTIVATED', IdentityStatus::DEACTIVATED];
     }
 
     /**

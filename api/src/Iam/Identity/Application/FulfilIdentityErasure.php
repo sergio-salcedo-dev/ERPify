@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -50,8 +51,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * **The invitations lead rather than joining the other two purges, and that position is load-bearing.** Accepting
  * one holds the address, then the invitation, then the identity, and retires the invitation before it learns whom it
- * creates. This chain conforms, and the order it settles on — address, invitation, identity, reset token — is the one
- * every other path agrees with.
+ * creates. This chain conforms, and the order it settles on — address, organization, invitation, identity, reset token
+ * — is the one every other path agrees with. The organization is held only for one of its administrators, who may have
+ * stopped being one since the request was admitted ({@see AdministrationLock}).
  * `ErasureLockOrderTest` and its functional sibling are what hold it there, one over the use cases and one
  * over the real adapters; nothing in the rest of the suite goes red on a reordering.
  *
@@ -180,6 +182,7 @@ final readonly class FulfilIdentityErasure
     /**
      * @throws SelfErasureForbidden                 when the acting actor targets their own identity (409)
      * @throws AdministratorErasureRequiresDemotion when the subject is an administrator of any organization (409)
+     * @throws AdministrationNoLongerHeld           when the acting person no longer administers the organization (403)
      * @throws AccountNotManageable                 when an administrator asks and the subject is a member of another
      *                                              organization too (409)
      * @throws UserNotFound                         when an administrator asks and the subject is nobody of theirs (404)
@@ -192,22 +195,39 @@ final readonly class FulfilIdentityErasure
 
         return $this->transactionManager->transactional(
             function () use ($subjectId, $organizationId): FulfilIdentityErasureResult {
-                $this->accountActs->ensureSoleOrganization($subjectId);
-
-                if ($this->administrators->holdsAdministratorRole($subjectId)) {
-                    throw AdministratorErasureRequiresDemotion::forUser($subjectId);
-                }
+                $this->refuseHoldingNothing($subjectId);
 
                 return $this->erase($subjectId, $organizationId);
             },
         );
     }
 
+    /**
+     * Somebody who no longer administers is told so, and not what the person is: a refusal is answered to them only
+     * after asking.
+     */
+    private function refuseHoldingNothing(string $subjectId): void
+    {
+        try {
+            $this->accountActs->ensureSoleOrganization($subjectId);
+
+            if ($this->administrators->holdsAdministratorRole($subjectId)) {
+                throw AdministratorErasureRequiresDemotion::forUser($subjectId);
+            }
+        } catch (AccountNotManageable|AdministratorErasureRequiresDemotion|UserNotFound $refusal) {
+            $this->accountActs->ensureStillAdministering();
+
+            throw $refusal;
+        }
+    }
+
     private function erase(string $subjectId, ?string $organizationId): FulfilIdentityErasureResult
     {
         // First of the locks and last of the preconditions — see the class docblock for why
         // this chain is the member that conforms, and why the refusal still comes first.
-        $invitations = $this->eraseSubjectInvitations->erase($subjectId, $organizationId);
+        $address = $this->eraseSubjectInvitations->holdAddressOf($subjectId);
+        $this->accountActs->ensureStillAdministering();
+        $invitations = $this->eraseSubjectInvitations->erase($subjectId, $address, $organizationId);
 
         // The refusal above decides nothing — it takes no lock. This is the one that holds at
         // commit, and it belongs HERE and nowhere earlier: see the port for both halves.

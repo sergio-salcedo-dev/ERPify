@@ -25,12 +25,20 @@ interface OwedAdministratorAlertRepository
     public function remove(OwedAdministratorAlert $alert): void;
 
     /**
-     * At most `$limit` alerts due at `$now`, earliest due first, so a row that keeps failing moves behind the ones
-     * that have not been tried.
+     * At most `$limit` alerts due at `$now` that name their organization: the earliest due of each organization, then
+     * the second of each, so one that owes many leaves room for the others. A row that keeps failing moves behind the
+     * ones of its organization that have not been tried.
      *
      * @return list<OwedAdministratorAlert>
      */
     public function due(DateTimeImmutable $now, int $limit): array;
+
+    /**
+     * At most `$limit` alerts due at `$now` that name no organization yet, earliest due first.
+     *
+     * @return list<OwedAdministratorAlert>
+     */
+    public function dueOfNoOrganization(DateTimeImmutable $now, int $limit): array;
 
     /**
      * `$alert` as it stands now, with its row held until the caller's unit of work ends, or `null` when it is gone.

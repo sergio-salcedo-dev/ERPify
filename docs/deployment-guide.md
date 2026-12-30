@@ -517,7 +517,7 @@ release or a later one: the ones before ran `pg_restore --clean`, which fails ov
 
 `Version20261229110000` copies the roles and the suspension of each person to their membership and drops
 `identity_user.roles`. Its output counts the accounts that belong to no organization: they have nowhere to keep a role, so
-they lose it, and a suspended one becomes deactivated. None of them could sign in. Both directions stop before touching
+they lose it, and a suspended one becomes deactivated, until *The release in which no organization retires an account*. None of them could sign in. Both directions stop before touching
 anything if the role that runs them is held by the row policies, and before dropping anything if a copy differs.
 `identity:membership:missing` lists them and `identity:membership:grant <userId> --organization=<id> --role=<ROLE>` gives one
 its roles again.
@@ -624,6 +624,32 @@ over. Start the workers of this release, wait and ask again. A sweep that fails 
 refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
 scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
 `Version20261229170702`.
+
+### The release in which no organization retires an account
+
+`Version20261230051300` suspends the membership of everybody whose account was `DEACTIVATED`, puts the account back in service
+and adds a CHECK that refuses the value. **Nobody is let in by it**: where they were shut out they are suspended, and one who
+belongs to nothing cannot sign in. From then on an administrator can lift the suspension, or remove the person. Before
+deploying, as the owner (`ENV=prod make db.shell`), who they are:
+
+```sql
+SELECT u.id, m.organization_id, m.status FROM identity_user u LEFT JOIN membership m ON m.user_id = u.id
+WHERE u.status = 'DEACTIVATED';
+```
+
+It refuses to run under a role the row policies filter. It locks the table of the accounts from its first statement to its
+end, so nobody can be retired half way through, and a sign-in waits for it. By its code, and not by a run of it, the previous
+image works on the migrated schema, except that deactivating somebody answers 500 and changes nothing: suspend them instead.
+
+**Rolling back**, the image alone needs nothing. `down()` takes the CHECK away and leaves everybody as they are, because
+which suspensions came from here is written nowhere: nobody is retired again. It goes after that of
+`Version20261230090000` and before that of `Version20261229224500`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230051300" --down --no-interaction'
+```
+
+A page that was open during the deployment still offers to deactivate, and is answered 422.
 
 ### The release from which an installation may hold several organizations
 
@@ -880,15 +906,16 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   address, so a second administrator multiplies their cost by two and nothing else, and it does nothing at
   all if both administrators are locked at once. The channel that does not depend on a peer is the recovery
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
-- **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
-  administrator gets a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
+- **It is who hears when an administrator is locked out.** Within one five-minute tick, the other active
+  administrators get a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
   and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for and when the latest
   was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per
-  reset. The audit trail of that administrator's organization names the account
-  (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
+  reset. The audit trail names the account
+  (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`, unless they are in several organizations) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
-  backing off to every six hours, until one administrator is reached. With a single administrator nobody receives
+  backing off to every six hours, until one administrator is reached. A slow mail server can leave some of the others
+  untold. With a single administrator nobody receives
   it. Make sure each administrator's address is a mailbox someone reads. An owed alert whose delivery fails for a
   reason other than the mail server writes `An administrators' owed alert could not be delivered; it is put off to
   a later tick.` on the `observability` stream, with the exception's class only, and is retried on the same backoff;
@@ -956,7 +983,6 @@ of this database, would mix two companies. This release owes nothing.
 | after that, for 30 days | `iam:invitation:resend <invitation id> --organization=<id>`, which mails a new link of 3 days and starts the count again |
 | later | the invitation has ended by itself and its address is gone, so the resend answers `Cannot transition an invitation from EXPIRED to SENT.`: `iam:invitation:create --role=ADMIN --organization=<id>`, which asks for the address |
 | once the person asked to be erased | the invitation went with the address, so the resend answers `No invitation was found for the given id.`: invite somebody else, the same way |
-| the link always answers that it is not valid, also after a resend | the address may have an account that was deactivated, which cannot accept. Neither the mail nor the command says so. Withdraw it (`iam:invitation:revoke <invitation id> --organization=<id>`) and invite another address |
 | at any time, with no mail | `organization:administrator:create --organization=<id>`, which asks for the address, with the invited address or another. It ends the pending invitation to that address. It refuses an address that has an account, which can only be invited |
 
 Nothing warns that nobody has answered, and no screen or command lists the organizations: run the query above a few days later.

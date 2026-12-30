@@ -178,7 +178,7 @@ Dos caras del mismo núcleo compartido:
   La identidad (`User`), la invitación, la sesión y las preferencias de la persona
   (`UserPreferences`, el tema y el idioma) viven en `Iam/` (`Identity`, `Invitation`,
   `Session`, `Preferences`); el rol (`Shared/Access` `Role`) y la suspensión son de la
-  membership, y la baja definitiva (`DEACTIVATED`) es de la cuenta.
+  membership. Ninguna organización da de baja una cuenta: suspende su membership o la termina.
 - **Superficie HTTP (solo lectura):** `GET /api/v1/organization` (perfil de la
   organización de quien llama, `organization.read`) y
   `GET /api/v1/organization/members` (sus miembros con email, roles y estado,
@@ -190,8 +190,8 @@ Dos caras del mismo núcleo compartido:
   atributo editable, y altas, bajas y suspensiones se hacen en el registro de
   usuarios. Una invitación no concede membership: la crea quien la acepta, y
   retirarla no toca a ninguna persona.
-- **Invariantes implementados:** ≥1 administrador activo bajo degradar,
-  desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
+- **Invariantes implementados:** ≥1 administrador activo bajo degradar
+  o suspender (`LastActiveAdministratorProtected`); email único en la
   instalación; una persona pertenece una sola vez a cada organización, y puede
   pertenecer a varias; una sola invitación pendiente por dirección y organización.
 - **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects

@@ -75,7 +75,7 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - **Each story ships alone and green.** A table (G1) or an entry point (G4) not yet scoped is recorded `unscoped until mt-N`, a table that has the column and not the policy `no policy until mt-N`, a probe a route does not pass yet (G3) `until mt-N`, and the lists only shrink. No second organization can be provisioned, by command or by screen, while any of the three registries holds such a line; what refuses one until mt-11 is `ProvisionOrganization`, which accepts one organization per installation. Since mt-15 the marks do not exist: the parser refuses them.
 - **Reversible migrations** that refuse to backfill unless the installation holds exactly one organization. Plan in `cross-cutting.md`.
 - **No person id is queued for tenancy's sake**; `api/.persistent-transport-policy` and `api/.credential-proof-policy` stay satisfied by every new message and route.
-- **Review.** Every story owes the three review layers; eighteen of the nineteen owe a recorded adversarial pass (`story-plan.md`).
+- **Review.** Every story owes the three review layers; eighteen of the twenty owe a recorded adversarial pass (`story-plan.md`).
 
 ## Non-goals
 

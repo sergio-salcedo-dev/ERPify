@@ -97,7 +97,7 @@ final class CursorCodecTest extends TestCase
         yield 'null' => [null];
         yield 'second-precision datetime' => ['2026-06-10T12:30:45+00:00'];
         yield 'microsecond-precision datetime' => ['2026-06-10T12:30:45.123456+00:00'];
-        yield 'enum backing value' => ['DEACTIVATED'];
+        yield 'enum backing value' => ['SUSPENDED'];
         // The body is padded with spaces, so a value's own trailing bytes must not be taken for padding.
         yield 'a value ending in spaces' => ['trailing   '];
         yield 'a value ending in a NUL' => ["trailing\x00"];

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
-use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\EraseIdentityInTime;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -15,10 +15,13 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\ListedOrganizationPeople;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Error;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +51,14 @@ final class UserEraseControllerTest extends TestCase
     private const string PASSWORD = 'the-current-password';
 
     private const string TARGET_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d';
+
+    private RecordingTimeLimit $timeLimit;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $this->timeLimit = new RecordingTimeLimit();
+    }
 
     #[Test]
     public function aWrongPasswordRefusesBeforeTheErasureIsReached(): void
@@ -97,6 +108,27 @@ final class UserEraseControllerTest extends TestCase
         $controller($this->caller(), self::TARGET_ID, new EraseIdentityRequest(self::PASSWORD));
     }
 
+    /** Past what PHP gives a request by default nobody would answer, and the act is what has to give up first. */
+    #[Test]
+    public function theActIsGivenItsTimeOnceTheCallerIsProven(): void
+    {
+        $controller = $this->controller($this->limiter(5), self::TARGET_ID);
+
+        try {
+            $controller($this->caller(), self::TARGET_ID, new EraseIdentityRequest('not-it'));
+        } catch (InvalidCurrentPassword) {
+            $this->assertSame([], $this->timeLimit->armed());
+        }
+
+        try {
+            $controller($this->caller(), self::TARGET_ID, new EraseIdentityRequest(self::PASSWORD));
+        } catch (Error) {
+            // The act has no collaborators here, so it fails at its first step.
+        }
+
+        $this->assertSame([30], $this->timeLimit->armed());
+    }
+
     private function caller(): SecurityUser
     {
         return new SecurityUser(UserMother::create(password: HashedPassword::fromHash(self::PASSWORD)));
@@ -110,17 +142,18 @@ final class UserEraseControllerTest extends TestCase
         );
     }
 
-    private function controller(RateLimiterFactory $limiter): UserEraseController
+    private function controller(RateLimiterFactory $limiter, string ...$people): UserEraseController
     {
         $users = new InMemoryUserRepository();
         $users->seeded[] = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
 
         return new UserEraseController(
-            (new ReflectionClass(FulfilIdentityErasure::class))->newInstanceWithoutConstructor(),
-            new ListedOrganizationPeople(),
+            (new ReflectionClass(EraseIdentityInTime::class))->newInstanceWithoutConstructor(),
+            new ListedOrganizationPeople(...$people),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
+            $this->timeLimit,
         );
     }
 }

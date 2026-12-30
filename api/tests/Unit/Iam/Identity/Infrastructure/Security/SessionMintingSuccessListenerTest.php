@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SecondStep;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
@@ -265,7 +264,6 @@ final class SessionMintingSuccessListenerTest extends TestCase
     public static function provideAnIdentityNoLongerAdmissibleAtTheMintMeetsItsWallCases(): iterable
     {
         yield 'suspended → 403 account-suspended' => [SubjectAdmission::Suspended, AccountSuspended::class];
-        yield 'deactivated → 403 account-deactivated' => [SubjectAdmission::Deactivated, AccountDeactivated::class];
         yield 'gone → the uniform 401' => [SubjectAdmission::Gone, SessionSubjectNotAdmissible::class];
     }
 

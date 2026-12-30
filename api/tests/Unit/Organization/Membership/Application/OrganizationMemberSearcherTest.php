@@ -104,20 +104,20 @@ final class OrganizationMemberSearcherTest extends TestCase
         $suspended = $this->member();
         $suspended->suspend();
 
-        $retired = $this->member();
-        $retired->suspend();
+        $withdrawn = $this->member();
+        $withdrawn->suspend();
 
         $page = $this->searcher(
             new RecordingOrganizationMemberSearchRepository(
-                new Page([$suspended, $retired], false, false, null, null, null),
+                new Page([$suspended, $withdrawn], false, false, null, null, null),
             ),
             new RecordingIdentitySummaries(
                 new IdentitySummary($suspended->userId(), 'suspended@erpify.test', 'ACTIVE'),
-                new IdentitySummary($retired->userId(), 'retired@erpify.test', 'DEACTIVATED'),
+                new IdentitySummary($withdrawn->userId(), 'withdrawn@erpify.test', 'REVOKED'),
             ),
         )->search(new SearchOrganizationMembersQuery(new SearchCriteria()));
 
-        $this->assertSame(['SUSPENDED', 'DEACTIVATED'], \array_column($page->items, 'status'));
+        $this->assertSame(['SUSPENDED', 'REVOKED'], \array_column($page->items, 'status'));
     }
 
     /**

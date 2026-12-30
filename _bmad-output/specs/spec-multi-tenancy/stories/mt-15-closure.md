@@ -2,7 +2,7 @@
 title: 'mt-15: Closure, nothing is isolated later'
 type: 'chore'
 created: '2026-12-30'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c03f5b58'
 route: 'dispatch'
 context:
@@ -94,16 +94,17 @@ concurrency, real restore or real mail.
 
 | Finding | Closed in |
 | --- | --- |
-| MAJOR. An administrator who deactivates somebody retires their account in every organization, and a later invitation gets a dead link | to be fixed in mt-20, #1492 |
+| MAJOR. An administrator who deactivates somebody retires their account in every organization, and a later invitation gets a dead link | closed in #1492 (mt-20) |
 | MAJOR. A restore for one organization brings back, in all of them, people, access, roles and invitations taken away since, and says only part of it. Found by two of the reads | to be fixed in mt-21, #1491 |
-| MINOR. A lock of a person of several organizations is in nobody's trail, so its absence tells an administrator that they work elsewhere | to be stated in mt-20, #1492 |
-| MINOR. The erasure, the reset of a second step and the unlock do not ask again whether the actor still administers | to be fixed in mt-20, #1492 |
-| MINOR. The alert of a locked second step sends the reader to a row that is not in the trail | to be fixed in mt-20, #1492 |
-| MINOR. One organization that owes many alerts delays another's | to be fixed in mt-20, #1492 |
+| MINOR. A lock of a person of several organizations is in nobody's trail, so its absence tells an administrator that they work elsewhere | stated in §7 by #1492 (mt-20); nobody has accepted it, and it is the owner's |
+| MINOR. The erasure, the reset of a second step and the unlock do not ask again whether the actor still administers | closed in #1492 (mt-20) |
+| MINOR. The alert of a locked second step sends the reader to a row that is not in the trail | closed in #1492 (mt-20) |
+| MINOR. One organization that owes many alerts delays another's | closed in #1492 (mt-20) |
 | MINOR. Replaying a removal after a restore erases the account when the backup has the person nowhere else | to be fixed in mt-21, #1491 |
 | MINOR. `audit:gdpr:erase` reaches every organization and does not say so | to be fixed in mt-21, #1491 |
 
-mt-20 and mt-21 are pull requests of their own and add themselves to `stories.yaml`; this one is merged after both.
+mt-20 and mt-21 are pull requests of their own; this one is merged after both. The epic folder stays open because mt-16 and mt-17 wait for
+the owner.
 
 ## Where the review layers ran
 

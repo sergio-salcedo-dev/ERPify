@@ -284,14 +284,14 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->truncate();
             $at = $this->atTime('2026-01-01 10:00:00');
             $this->persistUser('suspended@erpify.test', $at, [Role::VIEWER->value], 'SUSPENDED');
-            $this->persistUser('closed@erpify.test', $at, [Role::VIEWER->value], 'DEACTIVATED');
+            $this->persistUser('closed@erpify.test', $at, [Role::VIEWER->value], 'REVOKED');
             $this->connection->executeStatement("UPDATE membership SET status = 'SUSPENDED'");
             $this->flushAndClear();
 
             $page = $this->search(new SearchCriteria(limit: 10, sort: 'email'));
 
             $this->assertSame(
-                [PersonStatus::DEACTIVATED, PersonStatus::SUSPENDED],
+                [PersonStatus::REVOKED, PersonStatus::SUSPENDED],
                 \array_map(static fn (UserRow $row): PersonStatus => $row->status, $page->items),
             );
         });

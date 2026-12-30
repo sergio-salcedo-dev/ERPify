@@ -7,6 +7,7 @@ namespace Erpify\Iam\Identity\Application;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
+use SensitiveParameter;
 
 /**
  * The invitations of a person being erased: the ones they accepted, which name them, and the pending ones to their
@@ -32,19 +33,36 @@ final readonly class EraseSubjectInvitations
     }
 
     /**
-     * MUST run inside the transaction of the erasure, before it takes any row.
+     * MUST run inside the transaction of the erasure, before it takes any other lock.
      *
-     * @param string|null $organizationId the organization in context, or `null` when the act is for none
+     * @return Email|null the address held, or `null` when the id shows none
      */
-    public function erase(string $subjectId, ?string $organizationId): ErasedRows
+    public function holdAddressOf(string $subjectId): ?Email
     {
         $address = $this->addressOf($subjectId);
 
+        if ($address instanceof Email) {
+            $this->addressLock->hold($address);
+        }
+
+        return $address;
+    }
+
+    /**
+     * Before the erasure takes any other row of the person.
+     *
+     * @param Email|null  $address        what {@see holdAddressOf()} answered
+     * @param string|null $organizationId the organization in context, or `null` when the act is for none
+     */
+    public function erase(
+        string $subjectId,
+        #[SensitiveParameter]
+        ?Email $address,
+        ?string $organizationId,
+    ): ErasedRows {
         if (!$address instanceof Email) {
             return $this->purge($subjectId, $organizationId);
         }
-
-        $this->addressLock->hold($address);
 
         return $this->purge($subjectId, $organizationId)->with(null === $organizationId
             ? $this->invitations->purgeEveryPendingTo($address->toString())

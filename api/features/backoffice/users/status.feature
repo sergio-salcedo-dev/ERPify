@@ -1,9 +1,9 @@
-Feature: Change a member's status (suspend / reinstate / deactivate)
+Feature: Change a member's status (suspend / reinstate)
   As an administrator
   In order to block a member's access while preserving their history
-  I need a gated endpoint that suspends or reinstates a member of the organization and closes an account, never leaving the organization without an admin
+  I need a gated endpoint that suspends or reinstates a member of the organization, never leaving the organization without an admin and never touching the account
 
-  # ADMIN-only (users.changeStatus). Suspending and reinstating are of the membership, deactivating is of the account.
+  # ADMIN-only (users.changeStatus). Both are of the membership: no organization has an act that retires an account.
   # A same-state PATCH is a 409, not the idempotent no-op a bank account allows. A successful
   # transition records exactly one event, and one that bars somebody revokes the identity's sessions, which records an
   # revocation event only when a live session was there to flip (every target here holds a fixture session);
@@ -63,22 +63,6 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     # of them has an account in service. The row in the trail is +1.
     And 27 requests got executed for doctrine connection "default"
 
-  Scenario: An administrator deactivates an active member
-    Given I am logged in as an administrator
-    And the stored events are cleared
-    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d/status" with body:
-    """
-    {
-      "currentPassword": "admin-password",
-      "status": "DEACTIVATED"
-    }
-    """
-    Then the response status code should be 200
-    And the JSON node "data.status" should be equal to "DEACTIVATED"
-    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d" named "erpify.iam.identity.deactivated"
-    And there should be 1 event stored named "erpify.iam.session.all-revoked"
-    And 0 outbox events were created on the queue "async"
-
   @anonymous
   Scenario: An unauthenticated status change is a 401, not a 403
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
@@ -132,7 +116,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the header "Content-Type" should be equal to "application/problem+json"
     And the JSON node "type" should be equal to "self-status-change-forbidden"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
-    And there should be 0 events stored named "erpify.iam.identity.deactivated"
+    And there should be 0 events stored named "erpify.organization.membership.reinstated"
     And there should be 0 events stored named "erpify.iam.session.organization-revoked"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND status = 'ACTIVE'"
@@ -157,10 +141,10 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
 
     # The last row spells the actor's own id in upper case: the same identity, which must not slip past.
     Examples:
-      | id                                   | status      |
-      | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66 | SUSPENDED   |
-      | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66 | DEACTIVATED |
-      | 0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A66 | SUSPENDED   |
+      | id                                   | status    |
+      | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66 | SUSPENDED |
+      | 0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66 | ACTIVE    |
+      | 0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A66 | SUSPENDED |
 
   Scenario: Re-suspending a suspended member is a 409 invalid-membership-transition (not idempotent)
     Given I am logged in as an administrator
@@ -217,23 +201,8 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     Then the response status code should be 200
     And the JSON node "data.status" should be equal to "SUSPENDED"
 
-  # The account is closed whatever the organization had made of the member, so nobody has to be reinstated first. The
-  # member list then shows the account's state, which is the one that decides.
-  Scenario: A suspended member is deactivated without being reinstated
-    Given I am logged in as an administrator
-    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61/status" with body:
-    """
-    {
-      "currentPassword": "admin-password",
-      "status": "DEACTIVATED"
-    }
-    """
-    Then the response status code should be 200
-    And the JSON node "data.status" should be equal to "DEACTIVATED"
-    And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61" named "erpify.iam.identity.deactivated"
-
-  # A closed account is out of every organization's reach: neither state of the membership would let anybody in.
-  Scenario Outline: The membership of a closed account cannot change — 409 invalid-identity-transition
+  # Neither state of the membership would let anybody in.
+  Scenario Outline: The membership of an identity out of service cannot change — 409 invalid-identity-transition
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62/status" with body:
@@ -249,12 +218,11 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And there should be 0 events stored named "erpify.organization.membership.reinstated"
 
     Examples:
-      | status      |
-      | ACTIVE      |
-      | SUSPENDED   |
-      | DEACTIVATED |
+      | status    |
+      | ACTIVE    |
+      | SUSPENDED |
 
-  Scenario Outline: A target outside the three transitions is a 422, before the domain is touched
+  Scenario Outline: A target outside the two transitions is a 422, before the domain is touched
     Given I am logged in as an administrator
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
@@ -267,11 +235,15 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     Then the response status code should be 422
     And the JSON node "type" should be equal to "validation-failed"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
+    And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e' AND status = 'ACTIVE'"
+    And there should have 1 records in SQL result
 
     Examples:
-      | status  |
-      | FROZEN  |
-      | INVITED |
+      | status      |
+      | FROZEN      |
+      | INVITED     |
+      | REVOKED     |
+      | DEACTIVATED |
 
   # A payload that never resolves to a valid target — key missing, null, empty, or wrong-case —
   # is refused at the HTTP mapping boundary as the same 422 validation-failed, before any domain method runs, so
@@ -332,7 +304,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
   # It closes the account the other scenarios log in as.
   Scenario: An administrator who stopped being one suspends nobody
     Given I execute the SQL query "UPDATE membership SET roles = jsonb_build_array('ADMIN')::json WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
-    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'REVOKED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
     And I execute the SQL query "SELECT m.id FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE m.organization_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50' AND m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.roles::jsonb @> jsonb_build_array('ADMIN')"

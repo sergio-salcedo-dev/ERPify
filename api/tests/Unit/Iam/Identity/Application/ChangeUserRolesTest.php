@@ -140,7 +140,7 @@ final class ChangeUserRolesTest extends TestCase
     {
         $membership = $this->member(Role::ADMIN);
         $user = UserMother::create();
-        $accountOutOfService ? $user->deactivate() : $membership->suspend();
+        $accountOutOfService ? UserMother::putOutOfService($user) : $membership->suspend();
         $user->pullDomainEvents();
         $membership->pullDomainEvents();
         $this->users = new InMemoryUserRepository($user);
@@ -159,7 +159,7 @@ final class ChangeUserRolesTest extends TestCase
     public static function provideDemotingAnAdministratorWhoCannotWorkSkipsTheGuardCases(): iterable
     {
         yield 'suspended in the organization' => [false];
-        yield 'account deactivated' => [true];
+        yield 'account out of service' => [true];
     }
 
     public function testDemotingTheLastActiveAdministratorIsRejectedWithoutMutatingSavingOrRevoking(): void

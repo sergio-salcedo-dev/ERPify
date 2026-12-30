@@ -7,8 +7,6 @@ namespace Erpify\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -59,22 +57,19 @@ final readonly class JoinOrganization
     /**
      * Which account the address belongs to, or `null` when whoever holds it would be a newcomer. Read without a lock,
      * to know what to ask for: each of the acts below reads it again.
-     *
-     * @throws AccountDeactivated when the account was deactivated
      */
     public function accountOf(#[SensitiveParameter] Email $address): ?string
     {
         $user = $this->users->findByEmail($address);
 
-        return $user instanceof User && $this->isAnAccount($user) ? $this->idOf($user) : null;
+        return $user instanceof User && $user->isActive() ? $this->idOf($user) : null;
     }
 
     /**
      * @param Closure(): HashedPassword $hashPassword defers the derivation of the key, which then runs holding the
      *                                                address: a few milliseconds for whoever else waits for it
      *
-     * @throws AccountDeactivated when the address has a deactivated account by now
-     * @throws UserAlreadyMember  when the person belongs to the organization already
+     * @throws UserAlreadyMember when the person belongs to the organization already
      *
      * @return string|null the id of the person who joined, or `null` when the address has an account by now
      */
@@ -89,7 +84,7 @@ final readonly class JoinOrganization
             function () use ($address, $hashPassword, $invitationId, $roles): ?string {
                 $user = $this->users->findByEmailForUpdate($address);
 
-                if ($user instanceof User && $this->isAnAccount($user)) {
+                if ($user instanceof User && $user->isActive()) {
                     return null;
                 }
 
@@ -103,7 +98,6 @@ final readonly class JoinOrganization
     }
 
     /**
-     * @throws AccountDeactivated     when the account was deactivated since
      * @throws InvalidCurrentPassword when the address is not that account's any more, the answer a wrong password gets
      * @throws UserAlreadyMember      when the person belongs to the organization already
      *
@@ -120,7 +114,7 @@ final readonly class JoinOrganization
             function () use ($address, $accountId, $invitationId, $roles): string {
                 $user = $this->users->findByEmailForUpdate($address);
 
-                if (!$user instanceof User || !$this->isAnAccount($user) || $accountId !== $this->idOf($user)) {
+                if (!$user instanceof User || !$user->isActive() || $accountId !== $this->idOf($user)) {
                     throw new InvalidCurrentPassword();
                 }
 
@@ -148,18 +142,6 @@ final readonly class JoinOrganization
         );
 
         return $personId;
-    }
-
-    /**
-     * @throws AccountDeactivated
-     */
-    private function isAnAccount(User $user): bool
-    {
-        return match ($user->status()) {
-            IdentityStatus::ACTIVE => true,
-            IdentityStatus::INVITED, IdentityStatus::REVOKED => false,
-            IdentityStatus::DEACTIVATED => throw new AccountDeactivated(),
-        };
     }
 
     private function idOf(User $user): string

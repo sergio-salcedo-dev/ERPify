@@ -8,23 +8,18 @@ use DateInterval;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\EndExpiredInvitations;
 use Erpify\Iam\Invitation\Application\SendInvitation;
-use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Organization\Organization\Application\ProvisionedOrganization;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock as DomainClock;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -135,40 +130,6 @@ final class OrganizationWithNobodyYetFunctionalTest extends KernelTestCase
             'No invitation was found for the given id.',
             (string) \preg_replace('/\s+/', ' ', $gone->getDisplay()),
         );
-    }
-
-    /** What the mail says is not that the account is out of service, and neither is what the operator is told. */
-    #[Test]
-    public function aDeactivatedAccountCannotAcceptAndAnotherAddressIsInvited(): void
-    {
-        $person = Uuid::generate();
-        $account = UserFixtureFactory::create($person, self::ADDRESS, 'a-password');
-        $account->pullDomainEvents();
-        $this->service(UserRepository::class)->save($account);
-        $this->owner->executeStatement("UPDATE identity_user SET status = 'DEACTIVATED'");
-
-        $sent = $this->command('iam:invitation:resend', [
-            'invitationId' => $this->organization->invitationId,
-            '--show-token' => true,
-        ]);
-        $this->assertSame(Command::SUCCESS, $sent->getStatusCode(), $sent->getDisplay());
-
-        try {
-            $this->service(AcceptInvitation::class)->accept(
-                $this->tokenIn($sent->getDisplay()),
-                AcceptanceProof::ofAccount(static fn (string $id): SecondStep => SecondStep::notRequired($id)),
-            );
-            $this->fail('an account out of service administers the organization');
-        } catch (InvalidToken) {
-            $this->assertSame([], $this->administrators());
-        }
-
-        $another = $this->command('iam:invitation:create', [
-            'email' => 'another-admin@erpify.test',
-            '--role' => [Role::ADMIN->value],
-            '--show-token' => true,
-        ]);
-        $this->assertSame([$this->accept($this->tokenIn($another->getDisplay()))], $this->administrators());
     }
 
     /** The host's own way in, for the very address that was invited, whose link then opens nothing. */

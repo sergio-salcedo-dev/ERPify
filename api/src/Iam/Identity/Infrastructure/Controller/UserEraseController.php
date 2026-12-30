@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\EraseIdentityInTime;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Application\IrreversibleActLimits;
 use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -15,6 +17,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -39,10 +42,12 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  *
  * The controller is thin: the chained erasure — every link {@see FulfilIdentityErasureResult::ERASED_CATEGORIES}
  * names, in one transaction — the `Uuid::ensure` edge (→ 400 `invalid-uuid`), the ≥1-active-admin guard (→ 409)
- * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. Two decisions
- * are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the 404 of an id that
- * never existed. And the absent id: when neither an identity nor an invitation went, there was nobody left,
- * which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
+ * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. It is given the time
+ * {@see EraseIdentityInTime} says (→ 503 `erasure-timed-out`).
+ *
+ * Two decisions are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the
+ * 404 of an id that never existed. And the absent id: when neither an identity nor an invitation went, there was
+ * nobody left, which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -53,11 +58,12 @@ final readonly class UserEraseController
     public const string ROUTE_NAME = 'backoffice_user_erase';
 
     public function __construct(
-        private FulfilIdentityErasure $fulfilIdentityErasure,
+        private EraseIdentityInTime $eraseIdentity,
         private OrganizationPeople $people,
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
+        private RequestTimeLimit $timeLimit,
     ) {
     }
 
@@ -86,7 +92,9 @@ final readonly class UserEraseController
         // another organization's. The console command does that.
         $this->people->ensureIncludes($id);
 
-        $erased = $this->fulfilIdentityErasure->execute($id);
+        $this->timeLimit->arm(IrreversibleActLimits::REQUEST_SECONDS);
+
+        $erased = $this->eraseIdentity->execute($id);
 
         // Somebody else may have erased the person since. A pending row names nobody: erasing it ends its invitation.
         if (!$erased->identityErased && 0 === $erased->invitationsDeleted) {

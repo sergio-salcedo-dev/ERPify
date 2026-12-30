@@ -129,37 +129,21 @@ describe("LoginForm — access outcomes", () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it("renders the deactivated access wall in place of the form", async () => {
-    outcome = { kind: LoginOutcomeKind.DEACTIVATED };
+  it("returns from the suspended wall to a form ready for another attempt", async () => {
+    outcome = { kind: LoginOutcomeKind.SUSPENDED };
     renderWithIntl(<LoginForm />);
     signIn();
 
-    expect(await screen.findByTestId("access-wall--deactivated")).toBeInTheDocument();
-    expect(screen.queryByTestId("login-form")).not.toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId("access-wall__sign-in--suspended"));
+
+    expect(screen.queryByTestId("access-wall--suspended")).not.toBeInTheDocument();
+    expect(screen.getByTestId("login-form__email")).toHaveFocus();
+    expect(screen.getByTestId("login-form__password")).toHaveValue("");
+
+    outcome = { kind: LoginOutcomeKind.AUTHENTICATED };
+    signIn();
+    await waitFor(() => expect(push).toHaveBeenCalled());
   });
-
-  it.each([
-    ["suspended", LoginOutcomeKind.SUSPENDED],
-    ["deactivated", LoginOutcomeKind.DEACTIVATED],
-  ] as const)(
-    "returns from the %s wall to a form ready for another attempt",
-    async (wall, kind) => {
-      outcome = { kind };
-      renderWithIntl(<LoginForm />);
-      signIn();
-
-      fireEvent.click(await screen.findByTestId(`access-wall__sign-in--${wall}`));
-
-      expect(screen.queryByTestId(`access-wall--${wall}`)).not.toBeInTheDocument();
-      expect(screen.getByTestId("login-form__email")).toHaveFocus();
-      expect(screen.getByTestId("login-form__password")).toHaveValue("");
-
-      outcome = { kind: LoginOutcomeKind.AUTHENTICATED };
-      signIn();
-      await waitFor(() => expect(push).toHaveBeenCalled());
-    },
-  );
 
   it("does not take the focus on arrival", () => {
     renderWithIntl(<LoginForm />);
