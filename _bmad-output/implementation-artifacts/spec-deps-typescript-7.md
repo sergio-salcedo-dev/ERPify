@@ -27,7 +27,14 @@ typescript-eslint admits nothing from 6.1. Take the other releases that are past
    `typescript-versions.test.ts` fails on the typescript-eslint bump that raises its upper bound, with the steps in its
    message. New releases of the two aliases are read off `npm outdated`, in `/deps-update`.
 5. **#1462 is not closed by hand.** Dependabot closes it on its next npm run, once `typescript` is no plain dependency.
-6. **Majors stay out:** `sentry/sentry` 5 and `sentry/sentry-symfony` 6 (10 and 18 December) are a migration of their own.
+6. **The command line loses its arguments on the way to Sentry**, on errors and transactions, by `CommandLineRedaction`, the
+   rule the Monolog processor had. Discarded: `data_collection`, which changes every other category and filters by name.
+7. **`ReportHandlerFailureFirstPass` reports a handler's exception before the failure transport**, once. Discarded: a second
+   listener, which would report every failure twice.
+8. **Every `FROM` keeps its tag beside the digest**, and `DependabotLanesGateTest` holds it. A bare digest beside a tagged
+   reference to the same image made the docker lane fail (reproduced with `dependabot-docker` 0.409.0: "No files changed!";
+   with both tagged, nothing to do, and an old digest gives a correct change). The daily audit reports a failed lane.
+9. **Majors stay out:** `sentry/sentry` 5 and `sentry/sentry-symfony` 6 (10 and 18 December) are a migration of their own.
 
 ## What moves
 
@@ -35,7 +42,9 @@ typescript-eslint admits nothing from 6.1. Take the other releases that are past
 |---|---|
 | npm, runtime | `next` 16.5.3, `@base-ui/react` 1.10.0, `@hookform/resolvers` 7.0.26, `@sentry/nextjs` 11.29.0, `lucide-react` 1.96.0, `react-hook-form` 7.94.0, `postcss` 8.5.35, `autoprefixer` 10.7.1 |
 | npm, development | `eslint` 10.17.0, `@next/eslint-plugin-next` 16.5.3, `@vitejs/plugin-react` 6.4.0, `dependency-cruiser` 18.9.1, TypeScript as above |
-| Composer | `sentry/sentry` 4.40.0, `sentry/sentry-symfony` 5.18.0, `guzzlehttp/psr7` 3.7.0, `phpunit/phpunit` 13.5.5 |
+| Composer | `sentry/sentry` 4.40.0, `sentry/sentry-symfony` 5.18.0, `guzzlehttp/psr7` 3.7.0, `phpunit/phpunit` 13.5.5, `symfony/clock` 8.2.3 |
+
+`symfony/clock` 8.2.3 is the exception to the cooldown: Packagist published it on 2026-12-30 at 11:11 UTC. Dependabot proposed it because its cooldown read the date of the commit, 17 December.
 
 Every npm version resolved was published before 2026-12-23T09:00Z (`--before`). Left inside the cooldown: typescript-eslint
 8.78 and 8.79, `@sentry/nextjs` 11.30, `@formatjs/icu-messageformat-parser` 3.5.24, `phpunit` 13.5.6 and 13.5.7, `psr7` 3.8.0,
@@ -52,6 +61,9 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 | `tsc` is 7 and what tools import is 6 | `typescript-versions.test.ts` |
 | Something tells us when 6 can go | the same, third case |
 | `next build` still refuses a type error | by hand: a planted one fails it |
+| No argument of a command reaches Sentry | `SentryCommandLineRedactionTest`, through the installed listener |
+| A handler's failure is reported before the failure transport | `ReportHandlerFailureFirstPassTest` |
+| A failed Dependabot lane is reported | `DependabotLanesGateTest` |
 | The page of versions stays true over an alias | `ProjectContextManifestRulesGateTest`, `ProjectContextVersionGateTest` |
 
 ## Verification
@@ -64,13 +76,9 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 | `npx vitest run` (4 473 passed, 1 skipped) | 0 |
 | `next build`; with a planted type error | 0; 1 |
 | `docker build --target prod` of `pwa/`, then `GET /login` in it | 0; 200 |
-| `make php.unit` (9 544 tests, 21 skipped) | 0 |
-| `make php.behat` (799 scenarios) | 0 |
-| `make php.lint.config-reference`, on the commit | 0 |
-| `make -k php.quality.dry-run` | 2: `composer.check.missing-deps`, which needs `apcu`, absent in this image, and `php.lint.config-reference`, which reads the commit and ran before it |
-
-`php.unit`, `php.behat` and the quality sweep ran before the last merge of `main`; after it, PHPStan, PHP CS, the 2 382 gate, Sentry and monitoring tests and every PWA check were run again: 0 each.
+@@ROWS@@
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter, Acceptance Auditor.
+A hostile reviewer read `9b467cd6`: one MAJOR (6), three MINOR (7, the bounds read by `typescript-versions.test.ts`, who watches
+the aliases) and one NIT, all applied. Pending over the result: Blind Hunter, Edge Case Hunter, Acceptance Auditor.
