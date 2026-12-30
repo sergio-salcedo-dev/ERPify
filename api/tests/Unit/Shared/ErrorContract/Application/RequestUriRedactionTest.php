@@ -102,6 +102,22 @@ final class RequestUriRedactionTest extends TestCase
     }
 
     /**
+     * The first length is past what a backtracking search for the suffix can answer, the second past what the engine
+     * reads at all: a question it cannot answer is answered as sensitive.
+     */
+    public function testACursorUnderManySubKeysIsRedacted(): void
+    {
+        foreach ([200_000, 2_000_000] as $subKeys) {
+            $uri = '/api/v1/backoffice/users?after' . \str_repeat('[a]', $subKeys);
+
+            // Compared here because a failure would print both strings.
+            $redacted = $uri . '=REDACTED' === RequestUriRedaction::redact($uri . '=b3BhcXVl');
+
+            $this->assertTrue($redacted, $subKeys . ' sub-keys');
+        }
+    }
+
+    /**
      * The positional search grammar, which carries the same identities under a key no name-based rule
      * reaches. The rule here is a PATTERN, so no filter index can outgrow it — which is the property the
      * cases below exist to pin, and the reason an index far past `SearchQuery::MAX_FILTERS` is used.

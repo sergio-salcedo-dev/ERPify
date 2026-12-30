@@ -47,6 +47,8 @@ images.scan: ## Fail on a fixable HIGH/CRITICAL vulnerability in the images of `
 
 # Every lock is audited before the verdict. Not in `ci.quality` nor in ci.yml: an advisory published overnight against
 # an unchanged lock is not the fault of the pull request it would turn red (.github/workflows/dependency-audit.yml).
+# make answers 2 for a finding and for "NO VERDICT" alike, and the text tells them apart; audit-lock.sh itself answers 1
+# and 2. DependencyAuditGateTest holds what it concludes from each answer.
 deps.audit: ## Check composer.lock and package-lock.json against published advisories (docker + network); scope with `AUDIT_CLIENTS=npm`
 	@status=0; for client in $(or $(strip $(AUDIT_CLIENTS)),$(error AUDIT_CLIENTS is empty: nothing would be audited)); do \
 		$(PROJECT_ROOT)/tools/supply-chain/audit-lock.sh "$$client" || status=1; \

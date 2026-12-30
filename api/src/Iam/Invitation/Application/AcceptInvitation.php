@@ -88,7 +88,7 @@ final readonly class AcceptInvitation
         [$invitationId, $secret] = $this->splitToken($presentedToken);
 
         $offered = $this->ensureLive($this->invitations->findByIdFresh($invitationId), $secret);
-        $address = Email::from($offered->address());
+        $address = Email::stored($offered->address());
 
         $accountId = null;
 

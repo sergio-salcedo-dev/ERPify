@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -14,6 +15,7 @@ use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 /**
  * @internal
@@ -99,6 +101,24 @@ final class EraseSubjectInvitationsTest extends TestCase
             [LockOrderJournal::IDENTITY_ADDRESS, LockOrderJournal::IAM_INVITATION],
             $journal->crossTableOrder(),
         );
+    }
+
+    public function testAnAddressStoredWithACharacterNoLongerAdmittedIsStillErased(): void
+    {
+        $stored = "ali\u{2028}ce@erpify.test";
+        $user = UserMother::create();
+        // No factory admits it: the row was written when the value object did.
+        (new ReflectionProperty(User::class, 'email'))->setValue($user, $stored);
+
+        $addressLock = new RecordingIdentityAddressLock();
+        $erased = SubjectInvitations::erasureOver(
+            new InMemoryUserRepository($user),
+            $this->invitations,
+            addressLock: $addressLock,
+        )->erase(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID);
+
+        $this->assertSame([$stored], $addressLock->held);
+        $this->assertGreaterThan(0, $erased->total);
     }
 
     /** What the register shows as pending has an id nobody has, and erasing it ends the invitation. */

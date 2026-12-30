@@ -76,7 +76,7 @@ final readonly class ReauthenticateDevice
         SecondStep $secondStep,
         ?string $organizationId = null,
     ): void {
-        $user = $this->users->findByEmail(Email::from($emailIdentifier))
+        $user = $this->users->findByEmail(Email::stored($emailIdentifier))
             // Reached only if the row vanished between a committed credential change and this line, which is
             // an orchestration fault rather than a user path: fail closed instead of minting a session for an
             // identity nobody can vouch for.

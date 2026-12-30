@@ -67,6 +67,6 @@ final readonly class EraseSubjectInvitations
         $address = $this->users->findById($subjectId)?->email()
             ?? $this->invitations->pendingAddressShownBy($subjectId);
 
-        return null === $address ? null : Email::from($address);
+        return null === $address ? null : Email::stored($address);
     }
 }

@@ -149,6 +149,7 @@ make composer c='require --dev ...'   # dev dependency
 make composer c='update'              # respect allow-plugins + bump-after-update
 make composer.check.all               # composer-unused + composer-require-checker + platform reqs
 make deps.audit                       # both lock files against published advisories (docker + network; CI: dependency-audit.yml)
+                                      # fails on a finding and on NO VERDICT; read which in the text, make's exit code is 2 for both
 ```
 
 **Never** add `symfony/symfony` (it is in `conflict`) to `api/composer.json`.

@@ -350,7 +350,8 @@ enum RequestUriRedaction
             || \array_any(
                 self::CURSOR_KEYS,
                 static fn (string $cursorKey): bool => \str_starts_with($key, $cursorKey)
-                    && 1 === \preg_match(self::ARRAY_SUFFIX, \substr($key, \strlen($cursorKey))),
+                    // False is a key too long for the engine to answer, and what cannot be told is withheld.
+                    && 0 !== \preg_match(self::ARRAY_SUFFIX, \substr($key, \strlen($cursorKey))),
             )
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))

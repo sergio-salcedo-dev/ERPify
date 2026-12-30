@@ -130,6 +130,19 @@ final class EmailTest extends TestCase
         yield 'PARAGRAPH SEPARATOR' => ["ali\u{2029}ce@erpify.test"];
     }
 
+    public function testAStoredAddressIsReadAndNotJudgedAgain(): void
+    {
+        $stored = "ali\u{2028}ce@erpify.test";
+
+        $this->assertNotInstanceOf(Email::class, Email::tryFrom($stored));
+        $this->assertSame($stored, Email::stored($stored)->toString());
+        $this->assertTrue(Email::stored('alice@erpify.test')->equals(Email::from(' Alice@ERPify.test')));
+
+        $this->expectException(InvalidEmail::class);
+
+        Email::stored(' ');
+    }
+
     public function testTwoDistinctQuotedMailboxesStayDistinct(): void
     {
         // The failure the test above prevents, stated as the collision it would produce rather than as the

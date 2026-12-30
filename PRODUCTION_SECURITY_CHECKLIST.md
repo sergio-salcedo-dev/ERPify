@@ -1446,14 +1446,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       customer deployment:** land the catch-up as one consolidated batch (`/deps-update`, which
       re-resolves the ranges in a single install and reads every claimed version back out of the
       lock) and re-run `composer audit`.
-- [x] **Neither lock file holds a package under a published advisory (2026-12-30), and CI now asks the registries that
-      know.** `make deps.audit` reads Packagist for `api/composer.lock` and the npm registry for `pwa/package-lock.json`
-      (`.github/workflows/dependency-audit.yml`: on a change of either lock, and daily, opening an issue). The check it
-      replaced read FriendsOfPHP/security-advisories, which held neither of the two `egulias/email-validator` advisories
-      of 2026-12-28; npm was audited by nothing. What a green does not cover:
+- [ ] **An address stored before control characters were refused cannot sign in.** `Email::from()` refuses a line break or a
+      control character, and the sign-in reads the address through it. Erasing, removing and moving the person work: those
+      read it with `Email::stored()`. Nothing looks for such rows; there is no live deployment to hold one.
+- [ ] **The advisory audit of the lock files sees less than "no vulnerable package".** `make deps.audit` reads Packagist
+      for `api/composer.lock` and the npm registry for `pwa/package-lock.json`
+      (`.github/workflows/dependency-audit.yml`: on a change of either lock, and daily, opening an issue). On 2026-12-30
+      neither held a package under a published advisory. The check it replaced read FriendsOfPHP/security-advisories,
+      which held neither of the two `egulias/email-validator` advisories of 2026-12-28; npm was audited by nothing.
+      What a green does not cover:
       **Up to a day passes** between an advisory and the run, and an advisory nobody published to the registry is not
-      seen. **An npm advisory below HIGH with no fix inside the ranges is printed and does not fail.** **It reports, it
-      does not stop a merge:** no required check reads it, and a pull request that touches no lock file never runs it.
+      seen. **An npm advisory below HIGH is printed and does not fail** when the package's only fix is a new major, or
+      when npm offers none but moving the package that asks for it.
+      **It does not stop a merge by itself:** it is outside `CI Status`. `/merge-when-green` waits for every check of the
+      pull request and so does stop on it; the merge button does not, and a pull request that touches no lock file never
+      runs it.
       **What is no lock file is not read:** the images (the entry on the supply-chain scans covers them, and records the
       60-day limit this schedule shares) and the GitHub Actions.
 - [ ] **The invitation emails are sent after the commit, best-effort and in no guaranteed order — narrowed

@@ -111,7 +111,7 @@ final readonly class RemoveFromOrganization
         }
 
         $address = $this->users->findById($userId)?->email();
-        $address = null === $address ? null : Email::from($address);
+        $address = null === $address ? null : Email::stored($address);
 
         if ($address instanceof Email) {
             $this->addressLock->hold($address);

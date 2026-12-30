@@ -11,7 +11,7 @@ name: Dependency audit
 # The `report` job opens an issue when the daily run is red, because GitHub mails a scheduled failure only to whoever last
 # edited the cron line. While it stays red the issue is updated, and commented on only when what is reported changes.
 # Closing it is manual, after a green run. A registry that does not answer after the script's attempts is red as well,
-# and the text says it is no verdict.
+# the text says it is no verdict, and an open issue then keeps its body and gets a comment.
 
 on:
   pull_request:
@@ -40,7 +40,7 @@ jobs:
   audit:
     name: Lock file advisories
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -51,16 +51,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # `shell: bash` is what sets pipefail. Less time than the job has, so that what was found is kept either way.
       - name: Audit both lock files
+        shell: bash
+        timeout-minutes: 12
+        run: make -s deps.audit | tee report.txt
+
+      - name: Keep what it said
         id: audit
+        if: ${{ !cancelled() }}
         run: |
-          status=0
-          make -s deps.audit > report.txt || status=$?
-          cat report.txt
           # A delimiter the text cannot guess: the titles in it are a stranger's.
           delimiter="report-$(openssl rand -hex 16)"
           { echo "report<<$delimiter"; cat report.txt; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          exit "$status"
 
   report:
     name: Report a red daily audit
@@ -92,6 +95,14 @@ jobs:
           open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
             --jq 'map(select(.title == env.TITLE and (has("pull_request") | not))) | .[0].number // empty')" || open=""
           if [ -n "$open" ]; then
+            # A day without an answer says nothing about what is already reported: the body stays, and so does the finding.
+            case "$REPORT" in
+              '' | *'NO VERDICT'*)
+                gh issue comment "$open" --body "$body
+
+          $RUN_URL" && exit 0
+                ;;
+            esac
             told="$(gh api "repos/$GH_REPO/issues/$open" --jq .body | tr -d '\r')" || told=""
             if [ "$told" = "$body" ]; then
               echo "Issue #$open already says this."

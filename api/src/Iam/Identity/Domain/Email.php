@@ -24,7 +24,8 @@ use SensitiveParameter;
 final readonly class Email
 {
     /**
-     * What no address may hold: a character that ends a line or prints nothing. The RFC grammar admits a line break
+     * What no new address may hold: a line end or a control character. Other characters that show nothing, a zero-width
+     * space or a direction mark, are removed at the ends and admitted inside. The RFC grammar admits a line break
      * inside a quoted string, a comment and a domain literal, and a mail server reads what follows it as the next
      * command. PostgreSQL's client cuts a value at NUL, so `alice@x.test\0y` would resolve to alice's account under a
      * second spelling.
@@ -65,6 +66,24 @@ final readonly class Email
         $canonical = self::canonicalise($raw);
 
         if ('' === $canonical || 1 === \preg_match(self::LINE_BREAK_OR_CONTROL, $canonical)) {
+            throw new InvalidEmail();
+        }
+
+        return new self($canonical);
+    }
+
+    /**
+     * The address of a row, which was judged when it was written and is not judged again: somebody whose address holds
+     * a character this refuses today can still be erased or removed. It is canonicalised like any other, so it equals
+     * and locks what {@see from()} would. Never for what a request or a command names.
+     *
+     * @throws InvalidEmail when the value is blank, or is not valid UTF-8
+     */
+    public static function stored(#[SensitiveParameter] string $address): self
+    {
+        $canonical = self::canonicalise($address);
+
+        if ('' === $canonical) {
             throw new InvalidEmail();
         }
 
