@@ -190,6 +190,11 @@ make db.test.shell                         # psql on the test database (db.shell
 ```
 
 - **PHPUnit config**: `api/tools/phpunit/phpunit.dist.xml` (resolved by `api/bin/phpunit` unless `-c` overrides it).
+- **CI runs PHPUnit in shards** made of the test suites of that file: `API Tests` groups them in two, `API Coverage` runs
+  one job for each. `functional` and `rest` take every directory no other suite names, so a new one needs nothing. To
+  split a shard that has grown, exclude a directory there, give it a suite, and name the suite in both matrices of
+  `ci.yml` and in `sonar-project.properties`; `make php.lint.phpunit-shards` fails on a partial edit. Repeat one shard
+  with `make php.unit c='--testsuite functional,iam'`.
 - **Behat config**: `api/behat.dist.php` (Behat 4 dropped YAML config).
 - Integration tests touching Doctrine use **real Postgres** (Compose), not SQLite.
 - The suite never runs against the runtime database. Each lane holds its own: `<dbname>_test` for PHPUnit,

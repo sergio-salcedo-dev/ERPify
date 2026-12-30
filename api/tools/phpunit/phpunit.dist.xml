@@ -33,15 +33,25 @@
         <server name="APP_DEFAULT_LOCALE" value="en" force="true" />
     </php>
 
-    <!-- Two halves of one suite, so CI can measure their coverage side by side. The second is everything the first is
-         not, so a test added in any other directory is still run. -->
+    <!-- One suite in parts, so that CI can run them side by side: the shards of api-test and api-coverage in
+         .github/workflows/ci.yml are made of these names. `functional` and `rest` take whatever the others leave, so a
+         test in a new directory is still run. Taking another directory out needs the exclusion here, its suite, both
+         matrices and the reports in sonar-project.properties; `make php.lint.phpunit-shards` fails on a partial one. -->
     <testsuites>
         <testsuite name="functional">
             <directory>../../tests/Functional</directory>
             <exclude>../../tests/Functional/Documents</exclude>
+            <exclude>../../tests/Functional/Gate</exclude>
+            <exclude>../../tests/Functional/Iam</exclude>
         </testsuite>
         <testsuite name="documents">
             <directory>../../tests/Functional/Documents</directory>
+        </testsuite>
+        <testsuite name="gate">
+            <directory>../../tests/Functional/Gate</directory>
+        </testsuite>
+        <testsuite name="iam">
+            <directory>../../tests/Functional/Iam</directory>
         </testsuite>
         <testsuite name="rest">
             <directory>../../tests</directory>
