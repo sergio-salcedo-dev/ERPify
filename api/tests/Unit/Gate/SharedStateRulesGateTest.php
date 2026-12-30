@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentSeriesRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\CanonicalLoginRateLimiter;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Tests\Support\SharedStateRules;
 use Erpify\Tests\Support\TenancyRegistryRules;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -43,22 +45,37 @@ final class SharedStateRulesGateTest extends TestCase
     {
         $knows = InvitationCreateThrottle::class;
         $ignores = CanonicalLoginRateLimiter::class;
+        $handed = DbalDocumentSeriesRepository::class;
+        $implementation = RowSecurityOrganization::class;
 
         yield 'keyed by the organization' => ['a => per-organization :: and the address', ['a' => [$knows]], null];
         yield 'shared' => ['a => shared :: the address', ['a' => [$ignores]], null];
-        yield 'shared, reached by nobody' => ['a => shared :: the address', ['a' => []], null];
+        yield 'shared, reached by nobody anyone found' => [
+            'a => shared :: the address', ['a' => []], 'a: ' . SharedStateRules::NOBODY_FOUND,
+        ];
+        yield 'keyed by an organization it is handed' => [
+            'a => per-organization :: and the row', ['a' => [$handed]], null,
+        ];
+        yield 'keyed by what an implementation of the context answers' => [
+            'a => per-organization :: and the row', ['a' => [$implementation]], null,
+        ];
+        yield 'said to be shared by who is handed one' => [
+            'a => shared :: the row',
+            ['a' => [$handed]],
+            'a: ' . $handed . ' takes an organization, so say `per-organization`.',
+        ];
         yield 'said to be keyed and is not' => [
             'a => per-organization :: and the address',
             ['a' => [$knows, $ignores]],
-            'a: ' . $ignores . ' does not take the organization in context.',
+            'a: ' . $ignores . ' takes no organization.',
         ];
         yield 'said to be keyed, by nobody' => [
-            'a => per-organization :: and the address', ['a' => []], 'a: nothing puts the organization in its key.',
+            'a => per-organization :: and the address', ['a' => []], 'a: ' . SharedStateRules::NOBODY_FOUND,
         ];
         yield 'said to be shared and is keyed' => [
             'a => shared :: the address',
             ['a' => [$knows]],
-            'a: ' . $knows . ' takes the organization in context, so say `per-organization`.',
+            'a: ' . $knows . ' takes an organization, so say `per-organization`.',
         ];
         yield 'without what its key carries' => ['a => shared', ['a' => [$ignores]], 'a: say what its key carries.'];
         yield 'a verdict that is none' => [
@@ -67,7 +84,7 @@ final class SharedStateRulesGateTest extends TestCase
         yield 'one that is gone' => ['a => shared :: x', [], 'a: classified, but it does not exist.'];
         yield 'one nobody classified' => [
             'a => shared :: x',
-            ['a' => [], 'b' => []],
+            ['a' => [$ignores], 'b' => []],
             'b: ' . TenancyRegistryRules::UNCLASSIFIED,
         ];
     }

@@ -84,8 +84,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   proyección pierde un evento confirmado tarde y se puede restaurar una copia anterior al
   esquema actual; una instalación da de alta más organizaciones con
   `organization:provision`, desde la consola del servidor, y se niega si no puede probar que
-  está aislada; una tabla, una ruta o una tarea nueva se aísla en el mismo cambio que la
-  añade, o falla la comprobación; antes de la segunda organización real, lo que comparten las organizaciones de una
+  está aislada; una tabla, una ruta o una tarea nueva dice cómo se aísla en el
+  mismo cambio que la añade, o falla la comprobación, y que lo dicho sea cierto lo mira también quien revisa; antes de la segunda organización real, lo que comparten las organizaciones de una
   instalación espera la decisión del responsable del producto; quien
   pertenece a varias organizaciones cambia de una a otra en el backoffice; quien
   administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda

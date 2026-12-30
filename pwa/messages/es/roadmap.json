@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Resolución del contexto de tenant",
-          "note": "Los bancos, las cuentas, los documentos, las imágenes, los miembros, las sesiones, las invitaciones, la auditoría y el registro de eventos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; las cuentas de las personas, solo en el código. Lo que se añada después se aísla en el mismo cambio, o fallan las comprobaciones. Otra organización se crea desde la consola del servidor (consulta docs/saas-production-roadmap.md, Fase H)"
+          "note": "Los bancos, las cuentas, los documentos, las imágenes, los miembros, las sesiones, las invitaciones, la auditoría y el registro de eventos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; las cuentas de las personas, solo en el código. Lo que se añada después tiene que decir cómo se aísla en el mismo cambio, o fallan las comprobaciones; que esté bien clasificado depende también de la revisión. Otra organización se crea desde la consola del servidor (consulta docs/saas-production-roadmap.md, Fase H)"
         },
         "rbac": {
           "name": "Motor RBAC (roles y permisos)",

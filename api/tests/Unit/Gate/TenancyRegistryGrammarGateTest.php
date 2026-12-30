@@ -43,7 +43,7 @@ final class TenancyRegistryGrammarGateTest extends TestCase
     public function aLineThatLeavesSomethingToIsolateLaterIsRefused(string $line): void
     {
         $this->expectException(UnusableTenancyRegistry::class);
-        $this->expectExceptionMessageIsOrContains('is isolated in the change that adds it');
+        $this->expectExceptionMessageIsOrContains('puts an isolation off');
 
         TenancyRegistry::parse($line);
     }
@@ -63,6 +63,11 @@ final class TenancyRegistryGrammarGateTest extends TestCase
         yield 'a clause misspelt' => ['bank_get => tenant-scoped :: path id=bank untill mt-3'];
         yield 'a route' => ['bank_get => tenant-scoped :: path id=bank :: unscoped until mt-3'];
         yield 'a command' => ['bank:list => tenant-bound :: unscoped until mt-8'];
+        yield 'a word that goes on' => ['bank => tenant-owned :: unscoped_yet'];
+        yield 'joined by a dash' => ['bank => platform :: no-policy'];
+        yield 'joined by a line below' => ['bank => platform :: no_policy'];
+        yield 'with a word between' => ['bank => platform :: no RLS policy'];
+        yield 'a story without its dash' => ['bank => platform :: see mt3'];
         yield 'an entry point with its reason' => ['bank:list => platform :: housekeeping :: unscoped until mt-8'];
     }
 }

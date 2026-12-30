@@ -271,8 +271,9 @@ the database, so two customers can never see each other's data.
 - **`organization:provision` creates further organizations** from the server's console,
   and refuses when the installation cannot prove that it is isolated.
 - **Nothing is left for later:** a new table, route, command, handler, schedule or rate
-  limiter is isolated in the change that adds it, or `make php.lint.tenancy` fails. The
-  recipe is in [`rules/database.md`](rules/database.md), "Scoping a context by
+  limiter says how it is isolated in the change that adds it, or `make php.lint.tenancy`
+  fails. The gate compares what is said with the code and the database; that a business
+  table is not called something else is for review. The recipe is in [`rules/database.md`](rules/database.md), "Scoping a context by
   organization".
 
 **Not delivered:**

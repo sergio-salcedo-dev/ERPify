@@ -259,7 +259,7 @@ final class RedeemRecoverySecretControllerTest extends TestCase
                 new InMemoryTotpFactorRepository(),
                 new Security(new Container()),
             ),
-            new PasswordRecoveryThrottle($perEmail, $perSelector),
+            new PasswordRecoveryThrottle($perEmail, $perSelector, 'secret'),
             new TokenStorage(),
         );
     }

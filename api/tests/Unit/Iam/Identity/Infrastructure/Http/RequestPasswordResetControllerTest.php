@@ -340,12 +340,16 @@ final class RequestPasswordResetControllerTest extends TestCase
 
         return [
             new RequestPasswordResetController(
-                new PasswordRecoveryThrottle($limiter('per_email', $perEmailLimit), $limiter('per_selector', 5)),
+                new PasswordRecoveryThrottle(
+                    $limiter('per_email', $perEmailLimit),
+                    $limiter('per_selector', 5),
+                    'secret',
+                ),
                 $floor,
             ),
             new RecoveryThrottleAuditListener(
                 new RecordRecoveryThrottleAuditBestEffort(
-                    new RateLimiterRecoveryThrottleAuditBudget($limiter('audit', 1)),
+                    new RateLimiterRecoveryThrottleAuditBudget($limiter('audit', 1), 'secret'),
                     new InMemoryIdentityRowLock($users),
                     IdentityAudits::to($auditLogger),
                     new NullLogger(),

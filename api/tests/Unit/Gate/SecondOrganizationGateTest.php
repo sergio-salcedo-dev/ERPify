@@ -18,10 +18,10 @@ use ReflectionClass;
 use SplFileInfo;
 
 /**
- * One use case creates organizations, and what it holds is held nowhere else: it refuses a further one while a table,
- * a route or an entry point is still owed its isolation, and it takes the lock under which two organizations cannot
- * end up with one name, which no index of the database repeats. Any other writer of the row goes round both, so it has
- * to be a decision somebody reviews, and it takes the same lock.
+ * One use case creates organizations, and what it holds is held nowhere else: it refuses a further one while the
+ * installation cannot prove that it keeps organizations apart, and it takes the lock under which two organizations
+ * cannot end up with one name, which no index of the database repeats. Any other writer of the row goes round
+ * both, so it has to be a decision somebody reviews, and it takes the same lock.
  *
  * `ProvisionOrganizationTest` holds the refusals over doubles, `SecondOrganizationFunctionalTest` over the database
  * and `ProvisionOrganizationFunctionalTest` two provisions at once; this gate holds that nothing goes round them.

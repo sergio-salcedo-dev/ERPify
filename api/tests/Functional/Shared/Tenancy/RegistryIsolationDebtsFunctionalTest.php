@@ -101,32 +101,40 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
         $entryPoints = TenancyRegistryCopy::ENTRY_POINTS;
         $routes = TenancyRegistryCopy::ROUTES;
 
-        $putsItOff = ': A table, a route or an entry point is isolated in the change that adds it, and no line may put '
-            . 'it off (docs/rules/database.md, "Scoping a context by organization"): ';
+        $putsItOff = static fn (string $word): string => \sprintf(': `%s` puts an isolation off. ', $word)
+            . 'Whatever is added is isolated in the same change: a table, a route, an entry point, a limiter, a cache '
+            . 'or a static (docs/rules/database.md, "Scoping a context by organization"): ';
 
         yield 'a table to isolate later' => [
             $tables,
             '/^bank  .*$/m',
             'bank => tenant-owned :: unscoped until mt-99',
-            $tables . $putsItOff . 'bank => tenant-owned :: unscoped until mt-99',
+            $tables . $putsItOff('unscoped') . 'bank => tenant-owned :: unscoped until mt-99',
         ];
         yield 'a table without its policy' => [
             $tables,
             '/^bank  .*$/m',
             'bank => tenant-owned :: no policy until mt-99: a reason',
-            $tables . $putsItOff . 'bank => tenant-owned :: no policy until mt-99: a reason',
+            $tables . $putsItOff('no policy') . 'bank => tenant-owned :: no policy until mt-99: a reason',
         ];
         yield 'an entry point to isolate later' => [
             $entryPoints,
             '/^organization:administrator:create .*$/m',
             'organization:administrator:create => tenant-bound :: unscoped until mt-99',
-            $entryPoints . $putsItOff . 'organization:administrator:create => tenant-bound :: unscoped until mt-99',
+            $entryPoints . $putsItOff('unscoped')
+                . 'organization:administrator:create => tenant-bound :: unscoped until mt-99',
         ];
         yield 'a clause of a route to settle later' => [
             $routes,
             '/^backoffice_bank_get .*$/m',
             'backoffice_bank_get => tenant-scoped :: path id=bank until mt-99',
-            $routes . $putsItOff . 'backoffice_bank_get => tenant-scoped :: path id=bank until mt-99',
+            $routes . $putsItOff('until') . 'backoffice_bank_get => tenant-scoped :: path id=bank until mt-99',
+        ];
+        yield "a table with the column, called a person's" => [
+            $tables,
+            '/^bank  .*$/m',
+            'bank => identity',
+            'Nothing holds the organization_id of bank, and .tenancy-table-policy does not say why.',
         ];
         yield 'a verdict nobody knows' => [
             $routes,

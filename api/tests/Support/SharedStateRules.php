@@ -7,6 +7,7 @@ namespace Erpify\Tests\Support;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use ReflectionClass;
+use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
 
@@ -21,6 +22,11 @@ final class SharedStateRules
     public const string PER_ORGANIZATION = 'per-organization';
 
     public const string SHARED = 'shared';
+
+    /** How a method names the id of an organization it is handed. */
+    private const string ORGANIZATION = 'organizationId';
+
+    public const string NOBODY_FOUND = 'no class of the application was found to reach it, so nothing was compared.';
 
     /**
      * @param array<string, TenancyDeclaration> $declarations
@@ -92,31 +98,40 @@ final class SharedStateRules
         $violations = [] === $declaration->clauses ? ['say what its key carries.'] : [];
         $isPerOrganization = self::PER_ORGANIZATION === $declaration->verdict;
 
-        if ($isPerOrganization && [] === $holders) {
-            $violations[] = 'nothing puts the organization in its key.';
+        if ([] === $holders) {
+            $violations[] = self::NOBODY_FOUND;
         }
 
         foreach ($holders as $holder) {
-            if ($isPerOrganization !== self::knowsTheOrganization($holder)) {
+            if ($isPerOrganization !== self::takesAnOrganization($holder)) {
                 $violations[] = $isPerOrganization
-                    ? \sprintf('%s does not take the organization in context.', $holder)
-                    : \sprintf('%s takes the organization in context, so say `per-organization`.', $holder);
+                    ? \sprintf('%s takes no organization.', $holder)
+                    : \sprintf('%s takes an organization, so say `per-organization`.', $holder);
             }
         }
 
         return $violations;
     }
 
-    private static function knowsTheOrganization(string $class): bool
+    /** Built with the context, or handed the id by whoever calls it: what `CLAUDE.md` says of a key. */
+    private static function takesAnOrganization(string $class): bool
     {
         if (!\class_exists($class)) {
             return false;
         }
 
+        $reflection = new ReflectionClass($class);
+
         return \array_any(
-            (new ReflectionClass($class))->getConstructor()?->getParameters() ?? [],
+            $reflection->getConstructor()?->getParameters() ?? [],
             static fn (ReflectionParameter $parameter): bool => $parameter->getType() instanceof ReflectionNamedType
-                && TenantContext::class === $parameter->getType()->getName(),
+                && \is_a($parameter->getType()->getName(), TenantContext::class, true),
+        ) || \array_any(
+            $reflection->getMethods(),
+            static fn (ReflectionMethod $method): bool => \array_any(
+                $method->getParameters(),
+                static fn (ReflectionParameter $parameter): bool => self::ORGANIZATION === $parameter->getName(),
+            ),
         );
     }
 }

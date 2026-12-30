@@ -62,6 +62,23 @@ final class RecoveryBudgetKeyTest extends TestCase
         $this->assertSame('not-an-address', RecoveryBudgetKey::forEmail('  Not-An-Address '));
     }
 
+    #[DataProvider('provideEverySpellingOfOneMailboxSharesOneBucketCases')]
+    public function testEverySpellingOfOneMailboxSharesOneHashedBucket(string $spelling): void
+    {
+        $this->assertSame(
+            RecoveryBudgetKey::hashed(self::CANONICAL, 'one'),
+            RecoveryBudgetKey::hashed($spelling, 'one'),
+        );
+    }
+
+    public function testTheHashedKeyTakesTheSecretAndIsAnothersForAnotherMailbox(): void
+    {
+        $key = RecoveryBudgetKey::hashed(self::CANONICAL, 'one');
+
+        $this->assertNotSame($key, RecoveryBudgetKey::hashed(self::CANONICAL, 'another'));
+        $this->assertNotSame($key, RecoveryBudgetKey::hashed('other@erpify.test', 'one'));
+    }
+
     public function testTwoDifferentMailboxesDoNotCollide(): void
     {
         $this->assertNotSame(

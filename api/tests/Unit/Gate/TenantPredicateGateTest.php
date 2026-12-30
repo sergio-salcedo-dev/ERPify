@@ -7,10 +7,10 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
-use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\RepositoryRoot;
 use Erpify\Tests\Support\TenancyTableRules;
+use Erpify\Tests\Support\TenantBypassAllowlist;
 use Erpify\Tests\Support\TenantPredicateRules;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,7 +30,7 @@ final class TenantPredicateGateTest extends TestCase
     public function everyStatementOverAnIsolatedTableNamesTheOrganizationOrSaysWhyNot(): void
     {
         $found = $this->violationsInSrc();
-        $unexplained = \array_diff_key($found, $this->exemptions());
+        $unexplained = \array_diff_key($found, TenantBypassAllowlist::methods());
 
         $this->assertSame([], $unexplained, 'These methods answer with, or change, the rows of every organization. '
             . 'Load by (organizationId, id) through a query that binds `:organizationId`; a sweep that acts for no '
@@ -40,7 +40,7 @@ final class TenantPredicateGateTest extends TestCase
     #[Test]
     public function everyExemptionIsStillNeeded(): void
     {
-        $stale = \array_diff_key($this->exemptions(), $this->violationsInSrc());
+        $stale = \array_diff_key(TenantBypassAllowlist::methods(), $this->violationsInSrc());
 
         $this->assertSame([], $stale, 'These lines of api/.tenant-bypass-allowlist exempt nothing: the method is '
             . 'gone, or it names the organization now. Remove them, or the next query there is exempt unread.');
@@ -77,29 +77,6 @@ final class TenantPredicateGateTest extends TestCase
         }
 
         return $found;
-    }
-
-    /**
-     * @return array<string, string> the reason, by `<file>::<method>`
-     */
-    private function exemptions(): array
-    {
-        $exemptions = [];
-
-        foreach (AllowlistFile::entries(RepositoryRoot::path() . '/api/.tenant-bypass-allowlist') as $line) {
-            $sides = \explode(' => ', $line, 2);
-            $method = \trim($sides[0]);
-            $reason = \trim($sides[1] ?? '');
-
-            $this->assertNotSame('', $reason, 'An exemption states its reason: ' . $line);
-
-            // The holders of the connection no policy holds are DatabaseRoleHoldersGateTest's to judge.
-            if (!\str_ends_with($method, '::sweep connection')) {
-                $exemptions[$method] = $reason;
-            }
-        }
-
-        return $exemptions;
     }
 
     /**

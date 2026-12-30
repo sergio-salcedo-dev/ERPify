@@ -718,6 +718,7 @@ php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, queries, routes, ent
 	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationUniverseGateTest
 	@$(PHP_TEST) bin/phpunit --filter=SecondOrganizationGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantBypassAllowlistGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateConditionRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateBlindSpotGateTest

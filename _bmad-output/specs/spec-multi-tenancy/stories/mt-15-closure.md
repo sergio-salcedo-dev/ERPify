@@ -25,7 +25,7 @@ answered. The folder stays open.
 Of the director under the owner's delegation, 2026-12-30. The record is ADR `tenancy-model.md` D12 and D24.
 
 1. **The shared parser refuses the words** `unscoped`, `until`, `no policy` and `mt-<n>` in any line of a registry, and says where the
-   recipe is. Discarded: dropping them from the grammar alone, because a note of an `identity` or `platform` line is free text and
+   recipe is. It refuses those words, to the right of ` => `, and not the idea said in others. Discarded: dropping them from the grammar alone, because a note of an `identity` or `platform` line is free text and
    they would pass as one; and a check in each gate, because provisioning reads the files too and would not have it.
 2. **Provisioning keeps its proof.** `RegistryIsolationDebts` loses the branch that looked for marks, which the parser answers now, and
    keeps the rest: unknown verdicts, the tables, their policies, the role, the migrations and the trigger.
@@ -37,13 +37,19 @@ Of the director under the owner's delegation, 2026-12-30. The record is ADR `ten
    tables, and a list of every mutable property, too long to be read.
 5. **No gate for the browser.** It stores nothing of an organization and a change of organization loads the page again. The rule is
    in `pwa/CLAUDE.md`. Discarded: a list of the files that may reach `localStorage`, which would say who stores and not what.
-6. **The placeholders of a single organization**: a comment of `AccessWall`, a line of `docs/source-tree-analysis.md` and the pending
+6. **A table that names an organization and has no policy says why**, in the gate and in provisioning. Two do, both queues a schedule works
+   through for every organization: the alerts owed to administrators and the re-sweeps.
+7. **The address leaves the limiters' store.** `password_recovery_per_email` and `recovery_throttle_audit_per_email` keep an HMAC of
+   the canonical address, as the invitation limiters do; every spelling still shares one budget. `login_local` and `login_global`,
+   which are this application's and not Symfony's, already stored one.
+8. **The placeholders of a single organization**: a comment of `AccessWall`, a line of `docs/source-tree-analysis.md` and the pending
    design in `docs/bounded-contexts.md`. `OrganizationRepository::count()` and `findTheOnlyOne()` stay: a command may leave the option
    out while there is one organization. The guards of the backfills are in merged migrations alone and stay there.
 
 **What the classification found.** The line of `cache_items` said it held the limiters. It does not: they are in the container's
 filesystem. It holds the checkpoints of the schedules and the standing conditions of the scanner. No key is a value two
-organizations hold without the organization in it.
+organizations hold without the organization in it, except a person, an address and a token, shared on purpose. The token may be an
+invitation's id, an organization's row, spent before any organization is known.
 
 ## Acceptance and what goes red without it
 
@@ -52,6 +58,10 @@ organizations hold without the organization in it.
 | a line that puts its isolation off is refused, in any registry and any place of the line | `TenancyRegistryGrammarGateTest::aLineThatLeavesSomethingToIsolateLaterIsRefused`, 11 cases |
 | the same line in the files production reads stops a further organization, one case for each registry | `RegistryIsolationDebtsFunctionalTest::aLineOutsideTheGrammarIsADebt` |
 | what ships owes nothing | `ProvisionOrganizationFunctionalTest`, `RegistryIsolationDebtsFunctionalTest` over the container's own reader |
+| a table that names an organization and has no policy says why, in both readers | `TenancyTableRulesGateTest`, `RegistryIsolationDebtsFunctionalTest::aLineOutsideTheGrammarIsADebt` |
+| a line of the bypass list cannot put the predicate off | `TenantBypassAllowlistGateTest` |
+| what a controller's action takes, or a factory, a configurator or a wrapper hands on, has its holder | `DumpedContainerGateTest` |
+| the stored key of a limiter does not carry the address | `LimiterKeysOfAnAddressTest` |
 | a member nobody classified fails and is told how to isolate it | `TenancyRegistryRules::UNCLASSIFIED`, asserted in the four rule tests |
 | each limiter, cache and static is classified as it is keyed | `TenantSharedStateGateTest`; each rule broken in `SharedStateRulesGateTest` |
 | the roadmap page and both catalogues agree | `roadmapWords.test.ts`, `i18n-catalogue-parity.test.ts` |
@@ -62,15 +72,17 @@ organizations hold without the organization in it.
 | --- | --- |
 | `make php.stan` | 0 |
 | `make -k php.quality.dry-run` on the final code | 2, for `composer.check.missing-deps` alone: the local image has no `apcu`; CI runs it and it passes |
-| `make php.unit`, whole | 0: 9550 tests, 21 skipped |
+| `make php.unit`, whole | 0: 9583 tests, 21 skipped |
 | `make php.behat`, whole | 0: 802 scenarios |
 | `npx vitest run`, whole | 0: 4473 passed, 1 skipped |
 | `npm run lint`, `lint:graph`, `typecheck`, `format` | 0 |
 | `make bmad.status.audit`, `make secrets.scan`, `make secrets.scan.diff` | 0 |
 
-**Shown red first:** the eleven lines the parser now refuses were accepted before the change, eleven failures. The gate of the shared state failed over
+**Shown red first:** of the eleven lines the parser refused at first, eight were accepted before the change and three were refused with another
+message. The gate of the shared state failed over
 an empty registry. Then, on the tree and one at a time: a limiter of an organization called shared, a shared one called an
-organization's, and a line taken out; each was reported by name.
+organization's, and a line taken out; each was reported by name. After the review: 41 failing cases before the code, and a cache, a
+limiter and the sweep connection injected into a controller's action, each reported on the real container and taken out again.
 
 **Not run:** Playwright on this machine (CI runs it and it passes), a build of the production image, and any deployment.
 
@@ -80,14 +92,20 @@ Three independent reads of the whole epic over `c03f5b58`, 2026-12-30, by review
 a way for one organization to read, change or destroy another's rows.** They read the code and ran nothing: no runtime,
 concurrency, real restore or real mail.
 
-| Read | Found | Fixed in |
-| --- | --- | --- |
-| Requests and people | 1 MAJOR, 3 MINOR | mt-20, `fix/iam-organization-cannot-retire-an-account` |
-| Database and background work | 1 MAJOR, 1 MINOR | the restore in mt-21, `fix/deploy-restore-says-what-it-undoes`; the fair turns of the administrators' alerts in mt-20 |
-| Data life and operation | 1 MAJOR (the same restore), 2 MINOR | mt-21 |
+| Finding | Closed in |
+| --- | --- |
+| MAJOR. An administrator who deactivates somebody retires their account in every organization, and a later invitation gets a dead link | to be fixed in mt-20, #1492 |
+| MAJOR. A restore for one organization brings back, in all of them, people, access, roles and invitations taken away since, and says only part of it. Found by two of the reads | to be fixed in mt-21, #1491 |
+| MINOR. A lock of a person of several organizations is in nobody's trail, so its absence tells an administrator that they work elsewhere | to be stated in mt-20, #1492 |
+| MINOR. The erasure, the reset of a second step and the unlock do not ask again whether the actor still administers | to be fixed in mt-20, #1492 |
+| MINOR. The alert of a locked second step sends the reader to a row that is not in the trail | to be fixed in mt-20, #1492 |
+| MINOR. One organization that owes many alerts delays another's | to be fixed in mt-20, #1492 |
+| MINOR. Replaying a removal after a restore erases the account when the backup has the person nowhere else | to be fixed in mt-21, #1491 |
+| MINOR. `audit:gdpr:erase` reaches every organization and does not say so | to be fixed in mt-21, #1491 |
 
 mt-20 and mt-21 are pull requests of their own and add themselves to `stories.yaml`; this one is merged after both.
 
 ## Where the review layers ran
 
-Pending: the Blind Hunter, the Edge Case Hunter and the Acceptance Auditor have not run over this pull request.
+On pull request #1490, over `dc99f1d5`: the Blind Hunter, the Edge Case Hunter and the Acceptance Auditor. No GRAVE and one MAJOR, that
+the gate did not see what a controller's action takes as an argument. What they found is applied on the same pull request.

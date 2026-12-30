@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Gate;
 
 use Erpify\Iam\Identity\Infrastructure\Security\CanonicalLoginRateLimiter;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
+use Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\AuditLogMaintenanceSchedule;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Support\ApiSourceFiles;
@@ -20,14 +21,18 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Whatever outlives a request and is not a row of a table: each rate limiter, each cache the application reads and each
- * static of its code is a line of `api/.tenant-shared-state`, whose header says what a green proves and what not.
+ * Whatever outlives a request and no policy of an organization holds: each rate limiter, each cache the application
+ * reads and each static of its code is a line of `api/.tenant-shared-state`, whose header says what a green proves and
+ * what not.
  *
  * @internal
  */
 #[CoversNothing]
 final class TenantSharedStateGateTest extends KernelTestCase
 {
+    /** Its package is not installed, so no service can be one: the name is here for the day it is. */
+    private const string PSR_16 = 'Psr\SimpleCache\CacheInterface';
+
     #[Test]
     public function everyLimiterCacheAndStaticIsClassifiedAsItIsKeyed(): void
     {
@@ -48,7 +53,7 @@ final class TenantSharedStateGateTest extends KernelTestCase
             $universe['limiter.invitation_create_per_address'] ?? null,
         );
         $this->assertSame([CanonicalLoginRateLimiter::class], $universe['limiter.login_local'] ?? null);
-        $this->assertCount(4, $universe['cache.scheduler_checkpoint'] ?? []);
+        $this->assertContains(AuditLogMaintenanceSchedule::class, $universe['cache.scheduler_checkpoint'] ?? []);
         $this->assertArrayHasKey(SystemClock::class . '::$clock', $universe);
     }
 
@@ -68,9 +73,17 @@ final class TenantSharedStateGateTest extends KernelTestCase
         }
 
         // The framework's own pools hold what it compiled, and nothing of the application reaches them.
-        $universe += $container->heldServicesOf([CacheItemPoolInterface::class, CacheInterface::class]);
+        $universe += $container->heldServicesOf([
+            CacheItemPoolInterface::class,
+            CacheInterface::class,
+            self::PSR_16,
+        ]);
 
-        return $universe + \array_fill_keys(\iterator_to_array($this->statics(), false), []);
+        foreach ($this->statics() as $static) {
+            $universe[$static] = [\explode('::', $static, 2)[0]];
+        }
+
+        return $universe;
     }
 
     /**

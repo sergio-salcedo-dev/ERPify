@@ -19,8 +19,11 @@ final class TenancyRegistry
     /** The last line of each file. A copy that stops earlier parses, and lacks lines nobody would miss. */
     public const string END = '# end';
 
-    /** The words that would put it off, in a verdict or in a clause. No reason may use them for anything else. */
-    private const string PUTS_IT_OFF = '/\b(?:unscoped|until|no policy|mt-\d+)\b/i';
+    /**
+     * The words that would put it off, in a verdict or in a clause. No reason may use them for anything else. It is the
+     * words that are refused and not the idea: a line that says it in others is read by whoever reviews it.
+     */
+    private const string PUTS_IT_OFF = '/unscoped|\buntil\b|\bno[\s_-]+(?:\w+\s+)?policy\b|\bmt-?\d+/i';
 
     /**
      * @return non-empty-array<string, TenancyDeclaration> by key
@@ -82,13 +85,21 @@ final class TenancyRegistry
             );
         }
 
-        if (1 === \preg_match(self::PUTS_IT_OFF, $sides[1] ?? '')) {
-            throw new UnusableTenancyRegistry(
-                'A table, a route or an entry point is isolated in the change that adds it, and no line may put it off '
-                    . '(docs/rules/database.md, "Scoping a context by organization"): ' . $line,
-            );
-        }
+        self::ensureNothingIsPutOff($sides[1] ?? '', $line);
 
         return [$sides[0], new TenancyDeclaration($fields[0], \array_slice($fields, 1))];
+    }
+
+    public static function ensureNothingIsPutOff(string $said, string $line): void
+    {
+        if (1 === \preg_match(self::PUTS_IT_OFF, $said, $match)) {
+            throw new UnusableTenancyRegistry(\sprintf(
+                '`%s` puts an isolation off. Whatever is added is isolated in the same change: a table, a route, an '
+                    . 'entry point, a limiter, a cache or a static (docs/rules/database.md, "Scoping a context by '
+                    . 'organization"): %s',
+                $match[0],
+                $line,
+            ));
+        }
     }
 }

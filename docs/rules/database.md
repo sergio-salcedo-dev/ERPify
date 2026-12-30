@@ -490,8 +490,9 @@ table with no rows yet, step 8 is only its last part: the column is `NOT NULL` f
 12. **Registries**, in the same pull request: the table in `api/.tenancy-table-policy`, each route with its clauses in
    `api/.tenant-isolation-policy`, each command, handler and schedule message in `api/.tenant-entry-points`, each rate
    limiter, cache and static in `api/.tenant-shared-state`, and the column in `api/.person-reference-policy`. None may say
-   that something is isolated later: the parser refuses the line, because an installation may already hold several
-   organizations.
+   that something is isolated later: the parser refuses the words `unscoped`, `until`, `no policy` and `mt-<n>`, because an
+   installation may already hold several organizations. A table that names an organization and that no policy holds says why:
+   `<column> without a policy: <reason>`.
 
 **A trigram index serves nobody behind a policy.** PostgreSQL evaluates the policy before any condition whose operator is
 not leakproof, and `LIKE`, `ILIKE` and the trigram operators are not, so it never uses them to search an index: the index

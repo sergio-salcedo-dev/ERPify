@@ -26,18 +26,21 @@ final readonly class PasswordRecoveryThrottle
         private RateLimiterFactoryInterface $perEmailLimiter,
         #[Autowire(service: 'limiter.token_action_per_selector')]
         private RateLimiterFactoryInterface $perSelectorLimiter,
+        #[SensitiveParameter]
+        #[Autowire(param: 'kernel.secret')]
+        private string $secret,
     ) {
     }
 
     /**
-     * Consumes the per-email forgot budget. The key is case-folded by {@see RecoveryBudgetKey} so re-requests
-     * for the same mailbox in different casings share one bucket; the budget is spent for EVERY requested
+     * Consumes the per-email forgot budget. The key is {@see RecoveryBudgetKey}'s, so re-requests for the
+     * same mailbox in different casings share one bucket; the budget is spent for EVERY requested
      * address, known or not, so the limiter itself cannot be probed for existence.
      */
     public function allowRequest(#[SensitiveParameter] string $email): bool
     {
         return $this->perEmailLimiter
-            ->create(RecoveryBudgetKey::forEmail($email))
+            ->create(RecoveryBudgetKey::hashed($email, $this->secret))
             ->consume()
             ->isAccepted()
         ;

@@ -46,7 +46,11 @@ final class TenancyTableRules
         foreach ($tables as $table => $facts) {
             $declaration = $declarations[$table] ?? null;
 
-            foreach (null === $declaration ? [] : self::ofTable($declaration, $facts) as $violation) {
+            if (null === $declaration) {
+                continue;
+            }
+
+            foreach ([...self::ofTable($declaration, $facts), ...self::ofUnheld($declaration, $facts)] as $violation) {
                 $violations[] = $table . ': ' . $violation;
             }
         }
@@ -66,6 +70,33 @@ final class TenancyTableRules
             self::IDENTITY => [],
             default => [\sprintf('unknown verdict "%s".', $declaration->verdict)],
         };
+    }
+
+    /**
+     * A row that names an organization is held by a policy, or its line says why nothing holds it.
+     *
+     * @return list<string>
+     */
+    private static function ofUnheld(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
+    {
+        $explained = TenancyPolicyClauses::columnsWithoutAPolicy($declaration);
+        $there = self::hasPolicy($declaration) || null !== self::organizationColumn($declaration)
+            ? []
+            : \array_values(\array_intersect(TenancyPolicyClauses::ORGANIZATION_COLUMNS, \array_keys($facts->columns)));
+        $violations = [];
+
+        foreach (\array_diff($there, $explained) as $column) {
+            $violations[] = \sprintf(
+                'nothing holds its `%1$s`: isolate it, or say why with `%1$s without a policy: <reason>`.',
+                $column,
+            );
+        }
+
+        foreach (\array_diff($explained, $there) as $column) {
+            $violations[] = \sprintf('it has no `%s` that nothing holds; drop the clause.', $column);
+        }
+
+        return $violations;
     }
 
     /**

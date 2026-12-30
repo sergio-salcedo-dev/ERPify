@@ -142,6 +142,7 @@ tests/Unit/Gate/TenantEntryPointRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationUniverseGateTest.php :: home
+tests/Unit/Gate/TenantBypassAllowlistGateTest.php :: home
 tests/Unit/Gate/TenantPredicateGateTest.php :: home
 tests/Unit/Gate/TenantPredicateRulesGateTest.php :: home
 tests/Unit/Gate/TenantPredicateConditionRulesGateTest.php :: home

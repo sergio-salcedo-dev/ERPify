@@ -38,6 +38,9 @@ final readonly class RateLimiterRecoveryThrottleAuditBudget implements RecoveryT
     public function __construct(
         #[Autowire(service: 'limiter.recovery_throttle_audit_per_email')]
         private RateLimiterFactoryInterface $auditLimiter,
+        #[SensitiveParameter]
+        #[Autowire(param: 'kernel.secret')]
+        private string $secret,
     ) {
     }
 
@@ -45,7 +48,7 @@ final readonly class RateLimiterRecoveryThrottleAuditBudget implements RecoveryT
     public function claimFor(#[SensitiveParameter] string $email): bool
     {
         return $this->auditLimiter
-            ->create(RecoveryBudgetKey::forEmail($email))
+            ->create(RecoveryBudgetKey::hashed($email, $this->secret))
             ->consume()
             ->isAccepted()
         ;

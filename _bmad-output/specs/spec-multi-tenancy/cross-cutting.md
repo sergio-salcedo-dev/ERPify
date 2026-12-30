@@ -104,7 +104,8 @@ acceptable with no production. Builds on PR #1418's sealed cursor.
 
 Limiters keyed on an identity, an email, a selector or a client address stay: none of those is tenant-owned.
 `api/.tenant-shared-state` classifies each of the 18, the caches the application reads and the statics of its code (ADR
-`tenancy-model.md` D24). No key is derived from a tenant-owned id. Per-organization quotas are a non-goal.
+`tenancy-model.md` D24). One key may be a tenant-owned id, that of an
+invitation in `token_action_per_selector`, spent before any organization is known. Per-organization quotas are a non-goal.
 
 ## Realtime
 

@@ -14,6 +14,11 @@ final readonly class TenancyPolicyClauses
 
     private const string READ_BY_PROVEN_KEY = '/^read by proven key (?<columns>\w+(?:, \w+)*): .+$/';
 
+    private const string WITHOUT_A_POLICY = '/^(?<column>\w+) without a policy: .+$/';
+
+    /** What a table may call the column that names the organization of a row. */
+    public const array ORGANIZATION_COLUMNS = ['organization_id', 'tenant_id'];
+
     /**
      * @param list<string> $provenKeyColumns
      */
@@ -51,5 +56,21 @@ final readonly class TenancyPolicyClauses
             $provenKeyColumns,
             $nobodysKeyColumn,
         );
+    }
+
+    /**
+     * @return list<string> the columns the line says name an organization and are held by nothing, each with its reason
+     */
+    public static function columnsWithoutAPolicy(TenancyDeclaration $declaration): array
+    {
+        $columns = [];
+
+        foreach ($declaration->clauses as $clause) {
+            if (1 === \preg_match(self::WITHOUT_A_POLICY, $clause, $match)) {
+                $columns[] = $match['column'];
+            }
+        }
+
+        return $columns;
     }
 }

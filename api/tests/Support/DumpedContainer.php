@@ -6,6 +6,10 @@ namespace Erpify\Tests\Support;
 
 use RuntimeException;
 use SimpleXMLElement;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
+use Symfony\Component\Cache\Psr16Cache;
+use Symfony\Component\HttpClient\CachingHttpClient;
+use Symfony\Component\RateLimiter\CompoundRateLimiterFactory;
 
 /**
  * The compiled container as a debug kernel dumps it, and which classes of the application each service reaches: however
@@ -15,6 +19,20 @@ use SimpleXMLElement;
  */
 final readonly class DumpedContainer
 {
+    /** The vendor's classes that keep in another service what is kept in them, so whoever holds one holds the other. */
+    private const array WRAPPERS = [
+        CachingHttpClient::class,
+        CompoundRateLimiterFactory::class,
+        Psr16Cache::class,
+        TagAwareAdapter::class,
+    ];
+
+    /** What the framework calls the locator it makes for one method, of a controller or of a service subscriber. */
+    private const string LOCATOR_OF_A_METHOD = '/^\.service_locator\..*?(Erpify\\\[\w\\\]+)::\w+\(\)$/';
+
+    private const string REFERENCES = './/*[@type="service" or @type="service_closure"]/@id | ./@alias'
+        . ' | .//*[local-name()="factory" or local-name()="configurator"]/@service';
+
     public function __construct(private SimpleXMLElement $xml)
     {
     }
@@ -31,28 +49,37 @@ final readonly class DumpedContainer
     }
 
     /**
-     * @return list<string> the classes of the application among the services that reference one, directly or through
-     *                      an alias or a locator of their own
+     * @return list<string> the classes of the application that reach a service: through a reference of their own, an
+     *                      alias, a locator or a wrapper, or as an argument of a controller's action
      */
     public function holdersOf(string $service): array
     {
         $holders = [];
-        $query = \sprintf('//*[local-name()="service"][@alias="%1$s" or .//*[@id="%1$s"]]', $service);
+        $seen = [$service => true];
+        $pending = [$service];
 
-        foreach ($this->xml->xpath($query) ?: [] as $holder) {
-            $class = (string) $holder['class'];
-            $id = (string) $holder['id'];
+        while (null !== $id = \array_pop($pending)) {
+            $query = \sprintf(
+                '//*[local-name()="service"][@alias="%1$s" or .//*[@id="%1$s"] or .//*[@service="%1$s"]]',
+                $id,
+            );
 
-            if (\str_starts_with($class, 'Erpify\\')) {
-                $holders[] = $class;
-            } elseif ('' !== (string) $holder['alias'] || \str_starts_with($id, '.service_locator.')) {
-                $holders = [...$holders, ...$this->holdersOf($id)];
+            foreach ($this->xml->xpath($query) ?: [] as $referrer) {
+                $class = self::applicationClassOf($referrer);
+                $next = (string) $referrer['id'];
+
+                if (null !== $class) {
+                    $holders[$class] = $class;
+                } elseif (!isset($seen[$next]) && self::isAStep($referrer)) {
+                    $seen[$next] = true;
+                    $pending[] = $next;
+                }
             }
         }
 
         \sort($holders);
 
-        return \array_values(\array_unique($holders));
+        return $holders;
     }
 
     /**
@@ -61,19 +88,17 @@ final readonly class DumpedContainer
     public function servicesOf(string $class): array
     {
         $query = \sprintf('//*[local-name()="service"][@id][@class="%s"][not(@abstract="true")]', $class);
-        $ids = [];
 
-        foreach ($this->xml->xpath($query) ?: [] as $service) {
-            $ids[] = (string) $service['id'];
-        }
-
-        return $ids;
+        return \array_map(
+            static fn (SimpleXMLElement $service): string => (string) $service['id'],
+            \array_values($this->xml->xpath($query) ?: []),
+        );
     }
 
     /**
      * Asks only what the application holds what it is, because asking loads the class and a vendor's may be deprecated.
      *
-     * @param list<class-string> $types
+     * @param list<string> $types
      *
      * @return array<string, list<string>> by id, the holders of each service that is one of the types
      */
@@ -81,9 +106,8 @@ final readonly class DumpedContainer
     {
         $held = [];
 
-        foreach ($this->referencedByTheApplication() as $id) {
-            $service = ($this->xml->xpath(\sprintf('//*[local-name()="service"][@id="%s"]', $id)) ?: [])[0] ?? null;
-            $class = (string) ($service['class'] ?? '');
+        foreach ($this->referencedByTheApplication() as $id => $service) {
+            $class = (string) $service['class'];
 
             if (\array_any($types, static fn (string $type): bool => \is_a($class, $type, true))) {
                 $held[$id] = $this->holdersOf($id);
@@ -94,30 +118,60 @@ final readonly class DumpedContainer
     }
 
     /**
-     * @return list<string>
+     * @return array<string, SimpleXMLElement> by id
      */
     private function referencedByTheApplication(): array
     {
-        $ids = [];
-        $pending = $this->xml->xpath('//*[local-name()="service"][starts-with(@class, "Erpify\")]') ?: [];
+        $services = [];
+
+        foreach ($this->xml->xpath('//*[local-name()="service"]') ?: [] as $service) {
+            $services[(string) $service['id']] = $service;
+        }
+
+        $pending = \array_filter(
+            $services,
+            static fn (SimpleXMLElement $service): bool => null !== self::applicationClassOf($service),
+        );
+
+        $found = [];
 
         while (null !== $service = \array_pop($pending)) {
-            $references = './/*[@type="service" or @type="service_closure"]/@id | ./@alias';
+            foreach ($service->xpath(self::REFERENCES) ?: [] as $reference) {
+                $id = (string) $reference;
+                $target = $services[$id] ?? null;
 
-            foreach ($service->xpath($references) ?: [] as $found) {
-                $id = (string) $found;
-
-                if (isset($ids[$id])) {
+                if (null === $target || isset($found[$id])) {
                     continue;
                 }
 
-                $ids[$id] = $id;
-                $target = \sprintf('//*[local-name()="service"][@id="%s"]', $id);
-                $isAStep = '[@alias or starts-with(@id, ".service_locator.")]';
-                \array_push($pending, ...($this->xml->xpath($target . $isAStep) ?: []));
+                $found[$id] = $target;
+
+                if (self::isAStep($target)) {
+                    $pending[] = $target;
+                }
             }
         }
 
-        return \array_values($ids);
+        return $found;
+    }
+
+    /** The class of the application a service is, or whose method it hands its arguments to. */
+    private static function applicationClassOf(SimpleXMLElement $service): ?string
+    {
+        $class = (string) $service['class'];
+
+        if (\str_starts_with($class, 'Erpify\\')) {
+            return $class;
+        }
+
+        return 1 === \preg_match(self::LOCATOR_OF_A_METHOD, (string) $service['id'], $match) ? $match[1] : null;
+    }
+
+    /** Whether a service only stands between what it holds and whoever holds it. */
+    private static function isAStep(SimpleXMLElement $service): bool
+    {
+        return '' !== (string) $service['alias']
+            || \str_starts_with((string) $service['id'], '.service_locator.')
+            || \in_array((string) $service['class'], self::WRAPPERS, true);
     }
 }

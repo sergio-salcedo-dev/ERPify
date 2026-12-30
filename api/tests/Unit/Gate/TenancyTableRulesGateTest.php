@@ -27,6 +27,7 @@ final class TenancyTableRulesGateTest extends TestCase
     #[DataProvider('provideALineAgreesWithTheSchemaOrIsReportedCases')]
     #[DataProvider('providePolicyCases')]
     #[DataProvider('provideScopedLogCases')]
+    #[DataProvider('provideUnheldCases')]
     #[Test]
     public function aLineAgreesWithTheSchemaOrIsReported(
         string $line,
@@ -54,7 +55,6 @@ final class TenancyTableRulesGateTest extends TestCase
         $scoped = new TenancyTableFacts(self::SCOPED, true, true, [], true, true, false);
         $bare = new TenancyTableFacts([], false, false, [], null, false, false);
         $global = new TenancyTableFacts(self::SCOPED, true, true, ['uniq_name'], true, true, false);
-        $log = self::holding('tenant_id', 'uuid', nullable: true, scoped: false);
 
         yield 'a scoped table' => ['tenant-owned', $scoped, null];
         yield 'a scoped raw-DBAL table' => [
@@ -100,13 +100,48 @@ final class TenancyTableRulesGateTest extends TestCase
             'tenant-owned :: global-unique uniq_name', $scoped, 'unknown clause',
         ];
         yield 'an unknown clause' => ['tenant-owned :: a note', $scoped, 'unknown clause'];
-        yield 'a log with no explanation' => ['shared-log', $log, 'states how'];
+        yield 'a log with no explanation' => ['shared-log', $bare, 'states how'];
         yield 'a log without its column' => ['shared-log :: scope_id nullable', $bare, 'no nullable uuid column'];
         yield 'a column clause with a note in it' => [
-            'shared-log :: tenant_id nullable, for now', $log, 'says more than its column',
+            'shared-log :: scope_id nullable, for now',
+            self::holding('scope_id', 'uuid', nullable: true, scoped: false),
+            'says more than its column',
         ];
         yield 'platform without a reason' => ['platform', $bare, 'needs its reason'];
         yield 'an unknown verdict' => ['global', $bare, 'unknown verdict'];
+    }
+
+    /**
+     * @return iterable<string, array{string, TenancyTableFacts, string|null}>
+     */
+    public static function provideUnheldCases(): iterable
+    {
+        $bare = new TenancyTableFacts([], false, false, [], null, false, false);
+        $log = self::holding('tenant_id', 'uuid', nullable: true, scoped: false);
+        $column = self::holding('organization_id', 'uuid', nullable: true, scoped: false);
+
+        yield 'a column nothing holds, with its reason' => [
+            'identity :: organization_id without a policy: a queue', $column, null,
+        ];
+        yield 'an identity table whose column nothing holds' => ['identity', $column, 'nothing holds'];
+        yield 'a platform table whose column nothing holds' => ['platform :: a reason', $column, 'nothing holds'];
+        yield 'a log whose column is not said' => ['shared-log :: keyed by event', $log, 'nothing holds'];
+        yield 'a reason for one column of two' => [
+            'platform :: tenant_id without a policy: a queue',
+            new TenancyTableFacts(
+                [...$column->columns, ...$log->columns],
+                false,
+                false,
+                [],
+                null,
+                false,
+                false,
+            ),
+            'nothing holds its `organization_id`',
+        ];
+        yield 'a reason for a column that is not there' => [
+            'platform :: organization_id without a policy: a queue', $bare, 'drop the clause',
+        ];
     }
 
     /**

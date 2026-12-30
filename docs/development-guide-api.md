@@ -34,7 +34,7 @@ Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `tr
 
 **A command that acts for one organization asks which**, because there are two: `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50` is `ERPify`, `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab0` is `Nordwind`. `make pwa.test.e2e` adds a third of its own, and its accounts belong to that one.
 
-`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` holds an owed line ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
+`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` is missing, cut short or says anything it may not, or the database does not hold what they say ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
 
 ### Bootstrap the first administrator (fresh install — staging/prod, or dev without fixtures)
 

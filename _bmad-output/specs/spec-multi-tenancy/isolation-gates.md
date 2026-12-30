@@ -34,8 +34,8 @@ projection_checkpoint    => platform :: one row per projector
   `with rows of nobody, shown by proven key <column>: <reason>` (`image`) has the column nullable instead, and still owes the
   foreign key, the index and the policies of that shape; without the clause a nullable column is refused, and with it a column
   that is `NOT NULL` or a table whose policies are not of that shape is.
-  No line may leave its column or its policy for later: the parser of the three registries refuses `unscoped`, `until`, `no policy`
-  and `mt-<n>` (mt-15).
+  No line may leave its column or its policy for later: the parser of the three registries refuses the words `unscoped`, `until`,
+  `no policy` and `mt-<n>` to the right of ` => `, not the idea in other words (mt-15).
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
   property, and the property is constructor-set with no setter (an organization never changes).
 - **Blind:** it never judges a classification. `platform` over a business table passes, and review is the only

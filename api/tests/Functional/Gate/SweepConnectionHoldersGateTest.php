@@ -9,9 +9,8 @@ use Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Infrastructure\Cli\EraseBankAccountSubjectCommand;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
-use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\DumpedContainer;
-use Erpify\Tests\Support\RepositoryRoot;
+use Erpify\Tests\Support\TenantBypassAllowlist;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -35,14 +34,10 @@ final class SweepConnectionHoldersGateTest extends KernelTestCase
     #[Test]
     public function everyServiceBuiltWithTheSweepConnectionIsListed(): void
     {
-        $listed = [];
-
-        foreach (AllowlistFile::entries(RepositoryRoot::path() . '/api/.tenant-bypass-allowlist') as $line) {
-            if (1 === \preg_match('/^(\S+)\.php::sweep connection\s+=>\s+\S/', $line, $match)) {
-                $listed[] = 'Erpify\\' . \str_replace('/', '\\', $match[1]);
-            }
-        }
-
+        $listed = \array_map(
+            static fn (string $file): string => 'Erpify\\' . \str_replace('/', '\\', \substr($file, 0, -4)),
+            TenantBypassAllowlist::holdersOfTheSweepConnection(),
+        );
         \sort($listed);
 
         $this->assertSame($listed, $this->container()->holdersOf(self::SWEEP));
