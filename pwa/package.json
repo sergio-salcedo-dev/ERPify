@@ -52,7 +52,7 @@
   "devDependencies": {
     "@eslint/compat": "^2.1.1",
     "@formatjs/icu-messageformat-parser": "3.5.23",
-    "@next/eslint-plugin-next": "^16.4.6",
+    "@next/eslint-plugin-next": "^16.5.3",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
