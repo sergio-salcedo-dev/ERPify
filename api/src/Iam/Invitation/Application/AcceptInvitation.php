@@ -10,7 +10,6 @@ use Erpify\Iam\Identity\Application\JoinOrganization;
 use Erpify\Iam\Identity\Application\RecordRefusedAccountProof;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
@@ -32,8 +31,7 @@ use SensitiveParameter;
  * **The link proves the mailbox, and that is enough only where there is no credential yet.** For an address nobody has,
  * or one whose identity never had a password, it sets the first one. For an account with a password it is not: the
  * person proves theirs, and their second factor when they hold one, and all that is written is the membership. A new
- * password sent to such an account is refused ({@see InvitationForExistingAccount}) and changes nothing. Somebody whose
- * account was deactivated meets the refusal of a dead link.
+ * password sent to such an account is refused ({@see InvitationForExistingAccount}) and changes nothing.
  *
  * The credentials are proven before the transaction, as everywhere an account re-proves them: what a refusal counts has
  * to stand, and no key is derived while the rows are held. So everything read before is read again under the locks, and
@@ -129,8 +127,6 @@ final readonly class AcceptInvitation
                     },
                 ),
             );
-        } catch (AccountDeactivated) {
-            throw new InvalidToken();
         } catch (InvalidCurrentPassword $invalidCurrentPassword) {
             // With the transaction undone, so the row stays whether it was refused before the locks or holding them.
             $this->refusedProofs->record($accountId, $invitationId);

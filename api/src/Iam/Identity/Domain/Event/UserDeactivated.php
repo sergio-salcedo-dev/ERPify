@@ -9,10 +9,11 @@ use Erpify\Shared\Event\Domain\DomainEvent;
 use Override;
 
 /**
- * Records that an identity was deactivated (`ACTIVE → DEACTIVATED`): the account is retired everywhere, where a
- * suspension is one organization's, reversible, and recorded by the membership. The subject is the aggregate id
- * alone, so the payload is empty and carries no PII. Emitted where the transition happens because a domain fact is
- * always recorded at its source; the audit consumer is a separate subscriber, wired independently of this write.
+ * Records that an identity was retired everywhere, at the word of one organization. The subject is the aggregate id
+ * alone, so the payload is empty and carries no PII.
+ *
+ * Nothing records it any more, since no organization decides about somebody's account. The class stays because the
+ * event store holds rows of it, which a replay has to read.
  */
 final class UserDeactivated extends DomainEvent
 {

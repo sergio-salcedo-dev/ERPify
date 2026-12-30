@@ -10,8 +10,8 @@ use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\Resource\MintedRecoverySecretResource;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\RecoverySecretAlreadyExists;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Controller\MintRecoverySecretController;
@@ -158,16 +158,16 @@ final class MintRecoverySecretControllerTest extends TestCase
     #[Test]
     public function aWalledIdentityIsRefusedBeforeTheCredentialProofRuns(): void
     {
-        // The wall precedes the proof, so a deactivated identity pays no hashing work — and the refusal is the
+        // The wall precedes the proof, so an identity out of service pays no hashing work — and the refusal is the
         // status one rather than a credential one, even though the password below is deliberately wrong.
-        $deactivated = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
-        $deactivated->deactivate();
-        $deactivated->pullDomainEvents();
+        $notInService = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
+        UserMother::putOutOfService($notInService);
+        $notInService->pullDomainEvents();
 
         $secrets = new InMemoryRecoverySecretRepository();
-        $controller = $this->endpoint($secrets, budget: 5, user: $deactivated);
+        $controller = $this->endpoint($secrets, budget: 5, user: $notInService);
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         try {
             $controller($this->signedInOwner(), new MintRecoverySecretRequest('not-the-current-password'));

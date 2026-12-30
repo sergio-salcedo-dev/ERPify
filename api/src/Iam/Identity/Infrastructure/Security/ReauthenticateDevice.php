@@ -19,12 +19,11 @@ use Symfony\Bundle\SecurityBundle\Security;
  *
  * `Security::login()` runs `checkPreAuth` explicitly, so every status wall fires on this path too, but as a raw
  * security exception rather than the domain wall these callers owe: each of them has proven identity by a
- * second factor, so a walled identity is told `account-deactivated` rather than handed an
- * unmapped refusal. `ensureActive()` runs first on the same aggregate the security adapter is built from, which
+ * second factor, so a walled identity is told so rather than handed an unmapped
+ * refusal. `ensureActive()` runs first on the same aggregate the security adapter is built from, which
  * is why `checkPreAuth` can never refuse what it admitted. It also re-reads the row: what does fire on this path
- * is the session-minting listener, so without it the window between a credential change and its re-login could
- * mint an `ACTIVE` session for an identity an administrator has just retired — and `SessionAdmissionGate`
- * cannot catch it, because it reads the session row and never the identity's status.
+ * is the session-minting listener, and `SessionAdmissionGate` reads the session row and never the identity's status, so
+ * nothing after it would refuse a session of an identity that is not in service.
  *
  * The lockout is not re-applied here, and that is deliberate: it is refused by
  * {@see LockedIdentityLoginRefusalListener} on the passport event this programmatic path never dispatches, and

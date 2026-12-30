@@ -82,7 +82,7 @@ Feature: Log in through the session firewall
     And the JSON node "type" should be equal to "invalid-input"
 
   # The account stands and the organization suspended them, so nothing about the account refuses them. They are refused
-  # before the password is verified, like a deactivated one: a specific answer to the right password would confirm a guess.
+  # before the password is verified, like an invited one: a specific answer to the right password would confirm a guess.
   Scenario: A member suspended by their organization gets the uniform 401 for the right password, minting no session
     When I send a POST request to "/backoffice/login" with body:
     """
@@ -121,20 +121,6 @@ Feature: Log in through the session firewall
   # A non-ACTIVE identity is refused before its password is verified, so the correct password answers exactly
   # like a wrong one: a specific answer to the right password would confirm a guess, and a non-ACTIVE identity
   # counts no failed attempt to bound the guessing.
-  Scenario: A deactivated identity with correct credentials gets the uniform 401, minting no session
-    When I send a POST request to "/backoffice/login" with body:
-    """
-    {
-      "email": "dan@erpify.test",
-      "password": "dan-password"
-    }
-    """
-    Then the response status code should be 401
-    And the header "Content-Type" should contain "application/problem+json"
-    And the JSON node "type" should be equal to "unauthenticated"
-    And the JSON node "title" should be equal to "Invalid credentials."
-    And the header "Set-Cookie" should not exist
-
   Scenario: An invited identity that has not set a password is indistinguishable from an unknown email
     When I send a POST request to "/backoffice/login" with body:
     """

@@ -7,7 +7,7 @@ namespace Erpify\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
@@ -35,8 +35,7 @@ use SensitiveParameter;
  *      never tells the caller why it died (token opacity, `docs/adr/identity-invitation-lifecycle.md` D11).
  *   2. Ask the identity to admit itself ({@see User::ensureActive()}), WITHOUT consuming the token or
  *      mutating. The aggregate names the reason its own status implies; a valid token proves email control,
- *      so that specificity is safe here. The token stays live for a later attempt if the account is
- *      reactivated within its TTL.
+ *      so that specificity is safe here.
  *   3. In ONE transaction: CONSUME the token (a conditional delete whose affected-row count is the single-use
  *      guard — two concurrent completions serialise on the row lock, only the first deletes a row, the loser
  *      aborts with {@see InvalidResetToken}), THEN fix the new credential and clear any lockout. Consuming first
@@ -83,11 +82,11 @@ final readonly class CompletePasswordReset
      * @param string|null               $code            the code from the identity's second factor, required when
      *                                                   it holds an enabled one
      *
-     * @throws InvalidResetToken    when the token is malformed, unknown, expired or already consumed (uniform)
-     * @throws AccountDeactivated   when the identity is deactivated between request and complete (403)
-     * @throws SecondFactorRequired when the identity holds an enabled factor and no code came (401); the link is
-     *                              not consumed and the password is not changed
-     * @throws SecondStepRefused    when the code is refused (uniform 401); likewise, and the refusal is counted
+     * @throws InvalidResetToken         when the token is malformed, unknown, expired or already consumed (uniform)
+     * @throws InvalidIdentityTransition when the identity never had a credential (409)
+     * @throws SecondFactorRequired      when the identity holds an enabled factor and no code came (401); the link is
+     *                                   not consumed and the password is not changed
+     * @throws SecondStepRefused         when the code is refused (uniform 401); likewise, and the refusal is counted
      *
      * @return SignInGrant the identity's canonical email and the second step's conclusion, so the HTTP adapter can
      *                     establish the post-reset session (programmatic login) without handling the aggregate
@@ -116,10 +115,9 @@ final readonly class CompletePasswordReset
         $newPassword = $hashNewPassword();
 
         $email = $this->transactionManager->transactional(function () use ($newPassword, $resetToken): string {
-            // Re-sample the status from the LOCKED row: an admin suspension/deactivation committed between
-            // the load above and this transaction must wall the reset — without the lock the check races the
-            // admin write and a walled identity could still complete. The lock also serialises against the
-            // forgot supersede, and the re-read is the fresh row, never the identity map's snapshot.
+            // The LOCKED row decides: one erased since the load above has nothing to reset. The lock also
+            // serialises against the forgot supersede, and the re-read is the fresh row, never the identity map's
+            // snapshot.
             $user = $this->users->findByIdForUpdate($resetToken->userId()) ?? throw new InvalidResetToken();
             $user->ensureActive();
 

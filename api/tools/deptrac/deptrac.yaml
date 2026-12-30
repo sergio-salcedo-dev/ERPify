@@ -694,7 +694,6 @@ deptrac:
             - Erpify\Iam\Identity\Application\RecordRefusedAccountProof
             - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\Email
-            - Erpify\Iam\Identity\Domain\Exception\AccountDeactivated
             - Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword
             - Erpify\Iam\Identity\Domain\HashedPassword
         Erpify\Iam\Invitation\Application\AcceptanceProof:
@@ -838,7 +837,7 @@ deptrac:
             - Erpify\Organization\Membership\Application\ChangeMembership
         Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts:
             - Erpify\Organization\Membership\Application\FindMembershipStanding
-        Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts:
+        Erpify\Iam\Identity\Application\AlertedOrganizations:
             - Erpify\Organization\Membership\Application\FindMembershipStanding
             - Erpify\Organization\Membership\Domain\MembershipStanding
         Erpify\Iam\Identity\Application\InspectStoredIdentity:

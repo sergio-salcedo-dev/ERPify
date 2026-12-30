@@ -3833,8 +3833,7 @@
                         "$ref": "#/components/schemas/PersonStatus",
                         "enum": [
                             "ACTIVE",
-                            "SUSPENDED",
-                            "DEACTIVATED"
+                            "SUSPENDED"
                         ]
                     },
                     "currentPassword": {
@@ -4831,7 +4830,6 @@
                     "INVITED",
                     "ACTIVE",
                     "SUSPENDED",
-                    "DEACTIVATED",
                     "REVOKED"
                 ]
             },

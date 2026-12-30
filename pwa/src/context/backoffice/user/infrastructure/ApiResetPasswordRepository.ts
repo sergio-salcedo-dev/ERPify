@@ -28,7 +28,6 @@ import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/
  *  - type `invalid-token` → invalid-link (dead token — routed by type, never the
  *    status alone).
  *  - 403 + type `account-suspended` → suspended.
- *  - 403 + type `account-deactivated` → deactivated.
  *  - type `validation-failed` → validation-error (the password failed policy).
  *  - type `second-factor-required` → second-factor-required (ask for a code and
  *    repeat the request).
@@ -39,8 +38,8 @@ import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/
  *  - type `rate-limited` → rate-limited.
  *  - anything else — a generic `forbidden` 403 (an origin/CSRF rejection) or a
  *    transport fault — is rethrown as a generic retryable error; it is not a
- *    reset outcome. The deactivated wall is keyed on the specific
- *    `account-deactivated` type, so a stripped-`Origin` request never mis-renders
+ *    reset outcome. The suspended wall is keyed on the specific
+ *    `account-suspended` type, so a stripped-`Origin` request never mis-renders
  *    the terminal "account not active" wall.
  *
  * The `X-CSRF-Token` header carries a client-generated, single-use CSRF nonce
@@ -104,9 +103,6 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === ResetPasswordProblemType.ACCOUNT_SUSPENDED) {
         return { kind: ResetPasswordOutcomeKind.SUSPENDED };
-      }
-      if (problem.type === ResetPasswordProblemType.ACCOUNT_DEACTIVATED) {
-        return { kind: ResetPasswordOutcomeKind.DEACTIVATED };
       }
     }
     if (problem.type === ResetPasswordProblemType.VALIDATION_FAILED) {

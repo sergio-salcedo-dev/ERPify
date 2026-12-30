@@ -7,7 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
-use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -128,42 +127,28 @@ final class AccountActAgainstAnAcceptanceElsewhereFunctionalTest extends KernelT
      */
     public static function provideAnActThatWaitedForTheAcceptanceIsRefusedCases(): iterable
     {
-        yield 'deactivate' => ['deactivate'];
         yield 'unlock' => ['unlock'];
         yield 'reset the second factor' => ['reset-second-factor'];
         yield 'erase' => ['erase'];
     }
 
     #[Test]
-    #[DataProvider('provideAnAcceptanceThatWaitedForTheActLetsNobodyInCases')]
-    public function anAcceptanceThatWaitedForTheActLetsNobodyIn(string $act, string $answer): void
+    public function anAcceptanceThatWaitedForAnErasureLetsNobodyIn(): void
     {
         $this->enterOrganization(self::ACTS);
         $this->actAsTheAdministrator();
 
-        $rival = $this->service(TransactionManager::class)->transactional(function () use ($act): Process {
-            match ($act) {
-                'deactivate' => $this->service(ChangeUserStatus::class)->deactivate($this->person),
-                default => $this->service(FulfilIdentityErasure::class)->execute($this->person),
-            };
+        $rival = $this->service(TransactionManager::class)->transactional(function (): Process {
+            $this->service(FulfilIdentityErasure::class)->execute($this->person);
             $rival = $this->rival('accept-with-the-account', self::INVITES, $this->token);
             $this->untilItWaitsFor($this->connection, $rival);
 
             return $rival;
         });
 
-        $this->assertSame($answer, $this->outcomeOf($rival));
+        $this->assertSame('invalid-current-password', $this->outcomeOf($rival));
         $this->assertNotContains(self::INVITES, $this->organizationsOfThePerson());
         $this->assertSame(['SENT'], $this->owner->fetchFirstColumn('SELECT status FROM iam_invitation'));
-    }
-
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function provideAnAcceptanceThatWaitedForTheActLetsNobodyInCases(): iterable
-    {
-        yield 'deactivate' => ['deactivate', 'invalid-token'];
-        yield 'erase' => ['erase', 'invalid-current-password'];
     }
 
     /** The console may act on anybody's account, so whoever is to be refused has to be signed in. */

@@ -12,7 +12,7 @@ use Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
@@ -201,16 +201,14 @@ final class ConfirmTotpFactorTest extends TestCase
         $factor = $this->sealedPendingFactor();
         $factors = new InMemoryTotpFactorRepository($factor);
         $audit = new RecordingAuditLogger();
-        $user = UserMother::create();
-        $user->deactivate();
-        $user->pullDomainEvents();
+        $user = UserMother::revoked();
 
         try {
             $this->useCase($factors, $audit, $user)
                 ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
             ;
-            $this->fail('A deactivated identity must not enable a factor.');
-        } catch (AccountDeactivated) {
+            $this->fail('An identity out of service must not enable a factor.');
+        } catch (InvalidIdentityTransition) {
             $this->assertFalse($factor->isEnabled());
             $this->assertSame([], $factors->saved);
             $this->assertSame([], $audit->records);

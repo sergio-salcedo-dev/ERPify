@@ -184,6 +184,14 @@
     registries (tables, routes, entry points) lists anything unscoped or a probe owed `until`. Owes the check that no
     image older than mt-18 runs over two organizations (story-plan.md). Residuals go to
     PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
+- id: "mt-20"
+  title: No organization retires an account, and what the epic's last pass found about people
+  description: >-
+    Take away the act that retired a person's whole account, ask again whether whoever erases, unlocks or resets a
+    second factor still administers, give the administrators' alerts of each organization their turn, and say what a
+    lock and its mail tell (CAP-2, CAP-8).
+  invoke_dev_with: >-
+    Findings P1 to P5 of the pass over the whole epic. Needs mt-11, mt-12 and mt-14. Owes the three review layers.
 - id: "mt-16"
   title: Platform operator principal
   description: >-

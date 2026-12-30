@@ -14,6 +14,8 @@ use Override;
 /**
  * {@see OwedAdministratorAlertRepository} in memory, with the witnesses the tests read: which rows were written inside
  * the caller's unit of work, and which were discharged.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") the port's and the two a test reads the rows with
  */
 final class InMemoryOwedAdministratorAlertRepository implements OwedAdministratorAlertRepository
 {
@@ -69,20 +71,32 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
     #[Override]
     public function due(DateTimeImmutable $now, int $limit): array
     {
-        $due = \array_values(\array_filter(
-            $this->rows,
-            static fn (OwedAdministratorAlert $alert): bool => $alert->nextAttemptAt() <= $now,
-        ));
+        $turns = [];
 
-        \usort(
-            $due,
-            static fn (OwedAdministratorAlert $left, OwedAdministratorAlert $right): int => [
-                $left->nextAttemptAt(),
-                $left->getId(),
-            ] <=> [$right->nextAttemptAt(), $right->getId()],
-        );
+        foreach ($this->dueRows($now) as $alert) {
+            $organizationId = $alert->organizationId();
+
+            if (null !== $organizationId) {
+                $turns[$organizationId][] = $alert;
+            }
+        }
+
+        $due = [];
+
+        for ($turn = 0; [] !== \array_filter($turns, static fn (array $rows): bool => isset($rows[$turn])); ++$turn) {
+            $due = [...$due, ...\array_column($turns, $turn)];
+        }
 
         return \array_slice($due, 0, $limit);
+    }
+
+    #[Override]
+    public function dueOfNoOrganization(DateTimeImmutable $now, int $limit): array
+    {
+        return \array_slice(\array_values(\array_filter(
+            $this->dueRows($now),
+            static fn (OwedAdministratorAlert $alert): bool => null === $alert->organizationId(),
+        )), 0, $limit);
     }
 
     #[Override]
@@ -134,6 +148,25 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
         }
 
         return $kinds;
+    }
+
+    /** @return list<OwedAdministratorAlert> earliest due first */
+    private function dueRows(DateTimeImmutable $now): array
+    {
+        $due = \array_values(\array_filter(
+            $this->rows,
+            static fn (OwedAdministratorAlert $alert): bool => $alert->nextAttemptAt() <= $now,
+        ));
+
+        \usort(
+            $due,
+            static fn (OwedAdministratorAlert $left, OwedAdministratorAlert $right): int => [
+                $left->nextAttemptAt(),
+                $left->getId(),
+            ] <=> [$right->nextAttemptAt(), $right->getId()],
+        );
+
+        return $due;
     }
 
     /** @return list<OwedAdministratorAlert> */

@@ -90,10 +90,10 @@ final readonly class SymfonyAccountLockedEmailSender implements AccountLockedEma
 
     /**
      * The alert to the other administrators says what kind of account was locked and nothing about which: no name and
-     * no address — the audit trail of that account's organization holds those for an administrator who signs in
-     * to look, and the copy says whom to ask when it is not listed there. It says how many lockouts it stands for and
-     * when the latest was, because it can be held for a while behind an earlier one: without them, the news of a
-     * second attack would read as the old one again.
+     * no address. The row of the alert itself names it, for an administrator who signs in to look; the lockouts of a
+     * person of several organizations are in no trail, so the copy does not send anybody to look for those. It says how
+     * many lockouts it stands for and when the latest was, because it can be held for a while behind an earlier one:
+     * without them, the news of a second attack would read as the old one again.
      */
     #[Override]
     public function sendAdministratorAlert(

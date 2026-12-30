@@ -28,7 +28,7 @@ email:    alice@erpify.test
 password: alice-password
 ```
 
-Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `trent` MANAGER, `mallory` role-less, plus `INVITED`/`SUSPENDED`/`DEACTIVATED`/locked cases) — see `api/tests/DataFixtures/Fixtures/User.yaml`. Credentials are seeded for dev/test only and never enter a migration.
+Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `trent` MANAGER, `mallory` role-less, plus `INVITED`/`SUSPENDED`/`REVOKED`/locked cases) — see `api/tests/DataFixtures/Fixtures/User.yaml`. Credentials are seeded for dev/test only and never enter a migration.
 
 **The second company is there to be seen by mistake.** `Nordwind` (administrator `olga@erpify.test` / `olga-password`, viewer `oscar@erpify.test` / `oscar-password`) keeps a bank with the name and the short code of one of `ERPify`'s and an account with the same IBAN, so a query that forgot its organization shows a repeated row on the first page that runs it. Never read "the organization of the seed" by position: name it by id, or take it from the session.
 

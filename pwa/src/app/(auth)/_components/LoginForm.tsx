@@ -140,17 +140,10 @@ export function LoginForm({
       await enter();
       return true;
     }
-    if (
-      outcome.kind === LoginOutcomeKind.SUSPENDED ||
-      outcome.kind === LoginOutcomeKind.DEACTIVATED
-    ) {
+    if (outcome.kind === LoginOutcomeKind.SUSPENDED) {
       setPending(null);
       resetField("password");
-      setWall(
-        outcome.kind === LoginOutcomeKind.SUSPENDED
-          ? AccessWallVariant.SUSPENDED
-          : AccessWallVariant.DEACTIVATED,
-      );
+      setWall(AccessWallVariant.SUSPENDED);
       return true;
     }
     if (outcome.kind === LoginOutcomeKind.REQUEST_FAILED) {

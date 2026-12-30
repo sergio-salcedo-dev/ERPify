@@ -30,7 +30,7 @@ use Symfony\Contracts\Cache\CacheInterface;
  * each by columns or predicates of its own: the session prune and the re-sweep both delete from `iam_session`, and
  * the owners' lockout notice and the administrators' lockout alert both stamp `identity_user`, each its own window.
  * The reconciliation reads every person-reference source, and the stored-identity inspection reads `identity_user`.
- * The four mail sweeps share the worker with every other schedule, so each stops at a wall-clock
+ * The three mail sweeps share the worker with every other schedule, so each stops at a wall-clock
  * {@see \Erpify\Iam\Identity\Application\MailSweepBudget} and leaves what it did not reach owed.
  *
  * A schedule of its own rather than more messages on the audit one, and the reason is a boundary rather

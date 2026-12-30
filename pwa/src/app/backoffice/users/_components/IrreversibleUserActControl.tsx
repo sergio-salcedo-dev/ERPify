@@ -74,7 +74,7 @@ interface IrreversibleUserActControlProps {
 /**
  * An act on a person that cannot be undone, gated by `users.erase`. A destructive visual language and a
  * type-to-confirm gate (the confirm button stays disabled until the operator retypes the user's email) set it apart
- * from the lifecycle {@link UserStatusControl}, so it can never be confused with "deactivate". Two distinct brakes,
+ * from the lifecycle {@link UserStatusControl}, so it can never be confused with a suspension. Two distinct brakes,
  * not one: retyping the email proves the operator read WHO goes, and the {@link CurrentPasswordDialog} that follows
  * proves the session is theirs, so a borrowed one cannot do it. On success it redirects to the list (the detail is
  * now a 404); on a mapped `HttpError` the dialogs close and the problem surfaces in the persistent

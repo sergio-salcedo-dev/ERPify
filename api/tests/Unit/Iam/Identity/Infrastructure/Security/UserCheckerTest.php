@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Infrastructure\Security\DeactivatedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\InvitedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\RevokedAccountException;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
@@ -75,16 +74,6 @@ final class UserCheckerTest extends TestCase
         yield 'invited' => [static fn (): User => UserMother::invited(), InvitedAccountException::class];
 
         yield 'revoked' => [static fn (): User => UserMother::revoked(), RevokedAccountException::class];
-
-        yield 'deactivated' => [
-            static function (): User {
-                $user = UserMother::create();
-                $user->deactivate();
-
-                return $user;
-            },
-            DeactivatedAccountException::class,
-        ];
     }
 
     public function testAnActiveIdentityReachesItsPasswordCheckWithoutPayingTheFloor(): void
@@ -118,10 +107,9 @@ final class UserCheckerTest extends TestCase
     {
         $this->expectNotToPerformAssertions();
 
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
+        $notInService = UserMother::revoked();
 
-        (new UserChecker(new CountingPreIdentityTimingFloor()))->checkPostAuth(new SecurityUser($deactivated));
+        (new UserChecker(new CountingPreIdentityTimingFloor()))->checkPostAuth(new SecurityUser($notInService));
     }
 
     public function testIgnoresAUserItDoesNotOwn(): void

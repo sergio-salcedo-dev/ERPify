@@ -609,7 +609,7 @@ you change anything here.
       on it, so "every other device is out" is an intention, not a guarantee the response proves — which is why the UI copy and the notification
       mail both point at _Active sessions_ instead of asserting it. The login is likewise contained (a failure
       logs `critical` and still answers 204: the credential is already gone, so a 5xx would invite a retry that
-      can no longer succeed). `Security::login()` re-enters `checkPreAuth`, which walls SUSPENDED/DEACTIVATED
+      can no longer succeed). `Security::login()` re-enters `checkPreAuth`, which walls an identity that is not `ACTIVE`
       only as a raw security exception, and never the lockout, which `LockedIdentityLoginRefusalListener` applies
       on the passport event that path does not dispatch; `ReauthenticateDevice` — shared with the reset and
       invitation-accept flows, which had the identical window — re-reads the aggregate and applies
@@ -988,8 +988,7 @@ you change anything here.
       the firewall compares on every request and which reaches that comparison through no provider. That
       second guard also owns the guarantee both password-replacement flows rest on when they swallow a failed
       session revoke: a credential change de-authenticates the sessions that predate it. It compares the
-      lifecycle status too, so a suspension or deactivation whose post-commit revoke failed still ends every
-      live session of that identity on its next request (`session.feature`, `SecurityUserEqualityTest`).
+      lifecycle status too, so a session never outlives its identity being in service (`session.feature`, `SecurityUserEqualityTest`).
 - [x] **The tolerance has a detective counterpart.** Because both shapes are handled silently and well,
       nothing surfaces the drift: no exception, no log line, every gate green over a table that is rotting.
       `identity:integrity:inspect` reads the raw columns (never through the aggregate, which filters the
@@ -1563,7 +1562,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       change (`PATCH /backoffice/users/{id}/roles`, `…/status`) re-prove the caller's current password and spend
       the one per-identity budget the credential routes share, in the controller and before the use case
       (`ProveActorPassword`; ADR `administrative-recovery-channel.md` D11). A stolen session does not hold the
-      password, so it can no longer plant an administrator or suspend, deactivate or demote the owner, and a
+      password, so it can no longer plant an administrator or suspend, remove or demote the owner, and a
       wrong, missing or over-budget proof writes nothing. Roles and status ask whoever the target is — deciding
       that the target is an administrator means loading it first, a check-then-act window — and the invitation
       asks only when the set carries `ADMIN`, decided from the payload alone. The three routes are
@@ -1662,7 +1661,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       its own cost while an unknown address pays one verification at the configured one (the floor's dummy is
       minted by the configured hasher), so a wrong password against it answers faster than an unknown address
       when that cost was lower, and slower when it was higher. The same stale hash separates an `ACTIVE`
-      account from a walled one: a `SUSPENDED`, `DEACTIVATED` or locked identity is refused before verification
+      account from a walled one: a suspended or locked person is refused before verification
       and pays the floor's dummy at the configured cost, while an `ACTIVE` unlocked one pays its own stored hash
       — so under the same condition the latency also reports status and lock state, not only existence.
       **(3) The over-long password.** `NativePasswordHasher::verify()` returns false without hashing for a
@@ -2720,11 +2719,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       correlation id and before any rate limiter, and an anonymous client can repeat it. Closing it needs a runtime
       runner of our own around `Request::createFromGlobals()`; revisit if Symfony catches these exceptions itself.
 
-- [x] **The persisted lockout confirmed a correct password, and so did the suspended and deactivated walls,
+- [x] **The persisted lockout confirmed a correct password, and so did the suspended and deactivated walls (the second is gone since 2026-12-30),
       closed 2026-11-02.** Each was read AFTER the firewall verified the password, so the right password was the
       one answer that differed (a 403) while nothing counted the guesses: a locked identity records no failure
       and a walled one is never locked. All three are now refused before verification with the uniform 401 behind
-      the `PreIdentityTimingFloor` — `DEACTIVATED` in `UserChecker::checkPreAuth`, a suspension (a status of the
+      the `PreIdentityTimingFloor` — an identity that is not `ACTIVE` in `UserChecker::checkPreAuth`, a suspension (a status of the
       membership) in `SuspendedMemberLoginRefusalListener` and the lock in
       `LockedIdentityLoginRefusalListener`, both on `CheckPassportEvent`, because `Security::login()` runs
       `checkPreAuth` too and the recovery-secret redemption signs in before it lifts the lock. D12 of
@@ -2733,8 +2732,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       neither counted nor extended), `LoginPreIdentityOpacityFunctionalTest` (byte-identical body and
       `Content-Type` across every pre-identity case) and the unit tests of both classes, which pin the timing
       floor structurally (wall-clock assertions are banned here). **Residuals:** a status write
-      landing between verification and the session mint still answers `account-suspended` /
-      `account-deactivated`, a race on an administrator's write that `DbalSessionSubjectLock` grades rather than
+      landing between verification and the session mint still answers `account-suspended`,
+      a race on an administrator's write that `DbalSessionSubjectLock` grades rather than
       leaks; a walled or locked member typing the right password sees a stranger's message — a locked one learns
       why from the lockout notice and can reset, a walled one only from the administrator or by redeeming a
       recovery secret, since the reset flow mints no token for a non-`ACTIVE` identity and tells a suspended
@@ -2843,7 +2842,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`NarrowedRealtimeCookieListener`). Each is
       best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
-      **Residual:** revoking *other* sessions, a suspension, a deactivation, a role taken away or a membership
+      **Residual:** revoking *other* sessions, a suspension, a role taken away or a membership
       that ends reaches another browser only with that browser's next request to the API. One that makes none,
       or a holder who kept the cookie on purpose, goes on receiving the private updates of the organization it
       was issued for, and can also replay the history the hub retains of it (its last 10000 updates, shared by
@@ -3536,7 +3535,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       and the tick is not reported, and each of those acts needs a re-proven administrator; (4) **one tick serves the
       sign-in lockouts in a fresh random order** (mfa-7 review), so a row whose processing keeps failing ends the tick
       it is reached in, not every tick — a persistence fault still ends the tick, as the owners' lockout notice accepts;
-      the owed alerts are served earliest due first, a failed or throwing delivery putting its row off, and every send
+      the owed alerts are served by turns of the organizations and earliest due first in each, a failed or throwing delivery putting its row off, and every send
       of every mail sweep is within a 15-second budget (mfa-7); (5) **an identity erasure drops every owed alert** with
       the rows that held it — nothing is said about someone being erased; (6) with no other active administrator the
       alert is discharged, not kept for one appointed later; (7) **somebody who comes to administer a second
@@ -3587,9 +3586,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       or `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`, a row whose delivery throws is reported on `observability` by
       class and put off rather than ending the tick, and the identity erasure deletes and counts what is still owed
       (`api/.person-reference-policy`, `DbalOwedAdministratorAlertPersonReferences`,
-      `owed_administrator_alerts_deleted`). (6) Every send of the four mail sweeps is checked against a 15-second
+      `owed_administrator_alerts_deleted`). (6) Every send of the three mail sweeps is checked against a 15-second
       wall-clock budget (`MailSweepBudget`) and the first refusal ends the sweep, leaving the rest owed: a tick holds
-      the worker the audit prune and the erasure re-sweep share for at most four budgets plus one send's overrun each
+      the worker the audit prune and the erasure re-sweep share for at most three budgets plus one send's overrun each
       (a send is several SMTP operations, each bounded by `MAILER_SMTP_TIMEOUT`, 3 s by default), and the owed rows'
       backoff keeps a dead mailer from costing a timeout per row per tick. Isolation in a separate worker was replaced
       by this per-send budget on the owner's decision of 2026-12-02. The administrators' lockout alert and the owners'
@@ -3613,8 +3612,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       with the others, up to 6 hours. (b) **The alarm is a line in a stream**: it reaches somebody only where the
       deployment alerts on `observability`, as with the dead-letter alarm, and it says nothing of whom the notices are
       about. (c) **An owner is told of one lockout a day**: the later ones of that day are one mail when it is over,
-      which does not say how many they were. (d) **A deactivation discharges what its owner was not yet told of a
-      sign-in lockout.** (e) **The owner's second-step notice tells the latest lock**: of several lifted untold between
+      which does not say how many they were. (d) **The owner's second-step notice tells the latest lock**: of several lifted untold between
       two ticks it is one mail. **Accepted by: nobody yet; they are the owner's to accept. Reopen** if a person reports
       a lockout they were never told of, or if a deployment's mail server is slow enough that a maintenance tick
       routinely spends its budget.
@@ -3869,7 +3867,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       - A flaw that let somebody run their own commands in the database would reach every company.
 
       **A person may work for several companies:**
-      - An administrator can find out that a person of theirs also works for some other company, though not which: when an act on the account is refused, and after removing them, by what the record says and how long it took.
+      - An administrator can find out that a person of theirs also works for some other company, though not which: when an act on the account is refused; after removing them, by what the record says and how long it took; and, with nothing refused, by a lock the record does not hold (ten wrong passwords, which anybody can send, or a second step that locked by itself).
       - An administrator can guess, from when somebody was registered, whether they had an account before being invited, or tried to join another company.
       - Whoever steals the open session of a person who works for several companies enters all of them.
       - Ten wrong passwords typed by anybody leave a person out of every company they work for, for 15 minutes.
@@ -3940,15 +3938,31 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet; it is the owner's to accept.
 - [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
       **The refusal of an act on somebody's whole account tells one bit.** An
-      administrator who tries to deactivate, unlock, reset or erase them is answered 409 `account-not-manageable`: the
+      administrator who tries to unlock, reset or erase them is answered 409 `account-not-manageable`: the
       person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Each refusal is a
       row of the trail that says who asked and not about whom. An unlock tells it only of an account that is locked,
       and **an administrator can lock any member on purpose**: ten wrong passwords at the public sign-in, which anybody who
       knows the address can send, and then the unlock answers the bit. It also leaves the person out of every organization
       for the 15 minutes of the lock, and mails them.
+      **A lock says the same with nothing refused, by not being there.** The lock of a person of several organizations is a fact of
+      their whole account, and its row names none of them: it belongs to nobody, or, when it was a signed-in session that failed
+      the codes, to the organization that session was in. An administrator who knows it happened and finds no `USER_LOCKED` or
+      `SECOND_FACTOR_LOCKED` row knows that the person works elsewhere, and leaves no row by looking. They know it because they sent
+      the ten wrong passwords themselves; because the person's page says the second step is locked; or because the person
+      administers, and the trail holds the row of the alert (`…_ADMINISTRATORS_ALERTED`) and not that of the lock. The reset of
+      an administrator's second factor by the operator says it the same way: the row of its alert with no `SECOND_FACTOR_RESET`.
+      Writing the lock in each trail would close it and tell each organization of an attack that was perhaps on another; that is the owner's to decide.
       **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
       cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
-      organization ends their sessions in that one and no other; their password change, or the operator, ends all.
+      organization ends their sessions in that one and no other; only the person ends all, with a password change.
+      **Nobody but the person can stop an account everywhere.** A compromised account of somebody of several organizations is
+      stopped by each of them for itself. The operator has a command that takes them out of one organization
+      (`identity:membership:remove`) and one that erases them, and none that suspends. A suspension stops neither the link of a
+      forgotten password nor a recovery secret: they open no session for somebody suspended everywhere, but whoever holds the
+      mailbox can change the password of the account, and with it work wherever the person is not suspended.
+      **The alert to the administrators can reach only some of them.** One that reached somebody when its time ended (5 seconds
+      while another organization waits, 15 the whole tick) is done, and the others are not told: a slow mail server is enough.
+      They are taken in a fresh order each time, and all of them can read the row of the alert in the trail.
       **The tag of a session can be read.** It is in the body of `GET /me` and in a request header, and the access log keeps
       the headers. It opens nothing; it says that several requests came from one session, not whose.
       **The tag protects a person from their own tabs and nothing else.** A client that sends none is admitted to read, and to

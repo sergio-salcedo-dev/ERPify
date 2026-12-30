@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -64,9 +65,10 @@ final readonly class UnlockUserAccount
     }
 
     /**
-     * @throws SelfUnlockForbidden  when the acting administrator targets their own identity (409)
-     * @throws AccountNotManageable when the person is a member of another organization too (409)
-     * @throws UserNotFound         when the id resolves to nobody of the organization (404)
+     * @throws SelfUnlockForbidden        when the acting administrator targets their own identity (409)
+     * @throws AdministrationNoLongerHeld when the acting person no longer administers the organization (403)
+     * @throws AccountNotManageable       when the person is a member of another organization too (409)
+     * @throws UserNotFound               when the id resolves to nobody of the organization (404)
      */
     public function run(string $userId): UnlockUserAccountResult
     {
@@ -74,6 +76,7 @@ final readonly class UnlockUserAccount
         $this->refuseSelfUnlock($userId);
 
         return $this->transactionManager->transactional(function () use ($userId): UnlockUserAccountResult {
+            $this->accountActs->ensureStillAdministering();
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $this->accountActs->ensureIncluded($userId);
 

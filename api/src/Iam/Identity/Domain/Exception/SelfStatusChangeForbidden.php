@@ -8,11 +8,11 @@ use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 
 /**
- * Raised when the acting administrator targets their own identity with a lifecycle transition (suspend or
- * deactivate). A committed transition revokes every session of its target after the commit, so a stolen
+ * Raised when the acting administrator targets their own identity with a change of status. A committed
+ * suspension revokes the sessions of its target after the commit, so a stolen
  * administrator session admitted before a recovery-secret redemption evicts it could otherwise suspend its own
  * identity and sign out the session that redemption has just established — the owner walled, the secret spent.
- * No legitimate self-targeted transition exists to protect: an identity that suspends or retires itself can
+ * No legitimate self-targeted transition exists to protect: a person who suspends themselves can
  * never reinstate itself, so the act belongs to another administrator. The CLI's `system` actor, which carries
  * no id, can never trip it.
  *

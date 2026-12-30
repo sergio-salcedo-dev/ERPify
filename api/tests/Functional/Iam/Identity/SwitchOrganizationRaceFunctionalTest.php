@@ -108,10 +108,6 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
             static fn (self $test, string $userId) => $test->service(ChangeUserStatus::class)->suspend($userId),
             [self::FIRST],
         ];
-        yield 'behind the end of the account' => [
-            static fn (self $test, string $userId) => $test->service(ChangeUserStatus::class)->deactivate($userId),
-            [],
-        ];
         yield 'behind the other switch of a double click' => [
             static fn (self $test, string $userId) => $test->openSessionInTheSecond($userId),
             [self::SECOND],
@@ -141,7 +137,6 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
     public static function provideWhatArrivesBehindASwitchEndsTheSessionItOpenedCases(): iterable
     {
         yield 'a suspension there' => ['suspend', self::SECOND];
-        yield 'the operator closing the account' => ['deactivate', self::SECOND];
         yield 'the end of their sessions' => ['end-sessions', self::FIRST];
     }
 
@@ -219,7 +214,6 @@ final class SwitchOrganizationRaceFunctionalTest extends WebTestCase
     /** @return iterable<string, array{string}> */
     public static function provideAnActOnAnAccountThatJoinedAnotherOrganizationMeanwhileIsRefusedCases(): iterable
     {
-        yield 'deactivate' => ['deactivate'];
         yield 'erase' => ['erase'];
         yield 'unlock' => ['unlock'];
         yield 'reset the second factor' => ['reset-second-factor'];

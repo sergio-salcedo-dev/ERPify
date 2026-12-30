@@ -79,8 +79,8 @@ describe("the API contract emitter", () => {
   it("reads a closed set as its literals, whatever it sits beside", () => {
     const ref = "#/components/schemas/Status";
 
-    expect(typeOf({ $ref: ref, enum: ["SUSPENDED", "DEACTIVATED"] }, "x")).toBe(
-      '"SUSPENDED" | "DEACTIVATED"',
+    expect(typeOf({ $ref: ref, enum: ["SUSPENDED", "REVOKED"] }, "x")).toBe(
+      '"SUSPENDED" | "REVOKED"',
     );
     expect(typeOf({ type: ["string", "null"], enum: ["A", "B", null] }, "x")).toBe(
       '"A" | "B" | null',

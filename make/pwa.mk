@@ -133,7 +133,7 @@ E2E_USER_PASSWORD ?= e2ePassword123
 E2E_ORG_ID ?= 0190e2e5-5050-7050-8050-0000000000e2
 E2E_ORG_NAME ?= E2E-Test-Organization
 
-# Suspend/deactivate needs an ACTIVE NON-admin target the admin can transition — the admin itself is the only
+# Suspending needs an ACTIVE NON-admin target the admin can transition — the admin itself is the only
 # ADMIN, so suspending it hits the last-active-admin guard (409). There is no create-active-user CLI (only
 # invite→INVITED and admin-create), so this login-less e2e fixture is seeded via raw SQL, exactly as the Behat
 # and functional suites seed identity rows. It NEVER authenticates (only the admin logs in and transitions it),

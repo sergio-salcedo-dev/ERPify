@@ -84,21 +84,14 @@ describe("the administrative acts over a user, in Spanish", () => {
     );
   });
 
-  it("offers each transition under its own name and words", async () => {
+  it("says a suspension is of this organization and leaves the account alone", async () => {
     renderInSpanish(<UserStatusControl user={MEMBER} onChanged={vi.fn()} />);
-    const select = await screen.findByRole("combobox", { name: "Cambio de estado" });
-    expect(
-      within(select)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["Suspender", "Desactivar"]);
-    fireEvent.change(select, { target: { value: UserStatus.DEACTIVATED } });
-    fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Suspender" }));
 
     expect(
-      await screen.findByRole("dialog", { name: "Desactivar a este miembro" }),
+      await screen.findByRole("dialog", { name: "Suspender a este miembro" }),
     ).toHaveAccessibleDescription(
-      `Introduce tu contraseña para desactivar a ${EMAIL}. Esta acción no se puede deshacer desde aquí.`,
+      `Introduce tu contraseña para suspender a ${EMAIL} en esta organización. Se cierran sus sesiones aquí y no podrá trabajar aquí hasta que se levante la suspensión. Su cuenta, y cualquier otra organización a la que pertenezca, no se ven afectadas.`,
     );
   });
 

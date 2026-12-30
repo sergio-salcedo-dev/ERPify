@@ -18,7 +18,6 @@
     "invited": "Invitado",
     "active": "Activo",
     "suspended": "Suspendido",
-    "deactivated": "Desactivado",
     "revoked": "Revocado"
   },
   "field": {
@@ -204,11 +203,9 @@
     "done": "Roles actualizados"
   },
   "transition": {
-    "self": "No puedes suspender ni desactivar tu propia cuenta. Este cambio tiene que hacerlo otro administrador.",
-    "purpose": "Bloquea el acceso de este miembro y conserva su historial. Una suspensión se puede levantar después; desactivar retira la cuenta y no se puede deshacer desde aquí.",
-    "label": "Cambio de estado",
-    "save": "Cambiar estado",
-    "saveHint": "Cambiar el estado de {email}",
+    "self": "No puedes suspender tu propio acceso. Este cambio tiene que hacerlo otro administrador.",
+    "purpose": "Bloquea el acceso de este miembro a esta organización y conserva su historial. Una suspensión se puede levantar después; para terminar su pertenencia, quítalo de la organización.",
+    "hint": "Cambiar el estado de {email}",
     "done": "Estado actualizado",
     "reinstate": {
       "name": "Readmitir",
@@ -218,12 +215,7 @@
     "suspend": {
       "name": "Suspender",
       "title": "Suspender a este miembro",
-      "body": "Introduce tu contraseña para suspender a {email}. Se cierra su sesión y no podrá trabajar aquí hasta que se levante la suspensión."
-    },
-    "deactivate": {
-      "name": "Desactivar",
-      "title": "Desactivar a este miembro",
-      "body": "Introduce tu contraseña para desactivar a {email}. Esta acción no se puede deshacer desde aquí."
+      "body": "Introduce tu contraseña para suspender a {email} en esta organización. Se cierran sus sesiones aquí y no podrá trabajar aquí hasta que se levante la suspensión. Su cuenta, y cualquier otra organización a la que pertenezca, no se ven afectadas."
     }
   },
   "factor": {

@@ -11,8 +11,8 @@ use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Event\RecoverySecretMinted;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\RecoverySecretAlreadyExists;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -157,7 +157,7 @@ final class MintRecoverySecretTest extends TestCase
         // terminal wall around, and until this case nothing on the API side produced it.
         $secrets = new InMemoryRecoverySecretRepository();
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         try {
             $this->useCase(new InMemoryUserRepository($identity()), $secrets)
@@ -173,13 +173,6 @@ final class MintRecoverySecretTest extends TestCase
      */
     public static function provideAnUnadmittedIdentityCannotMintAndIsWalledBeforeItsCredentialIsReadCases(): iterable
     {
-        yield 'deactivated' => [static function (): User {
-            $user = UserMother::create();
-            $user->deactivate();
-            $user->pullDomainEvents();
-
-            return $user;
-        }];
         yield 'invited, never activated' => [static fn (): User => UserMother::invited()];
         yield 'invitation revoked' => [static fn (): User => UserMother::revoked()];
     }

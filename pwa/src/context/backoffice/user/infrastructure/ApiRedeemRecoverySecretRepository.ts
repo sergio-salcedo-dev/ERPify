@@ -23,7 +23,7 @@ import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/
  *  - 401 `unauthenticated` to a request that carried a code → second-factor-refused, the API's
  *    uniform answer to a refused code. Any other 401, or one without a code, is rethrown.
  *  - type `rate-limited` → rate-limited.
- *  - 403 + type `account-suspended` / `account-deactivated` → the matching wall. A generic
+ *  - 403 + type `account-suspended` → its wall. A generic
  *    `forbidden` 403 is an origin/CSRF rejection rather than an account state, so it falls
  *    through and is rethrown — otherwise a stripped `Origin` would render the terminal
  *    "account is not active" wall over a request that was merely refused at the door.
@@ -82,9 +82,6 @@ export class ApiRedeemRecoverySecretRepository implements RedeemRecoverySecretRe
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === RedeemRecoverySecretProblemType.ACCOUNT_SUSPENDED) {
         return { kind: RedeemRecoverySecretOutcomeKind.SUSPENDED };
-      }
-      if (problem.type === RedeemRecoverySecretProblemType.ACCOUNT_DEACTIVATED) {
-        return { kind: RedeemRecoverySecretOutcomeKind.DEACTIVATED };
       }
     }
     throw error;

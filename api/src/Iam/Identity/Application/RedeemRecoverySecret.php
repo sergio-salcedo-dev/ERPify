@@ -7,8 +7,8 @@ namespace Erpify\Iam\Identity\Application;
 use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidRecoverySecret;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
@@ -138,7 +138,7 @@ final readonly class RedeemRecoverySecret
      *                                     consumed (uniform)
      * @throws AccountSuspended            when the organization the person would sign in to suspended them (403),
      *                                     raised by the sign-in; the row is not consumed
-     * @throws AccountDeactivated          when the identity is DEACTIVATED, INVITED or REVOKED (403); likewise
+     * @throws InvalidIdentityTransition   when the identity never had a credential (409); likewise
      * @throws SecondFactorRequired        when the identity holds an enabled factor and no code came (401);
      *                                     nothing is established and the secret stays live
      * @throws SecondStepRefused           when the code is refused (uniform 401); likewise, and it is counted
@@ -176,7 +176,7 @@ final readonly class RedeemRecoverySecret
 
         try {
             $consumed = $this->consume($userId, $selector, $secret, $now);
-        } catch (AccountDeactivated|InvalidRecoverySecret $failure) {
+        } catch (InvalidIdentityTransition|InvalidRecoverySecret $failure) {
             $this->compensate($userId);
 
             throw $failure;
@@ -207,7 +207,7 @@ final readonly class RedeemRecoverySecret
      * two writes are in different transactions and no ordering makes them one.
      *
      * It covers BOTH refusals the locked pass can raise, and the second one is the reason this is a containment
-     * path rather than a status check. A status wall means an administrator retired the identity mid-flight;
+     * path rather than a status check. A status wall means the identity is not in service;
      * the opaque refusal means the row was retired mid-flight, and the caller cannot tell a rival redemption
      * from the owner REVOKING the secret — `findBySelectorForUpdate` answers `null` to both. Revocation is the
      * act by which an owner cuts a leaked recovery edge, so treating it like a retirement is what keeps
@@ -247,8 +247,8 @@ final readonly class RedeemRecoverySecret
      * Extracted from the caller so the status wall it can raise has somewhere to be caught — the session is
      * already committed by the time this runs, and the caller has to undo it.
      *
-     * @throws InvalidRecoverySecret when the row was retired or changed under the lock
-     * @throws AccountDeactivated    when the identity stopped being admissible
+     * @throws InvalidRecoverySecret     when the row was retired or changed under the lock
+     * @throws InvalidIdentityTransition when the identity is not in service
      *
      * @return bool whether the secret was consumed; `false` means the eviction committed without it, because
      *              the session the caller established had already been revoked
@@ -262,8 +262,8 @@ final readonly class RedeemRecoverySecret
     ): bool {
         return $this->transactionManager->transactional(function () use ($userId, $selector, $secret, $now): bool {
             // USER FIRST — by id, the same order minting takes and the order recording a failed login takes
-            // on its own half. The re-sample refuses the CONSUMPTION for an identity an administrator walled
-            // while the login was in flight; it does NOT refuse the session, which is already committed by
+            // on its own half. The re-sample refuses the CONSUMPTION for an identity that is not in service
+            // by then; it does NOT refuse the session, which is already committed by
             // then — undoing that is the caller's compensating revoke, and saying otherwise here would be a
             // security claim this code does not make good on.
             $user = $this->users->findByIdForUpdate($userId) ?? throw new InvalidRecoverySecret();
