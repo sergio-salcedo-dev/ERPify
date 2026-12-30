@@ -110,11 +110,13 @@ final class EraseSubjectInvitationsTest extends TestCase
         (new ReflectionProperty(User::class, 'email'))->setValue($user, $stored);
 
         $addressLock = new RecordingIdentityAddressLock();
-        $erased = SubjectInvitations::erasureOver(
+        $erasure = SubjectInvitations::erasureOver(
             new InMemoryUserRepository($user),
             $this->invitations,
             addressLock: $addressLock,
-        )->erase(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID);
+        );
+
+        $erased = $this->erase($erasure, UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID);
 
         $this->assertSame([$stored], $addressLock->held);
         $this->assertGreaterThan(0, $erased->total);
