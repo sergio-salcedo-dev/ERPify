@@ -201,20 +201,26 @@ control).
 **D12 — The administrators' alerts are one organization's each (director under the owner's delegation, 2026-12-30).**
 
 - *Organizations take turns.* A tick served the earliest due of the whole installation, 100 rows and 15 seconds, so one
-  organization that owed many, or whose mail host was slow, put off the alerts of the others for as long as it lasted. Now
-  each has one alert delivered before any has a second (`ROW_NUMBER() OVER (PARTITION BY organization_id)`), in a fresh
+  organization that owed many, or whose administrators' mailboxes were slow to answer, put off the alerts of the others for
+  as long as it lasted (there is one mail host for all, `MAILER_DSN`). Now each has one alert delivered before any has a second (`ROW_NUMBER() OVER (PARTITION BY organization_id)`), in a fresh
   order each tick, and a turn sends for at most 5 seconds while another organization waits. An alert that names no
-  organization yet is given its own before any mail, so none waits in a queue that is nobody's. An alert its turn cuts
-  short after reaching somebody is discharged, as one the budget cuts short is. *Discarded:* dividing what is left of the
-  budget between those who wait (with fifty of them the share is one send, and every alert reaches one administrator even
-  when the mail works); a budget for each organization (the tick would last as long as there are organizations). The other
-  two sweeps serve people and not organizations, in a fresh order each tick, so nobody goes first in them for good.
-- *An alert sends its reader to what is there.* The lock of a person of several organizations is written in no trail, so
+  organization is given its own in the same tick, after the ones that name theirs, so none waits in a queue that is
+  nobody's and a write that fails there stops no other. *Discarded:* dividing what is left of the budget between those who
+  wait (with fifty of them the share is one send, and every alert reaches one administrator even when the mail works); a
+  budget for each organization (the tick would last as long as there are organizations). The other two sweeps serve people
+  and not organizations, in a fresh order each tick, so nobody goes first in them for good.
+- *An alert can be discharged having told only some of the administrators*, when its turn or the budget ends after reaching
+  one. The administrators are taken in a fresh order each time, so a mailbox that never answers does not take the whole
+  turn before the same people on every tick. *Discarded:* keeping those not reached for the organization's next turn of the
+  same tick: it needs an alert in delivery that outlives its turn, settled when the tick ends however it ends, and
+  who is still told asked again on resuming, for a mailbox that takes seconds.
+  [`PRODUCTION_SECURITY_CHECKLIST.md`](../../PRODUCTION_SECURITY_CHECKLIST.md) §7.
+- *An alert sends its reader to what is there.* The lock of a person of several organizations is in no trail of theirs, so
   "look for the lock in the Audit Logs" sent the administrators of both to look for a row that is not there and, by its
   absence, told them why. The mail of a lock names the row of the alert itself, which each organization has and which names
   the account, and the one of a second step also the person's page, which says whether it is still locked. The mail of a reset
-  is unchanged: only the operator resets the factor of a person of several organizations, and whom to ask is then the
-  security contact.
+  names that row too: it said "if it is not listed there", which is where the operator's reset of a person of several
+  organizations leaves its reader.
 
 ## Consequences
 

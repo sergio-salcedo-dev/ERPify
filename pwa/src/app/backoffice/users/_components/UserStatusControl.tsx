@@ -51,6 +51,8 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
   const labels = useUserLabels();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // What the open dialog asked: the person may change underneath, and the answer is to what it said.
+  const [asked, setAsked] = useState<UserStatusTransition | null>(null);
   const { session } = useSession();
 
   const target = TRANSITIONS[user.status];
@@ -58,6 +60,8 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
   if (target === undefined) {
     return null;
   }
+
+  const confirmed = asked ?? target;
 
   if (isOwnIdentity(session, user.id)) {
     return (
@@ -77,7 +81,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
   const confirm = async (proof: PasswordProof): Promise<void> => {
     try {
       const useCase = container.get<ChangeUserStatus>("BackOfficeChangeUserStatus");
-      const updated = await useCase.run(user.id, target, proof);
+      const updated = await useCase.run(user.id, confirmed, proof);
       setProblem(null);
       toastNotifier.success(t("transition.done"), {
         description: labels.status(updated.status).text,
@@ -126,7 +130,10 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
         <button
           type="button"
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium"
-          onClick={() => setConfirming(true)}
+          onClick={() => {
+            setAsked(target);
+            setConfirming(true);
+          }}
           title={t("transition.hint", { email: user.email })}
           aria-label={words[target].name}
           data-testid="user-status__save"
@@ -137,9 +144,9 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
       <CurrentPasswordDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={words[target].title}
-        description={words[target].body}
-        confirmLabel={words[target].name}
+        title={words[confirmed].title}
+        description={words[confirmed].body}
+        confirmLabel={words[confirmed].name}
         testIdPrefix="user-status"
         onConfirm={confirm}
       />

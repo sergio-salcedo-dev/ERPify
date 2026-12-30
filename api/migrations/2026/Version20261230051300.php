@@ -16,6 +16,10 @@ use Override;
  * first, and an administrator lifts it or removes them. One who belongs to nothing still cannot sign in, and can be
  * invited.
  *
+ * The table of the accounts is locked before anything is read of it. Otherwise somebody the previous release retired
+ * between the first statement and the second would be put in service with no suspension. It also keeps the order everybody
+ * else takes, the identity before the membership.
+ *
  * The constraint is for the previous release, which may still be serving: it would write the status this one cannot
  * read. Its administrators get an error instead.
  *
@@ -45,6 +49,7 @@ final class Version20261230051300 extends AbstractMigration
             . 'BYPASSRLS.',
         );
 
+        $this->addSql('LOCK TABLE identity_user');
         $this->addSql(<<<'SQL'
             UPDATE membership m
             SET status = 'SUSPENDED'

@@ -3944,14 +3944,24 @@ mitigated state. Accepting one means recording who accepted it and against which
       knows the address can send, and then the unlock answers the bit. It also leaves the person out of every organization
       for the 15 minutes of the lock, and mails them.
       **A lock says the same with nothing refused, by not being there.** The lock of a person of several organizations is a fact of
-      their whole account, so no organization's trail holds it. An administrator who knows it happened and finds no `USER_LOCKED` or
-      `SECOND_FACTOR_LOCKED` row knows that the person works elsewhere, and leaves no row by looking. They know it in three ways:
-      they sent the ten wrong passwords themselves; the person's page says the second step is locked; or the person administers, and
-      the trail holds the row of the alert (`…_ADMINISTRATORS_ALERTED`) and not that of the lock. Writing the lock in each trail
-      would close it and tell each organization of an attack that was perhaps on another; that is the owner's to decide.
+      their whole account, and its row names none of them: it belongs to nobody, or, when it was a signed-in session that failed
+      the codes, to the organization that session was in. An administrator who knows it happened and finds no `USER_LOCKED` or
+      `SECOND_FACTOR_LOCKED` row knows that the person works elsewhere, and leaves no row by looking. They know it because they sent
+      the ten wrong passwords themselves; because the person's page says the second step is locked; or because the person
+      administers, and the trail holds the row of the alert (`…_ADMINISTRATORS_ALERTED`) and not that of the lock. The reset of
+      an administrator's second factor by the operator says it the same way: the row of its alert with no `SECOND_FACTOR_RESET`.
+      Writing the lock in each trail would close it and tell each organization of an attack that was perhaps on another; that is the owner's to decide.
       **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
       cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
-      organization ends their sessions in that one and no other; their password change, or the operator, ends all.
+      organization ends their sessions in that one and no other; only the person ends all, with a password change.
+      **Nobody but the person can stop an account everywhere.** A compromised account of somebody of several organizations is
+      stopped by each of them for itself. The operator has a command that takes them out of one organization
+      (`identity:membership:remove`) and one that erases them, and none that suspends. A suspension stops neither the link of a
+      forgotten password nor a recovery secret: they open no session for somebody suspended everywhere, but whoever holds the
+      mailbox can change the password of the account, and with it work wherever the person is not suspended.
+      **The alert to the administrators can reach only some of them.** One that reached somebody when its time ended (5 seconds
+      while another organization waits, 15 the whole tick) is done, and the others are not told: a slow mail server is enough.
+      They are taken in a fresh order each time, and all of them can read the row of the alert in the trail.
       **The tag of a session can be read.** It is in the body of `GET /me` and in a request header, and the access log keeps
       the headers. It opens nothing; it says that several requests came from one session, not whose.
       **The tag protects a person from their own tabs and nothing else.** A client that sends none is admitted to read, and to

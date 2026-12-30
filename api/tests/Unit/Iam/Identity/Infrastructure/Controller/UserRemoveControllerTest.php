@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\IrreversibleActLimits;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -112,7 +112,10 @@ final class UserRemoveControllerTest extends TestCase
         }
 
         $this->assertSame([30], $this->timeLimit->armed());
-        $this->assertGreaterThan(RemovalLimits::WHOLE_MILLISECONDS, 1_000 * \array_sum($this->timeLimit->armed()));
+        $this->assertGreaterThan(
+            IrreversibleActLimits::WHOLE_MILLISECONDS,
+            1_000 * \array_sum($this->timeLimit->armed()),
+        );
     }
 
     private function caller(): SecurityUser

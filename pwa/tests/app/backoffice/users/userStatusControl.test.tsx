@@ -157,6 +157,29 @@ describe("UserStatusControl", () => {
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
+  it("does what its dialog asked, whatever becomes of the person while it is open", async () => {
+    changeRun.mockResolvedValueOnce(user(UserStatus.SUSPENDED));
+    const control = (status: UserStatus) => (
+      <AuthProvider>
+        <UserStatusControl user={user(status)} onChanged={vi.fn()} />
+      </AuthProvider>
+    );
+    const { rerender } = renderWithIntl(control(UserStatus.ACTIVE));
+    fireEvent.click(await screen.findByTestId("user-status__save"));
+    await screen.findByRole("dialog", { name: "Suspend this member" });
+
+    rerender(control(UserStatus.SUSPENDED));
+
+    expect(screen.getByRole("dialog", { name: "Suspend this member" })).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("user-status__password"), { target: { value: PASSWORD } });
+    fireEvent.click(screen.getByTestId("user-status__confirm"));
+    await waitFor(() =>
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.SUSPENDED, {
+        currentPassword: PASSWORD,
+      }),
+    );
+  });
+
   it("surfaces a server problem in the persistent error surface and does not report success", async () => {
     const onChanged = vi.fn();
     changeRun.mockRejectedValueOnce(new HttpError(problem()));

@@ -160,7 +160,8 @@ Feature: Erase an identity (GDPR right to erasure)
     # cost the same, one delete and one reading of which organizations are left.
     # +3: whether whoever asks still administers, which is the lock on the organization, who
     # administers it and which of them are in service.
-    And 66 requests got executed for doctrine connection "default"
+    # +2: the act runs inside the transaction that bounds its time, so its own is a savepoint and its release.
+    And 68 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

@@ -32,10 +32,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The pre-identity login failures — a wrong password, an email no identity carries, an `INVITED` identity that never
- * set a credential, and the CORRECT password of a `SUSPENDED` person, of an identity out of service or of a locked one
- * — must be ONE answer on the wire, because the whole point of the uniform 401 is that a caller cannot tell which of
- * them happened. The last three are why the walls run before verification: answered apart, the right password is the
- * one response that differs, and those identities count no failed attempt to bound the guessing.
+ * set a credential, and the CORRECT password of a `SUSPENDED` person, of one no organization has, of an identity out of
+ * service or of a locked one — must be ONE answer on the wire, because the whole point of the uniform 401 is that a
+ * caller cannot tell which of them happened. The last four are why the walls run before verification: answered apart,
+ * the right password is the one response that differs, and those identities count no failed attempt to bound the
+ * guessing.
  *
  * Each of them is already asserted apart, on the members someone thought to name (`status`, `type`,
  * `title`). Nothing compared the three answers to EACH OTHER, so a member outside that list — a `detail`, an
@@ -54,7 +55,7 @@ use Symfony\Component\HttpFoundation\Response;
  * opposite of its own contract; every other member, and the order they are spelled in, is compared as a
  * whole.
  *
- * Five identities' worth of setup against the real graph is inherent to driving the firewall end to end.
+ * One identity per case of setup against the real graph is inherent to driving the firewall end to end.
  *
  * @internal
  *
@@ -90,6 +91,10 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
     private const string NOT_IN_SERVICE_CASE = 'the correct password of an identity out of service';
 
+    private const string NOWHERE_CASE = 'the correct password of somebody no organization has';
+
+    private const string NOWHERE_WRONG_CASE = 'a wrong password of somebody no organization has';
+
     private const string LOCKED_CASE = 'the correct password of a locked identity';
 
     private KernelBrowser $client;
@@ -106,6 +111,8 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
     private string $suspendedEmail = '';
 
     private string $notInServiceEmail = '';
+
+    private string $nowhereEmail = '';
 
     private string $lockedEmail = '';
 
@@ -161,7 +168,11 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
         $users->save($locked);
 
-        $this->seededUserIds = [$activeId, $invitedId, $suspendedId, $notInServiceId, $lockedId];
+        $nowhereId = Uuid::generate();
+        $this->nowhereEmail = \sprintf('opacity-nowhere-%s@erpify.test', \str_replace('-', '', $nowhereId));
+        $users->save(User::register($nowhereId, $this->nowhereEmail, HashedPassword::fromHash($hash)));
+
+        $this->seededUserIds = [$activeId, $invitedId, $suspendedId, $notInServiceId, $lockedId, $nowhereId];
     }
 
     protected function tearDown(): void
@@ -210,6 +221,8 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         $this->assertArrayHasKey(self::SUSPENDED_CASE, $answers);
         $this->assertArrayHasKey(self::NOT_IN_SERVICE_CASE, $answers);
         $this->assertArrayHasKey(self::LOCKED_CASE, $answers);
+        $this->assertArrayHasKey(self::NOWHERE_CASE, $answers);
+        $this->assertArrayHasKey(self::NOWHERE_WRONG_CASE, $answers);
 
         $reference = $answers[self::WRONG_PASSWORD_CASE];
 
@@ -229,6 +242,8 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         yield self::SUSPENDED_CASE => [$this->suspendedEmail, self::REGISTERED_PASSWORD];
         yield self::NOT_IN_SERVICE_CASE => [$this->notInServiceEmail, self::REGISTERED_PASSWORD];
         yield self::LOCKED_CASE => [$this->lockedEmail, self::REGISTERED_PASSWORD];
+        yield self::NOWHERE_CASE => [$this->nowhereEmail, self::REGISTERED_PASSWORD];
+        yield self::NOWHERE_WRONG_CASE => [$this->nowhereEmail, self::WRONG_PASSWORD];
     }
 
     private function post(string $email, string $password): void

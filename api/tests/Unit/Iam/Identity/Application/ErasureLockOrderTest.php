@@ -35,10 +35,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The order in which the erasure chain acquires its four row locks, kept apart from the behaviour tests of
+ * The order in which the erasure chain acquires its row locks, kept apart from the behaviour tests of
  * either use case because it is one claim about both and a failure has to say so.
  *
- * The chain is the only path that reaches all four tables, and it is therefore the only path that can be
+ * The chain is the only path that reaches all these tables, and it is therefore the only path that can be
  * measured against the seven that reach two of them. Those seven already agree with each other:
  * {@see \Erpify\Iam\Invitation\Application\AcceptInvitation} and
  * {@see \Erpify\Iam\Invitation\Application\RevokeInvitation} take `iam_invitation` before `identity_user`;

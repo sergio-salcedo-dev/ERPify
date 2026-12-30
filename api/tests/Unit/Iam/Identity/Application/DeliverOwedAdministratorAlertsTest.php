@@ -227,8 +227,16 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function pastItsBudgetTheSweepLeavesTheRestOwedAndUntouched(): void
     {
-        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
-        $later = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID);
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::SecondStepLock,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
+        $later = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
         $alerts->owe($later);
         $aboutSomeoneGone = OwedAdministratorAlert::owe(
             AdministratorAlertKind::FactorReset,
@@ -492,6 +500,78 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             $this->scope->entered,
         );
         $this->assertCount(2, $alerts->all(), 'each organization had one alert delivered');
+    }
+
+    /**
+     * One mailbox answers no send and takes longer than a turn to say so, and another organization always waits. Tried
+     * first on every tick it would be the only one ever tried.
+     */
+    #[Test]
+    #[TestWith([1])]
+    #[TestWith([2])]
+    #[TestWith([3])]
+    #[TestWith([4])]
+    public function aMailboxThatSpendsTheTurnDoesNotKeepTheOthersFromHearing(int $seed): void
+    {
+        $watched = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
+        $alerts = new InMemoryOwedAdministratorAlertRepository($watched);
+        $this->memberships->join(self::POISON_ID, FixedTenantContext::OTHER_ORGANIZATION_ID, Role::ADMIN);
+        $this->memberships->deleteAllForUser(UserMother::DEFAULT_ID);
+        $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
+        $users = new InMemoryUserRepository(UserMother::create());
+        $users->seeded[] = UserMother::create(self::POISON_ID, 'elsewhere@erpify.test');
+        $clock = ManualClock::at(self::NOW);
+        $this->emails->failFor = [self::FIRST_ADMIN];
+        $this->emails->onAttempt = static function (string $recipient) use ($clock): void {
+            if (self::FIRST_ADMIN === $recipient) {
+                $clock->advance('PT6S');
+            }
+        };
+        $sweep = $this->sweep($alerts, $users, $clock, seed: $seed);
+
+        for ($tick = 0; $tick < 10 && \in_array($watched, $alerts->all(), true); ++$tick) {
+            for ($owed = 0; $owed < 3; ++$owed) {
+                $alerts->owe(OwedAdministratorAlert::owe(
+                    AdministratorAlertKind::FactorReset,
+                    self::POISON_ID,
+                    FixedTenantContext::OTHER_ORGANIZATION_ID,
+                ));
+            }
+
+            $sweep->deliver();
+            $clock->advance('P1D');
+        }
+
+        $this->assertNotContains($watched, $alerts->all(), 'nobody of the first organization ever heard');
+    }
+
+    /** Naming the organizations of one alert is a write of its own, and its failure is not the others'. */
+    #[Test]
+    public function anAlertThatCannotBeGivenItsOrganizationsDoesNotKeepTheNamedOnesFromBeingDelivered(): void
+    {
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+        $named = OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+        );
+        $alerts->owe($named);
+        $alerts->onSave = static function (): never {
+            throw new LogicException('the entity manager is closed');
+        };
+
+        try {
+            $this->deliver($alerts, Role::ADMIN);
+            $this->fail('a write that cannot be made was absorbed');
+        } catch (LogicException) {
+            $this->assertNotContains($named, $alerts->all());
+        }
+
+        $this->assertSame(['SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED'], $this->actions());
     }
 
     /** Alone, an organization has the whole budget: its turn ends for somebody else's sake. */

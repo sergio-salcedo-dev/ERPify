@@ -89,6 +89,35 @@ final class RetiredAccountsMigrationFunctionalTest extends KernelTestCase
         $this->owner->executeStatement("UPDATE identity_user SET status = 'DEACTIVATED'");
     }
 
+    /**
+     * Between the statement that suspends and the one that puts accounts in service, whoever is retired by the previous
+     * release would be let in without a suspension. So nobody can write the table from the first statement on.
+     */
+    #[Test]
+    public function nobodyCanBeRetiredWhileItRuns(): void
+    {
+        $this->owner->rollBack();
+        $this->owner->beginTransaction();
+        $migration = new Version20261230051300($this->owner, new NullLogger());
+        $migration->up(new Schema());
+        $first = $migration->getSql()[0] ?? null;
+        $this->assertNotNull($first);
+        $this->owner->executeStatement($first->getStatement());
+        $rival = OwnerConnection::openBeside($this->owner);
+        $refused = null;
+
+        try {
+            $rival->executeStatement("SET lock_timeout = '200ms'");
+            $rival->executeStatement('UPDATE identity_user SET status = status');
+        } catch (DriverException $driverException) {
+            $refused = $driverException->getSQLState();
+        } finally {
+            $rival->close();
+        }
+
+        $this->assertSame('55P03', $refused, 'a retirement could commit between two statements');
+    }
+
     /** The suspension would match nobody, and everybody retired would be let in after it. */
     #[Test]
     public function aRoleThePoliciesFilterLetsNobodyIn(): void

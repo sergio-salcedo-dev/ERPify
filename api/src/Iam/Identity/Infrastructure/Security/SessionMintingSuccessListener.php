@@ -42,7 +42,8 @@ use Throwable;
  *   malformed statement alike, by the convention `DoctrineSessionRepository::convertingStoreFailure()` applies
  *   to its own statements. The membership adapter raises DBAL untranslated, and so does the subject lock the
  *   minting takes outside the session repository, so it is translated here, where the session's vocabulary is;
- * - an identity with no membership is {@see SessionAdmissionUnresolvable} (500), a data gap no retry fixes;
+ * - an identity with no membership is {@see SessionAdmissionUnresolvable} (500), a data gap no retry fixes. A sign-in
+ *   by password never gets here: {@see SuspendedMemberLoginRefusalListener} refuses it before the password is read;
  * - a person suspended while the login was in flight is refused by the mint itself, under the
  *   identity's row lock, and answered 403 `account-suspended`. The firewall answers the
  *   same status with the uniform 401 when the write lands first, so this window is the one login path where a

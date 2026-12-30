@@ -11,10 +11,10 @@ use Erpify\Iam\Identity\Application\ErasedRows;
 use Erpify\Iam\Identity\Application\ErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\EraseSubjectReferences;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\IrreversibleActLimits;
 use Erpify\Iam\Identity\Application\LeaveOrganization;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Iam\Identity\Application\ReconcilePeopleOfOrganizations;
-use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorRemovalRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\RemovalTimedOut;
@@ -75,7 +75,7 @@ use Symfony\Component\HttpFoundation\Request;
 #[CoversClass(SelfRemovalForbidden::class)]
 #[CoversClass(AdministratorRemovalRequiresDemotion::class)]
 #[CoversClass(RemovalTimedOut::class)]
-#[CoversClass(RemovalLimits::class)]
+#[CoversClass(IrreversibleActLimits::class)]
 #[CoversClass(OrderedAuditSubjectTrailErasure::class)]
 #[CoversClass(DbalAuditSubjectRowLock::class)]
 #[CoversClass(PurgeUserInvitations::class)]

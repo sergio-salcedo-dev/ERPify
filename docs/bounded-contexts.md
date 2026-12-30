@@ -190,8 +190,8 @@ Dos caras del mismo núcleo compartido:
   atributo editable, y altas, bajas y suspensiones se hacen en el registro de
   usuarios. Una invitación no concede membership: la crea quien la acepta, y
   retirarla no toca a ninguna persona.
-- **Invariantes implementados:** ≥1 administrador activo bajo degradar,
-  desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
+- **Invariantes implementados:** ≥1 administrador activo bajo degradar
+  o suspender (`LastActiveAdministratorProtected`); email único en la
   instalación; una persona pertenece una sola vez a cada organización, y puede
   pertenecer a varias; una sola invitación pendiente por dirección y organización.
 - **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects

@@ -96,7 +96,7 @@ second_step:
     administrator_reset:
         subject: 'Two-step verification reset on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account was reset, and every session signed in to that account was ended.'
-        contact: 'If no administrator meant to do this, look for the reset in the Audit Logs. If it is not listed there, contact {contact}.'
+        contact: 'If you do not know why, look for this alert in the Audit Logs, which names the account. Contact {contact} if you need help.'
     # What a deleted factor's row still owed its owner, told after the fact of its deletion.
     owed:
         recovery_codes: 'Before that: {uses, plural, one {one recovery code of your ERPify two-step verification was used.} other {# recovery codes of your ERPify two-step verification were used.}}'

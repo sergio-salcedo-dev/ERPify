@@ -98,7 +98,7 @@ final readonly class RemoveFromOrganization
         }
 
         try {
-            $this->timeBoundTransaction->run(RemovalLimits::ofARequest(), $remove);
+            $this->timeBoundTransaction->run(IrreversibleActLimits::ofARequest(), $remove);
         } catch (TimeRanOut $timeRanOut) {
             throw new RemovalTimedOut($timeRanOut);
         }

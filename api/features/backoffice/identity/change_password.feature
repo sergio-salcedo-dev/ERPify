@@ -166,9 +166,9 @@ Feature: Change my own password from a live session
     And the JSON node "violations[0].message" should be equal to "The password must not exceed 128 characters."
     And there should be 0 events stored named "erpify.iam.identity.password-changed"
 
-  # An account closed beneath a live session — here by SQL, so no revoke runs at all — signs that session out on
+  # An account put out of service beneath a live session — here by SQL, so no revoke runs at all — signs that session out on
   # its next request: the firewall compares the identity it reloads with the copy the session carries, lifecycle
-  # status included, so nothing reaches the use case. Its own wall for a closed account, raised from behind
+  # status included, so nothing reaches the use case. Its own wall for one out of service, raised from behind
   # the row lock, is pinned by ChangeMyPasswordTest.
   Scenario: An identity put out of service while its session is alive is signed out before any credential work
     Given the stored events are cleared

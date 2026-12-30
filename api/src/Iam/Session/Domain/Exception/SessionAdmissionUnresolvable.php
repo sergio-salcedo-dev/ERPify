@@ -17,6 +17,10 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  * can change nothing. So it is a server fault with a type of its own, visible in Sentry because it is not a
  * `ClientError`.
  *
+ * It answers a person who proved the account by something else than its password at the sign-in, a link or a recovery
+ * secret. To that password the firewall answers the uniform 401, because here the right one would answer differently
+ * from a wrong one.
+ *
  * It carries no context: the identity it was raised for is a person, and the request's correlation id is what
  * an operator follows to it.
  */
