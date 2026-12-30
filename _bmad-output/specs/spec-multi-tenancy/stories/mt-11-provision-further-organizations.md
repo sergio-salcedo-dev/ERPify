@@ -285,6 +285,10 @@ Merged with main at `4c8dcd0b` on 2026-12-30.
 - **Two companies may invite one person at once**, both are written. The locks go names, address, organization; run in two processes against an invitation elsewhere in both orders, another provision and an erasure.
 - **A failure is said under `--quiet`**, on the error output, with the resend line that nothing else holds.
 - `InviteUser` and `RecordGrantedRoles` are gone, their callers with them.
+- **Counts over the merged tree**: `users/erase.feature` asks 63 queries, main's 60 and one for each of the three Documents rewrites, because the seed holds two organizations.
+- **In a browser**, against this stack: 77 specs of the users, the invitation, the change of organization, the languages, the second factor, the audit and the banks. The merge had left
+  the seed naming a unique key that main removed, and running it is what showed it.
+- **Seen red by breaking the code**: the quiet refusals (3 tests), the lock of the address (3), an invitation never marked as sent (13) and its audit row (3).
 
 ## The guard against an older release
 
