@@ -26,6 +26,8 @@ export const Routes = {
    * successful redemption signs them in. The secret is never carried here in the URL.
    */
   RECOVERY: "/recovery",
+  /** Where somebody of several organizations says in which one they want to work, before the back office opens. */
+  CHOOSE_ORGANIZATION: "/choose-organization",
   /** Authenticated BackOffice root — every `/backoffice/*` path lives under this prefix. */
   BACKOFFICE: "/backoffice",
   /**

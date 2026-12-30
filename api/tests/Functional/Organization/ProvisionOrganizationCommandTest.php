@@ -20,6 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -67,7 +68,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['name' => 'Other Corp']), $tester->getDisplay());
         $this->assertStringContainsString(self::PROMPT, $tester->getDisplay());
-        $this->assertSame([self::ADDRESS], $this->people());
+        $this->assertSame([self::ADDRESS], $this->invited());
         self::assertEmailCount(1);
         $this->assertStringContainsString($this->resendOfTheInvitation(), $tester->getDisplay());
     }
@@ -86,7 +87,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $exit, $tester->getDisplay());
         $this->assertStringNotContainsString(self::ADDRESS, $tester->getDisplay());
-        $this->assertSame([self::ADDRESS], $this->people());
+        $this->assertSame([self::ADDRESS], $this->invited());
     }
 
     #[Test]
@@ -139,7 +140,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
         $this->assertSame(Command::FAILURE, $tester->execute(['name' => 'corp']));
         $this->assertStringContainsString('has that name', $tester->getDisplay());
         $this->assertStringNotContainsString(self::PROMPT, $tester->getDisplay());
-        $this->assertSame([], $this->people());
+        $this->assertSame([], $this->invited());
     }
 
     #[Test]
@@ -279,6 +280,56 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
         self::assertEmailCount(1);
     }
 
+    /** Whoever runs it from a script says `--quiet`, and has to be left with what only this output holds. */
+    #[Test]
+    public function underQuietAMailThatDidNotLeaveIsSaidOnTheErrorOutputWithTheCommand(): void
+    {
+        $this->seatOrganization();
+        $tester = $this->tester(new AdministratorWhoseMailFails($this->service(FirstAdministrator::class)));
+
+        $this->assertSame(ProvisionOrganizationCommand::INVITATION_NOT_SENT, $this->quietly($tester, self::ADDRESS));
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertStringContainsString('could not be sent', $tester->getErrorOutput());
+        $this->assertStringContainsString($this->resendOfTheInvitation(), $tester->getErrorOutput());
+    }
+
+    #[Test]
+    public function underQuietEveryRefusalIsSaidOnTheErrorOutput(): void
+    {
+        $this->seatOrganization();
+        $owing = new CommandTester(new ProvisionOrganizationCommand(
+            SettledProvisioning::over(
+                self::getContainer(),
+                debts: new FixedIsolationDebts('bank is not isolated yet.', 'image is not isolated yet.'),
+            ),
+            $this->service(PendingMigrations::class),
+        ));
+
+        $this->assertSame(Command::FAILURE, $this->quietly($owing, self::ADDRESS));
+        $this->assertSame('', $owing->getDisplay());
+        $this->assertStringContainsString('cannot hold another organization yet', $owing->getErrorOutput());
+        $this->assertStringContainsString("bank is not isolated yet.\nimage is not", $owing->getErrorOutput());
+
+        $silentInput = $this->tester();
+        $this->assertSame(Command::INVALID, $this->quietly($silentInput, '  '));
+        $this->assertStringContainsString('held no email', $silentInput->getErrorOutput());
+
+        $noAddress = $this->tester();
+        $this->assertSame(Command::FAILURE, $this->quietly($noAddress, 'not-an-address'));
+        $this->assertStringContainsString('Could not provision', $noAddress->getErrorOutput());
+    }
+
+    private function quietly(CommandTester $tester, string $address): int
+    {
+        $tester->setInputs([$address]);
+
+        return $tester->execute(['name' => 'Other Corp', '--administrator-from-stdin' => true], [
+            'interactive' => false,
+            'verbosity' => OutputInterface::VERBOSITY_QUIET,
+            'capture_stderr_separately' => true,
+        ]);
+    }
+
     private function resendOfTheInvitation(): string
     {
         $line = $this->owner->fetchOne(
@@ -311,9 +362,9 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
     /**
      * @return list<mixed>
      */
-    private function people(): array
+    private function invited(): array
     {
-        return $this->owner->fetchFirstColumn('SELECT email FROM identity_user');
+        return $this->owner->fetchFirstColumn('SELECT address FROM iam_invitation');
     }
 
     /**

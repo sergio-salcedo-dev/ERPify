@@ -9,12 +9,12 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Event\InvitationAccepted;
 use Erpify\Iam\Invitation\Domain\Event\InvitationCreated;
 use Erpify\Iam\Invitation\Domain\Event\InvitationEvent;
-use Erpify\Iam\Invitation\Domain\Event\InvitationExpired;
 use Erpify\Iam\Invitation\Domain\Event\InvitationResent;
 use Erpify\Iam\Invitation\Domain\Event\InvitationRevoked;
 use Erpify\Iam\Invitation\Domain\Event\InvitationSent;
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Token\Domain\SingleUseToken;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -36,19 +36,20 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(InvitationSent::class)]
 #[CoversClass(InvitationResent::class)]
 #[CoversClass(InvitationRevoked::class)]
-#[CoversClass(InvitationExpired::class)]
 #[CoversClass(InvitationAccepted::class)]
 final class InvitationEventsTest extends TestCase
 {
     /**
      * The floor exists so a discovery that silently finds nothing fails instead of passing over an empty set;
-     * it is not an enumeration, so a seventh event raises it without editing anything.
+     * it is not an enumeration, so a sixth event raises it without editing anything.
      */
-    private const int KNOWN_EVENT_COUNT = 6;
+    private const int KNOWN_EVENT_COUNT = 5;
 
     private const string INVITATION_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5c20';
 
     private const string INVITED_USER_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5c21';
+
+    private const string INVITED_ADDRESS = 'invitee@erpify.test';
 
     private const string EVENT_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5c22';
 
@@ -126,7 +127,7 @@ final class InvitationEventsTest extends TestCase
             $events,
         )));
 
-        // The walk below is hand-written, so this ties it to the discovered family: a seventh event recorded by
+        // The walk below is hand-written, so this ties it to the discovered family: a sixth event recorded by
         // a new transition turns this red until the walk reaches it, instead of sitting silently outside the
         // assertion while a count floor still passes.
         $this->assertEqualsCanonicalizing($this->eventsSharingTheEnvelope(), $observed);
@@ -137,7 +138,8 @@ final class InvitationEventsTest extends TestCase
                 JSON_THROW_ON_ERROR,
             );
 
-            $this->assertSame(self::INVITED_USER_ID, $event->aggregateId(), $event::eventName());
+            $this->assertTrue(Uuid::isValid($event->aggregateId()), $event::eventName());
+            $this->assertStringNotContainsString(self::INVITED_ADDRESS, $written, $event::eventName());
             $this->assertStringNotContainsStringIgnoringCase(
                 self::INVITATION_ID,
                 $written,
@@ -166,7 +168,6 @@ final class InvitationEventsTest extends TestCase
         yield 'sent' => [InvitationSent::class, 'erpify.iam.invitation.sent'];
         yield 'resent' => [InvitationResent::class, 'erpify.iam.invitation.resent'];
         yield 'revoked' => [InvitationRevoked::class, 'erpify.iam.invitation.revoked'];
-        yield 'expired' => [InvitationExpired::class, 'erpify.iam.invitation.expired'];
         yield 'accepted' => [InvitationAccepted::class, 'erpify.iam.invitation.accepted'];
     }
 
@@ -201,13 +202,10 @@ final class InvitationEventsTest extends TestCase
     private function everyLifecycleEvent(): array
     {
         $accepted = $this->sentInvitation();
-        $accepted->accept();
+        $accepted->accept(self::INVITED_USER_ID);
 
         $revoked = $this->sentInvitation();
         $revoked->revoke();
-
-        $expired = $this->sentInvitation();
-        $expired->expire();
 
         $resent = $this->sentInvitation();
         $resent->resend(SingleUseToken::mint(new DateTimeImmutable(self::OCCURRED_ON))->token);
@@ -215,7 +213,6 @@ final class InvitationEventsTest extends TestCase
         return [
             ...$accepted->pullDomainEvents(),
             ...$revoked->pullDomainEvents(),
-            ...$expired->pullDomainEvents(),
             ...$resent->pullDomainEvents(),
         ];
     }
@@ -225,7 +222,7 @@ final class InvitationEventsTest extends TestCase
         $invitation = Invitation::create(
             self::INVITATION_ID,
             self::ORG_ID,
-            self::INVITED_USER_ID,
+            self::INVITED_ADDRESS,
             SingleUseToken::mint(new DateTimeImmutable(self::OCCURRED_ON))->token,
         );
         $invitation->markSent();

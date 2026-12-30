@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\IdentityRowLock;
-use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Application\RecordIdentityAudit;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\SubjectAuditWriteMechanisms;
@@ -16,19 +15,18 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Every audit row the identity module writes naming its subject — `AuditResource::of(FulfilIdentityErasure::
- * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit} or
- * {@see RecordGrantedRoles}, which write that row for their caller, under `Iam/Identity/Application` — is
- * serialised with that subject's `identity_user` row, so it cannot commit after an erasure's pass over the trail has
- * run. A row that does is residue nothing clears: the erasure redacts only what is committed when it passes.
+ * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit}, which writes that row
+ * for its caller, under `Iam/Identity/Application` — is serialised with that subject's `identity_user` row, so it
+ * cannot commit after an erasure's pass over the trail has run. A row that does is residue nothing clears: the erasure
+ * redacts only what is committed when it passes.
  *
- * A site is serialised in one of three ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
+ * A site is serialised in one of two ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
  *  - `row-lock` — the site, or a private method every call of which, sits inside the closure handed to
  *    {@see IdentityRowLock::whileHeld()} or {@see IdentityRowLock::whileHeldByEmail()};
  *  - `locking-read` — the site, or every call of the method holding it, sits inside a `->transactional(` closure, after
  *    a `->…ForUpdate(` read in that same closure;
- *  - `creates-subject` — it, or every call of it, follows a `User::invite(` or a `User::register(` in the same
- *    method, so the audited identity
- *    is created in the transaction that writes the row and no erasure can hold or reach it first;
+ *  - `creates-subject` — it, or every call of it, follows a `User::register(` in the same method, so the audited
+ *    identity is created in the transaction that writes the row and no erasure can hold or reach it first;
  *  - `erasure-pass` — not a write: the resource is the target of an anonymising pass over the trail
  *    (`->beginForSubject(`), the use {@see FulfilIdentityErasure} makes of it, and reaches no `->log(`.
  *
@@ -62,20 +60,18 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'CreateUser.php' => 'creates-subject',
         'DisableTotpFactor.php' => 'locking-read',
         'EnrolTotpFactor.php' => 'locking-read',
+        'EraseSubjectReferences.php' => 'erasure-pass',
         'GenerateRecoveryCodes.php' => 'locking-read',
         'GiveAccountToOrganization.php' => 'locking-read',
-        'InviteUser.php' => 'creates-subject',
-        // These two hold no lock themselves: each of their callers does, or has just made the person, and is a site
-        // of its own here.
-        'RecordGrantedRoles.php' => 'unserialised',
+        'JoinOrganization.php' => 'locking-read',
+        // Holds no lock itself: each of its callers does, and is a site of its own here.
         'RecordIdentityAudit.php' => 'unserialised',
-        'RecordInvitationAudit.php' => 'locking-read',
         'RecordLockoutAuditBestEffort.php' => 'row-lock',
         'RecordLockoutNoticeAuditBestEffort.php' => 'row-lock',
         'RecordRecoverySecretAuditBestEffort.php' => 'row-lock',
         'RecordRecoveryThrottleAuditBestEffort.php' => 'row-lock',
+        'RecordRefusedAccountProof.php' => 'row-lock',
         'ResetSecondFactor.php' => 'locking-read',
-        'ResweepErasedSubjects.php' => 'erasure-pass',
         'UnlockUserAccount.php' => 'locking-read',
         // In a unit of its own, committed before the operation it guards: the identity's row is read under
         // `FOR UPDATE` by the verifier itself, so its refusal rows are serialised however the caller is shaped.
@@ -302,24 +298,6 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
     }
 
     #[Test]
-    public function aWriteForAnIdentityCreatedInTheSameMethodIsSerialised(): void
-    {
-        $this->assertSame(['creates-subject'], $this->mechanismsOf(<<<'PHP'
-            <?php
-            final class A {
-                public function invite(string $e): User {
-                    $user = User::invite(Uuid::generate(), $e);
-                    $this->grant($user);
-                    return $user;
-                }
-                private function grant(User $u): void {
-                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $u->id));
-                }
-            }
-            PHP));
-    }
-
-    #[Test]
     public function aWriteForAnIdentityRegisteredInTheSameMethodIsSerialised(): void
     {
         $this->assertSame(['creates-subject'], $this->mechanismsOf(<<<'PHP'
@@ -327,8 +305,11 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
             final class A {
                 public function create(string $e): User {
                     $user = User::register(Uuid::generate(), $e);
-                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $user->id));
+                    $this->grant($user);
                     return $user;
+                }
+                private function grant(User $u): void {
+                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $u->id));
                 }
             }
             PHP));

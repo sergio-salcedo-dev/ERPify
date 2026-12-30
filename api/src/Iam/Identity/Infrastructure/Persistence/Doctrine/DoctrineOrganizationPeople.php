@@ -6,11 +6,13 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\OrganizationPeople;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
+use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
@@ -48,5 +50,19 @@ final readonly class DoctrineOrganizationPeople implements OrganizationPeople
         ;
 
         return $row instanceof UserRow ? $row : throw UserNotFound::withId($userId);
+    }
+
+    #[Override]
+    public function includesAddress(#[SensitiveParameter] Email $address): bool
+    {
+        return 0 < (int) $this->entityManager->createQueryBuilder()
+            ->select('COUNT(p.id)')
+            ->from(OrganizationPerson::class, 'p')
+            ->where('p.organizationId = :organizationId AND p.email = :address')
+            ->setParameter('organizationId', $this->tenant->organizationId())
+            ->setParameter('address', $address->toString())
+            ->getQuery()
+            ->getSingleScalarResult()
+        ;
     }
 }

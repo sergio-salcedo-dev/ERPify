@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
+use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Session\Application\StartSession;
+use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 use Throwable;
 
@@ -24,8 +27,7 @@ use Throwable;
  * Mints the server-side session once an identity is admitted. It listens on {@see LoginSuccessEvent} — which
  * the firewall dispatches only after admission and credential verification have both passed — so the session is
  * minted strictly post-admission, never for a rejected identity. This is the cross-sub-module orchestrator: it reads
- * the admission-time `organizationId` from the user's membership (the authoritative user↔org link) and hands
- * primitives to
+ * the organization to work in from {@see ChooseSignInOrganization} and hands primitives to
  * {@see StartSession}, so the session subsystem stays unaware of `SecurityUser` and of `Organization`.
  *
  * Priority is below every built-in `LoginSuccessEvent` subscriber (the session-id `migrate` runs at 0), so the
@@ -66,9 +68,12 @@ final readonly class SessionMintingSuccessListener
 {
     public const int PRIORITY = -128;
 
+    /** The passport attribute that names the organization to open, for a sign-in that already answers which. */
+    public const string ORGANIZATION_ATTRIBUTE = 'erpify.sign_in_organization';
+
     public function __construct(
         private StartSession $startSession,
-        private FindUserOrganizationId $findUserOrganizationId,
+        private ChooseSignInOrganization $organizations,
         private TotpFactorRepository $factors,
     ) {
     }
@@ -92,16 +97,44 @@ final readonly class SessionMintingSuccessListener
         try {
             $this->ensureTheSecondStepStillHolds($event, $userId);
 
-            $organizationId = $this->findUserOrganizationId->of($userId)
+            $renewed = $this->sessionItRenews($request, $userId);
+            $left = $renewed?->organizationId();
+            $stated = $event->getPassport()->getAttribute(self::ORGANIZATION_ATTRIBUTE);
+            $stated = \is_string($stated) ? $stated : null;
+            $chosen = $this->organizations->choose($userId, $stated ?? $left)
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
 
-            $this->startSession->start($userId, $organizationId, $device, $request->getClientIp());
+            // Renewing a session answers nothing, so a question that was open stays open. A stated one answers it.
+            $choiceOwed = $chosen->isAGuess || (null === $stated && true === $renewed?->isChoiceOwed());
+
+            $opened = $this->startSession->start(
+                $userId,
+                $chosen->id,
+                $device,
+                $request->getClientIp(),
+                $choiceOwed,
+            );
         } catch (Throwable $throwable) {
             $request->getSession()->invalidate();
 
             throw $this->answerFor($throwable);
         }
+
+        if (null === $left || 0 === \strcasecmp($left, $chosen->id)) {
+            SessionTagHeader::announce($request, $opened);
+        }
+    }
+
+    /**
+     * The browser may be signed in as somebody else: a link opened on a computer that is not one's own. Where that
+     * person works, and what they were asked, says nothing about this one.
+     */
+    private function sessionItRenews(Request $request, string $userId): ?Session
+    {
+        $admitted = SessionAdmissionGate::admittedSession($request);
+
+        return $admitted?->userId() === $userId ? $admitted : null;
     }
 
     /**

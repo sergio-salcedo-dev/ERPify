@@ -84,8 +84,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * rows are erased exactly like the erasure's own. `PersonResourceErasureGateTest` bounds WHERE those writers
  * may live — the module declared to erase the type — rather than how many there are.
  *
- * **It reaches the rows of every organization and of none**, through
- * {@see RowSecurityOrganization::reachingRowsNaming()}, as the sibling anonymiser does and for the same reason.
+ * **Told no organization, it reaches the rows of every one and of none**, through
+ * {@see RowSecurityOrganization::reachingRowsNaming()}, as the sibling anonymiser does and for the same reason; told
+ * one, it names it in the statement.
  * A failed sign-in writes a row that names the person and no organization, so rows of none are the ordinary case here.
  *
  * The pseudonym is guarded with {@see Uuid::ensure()} at this edge like the sibling anonymiser: the only
@@ -103,7 +104,7 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
     }
 
     #[Override]
-    public function anonymise(AuditResource $resource, string $pseudonym): int
+    public function anonymise(AuditResource $resource, string $pseudonym, ?string $organizationId = null): int
     {
         Uuid::ensure($pseudonym);
 
@@ -116,7 +117,8 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
                 . 'THEN :redacted ELSE ip END, '
                 . 'user_agent = CASE WHEN actor_type = :anonymous '
                 . 'AND user_agent <> :blank THEN :redacted ELSE user_agent END '
-                . 'WHERE resource_type = :resource_type AND resource_id = CAST(:resource_id AS UUID)',
+                . 'WHERE resource_type = :resource_type AND resource_id = CAST(:resource_id AS UUID)'
+                . (null === $organizationId ? '' : ' AND organization_id = CAST(:organization_id AS UUID)'),
                 [
                     'pseudonym' => $pseudonym,
                     'anonymous' => ActorType::ANONYMOUS->value,
@@ -124,6 +126,7 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
                     'blank' => '',
                     'resource_type' => $resource->type,
                     'resource_id' => $resource->id,
+                    ...(null === $organizationId ? [] : ['organization_id' => $organizationId]),
                 ],
             ),
         );

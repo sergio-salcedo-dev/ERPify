@@ -8,7 +8,9 @@
 export interface ApiSchemas {
   AcceptInvitationRequest: {
     token: string;
-    password: string;
+    password?: string | null;
+    currentPassword?: string | null;
+    code?: string | null;
   };
   AccountUnlockResource: {
     id: string;
@@ -301,6 +303,14 @@ export interface ApiSchemas {
     permissions: string[];
     hasAvatar: boolean;
     secondFactorEnabled: boolean;
+    memberships: ApiSchemas["MembershipResource"][];
+    chooseOrganization: boolean;
+    sessionTag: string;
+  };
+  MembershipResource: {
+    id: string;
+    organizationName: string;
+    active: boolean;
   };
   MintRecoverySecretRequest: {
     currentPassword: string;
@@ -363,6 +373,10 @@ export interface ApiSchemas {
     secret: string;
     code?: string | null;
   };
+  RemoveFromOrganizationRequest: {
+    currentPassword: string;
+    code?: string | null;
+  };
   RescanDocumentRequest: {
     reason: ApiSchemas["RescanReason"];
   };
@@ -397,6 +411,9 @@ export interface ApiSchemas {
     current: boolean;
   };
   SortDirection: "ASC" | "DESC";
+  SwitchOrganizationRequest: {
+    membershipId: string;
+  };
   TotpEnrolmentResource: {
     secret: string;
     provisioningUri: string;
@@ -404,6 +421,7 @@ export interface ApiSchemas {
   TotpFactorEnabledResource: {
     enabledAt: string;
     recoveryCodes: string[];
+    reason: string | null;
   };
   UpdateBankAccountCommand: {
     holderName: string;
@@ -862,6 +880,16 @@ export interface ApiOperations {
       204: undefined;
     };
   };
+  backoffice_user_remove: {
+    pathParams: {
+      id: string;
+    };
+    query: never;
+    requestBody: ApiSchemas["RemoveFromOrganizationRequest"];
+    responses: {
+      204: undefined;
+    };
+  };
   backoffice_user_reset_second_factor: {
     pathParams: {
       id: string;
@@ -1198,6 +1226,14 @@ export interface ApiOperations {
     pathParams: never;
     query: never;
     requestBody: unknown;
+    responses: {
+      204: undefined;
+    };
+  };
+  iam_switch_organization: {
+    pathParams: never;
+    query: never;
+    requestBody: ApiSchemas["SwitchOrganizationRequest"];
     responses: {
       204: undefined;
     };

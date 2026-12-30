@@ -20,9 +20,10 @@ use PHPUnit\Framework\TestCase;
  *
  * Two sets, because they answer different questions:
  *
- *  - **who may hold a bus** — the callers. Two today, and each is a deliberate port adapter:
- *    `SymfonyMessengerEventBus` for domain events and `MessengerDocumentScanWakeUp` for a non-event wake-up
- *    hint. A third caller is a decision, and the edit here is where it is made;
+ *  - **who may hold a bus** — the callers. Each is a deliberate port adapter:
+ *    `SymfonyMessengerEventBus` for domain events, `MessengerDocumentScanWakeUp` for a non-event wake-up hint and
+ *    `MessengerDocumentVersionAnnouncement` for a non-event notice. Another caller is a decision, and the edit
+ *    here is where it is made;
  *  - **who may name a sender, a transport or a transport locator** — the plumbing. The guard and the validator
  *    inspect transports and the Sentry filter names the PostgreSQL bridge to recognise its exception. None
  *    sends. A fourth file naming one is where a direct `send()` would appear.
@@ -86,6 +87,7 @@ final class MessengerSendBoundaryGateTest extends TestCase
      */
     private const array BUS_SITES = [
         'Documents/Document/Infrastructure/Messenger/MessengerDocumentScanWakeUp.php',
+        'Documents/Document/Infrastructure/Messenger/MessengerDocumentVersionAnnouncement.php',
         'Shared/Event/Infrastructure/Bus/SymfonyMessengerEventBus.php',
     ];
 

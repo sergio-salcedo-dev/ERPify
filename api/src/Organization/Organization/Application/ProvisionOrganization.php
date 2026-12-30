@@ -28,7 +28,10 @@ use SensitiveParameter;
  * be putting a second company's rows beside the first's.
  *
  * The first one may be created with no administrator, because an installation is set up before it can send a mail;
- * `organization:administrator:create` then gives it one.
+ * `organization:administrator:create` then gives it one. Any other has nobody until its invitation is accepted.
+ *
+ * It holds the names, then the address, then the organization it is making, whose row nobody else can see to wait for.
+ * Nobody but a provision takes the names, so holding them first closes no cycle with whoever holds the address.
  *
  * The coupling is that of one transaction that writes in three contexts, each behind its own port.
  *

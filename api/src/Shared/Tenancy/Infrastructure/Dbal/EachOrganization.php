@@ -28,11 +28,14 @@ final readonly class EachOrganization
 
     /**
      * @param callable(string): int $statement receives the organization and answers how many rows it counted or changed
+     * @param string|null           $only      the one organization to run it for, instead of every one
      */
-    public function sum(callable $statement): int
+    public function sum(callable $statement, ?string $only = null): int
     {
         /** @var list<string> $organizationIds */
-        $organizationIds = $this->connection->fetchFirstColumn('SELECT id FROM organization ORDER BY id');
+        $organizationIds = null === $only
+            ? $this->connection->fetchFirstColumn('SELECT id FROM organization ORDER BY id')
+            : [$only];
         $total = 0;
 
         foreach ($organizationIds as $organizationId) {

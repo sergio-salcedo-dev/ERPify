@@ -483,7 +483,7 @@
         },
         "organizations": {
           "name": "Organizaciones (frontera multi-tenant)",
-          "note": "Perfil y lista de miembros de solo lectura; aún sin edición, y cada persona pertenece a una sola organización"
+          "note": "Perfil y lista de miembros de solo lectura; quien pertenece a varias organizaciones cambia de una a otra; aún sin edición, y otra organización se da de alta desde la consola del servidor"
         },
         "teams": {
           "name": "Equipos"

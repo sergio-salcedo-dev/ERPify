@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiChangeUserRolesRepository } from "@/context/backoffice/user/infrastructure/ApiChangeUserRolesRepository";
 import { ApiChangeUserStatusRepository } from "@/context/backoffice/user/infrastructure/ApiChangeUserStatusRepository";
 import { ApiEraseIdentityRepository } from "@/context/backoffice/user/infrastructure/ApiEraseIdentityRepository";
+import { ApiRemoveUserFromOrganizationRepository } from "@/context/backoffice/user/infrastructure/ApiRemoveUserFromOrganizationRepository";
 import { ApiDocumentEraser } from "@/context/shared/documents/infrastructure/ApiDocumentEraser";
 import { ApiRecoverySecretRepository } from "@/context/shared/access/infrastructure/ApiRecoverySecretRepository";
 import { ApiIdentityRepository } from "@/context/shared/access/infrastructure/ApiIdentityRepository";
@@ -65,6 +66,12 @@ describe("the second-factor code reaches the body of every re-proof", () => {
   it("identity erasure", async () => {
     const http = client();
     await new ApiEraseIdentityRepository(http).erase(USER_ID, PROOF);
+    expect(body(vi.mocked(http.post).mock.calls[0])).toEqual(PROOF);
+  });
+
+  it("removal from the organization", async () => {
+    const http = client();
+    await new ApiRemoveUserFromOrganizationRepository(http).remove(USER_ID, PROOF);
     expect(body(vi.mocked(http.post).mock.calls[0])).toEqual(PROOF);
   });
 

@@ -41,6 +41,9 @@ interface AuditSubjectRowLock
      *
      * `$subject` carries the type and id of the resource axis; the actor axis is matched on the same id,
      * because both axes name the same person — that identity is the reason the two statements can collide.
+     *
+     * @param string|null $organizationId the one organization whose rows are taken, for a pass that reaches no other;
+     *                                    `null` takes them all, those of no organization included
      */
-    public function lock(AuditResource $subject): void;
+    public function lock(AuditResource $subject, ?string $organizationId = null): void;
 }

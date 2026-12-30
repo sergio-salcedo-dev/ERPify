@@ -6,9 +6,11 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityActorContextFactory;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes;
 use Erpify\Shared\Audit\Domain\ActorType;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -34,6 +36,30 @@ final class SecurityActorContextFactoryTest extends TestCase
 
         $this->assertSame(ActorType::USER, $actor->type);
         $this->assertSame(UserMother::DEFAULT_ID, $actor->actorId);
+    }
+
+    /** The cookie the browser sends may be of somebody else, who would be written down as having done it. */
+    #[DataProvider('provideNobodyIsTheActorOfAPreIdentityRouteCases')]
+    public function testNobodyIsTheActorOfAPreIdentityRoute(string $route): void
+    {
+        $tokenStorage = new TokenStorage();
+        $securityUser = new SecurityUser(UserMother::create());
+        $tokenStorage->setToken(new UsernamePasswordToken($securityUser, 'main', $securityUser->getRoles()));
+        $requests = $this->requestInFlight();
+        $requests->getCurrentRequest()?->attributes->set('_route', $route);
+
+        $actor = (new SecurityActorContextFactory($tokenStorage, $requests))->current();
+
+        $this->assertSame(ActorType::ANONYMOUS, $actor->type);
+        $this->assertNull($actor->actorId);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideNobodyIsTheActorOfAPreIdentityRouteCases(): iterable
+    {
+        foreach (PreIdentityRoutes::NAMES as $route) {
+            yield $route => [$route];
+        }
     }
 
     public function testAnInFlightRequestWithoutATokenResolvesToAnonymous(): void

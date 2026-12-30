@@ -35,6 +35,9 @@ final class InMemoryInvitationRepository implements InvitationRepository
     /** @var list<string> */
     public array $unlockedReads = [];
 
+    /** Runs before the first locked read, as something another connection commits while this one waits. */
+    public ?Closure $onLockedRead = null;
+
     /**
      * userIds passed to the directed bulk delete. Recorded separately from the reads because the erasure
      * reaches this table by no other route, so "was this table touched at all" is a question only this
@@ -88,6 +91,8 @@ final class InMemoryInvitationRepository implements InvitationRepository
     #[Override]
     public function findByIdFresh(string $id): ?Invitation
     {
+        $this->unlockedReads[] = $id;
+
         return $this->byId[\strtolower($id)] ?? null;
     }
 
@@ -96,47 +101,31 @@ final class InMemoryInvitationRepository implements InvitationRepository
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
+        if ($this->onLockedRead instanceof Closure) {
+            ($this->onLockedRead)();
+        }
+
         $this->lockedReads[] = $id;
         $invitation = $this->byId[\strtolower($id)] ?? null;
 
         return $invitation instanceof Invitation && $this->isOf($organizationId, $invitation) ? $invitation : null;
     }
 
-    #[Override]
-    public function organizationOf(string $id): ?string
-    {
-        return ($this->byId[\strtolower($id)] ?? null)?->organizationId();
-    }
-
-    #[Override]
-    public function hasInvited(string $organizationId, string $userId): bool
-    {
-        return \array_any(
-            $this->byId,
-            fn (Invitation $invitation): bool => $this->isOf($organizationId, $invitation)
-                && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
-        );
-    }
-
     /**
-     * Filters the same store the production adapter queries, so "which invitations are revocable" is decided
-     * by the rows' own status and invitee — never by an expectation the test seeds separately. The lock the
-     * port promises has no in-memory analogue; what the double can and does preserve is the SET the caller
-     * gets, which is what its all-or-nothing behaviour is asserted over.
-     *
-     * @return list<Invitation>
+     * Filters the same store the production adapter queries, so "which invitation is pending" is decided by the rows'
+     * own status and id, never by an expectation the test seeds separately.
      */
     #[Override]
-    public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): array
+    public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): ?Invitation
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
-        return \array_values(\array_filter(
+        return \array_find(
             $this->byId,
             fn (Invitation $invitation): bool => InvitationStatus::SENT === $invitation->status()
                 && $this->isOf($organizationId, $invitation)
                 && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
-        ));
+        );
     }
 
     /**
@@ -144,30 +133,85 @@ final class InMemoryInvitationRepository implements InvitationRepository
      * flag the double sets about itself.
      */
     #[Override]
-    public function deleteAllForInvitedUser(string $userId): int
+    public function deleteAllForInvitedUser(string $userId, ?string $organizationId = null): int
     {
         $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
         $this->deleteAllForInvitedUserCalls[] = $userId;
-        $deleted = 0;
 
-        foreach ($this->byId as $id => $invitation) {
-            // Case-insensitive like the Postgres `uuid` column the real adapter matches on; a `!==` here
-            // would make the double stricter than production, and nothing could ever fail on the difference.
-            if (0 !== \strcasecmp($invitation->invitedUserId(), $userId)) {
-                continue;
-            }
+        // Case-insensitive like the Postgres `uuid` column the real adapter matches on; a `!==` here would make the
+        // double stricter than production, and nothing could ever fail on the difference.
+        return $this->drop(
+            static fn (Invitation $invitation): bool => 0 === \strcasecmp($invitation->invitedUserId(), $userId)
+                && \in_array($organizationId, [null, $invitation->organizationId()], true),
+        );
+    }
 
-            unset($this->byId[$id]);
-            ++$deleted;
-        }
+    #[Override]
+    public function deletePendingTo(string $organizationId, string $address): int
+    {
+        $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
 
-        $this->saved = \array_values(\array_filter(
-            $this->saved,
-            static fn (Invitation $i): bool => 0 !== \strcasecmp($i->invitedUserId(), $userId),
-        ));
+        return $this->drop(
+            fn (Invitation $invitation): bool => $this->isOf($organizationId, $invitation)
+                && $this->isPendingTo($address, $invitation),
+        );
+    }
 
-        return $deleted;
+    #[Override]
+    public function deleteEveryPendingTo(string $address): int
+    {
+        $this->lockOrderJournal?->locked(LockOrderJournal::IAM_INVITATION);
+
+        return $this->drop(fn (Invitation $invitation): bool => $this->isPendingTo($address, $invitation));
+    }
+
+    #[Override]
+    public function pendingAddressShownBy(string $organizationId, string $userId): ?string
+    {
+        return $this->pendingAddress(
+            fn (Invitation $invitation): bool => $this->isOf($organizationId, $invitation)
+                && 0 === \strcasecmp($invitation->invitedUserId(), $userId),
+        );
+    }
+
+    #[Override]
+    public function pendingAddressShownAnywhereBy(string $userId): ?string
+    {
+        return $this->pendingAddress(
+            static fn (Invitation $invitation): bool => 0 === \strcasecmp($invitation->invitedUserId(), $userId),
+        );
+    }
+
+    /**
+     * @param callable(Invitation): bool $isOne
+     */
+    private function pendingAddress(callable $isOne): ?string
+    {
+        return \array_find(
+            $this->byId,
+            static fn (Invitation $invitation): bool => InvitationStatus::SENT === $invitation->status()
+                && $isOne($invitation),
+        )?->address();
+    }
+
+    /**
+     * @param callable(Invitation): bool $isOne
+     */
+    private function drop(callable $isOne): int
+    {
+        $going = \array_filter($this->byId, $isOne);
+        $this->byId = \array_diff_key($this->byId, $going);
+        $this->saved = \array_values(
+            \array_filter($this->saved, static fn (Invitation $saved): bool => !\in_array($saved, $going, true)),
+        );
+
+        return \count($going);
+    }
+
+    private function isPendingTo(string $address, Invitation $invitation): bool
+    {
+        return InvitationStatus::SENT === $invitation->status() && $address === $invitation->address();
     }
 
     private function isOf(string $organizationId, Invitation $invitation): bool

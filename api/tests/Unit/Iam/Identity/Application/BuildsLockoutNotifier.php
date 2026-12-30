@@ -14,6 +14,8 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Psr\Log\NullLogger;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * Assembles a {@see NotifyLockedIdentities} around in-memory fakes, mirroring {@see BuildsLockoutRegistrar}.
@@ -48,7 +50,7 @@ trait BuildsLockoutNotifier
             $repository,
             $sender,
             $clock,
-            new InMemoryLockedIdentityDirectory(\array_values($lockedIds)),
+            new FixedUntoldLockoutDirectory(\array_values($lockedIds)),
         );
     }
 
@@ -56,7 +58,7 @@ trait BuildsLockoutNotifier
         InMemoryUserRepository $repository,
         RecordingAccountLockedEmailSender $sender,
         Clock $clock,
-        InMemoryLockedIdentityDirectory $directory,
+        FixedUntoldLockoutDirectory $directory,
         ?AuditLogger $auditLogger = null,
         ?InMemoryIdentityRowLock $identityRows = null,
     ): NotifyLockedIdentities {
@@ -70,6 +72,8 @@ trait BuildsLockoutNotifier
                 IdentityAudits::to($auditLogger ?? new RecordingAuditLogger()),
                 new NullLogger(),
             ),
+            new Randomizer(new Mt19937(1)),
+            new InlineTransactionManager(),
         );
     }
 
@@ -101,6 +105,19 @@ trait BuildsLockoutNotifier
     private function emailFor(string $id): string
     {
         return \sprintf('locked-%s@erpify.test', \substr($id, -1));
+    }
+
+    /**
+     * The ids in the order the seeded generator serves them, so a test reads the first, the second and the last served
+     * and not the order they were seeded in.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string>
+     */
+    private function served(array $ids): array
+    {
+        return (new Randomizer(new Mt19937(1)))->shuffleArray($ids);
     }
 
     /**

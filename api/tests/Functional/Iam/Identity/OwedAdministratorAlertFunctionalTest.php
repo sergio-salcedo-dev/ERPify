@@ -20,12 +20,14 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOwedAdministratorAlertRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -157,6 +159,29 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertSame(1, $this->auditRowsOf($lockedId, 'SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED'));
     }
 
+    /** The one alert the lock owes becomes one for each organization the person administers. */
+    public function testALockOfAPersonOfTwoOrganizationsIsToldInEach(): void
+    {
+        $elsewhere = FixedTenantContext::OTHER_ORGANIZATION_ID;
+        [$lockedId, $lockedEmail] = $this->seed();
+        $this->seatMember($lockedId, $elsewhere, [Role::ADMIN->value]);
+        [, $here] = $this->seed();
+        [, $there] = $this->seed($elsewhere);
+        $this->service(OwedAdministratorAlertRepository::class)
+            ->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, $lockedId))
+        ;
+
+        $this->tick();
+        $this->tick();
+
+        $told = $this->mailedAmong([$lockedEmail, $here, $there], self::LOCK_ALERT_SUBJECT);
+        \sort($told);
+        $expected = [$here, $there];
+        \sort($expected);
+        $this->assertSame($expected, $told);
+        $this->assertSame([], $this->kindsOwedAbout($lockedId));
+    }
+
     /**
      * The reset's obligation is written inside its transaction: a reset refused under the factor's lock rolls back,
      * and with it the alert it would have owed.
@@ -228,6 +253,54 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertSame(['a-kind-from-a-later-release', 'factor-reset'], $this->kindsOwedAbout($subjectId));
     }
 
+    /**
+     * The delivery discharges what is on the row by then, and the sweep that owes lockouts adds them to what is: both
+     * read past the copy this process already holds.
+     */
+    public function testARowIsReadAgainAsItStandsBeforeItIsChanged(): void
+    {
+        [$subjectId] = $this->seed();
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+        $latest = new DateTimeImmutable('2041-03-07T10:15:20+00:00');
+        $held = OwedAdministratorAlert::oweOfLockouts(
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(2, 2, $latest),
+        );
+        $alerts->owe($held);
+        $alerts->owe(OwedAdministratorAlert::owe(
+            AdministratorAlertKind::FactorReset,
+            $subjectId,
+            FixedTenantContext::ORGANIZATION_ID,
+        ));
+        $this->connection->executeStatement(
+            'UPDATE identity_owed_administrator_alert SET occurrences = 5 WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
+        );
+
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held, $subjectId): void {
+            $this->assertSame(5, $alerts->refreshForUpdate($held)?->occurrences());
+            $this->connection->executeStatement(
+                'UPDATE identity_owed_administrator_alert SET occurrences = 6 WHERE id = CAST(:id AS uuid)',
+                ['id' => $held->getId()],
+            );
+            $found = $alerts->ofLockoutsForUpdate(\strtoupper($subjectId), FixedTenantContext::ORGANIZATION_ID);
+            $this->assertSame([$held->getId(), 6], [$found?->getId(), $found?->occurrences()]);
+            $this->assertNotInstanceOf(
+                OwedAdministratorAlert::class,
+                $alerts->ofLockoutsForUpdate($subjectId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+        });
+
+        $this->connection->executeStatement(
+            'DELETE FROM identity_owed_administrator_alert WHERE id = CAST(:id AS uuid)',
+            ['id' => $held->getId()],
+        );
+        $this->entityManager->wrapInTransaction(function () use ($alerts, $held): void {
+            $this->assertNotInstanceOf(OwedAdministratorAlert::class, $alerts->refreshForUpdate($held));
+        });
+    }
+
     private function tick(): void
     {
         $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
@@ -237,7 +310,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
     /**
      * @return array{string, string} an active administrator's id and address
      */
-    private function seed(): array
+    private function seed(string $organizationId = FixedTenantContext::ORGANIZATION_ID): array
     {
         $id = Uuid::generate();
         $email = \sprintf('owed-alert-%s@erpify.test', \str_replace('-', '', $id));
@@ -247,7 +320,7 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
-        $this->seatMember($id, roleValues: [Role::ADMIN->value]);
+        $this->seatMember($id, $organizationId, [Role::ADMIN->value]);
         $this->seeded[] = $id;
 
         return [$id, $email];

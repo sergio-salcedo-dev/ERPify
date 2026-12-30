@@ -50,7 +50,7 @@ final readonly class PurgeUserDocumentReferences implements PersonReferenceErasu
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
+    public function eraseReferencesTo(string $subjectId, ?string $organizationId = null): ErasedPersonReferences
     {
         Uuid::ensure($subjectId);
 
@@ -59,9 +59,9 @@ final readonly class PurgeUserDocumentReferences implements PersonReferenceErasu
             return ErasedPersonReferences::heldBy(self::HOLDER, 0);
         }
 
-        $intentsRewritten = $this->uploadIntents->anonymiseActor($subjectId);
-        $documentsRewritten = $this->documents->anonymiseUploader($subjectId);
-        $custodyRowsRewritten = $this->documentCustody->anonymiseActor($subjectId);
+        $intentsRewritten = $this->uploadIntents->anonymiseActor($subjectId, $organizationId);
+        $documentsRewritten = $this->documents->anonymiseUploader($subjectId, $organizationId);
+        $custodyRowsRewritten = $this->documentCustody->anonymiseActor($subjectId, $organizationId);
 
         return ErasedPersonReferences::heldBy(
             self::HOLDER,

@@ -27,12 +27,12 @@ final readonly class ChainedPersonReferenceErasure implements PersonReferenceEra
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
+    public function eraseReferencesTo(string $subjectId, ?string $organizationId = null): ErasedPersonReferences
     {
         $erased = ErasedPersonReferences::none();
 
         foreach ($this->erasures as $erasure) {
-            $erased = $erased->with($erasure->eraseReferencesTo($subjectId));
+            $erased = $erased->with($erasure->eraseReferencesTo($subjectId, $organizationId));
         }
 
         return $erased;

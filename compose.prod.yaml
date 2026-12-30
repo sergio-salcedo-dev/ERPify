@@ -230,6 +230,8 @@ services:
       # file: prod fell through to api/.env's seguridad@erpify.local, a domain that receives nothing.
       MAILER_DSN: ${MAILER_DSN:?MAILER_DSN is required in prod (null://null discards mail silently)}
       MAILER_SECURITY_FROM: ${MAILER_SECURITY_FROM:?MAILER_SECURITY_FROM is required in prod (a monitored, replyable mailbox)}
+      # As on php: a mail this worker sends links to the application.
+      DEFAULT_URI: ${DEFAULT_URI:-https://${SERVER_NAME:?SERVER_NAME is required in prod}}
       # Sentry captures async handler failures too (same required gating as php).
       SENTRY_DSN: ${SENTRY_DSN:?SENTRY_DSN is required in prod}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:?SENTRY_TRACES_SAMPLE_RATE is required in prod}
@@ -269,7 +271,7 @@ services:
   # the person-reference ReconcilePersonReferencesMessage, the stored-identity InspectStoredIdentityMessage,
   # the session PruneRetiredSessionsMessage, the five-minute NotifyLockedIdentitiesMessage,
   # AlertAdministratorsOfLockoutsMessage, NotifySecondStepNoticesMessage and
-  # DeliverOwedAdministratorAlertsMessage, the five-minute
+  # DeliverOwedAdministratorAlertsMessage, the hourly ReportOverdueNoticesMessage, the five-minute
   # erasure ResweepErasedSubjectsMessage, and the Documents upload reaper ReapUploadIntentsMessage, the
   # RollForwardPromotionsMessage, the SweepStagedOrphansMessage, the PruneCommittedIntentsMessage and the daily
   # ReportDocumentStorageMessage) from an
@@ -352,6 +354,8 @@ services:
       # the tick that mails a person every five minutes on one replica, so a slow socket here costs the
       # clock rather than a request. Per socket operation, not per send — see api/.env for the arithmetic.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
+      # As on php: where a mail sent from here links to.
+      DEFAULT_URI: ${DEFAULT_URI:-https://${SERVER_NAME:?SERVER_NAME is required in prod}}
       # The language of a mail whose recipient chose none; set here as nothing is inherited from the base file.
       APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
       # Sentry captures prune failures too (same required gating as php/messenger_worker).

@@ -109,18 +109,19 @@ export const API_ENDPOINTS = {
       DETAILS: userPath,
       CHANGE_STATUS: (id: string): string => `${userPath(id)}/status`,
       CHANGE_ROLES: (id: string): string => `${userPath(id)}/roles`,
-      // Revoke the pending invitation(s) of an identity — a DELETE keyed by user id (204, no body). Keyed by
-      // the user because the console never learns an invitation id: the register publishes identities, and the
-      // API resolves every still-pending invitation of that user, withdrawing the identity to REVOKED in the
-      // same transaction. Nothing revocable → 404.
+      // Revoke the pending invitation a row of the register shows — a DELETE keyed by that row's id (204, no body),
+      // because the console never learns an invitation id. The row leaves the register. Nothing revocable → 404.
       REVOKE_INVITATION: (id: string): string => `${userPath(id)}/invitation`,
-      // Re-send the pending invitation(s) of an identity with a fresh link — a bodyless POST keyed by user id
+      // Re-send the pending invitation a row of the register shows, with a fresh link — a bodyless POST keyed by its id
       // (204, no body: the accept token leaves only in the email). The previous link dies with it. Nothing
       // resendable → 404; a link minted but whose email the mailer refused → 503 `invitation-email-not-sent`.
       RESEND_INVITATION: (id: string): string => `${userPath(id)}/invitation/resend`,
       // GDPR erasure — a POST carrying the caller's `currentPassword` (204, no body). A verb and path of its
       // own, like the document erasure, because the shared HTTP client sends no body with a `DELETE`.
       ERASE: (id: string): string => `${userPath(id)}/erase`,
+      // Take the person out of the caller's organization (204, no body), with the same proof in the body. The answer
+      // does not say whether the account went too.
+      REMOVE: (id: string): string => `${userPath(id)}/remove`,
       // Reset another identity's second factor (204): the caller's `currentPassword` (and own `code` when the caller
       // holds a factor) in the body, plus `confirmLockedFactor: true` when the target's factor is hard-locked.
       RESET_SECOND_FACTOR: (id: string): string => `${userPath(id)}/second-factor/reset`,
@@ -218,6 +219,12 @@ export const API_ENDPOINTS = {
     SESSIONS: `${API_PREFIX_V1}/sessions`,
     SESSIONS_REVOKE_OTHERS: `${API_PREFIX_V1}/sessions/revoke-others`,
     SESSIONS_REVOKE_CURRENT: `${API_PREFIX_V1}/sessions/revoke-current`,
+    // Go on in another of the caller's organizations, named by one of the memberships `/me` lists: 204 with a new
+    // cookie, 404 `membership-not-found` for any other id. The page has to be loaded again after it: every request
+    // it makes with the tag of the session left behind is refused. Whoever calls it sends it through
+    // `oneSessionChangeAtATime()`, so a sign-out pressed meanwhile waits for it, and marks the credential as replaced
+    // (`markCredentialReplaced()`), so a tab with a request in flight takes its 401 for what it is.
+    SWITCH_ORGANIZATION: `${API_PREFIX_V1}/sessions/switch-organization`,
   },
 } as const;
 

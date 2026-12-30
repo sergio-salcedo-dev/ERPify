@@ -25,6 +25,7 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { SecondStepCodeForm } from "./SecondStepCodeForm";
+import { UnconfirmedSession } from "./UnconfirmedSession";
 
 /** The credential the second step repeats. Held in this component's state only, and dropped on leaving the step. */
 interface PendingCredentials {
@@ -46,7 +47,12 @@ const EMAIL_MALFORMED = "invalid_format";
  * A sign-in the server accepted is never sent again: when the session probe that follows it fails, the form offers to
  * probe again, because re-posting would present a spent code (and, for a recovery code, one that is gone).
  */
-export function LoginForm() {
+export function LoginForm({
+  accessUnconfirmed = false,
+}: Readonly<{
+  /** The person did not ask to be here: a change of organization got no answer and left them without a session. */
+  accessUnconfirmed?: boolean;
+}>) {
   const t = useTranslations("auth");
   const router = useRouter();
   const { login } = useSession();
@@ -205,28 +211,29 @@ export function LoginForm() {
 
   if (sessionUnconfirmed) {
     return (
-      <div className="space-y-4" data-testid="login-form__unconfirmed">
-        <h1 className="text-foreground text-xl font-semibold">{t("login.unconfirmed.title")}</h1>
-        <p role="alert" className="text-warning-strong text-sm">
-          {t("login.unconfirmed.body")}
-        </p>
-        <Button
-          type="button"
-          className="w-full"
-          onClick={() => void enter()}
-          aria-label={t("login.unconfirmed.continueLabel")}
-          title={t("login.unconfirmed.continueLabel")}
-          data-testid="login-form__continue"
-        >
-          {t("login.unconfirmed.continue")}
-        </Button>
-      </div>
+      <UnconfirmedSession
+        testIdPrefix="login-form"
+        title={t("login.unconfirmed.title")}
+        body={t("login.unconfirmed.body")}
+        continueText={t("login.unconfirmed.continue")}
+        continueLabel={t("login.unconfirmed.continueLabel")}
+        onContinue={() => void enter()}
+      />
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate data-testid="login-form">
       <h1 className="text-foreground text-xl font-semibold">{t("login.title")}</h1>
+      {accessUnconfirmed ? (
+        <p
+          role="alert"
+          className="text-warning-strong text-sm"
+          data-testid="login-form__access-unconfirmed"
+        >
+          {t("login.accessUnconfirmed")}
+        </p>
+      ) : null}
       {credentialsError ? (
         <p role="alert" className="text-danger-strong text-sm" data-testid="login-form__error">
           {t("login.invalidCredentials")}

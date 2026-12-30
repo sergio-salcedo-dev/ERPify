@@ -8,14 +8,13 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Token\Domain\SingleUseToken;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
@@ -109,13 +108,14 @@ final class FulfilIdentityErasureEventStoreTest extends TestCase
             new InMemoryActiveAdministratorDirectory([self::ACTING_ADMIN_ID => true]),
             new PurgeUserSessions(new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
+            SubjectInvitations::erasureOver(new InMemoryUserRepository()),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
     }
 
@@ -142,13 +142,14 @@ final class FulfilIdentityErasureEventStoreTest extends TestCase
             new InMemoryActiveAdministratorDirectory([self::ACTING_ADMIN_ID => true]),
             new PurgeUserSessions(new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
+            SubjectInvitations::erasureOver(new InMemoryUserRepository()),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
     }
 

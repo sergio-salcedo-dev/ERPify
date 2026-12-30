@@ -6,12 +6,16 @@ namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\CreateUser;
+use Erpify\Iam\Identity\Application\IdentityAddressLock;
 use Erpify\Iam\Identity\Application\IdentityProvisionedWithoutId;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordPolicyCheck;
+use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Tenancy\Application\TenantNotInContext;
@@ -35,6 +39,9 @@ use Throwable;
  * every one of its own gets another. The plaintext password is hashed here in Infrastructure and never printed or
  * logged; prefer the hidden prompt over the visible argument.
  *
+ * It holds the address, as everybody who puts somebody in an organization does, and ends the invitation the
+ * organization may have pending for it: whoever is a member already has nothing left to accept.
+ *
  * The coupling is the shape of a composition root, not a smell to refactor away. This command is the one
  * place that joins two bounded contexts — `CreateUser` in Identity and `GrantMembership` in Organization —
  * around a single transaction, precisely because no Application layer may know both. Lifting the body into
@@ -56,6 +63,8 @@ final class CreateAdministratorCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly PasswordPolicyCheck $passwordPolicyCheck,
         private readonly TenantContext $tenant,
+        private readonly IdentityAddressLock $addressLock,
+        private readonly PurgeUserInvitations $invitations,
     ) {
         parent::__construct();
     }
@@ -82,7 +91,7 @@ final class CreateAdministratorCommand extends Command
         $email = $input->getArgument('email');
 
         if (!\is_string($email)) {
-            $io->error('The email argument is required.');
+            FailureReport::say($io, 'The email argument is required.');
 
             return Command::INVALID;
         }
@@ -95,7 +104,7 @@ final class CreateAdministratorCommand extends Command
         $violations = $this->passwordPolicyCheck->violationsFor($plainPassword);
 
         if ([] !== $violations) {
-            $io->error($violations);
+            FailureReport::say($io, ...$violations);
 
             return Command::INVALID;
         }
@@ -133,23 +142,44 @@ final class CreateAdministratorCommand extends Command
         try {
             $hashedPassword = HashedPassword::fromHash($this->passwordHasher->hash($plainPassword));
 
-            $this->entityManager->wrapInTransaction(function () use ($email, $hashedPassword): void {
+            $address = Email::from($email);
+
+            $superseded = $this->entityManager->wrapInTransaction(function () use (
+                $email,
+                $address,
+                $hashedPassword,
+            ): int {
+                $organizationId = $this->tenant->organizationId();
+                $this->addressLock->hold($address);
+
                 $user = $this->createUser->create($email, $hashedPassword, Role::ADMIN);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $this->grantMembership->grantIn($this->tenant->organizationId(), $userId, Role::ADMIN);
+                $this->grantMembership->grantIn($organizationId, $userId, Role::ADMIN);
+
+                return $this->invitations->purgePendingTo($address->toString());
             });
         } catch (TenantNotInContext) {
-            $io->error('There is no organization to administer yet. Create it with organization:provision.');
+            FailureReport::say(
+                $io,
+                'There is no organization to administer yet. Create it with organization:provision.',
+            );
 
             return Command::FAILURE;
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say(
+                $io,
+                \sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)),
+            );
 
             return Command::FAILURE;
         }
 
         $io->success(\sprintf('Created administrator %s and their organization membership.', $email));
+
+        if ($superseded > 0) {
+            $io->note('A pending invitation to that address ended with it, and its link no longer works.');
+        }
 
         return Command::SUCCESS;
     }

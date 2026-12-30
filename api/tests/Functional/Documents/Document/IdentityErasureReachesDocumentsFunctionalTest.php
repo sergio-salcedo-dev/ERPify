@@ -10,23 +10,28 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
+use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
+use Erpify\Iam\Identity\Application\EraseSubjectReferences;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
+use Erpify\Iam\Identity\Application\ReturnedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
+use Erpify\Shared\Persistence\Application\TimeBoundTransaction;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -178,15 +183,13 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
 
         $resweep = new ResweepErasedSubjects(
             $this->service(ErasureResweepRepository::class),
-            $this->service(UserRepository::class),
-            $this->service(AuditSubjectTrailErasure::class),
-            $this->service(EventStoreSubjectAnonymiser::class),
-            $this->service(PurgeUserSessions::class),
+            $this->service(ReturnedSubjects::class),
+            $this->service(EraseSubjectReferences::class),
+            $this->service(OrganizationScope::class),
             new RecordingAuditLogger(),
             $this->service(TransactionManager::class),
+            $this->service(TimeBoundTransaction::class),
             $this->service(Clock::class),
-            $this->service(PersonReferenceErasure::class),
-            $this->service(PurgeUserInvitations::class),
         );
         $resweep->resweep();
 
@@ -204,13 +207,14 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->service(ActiveAdministratorDirectory::class),
             $this->service(PurgeUserSessions::class),
             $this->service(PurgeUserMembership::class),
-            $this->service(PurgeUserInvitations::class),
+            $this->service(EraseSubjectInvitations::class),
             new RecordingAuditLogger(),
             $this->service(ActorContextFactory::class),
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $documents,
             $this->service(AccountActPolicy::class),
+            new FixedTenantContext(),
         );
     }
 

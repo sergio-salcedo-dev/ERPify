@@ -9,9 +9,9 @@ link:
 
 invitation:
     subject: 'Your ERPify invitation'
-    lead: 'You have been invited to ERPify.'
-    instruction: 'Open this link to set your password and sign in:'
-    detail: 'Set your password and access your account in a single step.'
+    lead: 'You have been invited to join {organization} on ERPify.'
+    instruction: 'Open this link to accept the invitation:'
+    detail: 'Open this link to accept the invitation.'
     action: 'Accept invitation'
     ignore: 'If you were not expecting this invitation, you can ignore this message.'
 
@@ -38,9 +38,17 @@ account_locked:
     emphasis: 'sign out other devices first'
     contact: 'Contact {contact} if you need help.'
 
+account_was_locked:
+    subject: 'Your ERPify account was temporarily locked'
+    fact: 'Your ERPify account was temporarily locked after repeated failed sign-in attempts. It is no longer locked.'
+    latest: 'The latest lock was on {latest} UTC.'
+    guidance: 'If this was not you: sign in, review your active sessions and sign out other devices first, then change your password in My profile.'
+
 administrator_locked:
     subject: 'An ERPify administrator account was temporarily locked'
     fact: 'An ERPify administrator account was temporarily locked after repeated failed sign-in attempts. A lock does not mean anyone signed in, and it lifts on its own after a short period.'
+    occurrences: '{lockouts, plural, one {This alert stands for one lockout, on {latest} UTC.} other {This alert stands for # lockouts, the latest on {latest} UTC.}}'
+    occurrences_undated: '{lockouts, plural, one {This alert stands for one lockout.} other {This alert stands for # lockouts.}}'
     contact: 'If you do not know why, look for the lock in the Audit Logs. If it is not listed there, contact {contact}.'
 
 second_factor_enabled:
@@ -98,6 +106,12 @@ second_step:
 
 notification:
     event: 'Event'
+
+document_version:
+    subject: '[ERPify] New version of a document'
+    document: 'Document'
+    follows: 'New version of'
+    preview: 'Preview, once the scan finds it clean'
 
 bank:
     created: { subject: '[ERPify] Bank created' }

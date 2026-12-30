@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -75,6 +76,8 @@ describe("BankAccountIbanLookup", () => {
     expect(await screen.findByTestId("bank-accounts-iban-lookup__not-found")).toHaveTextContent(
       "No account found for that IBAN.",
     );
+    // What was typed to search is not work.
+    expect(hasUnsavedWork()).toBe(false);
     expect(screen.queryByTestId("bank-accounts-iban-lookup__error")).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   afterEach,
   beforeEach,
@@ -16,6 +16,15 @@ import {
 } from "@/context/shared/real-time/infrastructure/useMercureRealtime";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import {
+  claimDeparture,
+  DepartureReason,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
+import { endHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
+import { useOrganizationSwitch } from "@/context/shared/access/application/useOrganizationSwitch";
+import type { ReactNode } from "react";
+import { BANK_READER, WithSession } from "../../../../app/backoffice/banks/_session";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { mercureSubscriber } from "@/context/shared/real-time/infrastructure/BrowserMercureSubscriber";
@@ -24,7 +33,20 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: vi.fn() },
 }));
 
+const { hardNavigate } = vi.hoisted(() => ({ hardNavigate: vi.fn() }));
+vi.mock("@/context/shared/navigation/infrastructure/hardNavigate", () => ({ hardNavigate }));
+
 const authorizeCall = vi.fn();
+
+const ELSEWHERE = {
+  id: "0190a001-0000-7000-8000-0000000000a2",
+  organizationName: "Sur",
+  active: false,
+};
+
+function SignedIn({ children }: Readonly<{ children: ReactNode }>): ReactNode {
+  return WithSession({ session: BANK_READER, children });
+}
 
 const ANSWER = { data: { collection: "urn:test:topic" } };
 
@@ -83,6 +105,62 @@ afterEach(() => {
 });
 
 describe("useMercureRealtime", () => {
+  it("closes its stream while the organization changes, and catches up if the page stays", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => void claimDeparture(DepartureReason.ORGANIZATION_SWITCH));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+
+    act(() => releaseDeparture());
+    await waitFor(() => expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(mercureSubscriber.subscribe).mock.lastCall?.[2]?.afterGap).toBe(true);
+  });
+
+  it("is closed by the switch itself once its request has left and before it is answered", async () => {
+    const { close } = await renderOpenFeed();
+    let agree!: () => void;
+    const post = vi.fn(() => new Promise<void>((resolve) => (agree = resolve)));
+    vi.mocked(container.get).mockImplementation(() => ({ switchOrganization: post }));
+    const { result } = renderHook(() => useOrganizationSwitch("/backoffice"), {
+      wrapper: SignedIn,
+    });
+
+    let switched!: Promise<void>;
+    act(() => {
+      switched = result.current.switchTo(ELSEWHERE);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(close).not.toHaveBeenCalled();
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      agree();
+      await switched;
+    });
+    expect(hardNavigate).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+    act(() => releaseDeparture());
+  });
+
+  it("stays closed on a page that waits to be loaded for another session", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => holdMove());
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+    act(() => endHeldMove());
+  });
+
+  it("keeps its stream through any other departure", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => void claimDeparture(DepartureReason.SIGN_OUT));
+    expect(close).not.toHaveBeenCalled();
+    act(() => releaseDeparture());
+  });
+
   it("routes an authorize failure through telemetry.warn", async () => {
     authorizeCall.mockRejectedValue(refusal(HttpStatus.UNAUTHORIZED));
     const warn = vi.spyOn(telemetry, "warn").mockImplementation(() => {});

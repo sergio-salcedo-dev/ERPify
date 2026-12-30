@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\CreateUser;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditLevel;
@@ -22,14 +21,12 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * @internal
  */
 #[CoversClass(CreateUser::class)]
-#[CoversClass(RecordGrantedRoles::class)]
 final class CreateUserTest extends TestCase
 {
     public function testRegistersAndPersistsTheUser(): void
     {
         $users = new InMemoryUserRepository();
-        $grants = new RecordGrantedRoles(new RecordingAuditLogger());
-        $creator = new CreateUser($users, $this->passingValidator(), $grants);
+        $creator = new CreateUser($users, $this->passingValidator(), new RecordingAuditLogger());
 
         $user = $creator->create('Alice@Erpify.Test', HashedPassword::fromHash('a-precomputed-hash'), Role::VIEWER);
 
@@ -40,8 +37,7 @@ final class CreateUserTest extends TestCase
     public function testRecordsTheRolesItGaveAgainstThePerson(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $grants = new RecordGrantedRoles($auditLogger);
-        $creator = new CreateUser(new InMemoryUserRepository(), $this->passingValidator(), $grants);
+        $creator = new CreateUser(new InMemoryUserRepository(), $this->passingValidator(), $auditLogger);
 
         $user = $creator->create(
             'carol@erpify.test',

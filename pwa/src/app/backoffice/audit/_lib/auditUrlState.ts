@@ -53,8 +53,8 @@ export interface AuditUrlState {
  *
  * One sink stays OPEN, and is recorded rather than claimed closed: the Next.js container prints the
  * full document URL to the same unowned driver, which Caddy cannot reach because it is a different
- * process. `PRODUCTION_SECURITY_CHECKLIST.md` §7 carries it, together with the accepted residual of a
- * person id in a URL path.
+ * process. `PRODUCTION_SECURITY_CHECKLIST.md` §7 carries it, together with the person id a URL
+ * path holds.
  *
  * Reads decode the params; writes re-serialize the whole decoded state, so a stale param can never
  * linger. Defaults (empty filters, DESC, no open entry) are omitted from the URL to keep it minimal

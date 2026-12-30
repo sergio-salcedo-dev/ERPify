@@ -12,7 +12,7 @@ Feature: Notify the owner of a locked identity
   # unscheduled maintenance command directly rather than through a trigger this suite cannot control.
   Scenario: A successful notice sweep records a security audit row for the notified identity
     Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2099-01-01 00:00:00', lockout_notified_at = NULL WHERE email = 'leo@erpify.test'"
+    And I execute the SQL query "UPDATE identity_user SET failed_attempts = 10, locked_until = '2099-01-01 00:00:00', lockout_seq = lockout_seq + 1, lockout_notified_at = NULL WHERE email = 'leo@erpify.test'"
     When the locked-identity notification sweep runs
     Then 1 notification email was sent
     And I get the sent notification email number 1

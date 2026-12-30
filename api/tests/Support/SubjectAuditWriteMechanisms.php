@@ -12,8 +12,8 @@ namespace Erpify\Tests\Support;
  *    `->whileHeldByEmail(`;
  *  - `locking-read` — the write, or every call of the method holding it, sits inside a `->transactional(` argument
  *    list, after a `->…ForUpdate(` call in that same list;
- *  - `creates-subject` — the write, or every call of the method holding it, follows a `User::invite(` or a
- *    `User::register(` in the same method;
+ *  - `creates-subject` — the write, or every call of the method holding it, follows a `User::register(` in the same
+ *    method;
  *  - `erasure-pass` — no write at all: the resource is assigned to a variable handed to `->beginForSubject(`,
  *    the target of an anonymising pass over the trail, and that variable reaches no `->log(` in the file;
  *  - `unserialised` — none of these.
@@ -39,7 +39,7 @@ final class SubjectAuditWriteMechanisms
     public const string UNSERIALISED = 'unserialised';
 
     /** The collaborators whose `record()` writes such a row for their caller. */
-    public const array RECORDERS = ['RecordIdentityAudit', 'RecordGrantedRoles'];
+    public const array RECORDERS = ['RecordIdentityAudit'];
 
     /**
      * @return list<string> one mechanism per subject write, in source order
@@ -213,7 +213,7 @@ final class SubjectAuditWriteMechanisms
     {
         return 'User' === $tokens->textAt($index)
             && T_DOUBLE_COLON === $tokens->idAt($index + 1)
-            && \in_array(\strtolower($tokens->textAt($index + 2)), ['invite', 'register'], true);
+            && 'register' === \strtolower($tokens->textAt($index + 2));
     }
 
     private static function isSubjectWriteAt(SignificantPhpTokens $tokens, int $index): bool

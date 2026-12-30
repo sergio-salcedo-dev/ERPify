@@ -7,7 +7,7 @@
   "signIn": "Iniciar sesión",
   "forgotPassword": "Restablece tu contraseña",
   "resetPassword": "Elige una contraseña nueva",
-  "acceptInvitation": "Crea tu contraseña",
+  "acceptInvitation": "Acepta tu invitación",
   "recovery": "Usa tu secreto de recuperación",
   "dashboard": "Panel de control",
   "clients": "Clientes",
@@ -99,5 +99,6 @@
   "unauthorized": {
     "title": "Acceso no autorizado · Erpify",
     "description": "No tienes permiso para acceder a este recurso."
-  }
+  },
+  "chooseOrganization": "Elige organización"
 }

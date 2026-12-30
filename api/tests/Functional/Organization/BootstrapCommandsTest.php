@@ -6,14 +6,21 @@ namespace Erpify\Tests\Functional\Organization;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand;
+use Erpify\Iam\Invitation\Application\AcceptanceProof;
+use Erpify\Iam\Invitation\Application\AcceptInvitation;
+use Erpify\Iam\Invitation\Application\IssuedInvitation;
+use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCommand;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -35,7 +42,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
  *
  * @internal
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") two commands over the real container
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the commands and what each of them writes
  */
 #[CoversClass(ProvisionOrganizationCommand::class)]
 #[CoversClass(CreateAdministratorCommand::class)]
@@ -44,7 +51,8 @@ final class BootstrapCommandsTest extends KernelTestCase
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
-    private const string TRUNCATE_SQL = 'TRUNCATE membership, organization, identity_user, audit_log CASCADE';
+    private const string TRUNCATE_SQL = 'TRUNCATE iam_invitation, membership, organization, identity_user, audit_log '
+        . 'CASCADE';
 
     private const string ORGANIZATION_NAME = 'ERPify';
 
@@ -94,11 +102,37 @@ final class BootstrapCommandsTest extends KernelTestCase
         $adminId = $admin->getId();
         $this->assertNotNull($adminId);
 
-        $membership = $this->memberships->findByUserId($adminId);
-        $this->assertInstanceOf(Membership::class, $membership);
-        $this->assertSame([Role::ADMIN], $membership->standing()->roles);
+        $standings = $this->memberships->standingsOf($adminId);
+        $this->assertCount(1, $standings);
+        $organizationId = \array_key_first($standings);
+        $this->assertSame([Role::ADMIN], $standings[$organizationId]->roles);
 
-        $this->assertMembershipNamesTheProvisionedOrganization($membership->organizationId());
+        $this->assertMembershipNamesTheProvisionedOrganization($organizationId);
+    }
+
+    /** Whoever is a member has nothing left to accept, and the link would answer that they belong already. */
+    public function testItEndsTheInvitationTheOrganizationHadPendingForTheAddress(): void
+    {
+        $this->provision(self::ORGANIZATION_NAME);
+        $organizationId = $this->connection->fetchOne('SELECT id FROM organization');
+        $this->assertIsString($organizationId);
+        $invited = $this->service(OrganizationScope::class)->within(
+            $organizationId,
+            fn (): IssuedInvitation => $this->service(SendInvitation::class)->invite('admin@erpify.test', Role::VIEWER),
+        );
+
+        $tester = $this->createAdministrator('Admin@Erpify.test');
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        $this->assertStringContainsString('A pending invitation', $tester->getDisplay());
+        $this->assertSame([], OwnerConnection::beside($this->connection)->fetchFirstColumn(
+            'SELECT id FROM iam_invitation',
+        ));
+        $this->expectException(InvalidToken::class);
+        $this->service(AcceptInvitation::class)->accept(
+            $invited->acceptToken,
+            AcceptanceProof::ofAccount(static fn (string $id): SecondStep => SecondStep::notRequired($id)),
+        );
     }
 
     /**

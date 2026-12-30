@@ -11,16 +11,14 @@ use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
-use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
 use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
@@ -31,11 +29,13 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryPasswordResetTokenReposit
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\SubjectInvitations;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\PasswordResetTokenMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\RecoverySecretMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Domain\Entity\Mother\SessionMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
@@ -202,12 +202,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
         $invitations = [];
 
         for ($i = 0; $i < self::INVITATIONS; ++$i) {
-            $invitations[] = Invitation::create(
-                Uuid::generate(),
-                Uuid::generate(),
-                UserMother::DEFAULT_ID,
-                SingleUseToken::mint(SystemClock::now()->modify('+1 day'))->token,
-            );
+            $invitations[] = InvitationMother::acceptedBy(UserMother::DEFAULT_ID);
         }
 
         $alerts = new InMemoryOwedAdministratorAlertRepository();
@@ -253,7 +248,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
         InMemoryTotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         InMemoryOwedAdministratorAlertRepository $alerts = new InMemoryOwedAdministratorAlertRepository(),
     ): EraseIdentitySubjectCommand {
-        return new EraseIdentitySubjectCommand(new FulfilIdentityErasure(
+        $erasure = new FulfilIdentityErasure(
             new EraseIdentitySubject(
                 $users,
                 $tokens,
@@ -273,13 +268,20 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             new InMemoryActiveAdministratorDirectory([self::OTHER_ADMIN_ID => true]),
             new PurgeUserSessions($sessions),
             new PurgeUserMembership($memberships),
-            new PurgeUserInvitations($invitations),
+            SubjectInvitations::erasureOver($users, $invitations),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::system()),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure($documentReferences),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ));
+            new NoTenantContext(),
+        );
+
+        return new EraseIdentitySubjectCommand(
+            $erasure,
+            SubjectInvitations::byAddress($users, $erasure, $invitations),
+            new FindMembershipStanding(new InMemoryMembershipRepository()),
+        );
     }
 }

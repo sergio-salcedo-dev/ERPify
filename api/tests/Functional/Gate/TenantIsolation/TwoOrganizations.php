@@ -47,12 +47,21 @@ use RuntimeException;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") a row of every tenant-owned aggregate
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one class knows how a row of every tenant-owned aggregate is
  * made, which is what lets a probe name one by its resource alone
  */
 final readonly class TwoOrganizations
 {
     public const string PASSWORD = 'isolation-password';
+
+    public const string ELSEWHERE = 'elsewhereMembership';
+
+    /** Somebody invited: a row of the register that is no account yet. */
+    public const string INVITEE = 'invitee';
+
+    /** Who belongs to both, with every role in the first and to read in the second. */
+    public const string PERSON = 'person';
 
     private SeededDocuments $documents;
 
@@ -77,6 +86,34 @@ final readonly class TwoOrganizations
         return [
             new SeededOrganization(...[...$organizations[0], 'unowned' => $unowned]),
             new SeededOrganization(...[...$organizations[1], 'unowned' => $unowned]),
+        ];
+    }
+
+    /**
+     * The same two, whose administrator belongs to another organization besides: each to one that is neither.
+     *
+     * @return array{SeededOrganization, SeededOrganization}
+     */
+    public function seedWithAnotherOrganizationEach(): array
+    {
+        [$first, $second] = $this->seed();
+
+        return [$this->withAnother($first), $this->withAnother($second)];
+    }
+
+    /**
+     * The same two, and one person of both: whatever they may do in the first, they may only read in the second.
+     *
+     * @return array{SeededOrganization, SeededOrganization}
+     */
+    public function seedWithOnePersonOfBoth(): array
+    {
+        [$first, $second] = $this->seed();
+        $person = $this->user('person-' . \bin2hex(\random_bytes(6)));
+
+        return [
+            $this->joinedBy($person, $first, ...Role::cases()),
+            $this->joinedBy($person, $second, Role::VIEWER),
         ];
     }
 
@@ -150,8 +187,7 @@ final readonly class TwoOrganizations
     }
 
     /**
-     * Two administrators, a member with an avatar and an enabled second factor, somebody invited and somebody whose
-     * invitation was withdrawn.
+     * Two administrators, a member with an avatar and an enabled second factor, and an address invited.
      *
      * @return array{administrator: string, colleague: string, ...<string, string>}
      */
@@ -162,7 +198,6 @@ final readonly class TwoOrganizations
         $administrator = $this->user('administrator-' . $token, avatar: $portrait);
         $colleague = $this->user('colleague-' . $token);
         $member = $this->user('member-' . $token, avatar: $image);
-        $invitee = $this->user('invitee-' . $token, 'INVITED');
         $factorScope = $this->enableSecondFactor($member);
 
         $invitation = Uuid::generate();
@@ -170,13 +205,13 @@ final readonly class TwoOrganizations
             'administratorMembership' => $this->membership($administrator, $organizationId, ...Role::cases()),
             'colleagueMembership' => $this->membership($colleague, $organizationId, ...Role::cases()),
             'memberMembership' => $this->membership($member, $organizationId, Role::VIEWER),
-            'inviteeMembership' => $this->membership($invitee, $organizationId, Role::VIEWER),
         ];
         $invited = Invitation::create(
             $invitation,
             $organizationId,
-            $invitee,
+            $this->email('invitee-' . $token),
             SingleUseToken::fromHash(\hash('sha256', $token), SystemClock::now()->modify('+1 day')),
+            Role::VIEWER,
         );
         $invited->markSent();
         $this->keep($invited);
@@ -196,31 +231,41 @@ final readonly class TwoOrganizations
             'factorScope' => $factorScope,
             'member' => $member,
             'memberEmail' => $this->email('member-' . $token),
-            'invitee' => $invitee,
+            self::INVITEE => $invited->invitedUserId(),
             'invitation' => $invitation,
-            'withdrawn' => $this->withdrawn($organizationId, $token),
             'avatar' => $image,
             ...$memberships,
         ];
     }
 
-    /**
-     * Somebody whose invitation was withdrawn before they accepted it: a member of nothing.
-     */
-    private function withdrawn(string $organizationId, string $token): string
+    private function joinedBy(string $person, SeededOrganization $organization, Role ...$roles): SeededOrganization
     {
-        $userId = $this->user('withdrawn-' . $token, 'REVOKED');
-        $invitation = Invitation::create(
-            Uuid::generate(),
-            $organizationId,
-            $userId,
-            SingleUseToken::fromHash(\hash('sha256', 'withdrawn' . $token), SystemClock::now()->modify('+1 day')),
-        );
-        $invitation->markSent();
-        $invitation->revoke();
-        $this->keep($invitation);
+        $context = $this->service(ScopedTenantContext::class);
+        $context->enter($organization->id);
 
-        return $userId;
+        try {
+            $membership = $this->membership($person, $organization->id, ...$roles);
+        } finally {
+            $context->leave();
+        }
+
+        return $organization->with([self::PERSON => $person, 'personMembership' => $membership]);
+    }
+
+    private function withAnother(SeededOrganization $organization): SeededOrganization
+    {
+        $id = Uuid::generate();
+        $this->keep(Organization::provision($id, 'Elsewhere ' . $organization->value('token')));
+        $context = $this->service(ScopedTenantContext::class);
+        $context->enter($id);
+
+        try {
+            $membership = $this->membership($organization->administratorId, $id, Role::VIEWER);
+        } finally {
+            $context->leave();
+        }
+
+        return $organization->with(['elsewhere' => $id, self::ELSEWHERE => $membership]);
     }
 
     private function user(string $name, string $status = 'ACTIVE', ?string $avatar = null): string

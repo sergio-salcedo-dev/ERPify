@@ -4,23 +4,21 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
-use Erpify\Shared\Token\Domain\SingleUseToken;
-use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\NoTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\PasswordResetTokenMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\RecoverySecretMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
@@ -103,15 +101,13 @@ final class ErasureLockOrderTest extends TestCase
 {
     private const string ACTING_ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a90';
 
-    private const string ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';
-
     private const string SUBJECT = UserMother::DEFAULT_ID;
 
     #[Test]
     public function theChainAcquiresInTheOrderEveryOtherPathAlreadyAgreesOn(): void
     {
         $journal = new LockOrderJournal();
-        $invitations = new InMemoryInvitationRepository($this->invitationFor(UserMother::DEFAULT_ID));
+        $invitations = new InMemoryInvitationRepository(InvitationMother::acceptedBy(UserMother::DEFAULT_ID));
         $tokens = new InMemoryPasswordResetTokenRepository(PasswordResetTokenMother::pendingFor());
         $secrets = new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor());
         $users = new InMemoryUserRepository(UserMother::create());
@@ -158,7 +154,7 @@ final class ErasureLockOrderTest extends TestCase
             $users,
             new InMemoryPasswordResetTokenRepository(PasswordResetTokenMother::pendingFor()),
             new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor()),
-            new InMemoryInvitationRepository($this->invitationFor(UserMother::DEFAULT_ID)),
+            new InMemoryInvitationRepository(InvitationMother::acceptedBy(UserMother::DEFAULT_ID)),
             $journal,
             trailLock: $trailLock,
         )->execute(UserMother::DEFAULT_ID);
@@ -193,7 +189,7 @@ final class ErasureLockOrderTest extends TestCase
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryPasswordResetTokenRepository(PasswordResetTokenMother::pendingFor()),
             new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor()),
-            new InMemoryInvitationRepository($this->invitationFor(UserMother::DEFAULT_ID)),
+            new InMemoryInvitationRepository(InvitationMother::acceptedBy(UserMother::DEFAULT_ID)),
             $journal,
             sessions: $sessions,
             eventStore: $eventStore,
@@ -245,7 +241,7 @@ final class ErasureLockOrderTest extends TestCase
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryPasswordResetTokenRepository(PasswordResetTokenMother::pendingFor()),
             new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor()),
-            new InMemoryInvitationRepository($this->invitationFor(UserMother::DEFAULT_ID)),
+            new InMemoryInvitationRepository(InvitationMother::acceptedBy(UserMother::DEFAULT_ID)),
             $journal,
             trailLock: $trailLock,
             sessions: $sessions,
@@ -301,7 +297,7 @@ final class ErasureLockOrderTest extends TestCase
         // this case pins is that the ordinary refusal, the one that fires when the subject was already an
         // administrator, still costs no write lock at all.
         $journal = new LockOrderJournal();
-        $invitations = new InMemoryInvitationRepository($this->invitationFor(UserMother::DEFAULT_ID));
+        $invitations = new InMemoryInvitationRepository(InvitationMother::acceptedBy(UserMother::DEFAULT_ID));
         $tokens = new InMemoryPasswordResetTokenRepository(PasswordResetTokenMother::pendingFor());
         $secrets = new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor());
         $users = new InMemoryUserRepository(UserMother::create());
@@ -374,22 +370,14 @@ final class ErasureLockOrderTest extends TestCase
             $administratorDirectory,
             new PurgeUserSessions($sessions ?? new InMemorySessionRepository()),
             new PurgeUserMembership(new InMemoryMembershipRepository()),
-            new PurgeUserInvitations($invitations),
+            SubjectInvitations::erasureOver($users, $invitations),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTING_ADMIN_ID)),
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             $documents ?? new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
+            new NoTenantContext(),
         );
-    }
-
-    private function invitationFor(string $userId): Invitation
-    {
-        $generated = SingleUseToken::mint(new DateTimeImmutable('2026-08-07T13:00:00+00:00'));
-        $invitation = Invitation::create(Uuid::generate(), self::ORGANIZATION_ID, $userId, $generated->token);
-        $invitation->pullDomainEvents();
-
-        return $invitation;
     }
 }

@@ -32,8 +32,11 @@ final readonly class TracingAuditActorAnonymiser implements AuditActorAnonymiser
     }
 
     #[Override]
-    public function anonymise(string $actorId): ActorAnonymisationResult
-    {
+    public function anonymise(
+        string $actorId,
+        ?string $organizationId = null,
+        ?string $pseudonym = null,
+    ): ActorAnonymisationResult {
         $this->trace->record('anonymise');
 
         return new ActorAnonymisationResult(self::PSEUDONYM, $this->affectedRows);

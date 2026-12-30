@@ -157,6 +157,41 @@ describe("UserDetailPage ready state", () => {
     expect(screen.queryByTestId("users-detail__error")).not.toBeInTheDocument();
   });
 
+  // Nobody has accepted, so there is nobody whose roles, access or second factor could be changed.
+  it.each([
+    [UserStatus.ACTIVE, true],
+    [UserStatus.INVITED, false],
+  ])("offers the acts on a member to somebody %s: %s", async (status, offered) => {
+    me.mockResolvedValue({
+      ...ADMIN,
+      permissions: [
+        Permission.USERS_READ,
+        Permission.USERS_CHANGE_ROLES,
+        Permission.USERS_CHANGE_STATUS,
+      ],
+    });
+    find.mockResolvedValue(
+      new User(
+        SUBJECT.id,
+        SUBJECT.email,
+        status,
+        SUBJECT.roles,
+        SUBJECT.createdAt,
+        SUBJECT.updatedAt,
+      ),
+    );
+
+    renderWithIntl(
+      <AuthProvider>
+        <UserDetailPage />
+      </AuthProvider>,
+    );
+
+    expect(await screen.findByTestId("users-detail__email")).toBeInTheDocument();
+    expect(screen.queryAllByTestId("user-roles")).toHaveLength(offered ? 1 : 0);
+    expect(screen.queryAllByTestId("users-detail__pending")).toHaveLength(offered ? 0 : 1);
+  });
+
   it("re-reads the identity when the operator retries a failure", async () => {
     find.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(SUBJECT);
 

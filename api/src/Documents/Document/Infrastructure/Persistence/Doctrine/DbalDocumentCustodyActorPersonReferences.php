@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Documents\Document\Domain\Entity\DocumentCustody;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
+use Erpify\Shared\Privacy\Application\OrganizationPersonReferenceSource;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
@@ -19,7 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\Target;
  * own facts) and is no person: the keyset reader skips NULL on every page. The actor index is what each page seeks
  * through.
  */
-final readonly class DbalDocumentCustodyActorPersonReferences implements PersonReferenceSource
+final readonly class DbalDocumentCustodyActorPersonReferences implements OrganizationPersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
@@ -45,6 +46,17 @@ final readonly class DbalDocumentCustodyActorPersonReferences implements PersonR
             'actor_id',
             'actor_id <> CAST(:marker AS UUID)',
             ['marker' => ErasedPersonMarker::UUID],
+        );
+    }
+
+    #[Override]
+    public function retainedPersonIdsIn(string $organizationId): array
+    {
+        return $this->ids->idsOf(
+            'document_custody',
+            'actor_id',
+            'actor_id <> CAST(:marker AS UUID) AND organization_id = CAST(:organization_id AS UUID)',
+            ['marker' => ErasedPersonMarker::UUID, 'organization_id' => $organizationId],
         );
     }
 }

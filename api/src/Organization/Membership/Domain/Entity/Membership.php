@@ -26,8 +26,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * themselves: a role or a suspension here says nothing about any other place the same account signs in to. What the
  * account itself may do, whether it is deactivated or locked, is the identity's.
  *
- * At most one membership per person (the UNIQUE `user_id`), granted before the person is ever active and removed when
- * the invitation that granted it is revoked unaccepted.
+ * A person has one membership for each organization they belong to, and never two of one (the UNIQUE of the pair). It
+ * is granted before the person is ever active and removed when the invitation that granted it is revoked unaccepted.
  *
  * Cross-module references are by id, never a mapped association: `userId` points at an `Iam\Identity\User`
  * and `organizationId` at an {@see \Erpify\Organization\Organization\Domain\Entity\Organization}; the foreign key to
@@ -36,10 +36,13 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'membership')]
+#[ORM\UniqueConstraint(name: Membership::ONE_PER_ORGANIZATION, columns: ['user_id', 'organization_id'])]
 #[ORM\Index(name: 'idx_membership_organization_id', columns: ['organization_id'])]
 final class Membership extends AggregateRoot
 {
-    #[ORM\Column(name: 'user_id', type: Types::GUID, unique: true)]
+    public const string ONE_PER_ORGANIZATION = 'uniq_membership_user_id_organization_id';
+
+    #[ORM\Column(name: 'user_id', type: Types::GUID)]
     #[PersonSubjectReference(erasedBy: 'src/Organization/Membership/Application/PurgeUserMembership.php')]
     private string $userId;
 

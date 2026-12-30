@@ -1,5 +1,6 @@
 "use client";
 
+import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -25,6 +26,7 @@ import { RolesBadges } from "./RolesBadges";
 import { UserStatusControl } from "./UserStatusControl";
 import { UserRolesControl } from "./UserRolesControl";
 import { UserEraseControl } from "./UserEraseControl";
+import { UserRemoveControl } from "./UserRemoveControl";
 import { UserSecondFactorControl } from "./UserSecondFactorControl";
 
 /**
@@ -231,11 +233,21 @@ export function UserDetailView() {
             </div>
           </dl>
 
-          <UserRolesControl user={user} onChanged={() => void reload()} />
+          {user.status === UserStatus.INVITED ? (
+            <p className="text-muted-foreground text-sm" data-testid="users-detail__pending">
+              {t("detail.pending")}
+            </p>
+          ) : (
+            <>
+              <UserRolesControl user={user} onChanged={() => void reload()} />
 
-          <UserStatusControl user={user} onChanged={() => void reload()} />
+              <UserStatusControl user={user} onChanged={() => void reload()} />
 
-          <UserSecondFactorControl user={user} onChanged={() => void reload()} />
+              <UserSecondFactorControl user={user} onChanged={() => void reload()} />
+            </>
+          )}
+
+          <UserRemoveControl user={user} />
 
           <UserEraseControl user={user} />
         </>

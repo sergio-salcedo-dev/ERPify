@@ -6,15 +6,19 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -28,7 +32,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the adapter over the rows of two organizations
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same
  */
 #[CoversClass(DoctrineInvitationRepository::class)]
 final class DoctrineInvitationRepositoryTest extends KernelTestCase
@@ -52,22 +58,17 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         $this->connection = $entityManager->getConnection();
         $this->enterOrganization();
         $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
-        $this->repository = new DoctrineInvitationRepository($entityManager, $this->rowSecurity());
+        $this->repository = $this->repositoryOver($entityManager);
     }
 
-    public function testDeleteAllForInvitedUserDropsEveryRowOfTheSubjectWhateverItsState(): void
+    public function testDeleteAllForInvitedUserDropsEveryRowOfTheSubjectAndNobodyElses(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $userId = Uuid::generate();
             $other = Uuid::generate();
-            $this->repository->save($this->invitationFor($userId));
-            // A retired invitation still carries the invited person's id, so the erasure has to reach it too.
-            $accepted = $this->invitationFor($userId);
-            $accepted->markSent();
-            $accepted->accept();
-
-            $this->repository->save($accepted);
-            $this->repository->save($this->invitationFor($other));
+            $this->repository->save($this->acceptedBy($userId));
+            $this->repository->save($this->acceptedBy($userId));
+            $this->repository->save($this->acceptedBy($other));
 
             $deleted = $this->repository->deleteAllForInvitedUser($userId);
 
@@ -91,7 +92,12 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
             $now = new DateTimeImmutable('2026-07-22T00:00:00+00:00');
             $first = SingleUseToken::mint(new DateTimeImmutable('2026-08-21T13:00:00+00:00'));
             $id = Uuid::generate();
-            $invitation = Invitation::create($id, FixedTenantContext::ORGANIZATION_ID, Uuid::generate(), $first->token);
+            $invitation = Invitation::create(
+                $id,
+                FixedTenantContext::ORGANIZATION_ID,
+                'invitee@erpify.test',
+                $first->token,
+            );
             $invitation->markSent();
             $invitation->pullDomainEvents();
 
@@ -122,7 +128,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->assertNull($this->repository->findByIdFresh(Uuid::generate()), 'no such invitation');
 
-            $invitation = $this->invitationFor(Uuid::generate());
+            $invitation = $this->pending();
             $this->repository->save($invitation);
             $id = $invitation->getId() ?? $this->fail('A persisted invitation carries an id.');
             $this->assertInstanceOf(Invitation::class, $this->repository->findByIdFresh($id));
@@ -141,28 +147,28 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
     {
         $this->entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
         $this->connection = $this->entityManager->getConnection();
-        $this->repository = new DoctrineInvitationRepository($this->entityManager, $this->rowSecurity());
+        $this->repository = $this->repositoryOver($this->entityManager);
 
         $this->connection->beginTransaction();
 
         try {
-            $userId = Uuid::generate();
-            $theirs = $this->invitationFor($userId, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
-            $theirs->markSent();
-            $theirs->pullDomainEvents();
-
+            $theirs = $this->pending(organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $userId = $theirs->invitedUserId();
+            $address = $theirs->address();
             $this->repository->save($theirs);
             $id = (string) $theirs->getId();
             [$ours, $other] = [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID];
 
             $this->assertNotInstanceOf(Invitation::class, $this->repository->findByIdForUpdate($ours, $id));
-            $this->assertSame([], $this->repository->findSentByInvitedUserForUpdate($ours, $userId));
-            $this->assertFalse($this->repository->hasInvited($ours, $userId));
+            $this->assertNotInstanceOf(
+                Invitation::class,
+                $this->repository->findSentByInvitedUserForUpdate($ours, $userId),
+            );
+            $this->assertSame(0, $this->repository->deletePendingTo($ours, $address));
 
             $this->assertSame($theirs, $this->repository->findByIdForUpdate($other, $id));
-            $this->assertSame([$theirs], $this->repository->findSentByInvitedUserForUpdate($other, $userId));
-            $this->assertTrue($this->repository->hasInvited($other, $userId));
-            $this->assertSame($other, $this->repository->organizationOf($id));
+            $this->assertSame($theirs, $this->repository->findSentByInvitedUserForUpdate($other, $userId));
+            $this->assertSame(1, $this->repository->deletePendingTo($other, $address));
         } finally {
             $this->connection->rollBack();
         }
@@ -175,15 +181,35 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
     {
         $this->inRolledBackTransaction(function (): void {
             $userId = Uuid::generate();
-            $this->repository->save($this->invitationFor($userId));
+            $this->repository->save($this->acceptedBy($userId));
             $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
-            $this->repository->save(
-                $this->invitationFor($userId, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID),
-            );
+            $this->repository->save($this->acceptedBy($userId, FixedTenantContext::OTHER_ORGANIZATION_ID));
 
             $this->assertSame(2, $this->countFor($userId));
             $this->assertSame(2, $this->repository->deleteAllForInvitedUser($userId));
             $this->assertSame(0, $this->countFor($userId));
+        });
+    }
+
+    public function testAnErasureOfOneOrganizationLeavesTheInvitationOfTheOther(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = Uuid::generate();
+            $this->repository->save($this->acceptedBy($userId));
+            $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->repository->save(
+                $this->acceptedBy($userId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
+
+            $this->assertSame(
+                1,
+                $this->repository->deleteAllForInvitedUser($userId, FixedTenantContext::ORGANIZATION_ID),
+            );
+            $this->assertSame(1, $this->countFor($userId));
+            $this->assertSame(
+                1,
+                $this->repository->deleteAllForInvitedUser($userId, FixedTenantContext::OTHER_ORGANIZATION_ID),
+            );
         });
     }
 
@@ -198,7 +224,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
     public function testSaveThenFindByIdFreshRoundTripsAndTheLockingReadResolvesTheSameRow(): void
     {
         $this->inRolledBackTransaction(function (): void {
-            $invitation = $this->invitationFor(Uuid::generate());
+            $invitation = $this->pending();
             $this->repository->save($invitation);
             $id = $invitation->getId();
             $this->assertNotNull($id);
@@ -207,7 +233,9 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
 
             $found = $this->repository->findByIdFresh($id);
             $this->assertInstanceOf(Invitation::class, $found);
-            $this->assertSame(InvitationStatus::CREATED, $found->status());
+            $this->assertSame(InvitationStatus::SENT, $found->status());
+            $this->assertSame($invitation->address(), $found->address());
+            $this->assertSame([Role::VIEWER], $found->roles());
             // Must run inside a transaction — this one does — because the lock has to be held until commit.
             $locked = $this->repository->findByIdForUpdate(FixedTenantContext::ORGANIZATION_ID, $id);
             $this->assertInstanceOf(Invitation::class, $locked);
@@ -215,101 +243,78 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testTheLockingReadReturnsOnlyTheSubjectsStillRevocableInvitations(): void
+    public function testTheLockingReadReturnsThePendingInvitationTheIdIsOfAndNoEndedOne(): void
     {
         $this->inRolledBackTransaction(function (): void {
-            $userId = Uuid::generate();
+            $pending = $this->pending();
+            $ended = $this->acceptedBy(Uuid::generate());
 
-            $live = $this->invitationFor($userId);
-            $live->markSent();
-
-            $secondLive = $this->invitationFor($userId);
-            $secondLive->markSent();
-            // Not revocable: never delivered, already consumed, and somebody else's.
-            $undelivered = $this->invitationFor($userId);
-            $spent = $this->invitationFor($userId);
-            $spent->markSent();
-            $spent->accept();
-
-            $foreign = $this->invitationFor(Uuid::generate());
-            $foreign->markSent();
-
-            foreach ([$live, $secondLive, $undelivered, $spent, $foreign] as $invitation) {
+            foreach ([$this->pending('another@erpify.test'), $ended, $pending] as $invitation) {
                 $this->repository->save($invitation);
             }
 
             $this->entityManager->clear();
-
-            // Runs inside a transaction — this one does — because `FOR UPDATE` needs the lock held to commit.
-            $revocable = $this->repository->findSentByInvitedUserForUpdate(
+            $find = fn (string $userId): ?Invitation => $this->repository->findSentByInvitedUserForUpdate(
                 FixedTenantContext::ORGANIZATION_ID,
                 $userId,
             );
 
-            // Sorted on both sides: membership of the set is this test's whole claim, and comparing it
-            // order-free keeps it from going red for the reason the sibling below owns.
-            $foundIds = \array_map(static fn (Invitation $found): ?string => $found->getId(), $revocable);
-            \sort($foundIds);
-            $expectedIds = [$live->getId(), $secondLive->getId()];
-            \sort($expectedIds);
-
-            $this->assertCount(2, $revocable);
-            $this->assertSame($expectedIds, $foundIds);
-            $this->assertSame(
-                [],
-                $this->repository->findSentByInvitedUserForUpdate(
-                    FixedTenantContext::ORGANIZATION_ID,
-                    Uuid::generate(),
-                ),
-            );
+            $this->assertSame($pending->getId(), $find($pending->invitedUserId())?->getId());
+            $this->assertNotInstanceOf(Invitation::class, $find($ended->invitedUserId()));
+            $this->assertNotInstanceOf(Invitation::class, $find(Uuid::generate()));
         });
     }
 
-    public function testTheRevocableSetComesBackAscendingByIdWhateverOrderItWasWrittenIn(): void
+    /** What the use case answers under the address lock, the index answers without it. */
+    public function testAnOrganizationHasOnePendingInvitationToAnAddress(): void
     {
-        // One of the two statements here that lock a SET rather than a row, and Postgres guarantees no scan
-        // order across plans — so two concurrent revocations of the same invitee can walk the same rows in
-        // opposite directions and deadlock on each other. The ordering clause is what forbids that, and
-        // nothing else in the suite goes red if it is deleted: the membership assertion above sorts both
-        // sides, both `pg_locks` siblings see their modes either way, and no caller reads the order.
-        //
-        // The rows are written in DESCENDING id order on purpose. Unsorted, the scan returns them the way it
-        // finds them — insertion order on a freshly truncated table — so the expectation and the accident
-        // point in opposite directions and the assertion can only pass because of the clause.
         $this->inRolledBackTransaction(function (): void {
-            $userId = Uuid::generate();
-            $ascendingIds = [Uuid::generate(), Uuid::generate(), Uuid::generate()];
-            \sort($ascendingIds);
+            $ended = $this->pending();
+            $this->repository->save($ended);
+            $ended->revoke();
+            $this->repository->save($ended);
+            $this->repository->save($this->pending());
 
-            foreach (\array_reverse($ascendingIds) as $invitationId) {
-                $invitation = $this->invitationFor($userId, $invitationId);
-                $invitation->markSent();
+            $this->expectException(UniqueConstraintViolationException::class);
+            $this->repository->save($this->pending());
+        });
+    }
+
+    public function testThePendingOnesToAnAddressAreDeletedInOneOrganizationOrInAll(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $ours = $this->pending();
+            $accepted = $this->acceptedBy(Uuid::generate());
+
+            foreach ([$ours, $accepted, $this->pending('another@erpify.test')] as $invitation) {
                 $this->repository->save($invitation);
             }
 
-            $this->entityManager->clear();
+            $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $theirs = $this->pending(organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->repository->save($theirs);
+            $address = $ours->address();
 
-            $revocable = $this->repository->findSentByInvitedUserForUpdate(
-                FixedTenantContext::ORGANIZATION_ID,
-                $userId,
-            );
-
-            $this->assertCount(3, $revocable, 'the seed inserted nothing, so the order below proves nothing');
             $this->assertSame(
-                $ascendingIds,
-                \array_map(static fn (Invitation $found): ?string => $found->getId(), $revocable),
-                'findSentByInvitedUserForUpdate must lock the set in a fixed direction — without ORDER BY, two '
-                . 'concurrent revocations of one invitee can acquire the same rows in opposite orders.',
+                1,
+                $this->repository->deletePendingTo(FixedTenantContext::OTHER_ORGANIZATION_ID, $address),
+            );
+            $this->enterOrganization();
+            $this->assertSame(1, $this->repository->deleteEveryPendingTo($address));
+            $this->assertSame(0, $this->repository->deleteEveryPendingTo($address));
+
+            $this->entityManager->clear();
+            $this->assertInstanceOf(
+                Invitation::class,
+                $this->repository->findByIdFresh((string) $accepted->getId()),
             );
         });
     }
 
     public function testThePurgeTakesAnOrderedRowLockBeforeItsBulkDelete(): void
     {
-        // The bulk `DELETE` is the erasure chain's first acquisition on this table, and it admits no
-        // `ORDER BY` — so on its own it locks the subject's rows in whatever direction the plan walks them,
-        // while its sibling read above locks an overlapping set ascending by id. Two directions over shared
-        // rows is an ABBA within one table, reachable by a revocation racing an erasure of one invitee.
+        // The bulk `DELETE` admits no `ORDER BY`, so on its own it locks the subject's rows in whatever direction
+        // the plan walks them, and two erasures of one person could each hold a row the other waits for.
         //
         // Observed through `pg_locks` on this backend: the ordered `SELECT … FOR UPDATE` takes RowShareLock on
         // the relation, which a `DELETE` alone never does — it takes RowExclusiveLock. Deleting the locking
@@ -317,8 +322,8 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         // is the only thing in the suite that goes red on it.
         $this->inRolledBackTransaction(function (): void {
             $userId = Uuid::generate();
-            $this->repository->save($this->invitationFor($userId));
-            $this->repository->save($this->invitationFor($userId));
+            $this->repository->save($this->acceptedBy($userId));
+            $this->repository->save($this->acceptedBy($userId));
 
             $this->entityManager->clear();
 
@@ -330,8 +335,7 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
                 'RowShareLock',
                 $modes,
                 'deleteAllForInvitedUser must lock its rows in id order before deleting them — a bulk DELETE '
-                . 'cannot carry ORDER BY, so without that read it walks the set in plan order while '
-                . 'findSentByInvitedUserForUpdate walks it ascending.',
+                . 'cannot carry ORDER BY, so without that read it walks the set in plan order.',
             );
         });
     }
@@ -348,16 +352,13 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         // contend for. `SELECT … FOR UPDATE` takes RowShareLock on the relation where a plain SELECT takes only
         // AccessShareLock, and the difference is visible while the transaction is still open.
         $this->inRolledBackTransaction(function (): void {
-            $userId = Uuid::generate();
-            $live = $this->invitationFor($userId);
-            $live->markSent();
-
+            $live = $this->pending();
             $this->repository->save($live);
             $this->entityManager->clear();
 
             $this->repository->findSentByInvitedUserForUpdate(
                 FixedTenantContext::ORGANIZATION_ID,
-                $userId,
+                $live->invitedUserId(),
             );
 
             $this->assertContains(
@@ -392,21 +393,31 @@ final class DoctrineInvitationRepositoryTest extends KernelTestCase
         return \is_numeric($count) ? (int) $count : -1;
     }
 
-    private function invitationFor(
-        string $userId,
-        ?string $invitationId = null,
+    private function pending(
+        string $address = InvitationMother::DEFAULT_ADDRESS,
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): Invitation {
-        $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-21T13:00:00+00:00'));
-        $invitation = Invitation::create(
-            $invitationId ?? Uuid::generate(),
-            $organizationId,
-            $userId,
-            $generated->token,
-        );
+        return InvitationMother::pending(Uuid::generate(), $address, $organizationId, Role::VIEWER);
+    }
+
+    private function acceptedBy(
+        string $personId,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): Invitation {
+        $invitation = $this->pending(organizationId: $organizationId);
+        $invitation->accept($personId);
         $invitation->pullDomainEvents();
 
         return $invitation;
+    }
+
+    private function repositoryOver(EntityManagerInterface $entityManager): DoctrineInvitationRepository
+    {
+        return new DoctrineInvitationRepository(
+            $entityManager,
+            $this->rowSecurity(),
+            new EachOrganization($entityManager->getConnection(), $this->rowSecurity()),
+        );
     }
 
     /**

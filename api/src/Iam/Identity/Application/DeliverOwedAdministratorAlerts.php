@@ -92,18 +92,47 @@ final readonly class DeliverOwedAdministratorAlerts
 
         foreach ($this->alerts->due($now, self::BATCH) as $alert) {
             try {
-                $this->deliverOne($alert, $now, $budget);
+                $owed = $this->owedBy($alert);
             } catch (Throwable $throwable) {
                 $this->putOff($alert, $now, $throwable);
+
+                continue;
             }
 
-            if ($budget->refusedASend()) {
-                return;
+            foreach ($owed as $organizationId => $one) {
+                $this->deliverIn($organizationId, $one, $now, $budget);
+
+                if ($budget->refusedASend()) {
+                    return;
+                }
             }
         }
     }
 
-    private function deliverOne(OwedAdministratorAlert $alert, DateTimeImmutable $now, MailSweepBudget $budget): void
+    /** A delivery that throws puts off the alert of the organization it was for, and no other one's. */
+    private function deliverIn(
+        string $organizationId,
+        OwedAdministratorAlert $alert,
+        DateTimeImmutable $now,
+        MailSweepBudget $budget,
+    ): void {
+        try {
+            $this->scope->within($organizationId, fn () => $this->deliverTo(
+                $organizationId,
+                $this->administrators->activeAdministratorsOtherThan($alert->userId()),
+                $alert,
+                $now,
+                $budget,
+            ));
+        } catch (Throwable $throwable) {
+            $this->putOff($alert, $now, $throwable);
+        }
+    }
+
+    /**
+     * @return array<string, OwedAdministratorAlert> by organization; none when nobody has to be told any more
+     */
+    private function owedBy(OwedAdministratorAlert $alert): array
     {
         $standings = $this->users->findById($alert->userId()) instanceof User
             ? $this->memberships->allOf($alert->userId())
@@ -114,21 +143,10 @@ final readonly class DeliverOwedAdministratorAlerts
         if ([] === $organizationIds) {
             $this->alerts->remove($alert);
 
-            return;
+            return [];
         }
 
-        foreach ($this->oneForEach($alert, $organizationIds) as $organizationId => $owed) {
-            if ($budget->refusedASend()) {
-                return;
-            }
-
-            $this->scope->within($organizationId, fn () => $this->deliverTo(
-                $this->administrators->activeAdministratorsOtherThan($owed->userId()),
-                $owed,
-                $now,
-                $budget,
-            ));
-        }
+        return $this->oneForEach($alert, $organizationIds);
     }
 
     /**
@@ -186,13 +204,15 @@ final readonly class DeliverOwedAdministratorAlerts
      * @param list<MailRecipient> $recipients
      */
     private function deliverTo(
+        string $organizationId,
         #[SensitiveParameter]
         array $recipients,
         OwedAdministratorAlert $alert,
         DateTimeImmutable $now,
         MailSweepBudget $budget,
     ): void {
-        $reached = $this->sendTo($recipients, $alert->kind(), $budget);
+        $told = $alert->occurrences();
+        $reached = $this->sendTo($recipients, $alert, $budget);
 
         if (null === $reached) {
             // Refused before its first send: nothing was tried, so nothing is counted.
@@ -206,11 +226,34 @@ final readonly class DeliverOwedAdministratorAlerts
             return;
         }
 
-        $this->alerts->remove($alert);
+        $this->discharge($alert, $told, $now);
 
         if (0 < $reached) {
-            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId());
+            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId(), $organizationId);
         }
+    }
+
+    /**
+     * Deletes the row unless lockouts were folded into it while the mail was in flight: those were not told, so they
+     * stay owed. Read under the row's lock, which the fold takes too, so neither can miss the other.
+     */
+    private function discharge(OwedAdministratorAlert $alert, int $told, DateTimeImmutable $now): void
+    {
+        $this->transactions->transactional(function () use ($alert, $told, $now): void {
+            $current = $this->alerts->refreshForUpdate($alert);
+
+            if (!$current instanceof OwedAdministratorAlert) {
+                return;
+            }
+
+            if ($current->discharge($told, $now)) {
+                $this->alerts->remove($current);
+
+                return;
+            }
+
+            $this->alerts->save($current);
+        });
     }
 
     /**
@@ -221,7 +264,7 @@ final readonly class DeliverOwedAdministratorAlerts
      *
      * @return int|null how many were reached, or `null` when the budget refused the very first send
      */
-    private function sendTo(array $recipients, AdministratorAlertKind $kind, MailSweepBudget $budget): ?int
+    private function sendTo(array $recipients, OwedAdministratorAlert $alert, MailSweepBudget $budget): ?int
     {
         $reached = 0;
 
@@ -230,7 +273,7 @@ final readonly class DeliverOwedAdministratorAlerts
                 return 0 === $position ? null : $reached;
             }
 
-            if ($this->send($kind, $recipient)) {
+            if ($this->send($alert, $recipient)) {
                 ++$reached;
             }
         }
@@ -261,10 +304,14 @@ final readonly class DeliverOwedAdministratorAlerts
         }
     }
 
-    private function send(AdministratorAlertKind $kind, #[SensitiveParameter] MailRecipient $recipient): bool
+    private function send(OwedAdministratorAlert $alert, #[SensitiveParameter] MailRecipient $recipient): bool
     {
-        return match ($kind) {
-            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert($recipient),
+        return match ($alert->kind()) {
+            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert(
+                $recipient,
+                $alert->occurrences(),
+                $alert->lastOccurredAt(),
+            ),
             AdministratorAlertKind::SecondStepLock => $this->sender->sendAdministratorAlert($recipient),
             AdministratorAlertKind::FactorReset => $this->sender->sendFactorResetAdministratorAlert($recipient),
         };

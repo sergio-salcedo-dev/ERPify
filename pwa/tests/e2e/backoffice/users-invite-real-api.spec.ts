@@ -4,7 +4,7 @@ import { E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
 /**
  * Write-side real-API E2E: an ADMIN invites a new member from the console and the INVITED row appears in the
  * register. It drives the real alta end to end — the gated "Invite user" trigger, the invitation form, the
- * `POST /backoffice/invitations` (an INVITED identity + the emailed accept link), and the refreshed register.
+ * `POST /backoffice/invitations` (a pending invitation + the emailed accept link), and the refreshed register.
  * The invitee email is unique per run and the row is found by filtering on it — never an exact count, since the
  * dev DB accumulates identities across runs.
  *
@@ -45,7 +45,7 @@ test.describe("BackOffice - Invite a user (real API)", () => {
     await expect(page.getByTestId("users-list")).toHaveAttribute("data-state", "ready");
 
     // Narrow the server-side filter to the unique invitee, then assert its own row is INVITED — scoped to the
-    // row that holds this unique email so other accumulated invited identities never make it ambiguous (no
+    // row that holds this unique email so other accumulated invitations never make it ambiguous (no
     // exact counts either way, the dev DB accumulates identities).
     await page.getByTestId("users-filters__email").fill(email);
     const invitedRow = page.getByRole("row").filter({ hasText: email });

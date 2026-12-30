@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use ReflectionProperty;
 
 final class UserMother
 {
@@ -35,25 +37,30 @@ final class UserMother
     }
 
     /**
-     * An `INVITED` identity with no credential set yet — the pre-activation state used to exercise the
-     * nullable password and the pre-identity admission arm.
+     * An `INVITED` identity with no credential set yet: the state an invitation left somebody in when it created an
+     * identity. Nothing creates one any more and a deployment may hold them, so it is built past the aggregate.
      */
     public static function invited(
         string $id = self::DEFAULT_ID,
         string $email = self::DEFAULT_EMAIL,
     ): User {
-        return User::invite($id, $email);
+        return self::withoutCredential($id, $email, IdentityStatus::INVITED);
     }
 
     /**
-     * An identity whose invitation was withdrawn before it was accepted: terminal, still credential-less, and
-     * the second state the pre-authentication wall has to refuse.
+     * An identity whose invitation was withdrawn before it was accepted, credential-less too and built the same way.
      */
     public static function revoked(string $id = self::DEFAULT_ID, string $email = self::DEFAULT_EMAIL): User
     {
-        $user = self::invited($id, $email);
-        $user->revokeInvitation();
-        $user->pullDomainEvents();
+        return self::withoutCredential($id, $email, IdentityStatus::REVOKED);
+    }
+
+    private static function withoutCredential(string $id, string $email, IdentityStatus $status): User
+    {
+        $user = self::create($id, $email);
+
+        (new ReflectionProperty(User::class, 'passwordHash'))->setValue($user, null);
+        (new ReflectionProperty(User::class, 'status'))->setValue($user, $status);
 
         return $user;
     }

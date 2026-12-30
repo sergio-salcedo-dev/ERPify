@@ -172,13 +172,15 @@ describe("BackOfficeLayoutClient — recovery readiness notice", () => {
     expect(notice()).toBeNull();
   });
 
-  it("sits first inside <main>, so the focus a navigation moves there reaches it first", () => {
+  it("is the first thing to read inside <main>, so the focus a navigation moves there reaches it first", () => {
     markSessionRedeemed();
     shell.readiness = { kind: "not-live", reason: "none" };
     renderShell();
 
     const main = globalThis.document.querySelector("main");
-    expect(main?.firstElementChild).toBe(notice());
+    // The region of another notice stands before it, empty until it has something to say.
+    const withContent = [...(main?.children ?? [])].filter((node) => node.childNodes.length > 0);
+    expect(withContent[0]).toBe(notice());
   });
 
   it("is never a live region and offers no dismiss", () => {

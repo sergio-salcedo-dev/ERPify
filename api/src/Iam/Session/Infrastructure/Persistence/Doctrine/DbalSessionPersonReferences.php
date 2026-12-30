@@ -7,6 +7,7 @@ namespace Erpify\Iam\Session\Infrastructure\Persistence\Doctrine;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
+use Erpify\Shared\Privacy\Application\OrganizationPersonReferenceSource;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
@@ -50,7 +51,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * On the connection no row-level security policy holds, because the question is about the ids every organization's rows
  * still name.
  */
-final readonly class DbalSessionPersonReferences implements PersonReferenceSource
+final readonly class DbalSessionPersonReferences implements OrganizationPersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
@@ -72,5 +73,16 @@ final readonly class DbalSessionPersonReferences implements PersonReferenceSourc
     public function retainedPersonIds(): array
     {
         return $this->ids->idsOf('iam_session', 'user_id');
+    }
+
+    #[Override]
+    public function retainedPersonIdsIn(string $organizationId): array
+    {
+        return $this->ids->idsOf(
+            'iam_session',
+            'user_id',
+            'organization_id = CAST(:organization_id AS UUID)',
+            ['organization_id' => $organizationId],
+        );
     }
 }

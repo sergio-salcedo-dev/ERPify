@@ -163,7 +163,11 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
             'identity-scoped :: path id=member', $byId, 'takes only `path <parameter>=self`',
         ];
         yield 'a caller who names a row' => [
-            'identity-scoped', $naming, 'its request names a row by id',
+            'identity-scoped', $naming, 'names a row by `bankId`, which no `body` clause probes',
+        ];
+        yield 'a caller who names a row of theirs' => ['identity-scoped :: body bankId=bank', $naming, null];
+        yield 'a caller who names a row in the query' => [
+            'identity-scoped', new TenantRoute('thing', uuidQueryParameters: ['bankId']), 'its query names a row by id',
         ];
         yield 'a caller owed to a story' => [
             'identity-scoped :: path id=self until mt-8', $byId, 'only a `tenant-scoped` route can be owed',

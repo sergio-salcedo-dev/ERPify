@@ -87,6 +87,7 @@ final class BestEffortReportChannelGateTest extends TestCase
      * observation about this tree rather than a design goal.
      */
     private const array REPORTERS = [
+        'CachedStandingConditions.php',
         'CompleteInterruptedErasuresHandler.php',
         'DbalAuditLogPruner.php',
         'DbalFailedMessagePruner.php',
@@ -104,6 +105,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'LeakedTransactionContainment.php',
         'MailLocale.php',
         'MailWording.php',
+        'MailedPreviewLink.php',
         'MaterialiseDerivative.php',
         'PasswordResetRequestListener.php',
         'PhpUploadBodySpool.php',
@@ -129,6 +131,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'ReportDocumentScansHandler.php',
         'ReportDocumentStorageHandler.php',
         'ReportEventLogHoldHandler.php',
+        'ReportOverdueNoticesHandler.php',
         'ReportTombstonedDocumentsHandler.php',
         'ResticErasureLedger.php',
         'RevokeCurrentSessionBestEffort.php',
@@ -139,7 +142,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'ScanDueDocuments.php',
         'SearchObservabilityListener.php',
         'SendAccountLockedEmailBestEffort.php',
-        'SendEmailOnBankChanged.php',
+        'SendAdministratorNotice.php',
         'SendInvitationEmailBestEffort.php',
         'SendPasswordChangedEmailBestEffort.php',
         'SendPasswordResetEmailBestEffort.php',
@@ -150,6 +153,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'SweepStagedOrphans.php',
         'SymfonyAuditLogger.php',
         'UploadEvidence.php',
+        'WatchScanner.php',
     ];
 
     /**

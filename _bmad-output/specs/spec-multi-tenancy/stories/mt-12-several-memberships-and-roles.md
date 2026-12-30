@@ -2,7 +2,7 @@
 title: 'mt-12: Several memberships per person, roles per membership, organization switch'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '80a07cc7'
 route: 'dispatch'
 context:
@@ -16,8 +16,9 @@ context:
 
 ## State of this file
 
-The first of the two pull requests is built: roles and status on the membership, and the read on every request. The rest is
-the plan of the second, which nothing below has built. The story ends with the second, so its status goes to `done` with it.
+Three pull requests. The first is merged (#1479): roles and status on the membership, and the read on every request. The
+second, 2A, is #1481: several memberships, the switch, the sign-in and the open tab. The third, 2B, is
+built on top of it: the invitation carries the address and the roles, and a person exists from the acceptance. The story ends with it, so its status goes to `done` with it.
 
 ### Answers to the open questions
 
@@ -66,7 +67,6 @@ By the director under the owner's delegation, 2026-12-29, except where the table
   refuses before the password is verified, when no organization lets the person work. Section 4 reads so.
 - **A lockout that an administrator suffered is alerted by who they are at the tick**, not when it happened. Somebody demoted,
   suspended or gone in between is not reported.
-- **The refusal of `AccountActPolicy` leaves no audit row yet**: nobody can meet it while a person has one membership.
 - **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
 - **The event log refuses an event of a membership that names no organization** by the one closed constraint of mt-18, which lists
   the aggregates that never name one: this story adds nothing to it.
@@ -103,6 +103,119 @@ By the director under the owner's delegation, 2026-12-29, except where the table
 - `DeliverOwedAdministratorAlerts` puts off the first alert of a batch when one fails, not the one that failed.
 - The seed of the browser suite (`make/pwa.mk`) inserts memberships `ON CONFLICT (user_id)`, a unique that goes.
 - A refusal of `AccountActPolicy` leaves an audit row in the trail of the organization that tried.
+
+## The second pull request, part A: several memberships and the switch
+
+Part one was merged as #1479. What is left is two pull requests: A lets a person belong to several organizations and change
+between them; B makes the invitation carry the address and the roles (sections 2 and 6), so an identity is born when it is accepted.
+No second organization can be created before mt-11, so A stands alone. The `until mt-12` marks of the isolation registry go with B.
+
+Built as sections 3, 4 and 5 say, with what each review left to it closed. Where it departs from them:
+
+- **`DbalOrganizationSessions` is a port of its own**: the interface of the sessions had no room for two more methods.
+- **`RevokeSessionsBestEffort` ends the sessions of one organization** for a change of roles and a suspension, and of all for a
+  deactivation, a password and a second factor.
+- **No command deactivates an account**, so a deactivation asks about the organization in context alone, which is the person's
+  only one. The erasure's command refuses whoever administers any organization and says where the role is held.
+- **The unlock asks the policy only of a locked account**, because it needs no password.
+- **An audit row about a person of several organizations** goes to the one in context, and to nobody's when there is none.
+- **Confirming a second factor while suspended** answers 200 with the codes and `reason: access-suspended`; the page shows them and the way to sign in.
+- **The reload after the 409 drops the query** and waits while a credential shown once is on the screen.
+- **The session cookie leaves only in the answer of a request that opened, moved or ended a session on purpose**
+  (`SessionCookieLeavesOnPurpose`), and the realtime cookie is taken away by the same rule, by the 401 of a session that ended, or
+  when the firewall drops an identity, whatever the answer. A request sent beside a switch or a password change is answered after
+  it, and the cookie it brought took the place of the good one. What remains is the realtime one: such a late answer can still take
+  the new one away, and the page asks for it again when the hub refuses it. Dropping it only with a refusal was tried and is wrong:
+  the identity is dropped once, and under a public answer nobody would take the cookie of somebody deactivated afterwards.
+- **Signing out says so only when the server confirmed it**, waits for a pending change of session (`sessionChange.ts`) and is asked
+  again once after a 401. The wait ends by itself after 35 s, having sent nothing; the server's 3 s count from its turn.
+- **Recovery codes nobody has saved stop the sign-out** of that page: it says that the session is still open and why. They are held
+  from the moment the code is sent, so no refused request takes the page away before they show.
+- **A page of a credential never leaves because of the session the browser had**: it forgets the tag and asks who is signed in.
+- **`choice_owed` is a column of the session**, and a session that owes the choice is no sign of where the person works.
+  "Last" is the last session opened, not the last used.
+- The switch answers `membership-not-found` too when the session ended while it waited for it.
+
+| What is proven | Where |
+| --- | --- |
+| switch, choice until answered, tag, 404s, same expiry a day later, the realtime cookie gone, sign-out from an old page and beside a change, the picture in both | `SwitchOrganizationFunctionalTest` |
+| switch against suspension, revocation and deactivation in both orders, and against another switch; a request admitted before; the four acts against a membership granted meanwhile | `SwitchOrganizationRaceFunctionalTest`, two processes |
+| suspension and change of roles here only, the four refused acts and their row | `PersonOfTwoOrganizationsFunctionalTest` |
+| one person, administrator of A and viewer of B, over every tenant-scoped route, signed in to each | `OnePersonOfTwoOrganizationsIsolationTest` |
+| last opened, by its instant and not its id, without the unanswered ones | `OrganizationsLastOpenedFunctionalTest` |
+| the migration down and up over rows; its two refusals | `SeveralMembershipsMigrationFunctionalTest` |
+| a lock of an administrator of two is told in each, in its own trail | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
+| nothing tells the memberships before the code | `LoginSecondStepFunctionalTest` |
+| the tag is left out where anybody may call | `StalePageGuardRoutesFunctionalTest` |
+| a late 200 over a replaced session leaves the cookie alone | `UserAvatarThroughCaddyTest`, the running stack |
+| a request under the cookie left behind, after a switch and after a password change; two tabs that switch | `SwitchOrganizationFunctionalTest` |
+| suspended while confirming the factor | `TotpEnrolmentFunctionalTest` |
+| the two reads of a sign-in come from an index | `PeoplePlanFunctionalTest` |
+| a logo the browser holds is not shown after a switch; without `Vary: Cookie` it is | `switch-organization-real-api.spec.ts`, real browser |
+
+### Falsified, in part A
+
+| Removed or changed | Red |
+| --- | --- |
+| `NOT choice_owed` in the reading of the last one opened | 2 tests, the sign-in and the statement |
+| ordering by the instant, leaving the id | `OrganizationsLastOpenedFunctionalTest` |
+| the answer of who confirms where they are; the question a renewed session inherits | 2 tests each |
+| the person's row held by a switch; the current session read without its lock | the race with a suspension; with another switch and with the end of the sessions |
+| both locks of `RevokeAllSessions` (one is enough) | the race where it arrives second |
+| the policy asked before the person's row is held, for a reset and for an unlock | its case of the race |
+| the old expiry, for a new week | `SwitchOrganizationFunctionalTest`, whose clock moves a day |
+| the switch declaring that it changes the session | 9 cases of the same class |
+| alerts for the first organization alone | `PrivilegedLockoutAlertFunctionalTest`; `OwedAdministratorAlertFunctionalTest` |
+| the roles of whichever membership has most, for those of the session's | 37 of the 48 cases signed in to the second organization; the harness of two people stays green |
+| the public routes left out of the tag guard | 3 functional tests and the pinned list |
+| the organization left, when the session was another person's | the listener's test, and those of the acceptance, the reset and the recovery |
+| the lock around one change of session; the second question of a sign-out | `sessionChange.test.ts`, `ApiSessionsRepository.test.ts` |
+| the listener that holds the session cookie back | a late 401 and a late health check, after a switch and after a password change |
+| the sign-in saying that it changes the session | acceptance, reset and redemption, by the `GET /me` they end with, and 4 cases more |
+| a change of session that does not say so | `SessionChangeDeclarationGateTest` |
+| the realtime cookie taken by what is declared; by a dropped identity | 3 tests; 4 cases of `RealtimeCookieEndsWithTheSessionFunctionalTest` |
+| the bounce of an expired session waiting for the codes; for a change on its way | `FetchHttpClient.test.ts`; `secondFactorPanel.test.tsx`, `sessionChange.test.ts` |
+| `logout()` rejecting when nobody confirmed | 2 tests of `AuthProvider.test.tsx` |
+| the layout staying when `logout()` rejects; waiting for a late confirmation | 5 cases and 1 of `backOfficeLayoutClient.test.tsx` |
+| the end of the wait for its turn; the codes stopping the sign-out; one repository without its turn | `sessionChange.test.ts` |
+| the pages of a credential left alone; asking who is signed in | 7 cases of `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx` |
+
+`RevokeAllSessions` without its hold on the person stays green: the ordered lock of the rows is enough alone.
+
+Signing out beside a switch and beside a password change is tested in both orders, one request after the other, over the
+real routes. The runs with two processes over the running stack were a script and are not kept: that stack has one account, the
+administrator the browser suite signs in as, and changing its password would break whoever else is using it. A password change
+that was admitted before the sign-out and finishes after it still opens a session; the lock in the browser is what prevents it.
+
+### Where the reviews ran, in part A
+
+Blind Hunter, Edge Case Hunter, Acceptance Auditor and an adversarial pass, launched by the coordinating session and not by the
+author, read #1481 at 214bd332 before it was merged. None found a way for an administrator of one organization to read, take over or erase a person of another.
+Their 13 findings are applied in the same pull request. A second read of that round, at 025eef28, found nothing grave or major
+and 13 minor points, applied there too.
+
+## The second pull request, part B: the invitation carries the address
+
+Built as sections 2, 6 and 7 say. Where it departs from them:
+
+- **The address is locked before the invitation's row**, in the acceptance as in the invitation and the erasure: an erasure knows the address and not
+  which invitations there are.
+- **An invitation nobody answered ends as `EXPIRED` and not as `REVOKED`**, 30 days after its link lapsed, and publishes no event: it is one statement over every organization.
+- **A lockout of the account is neither cleared nor obeyed by accepting.** Whoever holds the link and the password is the person, and the lock guards the public sign-in.
+- **A withdrawn row leaves the register.** So the list takes the focus after it, and the page of a pending row offers to erase it and nothing about roles, access or second factor.
+- **`INVITED` and `REVOKED` identities of earlier versions stay in their table**. No organization sees them, `identity:membership:missing` lists them and
+  the operator erases them by id.
+- **`GET /organization/members` does not show who is invited**: they are members of nothing yet.
+- An address can be invited five times a day from one organization (`InvitationCreateThrottle`), because withdrawing and inviting again would go round the limit on sending again.
+
+**Time.** `SendInvitation` alone, 200 known and 200 fresh addresses interleaved, three rounds, median in ms: 14.79 and 14.71, 14.13 and 14.09,
+13.32 and 13.49. The known one was the faster of its pair in 96, 97 and 103 of 200. The routes send the same 26 statements for both.
+
+### Falsified, in part B
+
+Each line was planted alone and a test failed: a new password let through for an account; the proof of an account not run; the address not locked by the
+invitation (the two processes of the erasure and of two invitations) nor by the acceptance (only its unit test, because the row's lock covers the races there
+are today); the budget of proofs not spent; the sweep without its date; a newcomer over an account.
 
 ## Intent
 
@@ -247,18 +360,20 @@ denies a person the list shows.
 ## 4. Sign-in with several, and the open tab
 
 - Password and code first, as today. Then, among the **active** memberships: the only one; else that of the person's latest session, if still
-  active; else the oldest. In the last case `/me` says `chooseOrganization: true` until a switch, and mt-13 shows the chooser.
+  active; else the oldest. In the last case `/me` says `chooseOrganization: true` until they switch or confirm, and mt-13 shows the chooser.
   Discarded: a sign-in that stops half way to ask, because it is a second kind of session to defend, or it asks for the password and a single-use
   code twice.
-- "Latest" is read from `iam_session`, by the proven person; no new column. Once those rows are pruned it falls to the chooser.
+- "Latest" is the latest opened, read from `iam_session` by the proven person. A session that still owes the choice
+  (`choice_owed`) does not count. Once those rows are pruned it falls to the chooser.
 - No active membership: the uniform 401 before the password is verified; `account-suspended` is told only to who redeems a recovery
   secret. An account of no organization keeps the refusal of today.
-- **The tab guard.** The HTTP client sends `X-Active-Membership` with the membership its `/me` answered. A request whose session names another answers 409
+- **The tab guard.** The HTTP client sends `X-Session-Tag` with the tag its `/me` answered, a digest of the session's id. A request whose session is another answers 409
   `active-membership-changed` before the controller, and the client reloads the document. The header is only compared, never used to choose.
+  It names the session and not the membership: a second sign-in to the same organization is another session too, and no id of a membership goes on every request.
   It also catches a tab left open by another person on the same browser.
   Cost: one header on each request, and one more problem type. Images and streams cannot send it, and they only read.
-  Absent is accepted: this protects a person from a mistake, and the session alone decides whose data is written. A PWA
-  test holds that the client always sends it.
+  Absent, a write is refused to somebody with more than one active membership and admitted to everybody else, and a read is admitted. Signing in, signing
+  out and switching are never refused. A PWA test holds that nobody but the client calls the API.
 
 ## 5. Administrators, locks and alerts
 
@@ -312,7 +427,7 @@ A mailbox that fails in B no longer keeps A from hearing, nor the reverse. The m
 - **The link alone never takes over an account.** It proves the mailbox, which is enough where there is no credential and not where there is one.
 - One proof, whether or not the browser is signed in. Discarded: accepting with the live session, which is a second path to defend and may be somebody
   else's; and signing in first, which a person whose only membership is suspended cannot do.
-- The proof is `ProveActorPassword`, after spending `CurrentPasswordProofThrottle` for that person: the budget of every other proof. The 409 tells that the account exists to
+- The proof is `ProveActorPassword`, after spending `InvitationAccountProofThrottle` for that person: a budget of this route's own, so a link cannot spend the owner's. The 409 tells that the account exists to
   whoever holds the link, who reads that mailbox, and never to whoever invited.
 - Stays `anonymous` in the credential registry, with its reason rewritten; the gate does not look inside, so the three refusals have functional tests.
 - Then this device is signed in to the organization of the invitation, `SecondStep` stated as what was proven.
@@ -322,8 +437,8 @@ A mailbox that fails in B no longer keeps A from hearing, nor the reverse. The m
 encryption would prevent, and `identity_user.email` is in clear beside it. It and the roles go when the invitation ends:
 
 - accepted or revoked: nulled in the same write;
-- expired: still listed and resendable, as today; 30 days after, a daily sweep revokes it and nulls the address (sweep connection, one ordered statement);
-- the person asks to be erased (`identity:gdpr:erase-subject`): deleted in every organization, by address, one organization at a time;
+- expired: still listed and resendable, as today; 30 days after, a daily sweep marks it `EXPIRED` and nulls the address (sweep connection, one ordered statement that skips a row somebody holds);
+- the operator erases the person (`identity:gdpr:erase-subject`, by their id, by the id of a pending row, or with `--by-address`): deleted in every organization, one at a time;
 - an administrator erases the account: this organization's go; **another organization's pending invitation stays**, because it is that organization's data and the
   administrator must not affect it. It ends by itself. Director's, pending the owner.
 
@@ -408,9 +523,9 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 | Process | Connection | Organization | Test to write, as the runtime role |
 | --- | --- | --- | --- |
 | admission and its membership | application | proven session, then the session's own | `ActiveMembershipFunctionalTest` |
-| sign-in, reset, recovery | application | memberships of the proven person | `SignInWithSeveralMembershipsFunctionalTest` |
+| sign-in, reset, recovery | application | memberships of the proven person | `SwitchOrganizationFunctionalTest`, `RecoverUnderAnotherSessionFunctionalTest` |
 | the switch | application | proven person, then each of the two | `SwitchOrganizationFunctionalTest` |
-| acceptance | application | the invitation's | `AcceptAsKnownPersonFunctionalTest` |
+| acceptance | application | the invitation's | `AcceptWithAnExistingAccountFunctionalTest` |
 | both alert sweeps | application | each one of the person | `WorkWithNobodyInContextFunctionalTest` |
 | the end of expired invitations | sweep | all, one statement | the same |
 | `identity:gdpr:erase-subject` and its re-sweep | application | each, ascending; by address too | `InvitingAPersonBeingErasedFunctionalTest` |
@@ -419,33 +534,37 @@ switcher and the chooser are mt-13's. Types are generated; the new fields are `T
 
 ## Acceptance criteria and their tests
 
-| Criterion | Test |
-| --- | --- |
-| roles copied and restored; `up`, `down`, `up`; each refusal of `down()` | a migration test for each |
-| the previous image cannot read an identity over the new schema | its `SELECT` names a column that is gone; the image was not run |
-| a demotion, suspension and removal act on the next request, with the session alive | `ActiveMembershipFunctionalTest` |
-| no permission without a bound membership | `PermissionVoterTest` |
-| roles of the active membership in each organization | the third seed of G3 |
-| absent, foreign and suspended answer the same bytes to a switch | `SwitchOrganizationFunctionalTest` |
-| a switch keeps the expiry, retires the old row, changes the cookie's id, clears the realtime cookie | the same |
-| a switch against a revocation of the session, and against a suspension | two processes, both orders |
-| last used, chooser, only active ones | `SignInWithSeveralMembershipsFunctionalTest` |
-| nothing lists memberships before the second factor | the same |
-| a stale tab is refused, and reloads | functional, Vitest and one e2e |
-| two last administrators of one organization, both orders; a demotion against a suspension; whoever acts loses `ADMIN` while waiting | `AdministratorsOfTwoOrganizationsRaceFunctionalTest`, two processes |
-| a suspended person's new password is saved, and they read why they are not signed in | `password_reset.feature`, `resetWithoutAccess.test.tsx` |
-| administrator of A and B: demoted in A, B is untouched | `ChangeMembershipRolesFunctionalTest` |
-| an act on the account against an acceptance elsewhere | two processes, both orders |
-| the refusal names no organization and is audited | `AccountActPolicyFunctionalTest` |
-| one person with two memberships does not end the alerts of the others; each organization hears | `WorkWithNobodyInContextFunctionalTest` |
-| list, trail, time | section 7, one each |
-| the link alone changes nothing on a known account; wrong password; wrong code; spent budget | `AcceptAsKnownPersonFunctionalTest` |
-| A erases or withdraws while B's invitation is live, and B's is accepted | the same |
-| the address is gone after each of the four ends | `InvitationAddressErasureFunctionalTest` |
-| plans: person's memberships, administrators, latest session, register by each sort | exact index, two organizations, analyzed, runtime role |
-| each new predicate, removed, turns its test red with the policies off, and each policy with the predicate removed | recorded under Falsified |
+In the first column, the pull request that owes it.
 
-## Two pull requests
+| | Criterion | Test |
+| --- | --- | --- |
+| 1 | roles copied and restored; `up`, `down`, `up`; each refusal of `down()` | `MembershipRolesMigrationTest` |
+| 1 | the previous image cannot read an identity over the new schema | its `SELECT` names a column that is gone; the image was not run |
+| 1 | a demotion, suspension and removal act on the next request, with the session alive | `ActiveMembershipFunctionalTest` |
+| 1 | no permission without a bound membership | `PermissionVoterTest` |
+| 1 | two last administrators of one organization, both orders; a demotion against a suspension; whoever acts loses `ADMIN` while waiting | `AdministratorsOfTwoOrganizationsRaceFunctionalTest`, two processes |
+| 1 | a suspended person's new password is saved, and they read why they are not signed in | `password_reset.feature`, `resetWithoutAccess.test.tsx` |
+| 2A | roles of the active membership in each organization | `OnePersonOfTwoOrganizationsIsolationTest` |
+| 2A | absent, foreign and suspended answer the same bytes to a switch; a switch keeps the expiry, retires the old row, changes the cookie's id, clears the realtime cookie | `SwitchOrganizationFunctionalTest` |
+| 2A | a switch against a revocation, a suspension, a deactivation and another switch | `SwitchOrganizationRaceFunctionalTest`, two processes |
+| 2A | last opened, chooser, only active ones | `SwitchOrganizationFunctionalTest`, `ChooseSignInOrganizationTest`, `OrganizationsLastOpenedFunctionalTest` |
+| 2A | nothing lists memberships before the second factor | `LoginSecondStepFunctionalTest` |
+| 2A | a stale tab is refused, and reloads | `SwitchOrganizationFunctionalTest`, `FetchHttpClient.sessionTag.test.ts` |
+| 2A | a logo the browser holds is not shown in the other organization | `switch-organization-real-api.spec.ts`, in a browser |
+| 2A | administrator of A and B: demoted in A, B is untouched | `PersonOfTwoOrganizationsFunctionalTest` |
+| 2A | the refusal names no organization and is audited; the four acts against a membership granted meanwhile | `PersonOfTwoOrganizationsFunctionalTest`, `SwitchOrganizationRaceFunctionalTest` |
+| 2A | one person with two memberships does not end the alerts of the others; each organization hears | `PrivilegedLockoutAlertFunctionalTest`, `OwedAdministratorAlertFunctionalTest` |
+| 2A | plans: person's memberships, latest session | `PeoplePlanFunctionalTest` |
+| 2B | an act on the account against an acceptance elsewhere, both orders | `AccountActAgainstAnAcceptanceElsewhereFunctionalTest`, two processes |
+| 2B | list, trail and statements the same for a known address and a fresh one | `TenantIsolationHarnessTest` (`anInvitationOfAPersonKnownElsewhereIsListed`), `invitation_create.feature` (27 statements in both) |
+| 2B | the link alone changes nothing on a known account; wrong password; wrong code; spent budget | `AcceptWithAnExistingAccountFunctionalTest`, `tokenActionScreen.test.tsx` |
+| 2B | A erases or withdraws while B's invitation is live, and B's is accepted | `InvitingAPersonBeingErasedFunctionalTest`, `InvitingOneAddressFromTwoOrganizationsFunctionalTest` |
+| 2B | the address is gone after each of the four ends | `InvitationTest`, `DbalExpiredInvitationsTest`, `InvitingAPersonBeingErasedFunctionalTest`, and the `CHECK` of the table |
+| 2B | the end of expired invitations; `iam:invitation:*` with `--organization` | `DbalExpiredInvitationsTest`; `InvitationCliFunctionalTest`, `CommandTenantFunctionalTest` |
+| 2B | plans of the register over pending invitations, by each sort | `PeoplePlanFunctionalTest` |
+| 2B | the `until mt-12` marks of the isolation registry are gone | `TenantIsolationPolicyGateTest` |
+
+## Two pull requests, as planned; the second became 2A and 2B
 
 1. **Roles and status on the membership**: first migration, sections 1, 2 and 5, the per-request read. Membership stays unique by person and invitations stay as
    they are, with their roles written on the membership they already create. The policy is there and always allows. `main` is correct with one organization.
@@ -501,3 +620,59 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 | `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4168 tests, 1 skipped |
 
 Not run here: the browser suite, which CI runs, and a deployment on a real server. The seed of that suite was run on its own.
+
+## Review of 2B
+
+Four reviewers read `a42906c8`: Blind Hunter, Edge Case Hunter, Acceptance Auditor and one on security. No GRAVE. Applied on the same pull request:
+
+- **An invitation told whether an address had an account**, by the id that stayed or changed on acceptance. Whoever joins now always has another id.
+- **A link could spend the owner's budget** to prove the password. The accept page has its own.
+- **The refused proof was nobody's in the trail**, or was attributed to a session that happened to be in the browser. It is about the account and has no actor.
+- **A link out of attempts was called dead.** It answers 429 to whoever holds all of it, and the page says to wait.
+- **The invitations of others outlived every way to find them** once an administrator had erased the account. The operator erases by address.
+- Withdrawing and inviting again refilled the budget to send; the bootstrap command left a pending invitation behind; the daily end waited for a row
+  somebody held; the page left somebody with an account no way to say so.
+- The deployment guide said that erasing with the previous image answers 500. It was run over the migrated schema: it reports success and leaves the invitation, address included.
+
+## Falsified, in 2B's review round
+
+| Removed or changed | Red |
+| --- | --- |
+| the fresh id: register with the pending one | 8 cases of `WhetherAnAddressHadAnAccountFunctionalTest` |
+| the route's own budget: the owner's instead | 2 of `AcceptWithAnExistingAccountFunctionalTest` |
+| the row about the account; the anonymous actor on the routes that answer before anybody is known | `AcceptWithAnExistingAccountFunctionalTest` |
+| the invitation in a row that is nobody's | `AcceptInvitationTest` |
+| the check that the whole link opens before the 429; the 429 itself | `AcceptWithAnExistingAccountFunctionalTest`, `invitation_accept.feature` |
+| the end of the pending invitation in `organization:administrator:create` | `BootstrapCommandsTest` |
+| the exclusion of the invited in `identity:membership:missing` | `AccountsOfNoOrganizationFunctionalTest` |
+| `SKIP LOCKED` in the daily end | `DbalExpiredInvitationsTest` |
+| each of the three parts of the erasure by address | `EraseSubjectByAddressFunctionalTest` |
+| the hold of the address in the erasure by address, and in the acceptance | `EraseSubjectByAddressFunctionalTest`, `AcceptInvitationTest` |
+| the budget to send again by address: by the pending id, or without the organization | `InvitationResendThrottleTest` |
+| the name of the organization in the mail | `SymfonyInvitationEmailSenderTest` |
+| the ceiling of the current password | `AcceptInvitationRequestTest` |
+| on the page: the wait, "I already have an account", already a member, a session not confirmed; the words for a pending row | `tokenActionScreen.test.tsx`, `userEraseControl.test.tsx` |
+
+## Second read of 2B
+
+One hostile read of `a42906c8..796de04f`. No GRAVE. Applied in the same push as the merge of `main` at `364db351`:
+
+- **An erasure by address with no account left no evidence.** It writes `GDPR_ERASURE_EXECUTED` with the count of invitations, in the same transaction and
+  with neither the address nor a digest of it. With nothing found it writes nothing.
+- **`--by-address` read no pipe under `--no-interaction`, `--quiet` or `--silent`.** It reads a line of it now, and `--quiet` still says why it failed.
+- The prompt hides the address. An address nobody knows is a warning, and an administrator refused by address is named by id and organizations.
+- **A password refused while the rows were held was recorded nowhere.** It goes through the same record, once the transaction is undone.
+- The texts said that the budget of a link stops guesses at its secret. The secret's 256 bits do; the budget bounds hashing and proof.
+- The page: a way to sign in when the session cannot be confirmed; coming back from the account form empties and focuses the password.
+
+Dismissed: a live link to an account deactivated meanwhile hears "wait" and, later, that it is dead.
+
+| Removed or changed | Red |
+| --- | --- |
+| the evidence row; the condition that something was erased | `EraseSubjectByAddressFunctionalTest`, one each |
+| the reading of a pipe by a run that cannot be asked; the reason under `--quiet`; the warning; the id of a refused administrator | `EraseIdentitySubjectCommandTest`: 3, 1, 1, 1 |
+| the record of a refused password | 3 of `AcceptWithAnExistingAccountFunctionalTest`, 1 of `AcceptInvitationTest` |
+| the link to sign in; the focus; the emptied password | `tokenActionScreen.test.tsx`, one each |
+| the words of the proof step and of the final notice for a pending row | `userEraseControl.test.tsx`: 4, 1 |
+
+That the prompt shows nothing was seen on a real terminal, typing an address, and no test holds it.

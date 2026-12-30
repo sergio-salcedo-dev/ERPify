@@ -11,7 +11,7 @@ import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/dom
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { UserStatus } from "../domain/UserStatus";
 import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain/Permission";
-import type { Identity } from "../domain/Identity";
+import type { Identity, Membership } from "../domain/Identity";
 import { IdentityUnavailableError } from "../domain/IdentityUnavailableError";
 import {
   PasswordChange,
@@ -23,14 +23,29 @@ import {
   type CredentialReplacedBody,
 } from "@/context/shared/access/infrastructure/sessionNotOpened";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
+import { oneSessionChangeAtATime } from "./sessionChange";
 
 type MeResponse = Tolerant<
   ApiResponseBody<"iam_me", 200>["data"],
-  "hasAvatar" | "secondFactorEnabled"
+  "hasAvatar" | "secondFactorEnabled" | "memberships" | "chooseOrganization" | "sessionTag"
 >;
 
 interface MeEnvelope {
   data: MeResponse;
+}
+
+function isOptional(value: unknown, type: "boolean" | "string"): boolean {
+  return value === undefined || typeof value === type;
+}
+
+function isMembership(value: unknown): value is Membership {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<Membership>;
+  return (
+    typeof candidate.id === "string" &&
+    typeof candidate.organizationName === "string" &&
+    typeof candidate.active === "boolean"
+  );
 }
 
 function isMeResource(value: unknown): value is MeResponse {
@@ -43,9 +58,12 @@ function isMeResource(value: unknown): value is MeResponse {
     candidate.roles.every((role) => typeof role === "string") &&
     Array.isArray(candidate.permissions) &&
     candidate.permissions.every((permission) => typeof permission === "string") &&
-    (candidate.hasAvatar === undefined || typeof candidate.hasAvatar === "boolean") &&
-    (candidate.secondFactorEnabled === undefined ||
-      typeof candidate.secondFactorEnabled === "boolean")
+    isOptional(candidate.hasAvatar, "boolean") &&
+    isOptional(candidate.secondFactorEnabled, "boolean") &&
+    (candidate.memberships === undefined ||
+      (Array.isArray(candidate.memberships) && candidate.memberships.every(isMembership))) &&
+    isOptional(candidate.chooseOrganization, "boolean") &&
+    isOptional(candidate.sessionTag, "string")
   );
 }
 
@@ -115,6 +133,9 @@ export class ApiIdentityRepository implements IdentityRepository {
         permissions: knownPermissionsOf(data.permissions),
         hasAvatar: data.hasAvatar,
         secondFactorEnabled: data.secondFactorEnabled,
+        memberships: data.memberships,
+        chooseOrganization: data.chooseOrganization,
+        sessionTag: data.sessionTag,
       };
     } catch (error) {
       if (error instanceof HttpError && error.problem.status === HttpStatus.UNAUTHORIZED) {
@@ -138,12 +159,14 @@ export class ApiIdentityRepository implements IdentityRepository {
       ...passwordProofBody(command),
       newPassword: command.newPassword,
     };
-    const answer = await this.httpClient.post<typeof body, CredentialReplacedBody>(
-      API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
-      body,
-    );
-    if (leftWithoutAccess(answer)) return PasswordChange.ACCESS_SUSPENDED;
-    markCredentialReplaced();
-    return PasswordChange.SIGNED_IN;
+    return oneSessionChangeAtATime(async () => {
+      const answer = await this.httpClient.post<typeof body, CredentialReplacedBody>(
+        API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
+        body,
+      );
+      if (leftWithoutAccess(answer)) return PasswordChange.ACCESS_SUSPENDED;
+      markCredentialReplaced();
+      return PasswordChange.SIGNED_IN;
+    });
   }
 }

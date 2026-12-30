@@ -18,11 +18,9 @@ use LogicException;
  * {@see \Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot::id()} already gives the identical invariant for
  * every aggregate in the tree, and two precedents pointing opposite ways would be worse than either.
  *
- * Deliberately NOT a {@see \Erpify\Shared\ErrorContract\Domain\Exception\DomainException}, unlike the
- * sibling guard on the same shape ({@see \Erpify\Iam\Invitation\Domain\Exception\InvitedIdentityUnavailable}):
- * that one is reached over HTTP and needs a `ProblemDetails.type`, while the only caller here is a console command
- * whose contract is its exit code. Minting a wire-format error name for a path that never answers a request would
- * put a member in that vocabulary nothing can ever emit.
+ * Deliberately NOT a {@see \Erpify\Shared\ErrorContract\Domain\Exception\DomainException}: the only caller here is a
+ * console command whose contract is its exit code. Minting a wire-format error name for a path that never answers a
+ * request would put a member in that vocabulary nothing can ever emit.
  *
  * The message names neither the email nor the id: the operator learns the invariant that broke, and a person
  * identifier reaching the console's own log is exactly what

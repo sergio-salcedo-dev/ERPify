@@ -59,6 +59,7 @@ describe("user avatar on the list surfaces", () => {
         visible={["roles", "status"]}
         onInvitationChanged={noop}
         onInvitationActionFailed={noop}
+        focusOnRevoked={{ current: null }}
       />,
     );
 
@@ -71,6 +72,7 @@ describe("user avatar on the list surfaces", () => {
         users={[HOLDER, NONE]}
         onInvitationChanged={noop}
         onInvitationActionFailed={noop}
+        focusOnRevoked={{ current: null }}
       />,
     );
 
@@ -83,6 +85,7 @@ describe("user avatar on the list surfaces", () => {
         users={[HOLDER, NONE]}
         onInvitationChanged={noop}
         onInvitationActionFailed={noop}
+        focusOnRevoked={{ current: null }}
       />,
     );
 

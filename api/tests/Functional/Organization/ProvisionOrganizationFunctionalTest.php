@@ -9,11 +9,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\SendInvitation;
-use Erpify\Iam\Invitation\Domain\Exception\FirstAdministratorHasAccount;
 use Erpify\Iam\Invitation\Infrastructure\InvitedFirstAdministrator;
 use Erpify\Organization\Organization\Application\FirstAdministrator;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
-use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -34,7 +32,6 @@ use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
-use Throwable;
 
 /**
  * A provision against the real database, as the role the application runs with: what it leaves when it succeeds, that
@@ -47,7 +44,6 @@ use Throwable;
  */
 #[CoversClass(ProvisionOrganization::class)]
 #[CoversClass(InvitedFirstAdministrator::class)]
-#[CoversClass(FirstAdministratorHasAccount::class)]
 #[CoversClass(SendInvitation::class)]
 #[CoversClass(DoctrineOrganizationRepository::class)]
 final class ProvisionOrganizationFunctionalTest extends KernelTestCase
@@ -78,38 +74,28 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
     }
 
     /**
-     * What the files that ship owe is written here in full, so whoever settles a line finds this test red, and the
-     * day there is none it becomes the test of a second organization.
+     * The files that ship are read, and not copies that were settled for the test. Whoever adds a table, a route or a
+     * command that is not isolated yet finds this red, because no installation could take another organization then.
      */
     #[Test]
-    public function aSecondOrganizationWaitsForWhatTheCommittedRegistriesOwe(): void
+    public function theCommittedRegistriesOweNothingSoASecondOrganizationIsCreated(): void
     {
         $this->seatOrganization();
         $committed = TenancyRegistryCopy::committed();
 
         try {
-            $owed = $committed->debts($this->connection)->outstanding();
+            $this->assertSame([], $committed->debts($this->connection)->outstanding());
         } finally {
             $committed->discard();
         }
 
-        $this->assertSame([
-            '.tenant-isolation-policy: backoffice_invitation_create is not isolated yet.',
-            '.tenant-entry-points: identity:gdpr:erase-subject is not isolated yet.',
-        ], $owed);
+        $this->service(ProvisionOrganization::class)->provision('Other Corp', self::ADDRESS);
 
-        try {
-            $this->service(ProvisionOrganization::class)->provision('Other Corp', self::ADDRESS);
-            $this->fail('a second organization was created while something is owed');
-        } catch (InstallationNotIsolated $refusal) {
-            $this->assertSame($owed, $refusal->debts);
-        }
-
-        $this->assertNothingWasAdded();
+        $this->assertSame(2, $this->owner->fetchOne('SELECT COUNT(*) FROM organization'));
     }
 
     #[Test]
-    public function theOrganizationItsAdministratorAndItsTrailAreWrittenTogether(): void
+    public function theOrganizationItsInvitationAndItsTrailAreWrittenTogetherAndNobodyExistsYet(): void
     {
         $this->seatOrganization();
 
@@ -117,62 +103,74 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
 
         $this->assertTrue($organization->mailerAccepted, 'the sender could not read the invitation back');
         self::assertEmailCount(1);
-
-        $userId = $this->owner->fetchOne(
-            "SELECT id FROM identity_user WHERE email = ? AND status = 'INVITED'",
-            [self::ADDRESS],
-        );
-        $this->assertIsString($userId);
+        $this->assertSame([0, 0], [$this->rowsOf('identity_user'), $this->rowsOf('membership')]);
         $this->assertSame(
-            [[$userId, $organization->id, '["ADMIN"]', 'ACTIVE']],
-            \array_map(\array_values(...), $this->owner->fetchAllAssociative(
-                'SELECT user_id, organization_id, roles::text, status FROM membership',
-            )),
-        );
-        $this->assertSame(
-            [['id' => $organization->invitationId, 'organization_id' => $organization->id, 'status' => 'SENT']],
-            $this->owner->fetchAllAssociative('SELECT id, organization_id, status FROM iam_invitation'),
+            [[$organization->invitationId, $organization->id, 'SENT', self::ADDRESS, '["ADMIN"]']],
+            $this->owner->fetchAllNumeric('SELECT id, organization_id, status, address, roles FROM iam_invitation'),
         );
         $this->assertSame(
             [
+                ['INVITATION_CREATED', 'system', $organization->invitationId, $organization->id],
                 ['ORGANIZATION_PROVISIONED', 'system', $organization->id, $organization->id],
-                ['USER_ROLES_GRANTED', 'system', $userId, $organization->id],
+                ['USER_ROLES_REQUESTED', 'system', $organization->invitationId, $organization->id],
             ],
-            \array_map(\array_values(...), $this->owner->fetchAllAssociative(
+            $this->owner->fetchAllNumeric(
                 'SELECT action, actor_type, resource_id, organization_id FROM audit_log ORDER BY action',
-            )),
+            ),
         );
     }
 
-    /**
-     * @param class-string<Throwable> $refusal
-     */
+    /** Whoever has an account is invited as anybody is, and neither the rows nor the answer say which it was. */
     #[Test]
-    #[DataProvider('provideAnOrganizationWhoseAdministratorCannotBeInvitedIsNotCreatedCases')]
-    public function anOrganizationWhoseAdministratorCannotBeInvitedIsNotCreated(string $address, string $refusal): void
+    public function anAddressThatHasAnAccountIsInvitedTheSameWay(): void
     {
         $this->seatOrganization();
-        $person = UserFixtureFactory::create(Uuid::generate(), 'known@erpify.test', 'a-password');
-        $person->pullDomainEvents();
-        $this->service(UserRepository::class)->save($person);
+        $this->plantAPerson('known@erpify.test');
+        $before = $this->owner->fetchAllAssociative('SELECT * FROM identity_user');
 
-        try {
-            $this->provisioning()->provision('Other Corp', $address);
-            $this->fail('the organization was created');
-        } catch (Throwable $throwable) {
-            $this->assertInstanceOf($refusal, $throwable, $throwable->getMessage());
+        $known = $this->provisioning()->provision('Other Corp', 'Known@Erpify.test');
+        $fresh = $this->provisioning()->provision('Third Corp', self::ADDRESS);
+
+        self::assertEmailCount(2);
+        $this->assertSame($before, $this->owner->fetchAllAssociative('SELECT * FROM identity_user'));
+        $this->assertSame([true, true], [$known->mailerAccepted, $fresh->mailerAccepted]);
+        $this->assertSame(0, $this->rowsOf('membership'));
+        $written = [];
+
+        foreach ([$known, $fresh] as $organization) {
+            $this->assertIsString($organization->invitationId);
+            $this->assertFalse($this->owner->fetchOne(
+                'SELECT 1 FROM iam_invitation JOIN identity_user u ON u.id = invited_user_id WHERE organization_id = ?',
+                [$organization->id],
+            ), 'the row points at the account');
+            $written[] = [
+                $this->owner->fetchAllNumeric(
+                    'SELECT status, roles FROM iam_invitation WHERE organization_id = ?',
+                    [$organization->id],
+                ),
+                $this->owner->fetchAllNumeric(
+                    'SELECT action, actor_type, resource_type, metadata FROM audit_log WHERE organization_id = ? '
+                    . 'ORDER BY action',
+                    [$organization->id],
+                ),
+            ];
         }
 
-        $this->assertNothingWasAdded(people: 1);
+        $this->assertSame($written[0], $written[1]);
+        $this->assertCount(3, $written[0][1]);
     }
 
-    /**
-     * @return iterable<string, array{string, class-string<Throwable>}>
-     */
-    public static function provideAnOrganizationWhoseAdministratorCannotBeInvitedIsNotCreatedCases(): iterable
+    #[Test]
+    public function anOrganizationWhoseAdministratorHasNoAddressIsNotCreated(): void
     {
-        yield 'a person who has an account' => ['Known@Erpify.test', FirstAdministratorHasAccount::class];
-        yield 'an address that is not one' => ['not-an-address', ValidationFailedException::class];
+        $this->seatOrganization();
+
+        try {
+            $this->provisioning()->provision('Other Corp', 'not-an-address');
+            $this->fail('the organization was created');
+        } catch (ValidationFailedException) {
+            $this->assertNothingWasAdded();
+        }
     }
 
     #[Test]
@@ -254,7 +252,7 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
             fn (): Process => $this->rivalProvision('OTHER corp', 'another-admin@erpify.test'),
         ));
         $this->assertSame(1, $this->owner->fetchOne("SELECT COUNT(*) FROM organization WHERE name = 'Other Corp'"));
-        $this->assertSame([self::ADDRESS], $this->owner->fetchFirstColumn('SELECT email FROM identity_user'));
+        $this->assertSame([self::ADDRESS], $this->invited());
     }
 
     /**
@@ -272,65 +270,53 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         $this->assertSame(['First Corp'], $this->owner->fetchFirstColumn('SELECT name FROM organization'));
     }
 
+    /** Two companies may choose one person, who then has two invitations to answer. */
     #[Test]
-    public function ofTwoAtOnceWithOneAdministratorTheSecondIsRefused(): void
-    {
-        $this->seatOrganization();
-
-        $this->assertSame('first-administrator-has-account', $this->whatTheRivalGets(
-            fn (): mixed => $this->provisioning()->provision('Other Corp', self::ADDRESS),
-            fn (): Process => $this->rivalProvision('Third Corp', self::ADDRESS),
-        ));
-        $this->assertFalse($this->owner->fetchOne("SELECT 1 FROM organization WHERE name = 'Third Corp'"));
-        $this->assertSame([self::ADDRESS], $this->owner->fetchFirstColumn('SELECT email FROM identity_user'));
-    }
-
-    /**
-     * An organization that exists invites the same person meanwhile: they are the new one's administrator, and the
-     * other's invitation is for somebody already known.
-     */
-    #[Test]
-    public function anInvitationOfTheSamePersonWaitsAndFindsThemKnown(): void
+    public function ofTwoAtOnceWithOneAdministratorBothInviteThem(): void
     {
         $this->seatOrganization();
 
         $this->assertSame('done', $this->whatTheRivalGets(
             fn (): mixed => $this->provisioning()->provision('Other Corp', self::ADDRESS),
-            fn (): Process => $this->rival('invite', FixedTenantContext::ORGANIZATION_ID, self::ADDRESS),
+            fn (): Process => $this->rivalProvision('Third Corp', self::ADDRESS),
         ));
-        $this->assertSame(
-            ['["' . Role::ADMIN->value . '"]'],
-            $this->owner->fetchFirstColumn('SELECT roles FROM membership'),
-        );
-        $this->assertSame(2, $this->owner->fetchOne('SELECT COUNT(*) FROM iam_invitation'));
+        $this->assertSame([self::ADDRESS, self::ADDRESS], $this->invited());
+        $this->assertSame(0, $this->rowsOf('identity_user'));
     }
 
-    /** The same two the other way round: the person is known by the time the organization would have them. */
+    /** It waits for the address and not for the organization, which it cannot see. */
     #[Test]
-    public function aProvisionThatWaitedForAnInvitationOfTheSamePersonIsRefused(): void
+    public function anInvitationOfTheSamePersonElsewhereWaitsAndIsWritten(): void
+    {
+        $this->seatOrganization();
+
+        $this->assertSame('done', $this->whatTheRivalGets(
+            fn (): mixed => $this->provisioning()->provision('Other Corp', self::ADDRESS),
+            fn (): Process => $this->rival('invite-administrator', FixedTenantContext::ORGANIZATION_ID, self::ADDRESS),
+        ));
+        $this->assertSame([self::ADDRESS, self::ADDRESS], $this->invited());
+    }
+
+    /** The same two the other way round: the one that holds the address never asks for what the provision holds. */
+    #[Test]
+    public function aProvisionWaitsForAnInvitationOfTheSamePersonElsewhereAndIsWritten(): void
     {
         $this->seatOrganization();
         $this->enterOrganization();
 
-        $this->assertSame('first-administrator-has-account', $this->whatTheRivalGets(
-            fn (): mixed => $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::EDITOR),
+        $this->assertSame('done', $this->whatTheRivalGets(
+            fn (): mixed => $this->service(SendInvitation::class)->invite(self::ADDRESS, Role::ADMIN),
             fn (): Process => $this->rivalProvision('Other Corp', self::ADDRESS),
         ));
-        $this->assertFalse($this->owner->fetchOne("SELECT 1 FROM organization WHERE name = 'Other Corp'"));
-        $this->assertSame(1, $this->owner->fetchOne('SELECT COUNT(*) FROM iam_invitation'));
-        $this->assertSame(['["EDITOR"]'], $this->owner->fetchFirstColumn('SELECT roles FROM membership'));
+        $this->assertSame([self::ADDRESS, self::ADDRESS], $this->invited());
     }
 
-    /** Once the erasure commits the address is nobody's, and the administrator is somebody new. */
+    /** What the operator's erasure ends is what was pending when it held the address, and this comes after. */
     #[Test]
-    public function aProvisionThatWaitedForTheErasureOfThePersonInvitesSomebodyNew(): void
+    public function aProvisionThatWaitedForTheErasureOfThePersonLeavesItsInvitation(): void
     {
         $this->seatOrganization();
-        $this->enterOrganization();
-        $person = Uuid::generate();
-        $user = UserFixtureFactory::create($person, self::ADDRESS, 'a-password');
-        $user->pullDomainEvents();
-        $this->service(UserRepository::class)->save($user);
+        $person = $this->plantAPerson(self::ADDRESS);
         $this->seatMember($person);
 
         $this->assertSame('done', $this->whatTheRivalGets(
@@ -338,14 +324,9 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
             fn (): Process => $this->rivalProvision('Other Corp', self::ADDRESS),
         ));
 
-        $people = $this->owner->fetchFirstColumn('SELECT id FROM identity_user');
-        $this->assertCount(1, $people);
-        $this->assertNotContains($person, $people);
-        $this->assertSame($people, $this->owner->fetchFirstColumn('SELECT invited_user_id FROM iam_invitation'));
-        $this->assertSame($people, $this->owner->fetchFirstColumn(
-            'SELECT user_id FROM membership m JOIN organization o ON o.id = m.organization_id '
-            . "WHERE o.name = 'Other Corp'",
-        ));
+        $this->assertSame([0, 0], [$this->rowsOf('identity_user'), $this->rowsOf('membership')]);
+        $this->assertSame([self::ADDRESS], $this->invited());
+        $this->assertFalse($this->owner->fetchOne('SELECT 1 FROM iam_invitation WHERE invited_user_id = ?', [$person]));
     }
 
     /**
@@ -378,14 +359,35 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         return SettledProvisioning::over(self::getContainer());
     }
 
-    private function assertNothingWasAdded(int $people = 0): void
+    private function plantAPerson(string $address): string
+    {
+        $id = Uuid::generate();
+        $person = UserFixtureFactory::create($id, $address, 'a-password');
+        $person->pullDomainEvents();
+        $this->service(UserRepository::class)->save($person);
+
+        return $id;
+    }
+
+    /** @return list<mixed> the addresses that have an invitation pending */
+    private function invited(): array
+    {
+        return $this->owner->fetchFirstColumn("SELECT address FROM iam_invitation WHERE status = 'SENT'");
+    }
+
+    private function rowsOf(string $table): mixed
+    {
+        return $this->owner->fetchOne('SELECT COUNT(*) FROM ' . $table);
+    }
+
+    private function assertNothingWasAdded(): void
     {
         $this->service(EntityManagerInterface::class)->clear();
         self::assertEmailCount(0);
         $this->assertSame(
-            [1, $people, 0, 0, 0, 0],
+            [1, 0, 0, 0, 0, 0],
             \array_map(
-                fn (string $table): mixed => $this->owner->fetchOne('SELECT COUNT(*) FROM ' . $table),
+                $this->rowsOf(...),
                 ['organization', 'identity_user', 'membership', 'iam_invitation', 'audit_log', 'event_store'],
             ),
         );

@@ -32,7 +32,7 @@ Defined in `compose.prod.yaml` on top of the base stack:
 - `scanner` — ClamAV's `clamd` (`clamav/clamav`, pinned by digest), the Documents malware scanner. Defined in `compose.yaml`, always started by the prod stack and gated behind the `scanner` profile in dev. See *Document scanner* below.
 - `renderer` — the Documents page renderer (poppler behind a small TCP server, built from `renderer/`), reached by `php` only. Defined in `compose.yaml`, always started by the prod stack and gated behind the `renderer` profile in dev. See *Document page renderer* below.
 - `scheduler_worker` — **single-replica** consumer of the `scheduler_maintenance`, `scheduler_audit_maintenance`, `scheduler_identity_maintenance` and `scheduler_documents_maintenance` transports. The Documents ticks (upload reaper, roll-forward, scan sweep and lease expiry every minute, staging age sweep and cap sweep every five, committed-intent prune and scan report hourly, the storage and the sealed-name reports daily) delete staged objects and, for the scan, unseal originals and stream them to the `scanner` service over the `backend` network, so this service mounts `document_storage` at `DOCUMENTS_STORAGE_PATH` like `php`, and its entrypoint runs the same storage boot probe (`documents:storage:probe`), refusing to start when the volume cannot stage, promote and delete. The other ticks: the daily `handled_domain_event` prune, the daily 30-day prune of the `failed` transport, the hourly dead-letter check, the projections' catch-up every minute and, every five, the report of a transaction that holds them back (without this worker an event committed late waits for the next event of anybody, and nothing reports such a transaction); the `audit_log` retention prune and the crypto-shredding erasure reconciliation, both daily; the daily person-reference reconciliation, stored-identity inspection and retired-session prune, plus the five-minute lockout notice, administrators' lockout alert, second-step notices and erasure re-sweep. Symfony Scheduler derives ticks from an in-process clock, so it is isolated here to fire once; on the scaled `messenger_worker` pool it would emit one tick per replica. **Must stay at `replicas: 1`**, and `make php.lint.schedule-consumption` now refuses any root compose file declaring more than one for it (and refuses `compose.prod.yaml` declaring none). That binds the repository, not the host: `docker compose up -d --scale scheduler_worker=2` was measured to start two containers anyway, exit 0 — Compose reads the value as a default, not a ceiling. The lock-based single-pool alternative was declined in #261. Every `#[AsSchedule]` owes its transport a slot in this command *and* in the dev `messenger_worker` one: the transport is created from the attribute and declared in no config, so a schedule nobody consumes ships dead with every check green — `make php.lint.schedule-consumption` is what refuses that.
-    - **The scheduler's checkpoints live in PostgreSQL** (`cache.scheduler_checkpoint`, table `cache_items`, created by migration), not in the container's cache directory. That is what makes "daily" mean a day rather than a day *after the last deploy*: the pool the checkpoint used to sit on dies with the container, so each release re-anchored every period at the deploy instant and a release cadence at or below the period starved the tick outright — measured as 0 daily fires in seven days at cadences of 6 h, 12 h and 24 h. Restoring the database therefore restores the tick schedule with it; wiping `cache_items` costs one period of delay per schedule and nothing worse.
+    - **The scheduler's checkpoints live in PostgreSQL** (`cache.scheduler_checkpoint`, table `cache_items`, created by migration), not in the container's cache directory. That is what makes "daily" mean a day rather than a day *after the last deploy*: the pool the checkpoint used to sit on dies with the container, so each release re-anchored every period at the deploy instant and a release cadence at or below the period starved the tick outright — measured as 0 daily fires in seven days at cadences of 6 h, 12 h and 24 h. Restoring the database therefore restores the tick schedule with it; wiping `cache_items` costs one period of delay per schedule, restarts the clocks of the scanner alarms, and nothing worse.
 - **Evidence upload capacity (`php`).** `compose.prod.yaml` fixes the FrankenPHP pool at `num_threads 4` regular plus 8 worker threads (`max_threads 12`), so the global cap of 4 concurrent evidence uploads is at most half the worker threads, and the 2 concurrent audit exports leave 2 of the 8 (four slow 100 MiB PUTs held the whole default pool of a 2-CPU container, measured). PHP spools each request body it reads to `upload_tmp_dir`, a 900m tmpfs (`compose.yaml`), and a thread holds its last spool until it serves another request; the upload route destroys its own spool when its response leaves (`DiscardUploadSpoolListener`), and the tmpfs stays sized for 8 retained 100 MiB spools for the cases it cannot (`PRODUCTION_SECURITY_CHECKLIST.md` §7); `PHP_MEM_LIMIT` (default 2g) is also the `memswap_limit`, so those plaintext pages are never swapped. The entrypoint refuses to start FrankenPHP when `upload_tmp_dir` is not a writable tmpfs. Caddy admits a 100 MiB body only on the canonical evidence PUT path and only for a request carrying the session cookie (`PHPSESSID`); the two image-write PUT paths (bank logo, user avatar) are admitted up to `erpify.images.max_input_bytes` (20 MiB) under the same cookie condition (`@imageWrite`); every other request, an anonymous PUT to any of those paths included, is bounded at 1MB. The sizing was measured on the prod image (four slow uploads leave other requests at their resting latency; eight retained spools plus four concurrent uploads stay at ~1.0 GB unreclaimable with no OOM) — figures in `PRODUCTION_SECURITY_CHECKLIST.md` §7. The PUT releases the PHP session lock before it streams, so an uploading user's other requests are not serialised behind the upload. Evidence ingest itself stays off (`documents.ingest_enabled`, 404) until a restore proof exists (`docs/runbooks/documents-restore-proof.md`). The audited read (`GET /api/v1/documents/{id}/content`) has its own switch, `documents.read_enabled` (404), which stays off until a valid `restore` record and a valid restore-drill record with `ledger_replay_verified` exist for the declared backup mechanism (`DocumentsReadProofGateTest`, same runbook).
 - **`async` boot assertion.** The entrypoint of `php`, `messenger_worker` and `scheduler_worker` runs `event:transport:assert-transactional` and exits 1 unless `async` resolves to the Doctrine transport on the application's own connection — that is where the after-commit guarantee of every routed domain event comes from, and `MESSENGER_TRANSPORT_DSN` is interpolated per service. A wrong DSN shows as a restart loop with `✗ refusing to boot` in `docker compose logs <service>`: the container exits, so `docker compose up --wait` fails. It applies to one-off `docker compose run … bin/console` too, since a command publishing inside a transaction relies on the same guarantee; recovery commands run through `exec` in a running container are not affected. The check inspects the transport and never sends through it. The same question is asked again at every publication by `RequireTransactionalPublishMiddleware`, so a process that skipped the entrypoint (`run --entrypoint`, `docker run`, an `entrypoint:` override) still cannot publish outside the transaction: the use case throws before `event_store` or the outbox is written, and the caller sees a 500 whose body carries no detail (in prod the title is the fixed `An unexpected error occurred.`); the message class and the cause are in the log line and in Sentry. A business write the caller had already autocommitted outside a transaction is not undone.
 - Mailer pipeline (async via Messenger).
@@ -543,8 +543,99 @@ announced. It refuses with more than one organization, because a role held in on
 The previous image cannot undo a suspension. Suspensions, reinstatements and changes of role made meanwhile stay in the
 event log under names it does not read, and it ignores them.
 
-The order is newest first: `Version20261229120000` (the guard of the projections' checkpoint), then this one, and further
-back the one of `Version20261229075429` (the event log) after it.
+Further back, this `down()` goes right after the one of `Version20261229130000`, and the one of `Version20261229075429` (the event log) after it.
+
+### The release that lets a person belong to several organizations
+
+`Version20261229130000` replaces the unique on `membership.user_id` with one on the person and the organization, and
+adds `iam_session.choice_owed`, whose default is what the previous image writes: a session that owes no choice. The
+previous image works over it while everybody belongs to one organization, so the image can be rolled back alone until
+somebody belongs to two. From then on that image answers 500 to every sign-in of that person, and to nobody else's.
+
+This `down()` drops the column, and with it the questions nobody has answered. It refuses while somebody belongs to several, and says how many. It goes before that of
+`Version20261229110000`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229130000" --down --no-interaction'
+```
+
+A page that was open during the deployment sends no `X-Session-Tag`. It goes on working for whoever belongs to one
+organization, and is loaded again on its first write for anybody else.
+
+### The release whose invitations carry the address
+
+`Version20261229170000` gives `iam_invitation` the address and the roles, takes `provisions_identity` away, and removes the
+membership of everybody who has not accepted. **Links already sent go on working**, with the roles they offered. What it
+ends: a pending invitation whose person was withdrawn or is in service already, and, of two pending for one person in one
+organization, the older one. Identities left at `INVITED` or `REVOKED` stay in their table and no
+organization sees them: `identity:membership:missing` lists them, and so exits 1 until none is left. The
+operator erases one with `identity:gdpr:erase-subject <userId>`. It leaves out those whose address has a pending invitation: they may still
+accept it, so wait for those, and run it again a month later.
+
+**A link sent to somebody who already had an account carries no roles**, because the previous version never wrote which ones it offered.
+Withdraw each and invite again, or whoever accepts it can do nothing. As the owner (`ENV=prod make db.shell`), before anybody accepts:
+
+```sql
+SELECT id, organization_id FROM iam_invitation WHERE status = 'SENT' AND roles::text = '[]';
+```
+
+Stop the previous image first. On the migrated schema:
+
+- inviting, accepting, sending again and withdrawing answer 500, and so does `iam:invitation:revoke`; everything else goes on;
+- **erase nobody with it.** It deletes the account and reports success with no invitation, and a pending one to that address stays,
+  address included. It was run and seen. The repair, on this release, is `identity:gdpr:erase-subject --by-address`, which asks for the address of
+  the person and ends what is left in every organization. There is no account left to find the address by, so take
+  it from the request to erase.
+
+`down()` refuses with more than one organization, and while an invitation is pending for an address with no identity
+waiting for it, which is every one sent by this release. Withdraw those first, **with this release and not with the previous one**, and invite
+again afterwards. As the owner, which ones and of which organization:
+
+```sql
+SELECT i.id, i.organization_id FROM iam_invitation i
+WHERE i.status IN ('CREATED', 'SENT')
+  AND NOT EXISTS (SELECT 1 FROM identity_user u WHERE u.email = i.address AND u.status = 'INVITED');
+```
+
+Then, for each, `ENV=prod make sf c='iam:invitation:revoke <id> --organization=<organization_id>'`. The `down()` goes before that of `Version20261229130000`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229170000" --down --no-interaction'
+```
+
+### The release that removes somebody from one organization
+
+`Version20261229224500` adds `identity_erasure_resweep.organization_id` and replaces the unique on the subject with one on the
+subject and the organization. The table holds the erasures being swept, those of the last hour, so it takes no time.
+
+**Deploying.** Stop the workers of the previous image first; the usual deploys do. One that runs over the migrated table reads
+the re-sweep of somebody who left an organization as one of an erased account, finds the person alive and forgets it. An
+erasure asked of the previous image fails whole, because its upsert names a unique that is gone: nobody is erased, and it is
+asked again of the new one.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
+previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229224500" --down --no-interaction'
+```
+
+It refuses while somebody who left an organization is still being swept: until the first tick that works after their hour is
+over. Start the workers of this release, wait and ask again. A sweep that fails on every tick never ends, and then `down()`
+refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
+scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
+`Version20261229170702`.
+
+### The release from which an installation may hold several organizations
+
+`Version20261230090000` puts a trigger on `projection_checkpoint` and changes no row. Over one organization the previous image
+works with it. From the second on that image may not run at all (§ Rollback). Its `down()` refuses with more than one
+organization, and goes before that of `Version20261229224500`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230090000" --down --no-interaction'
+```
 
 ### The release that waits for a late commit
 
@@ -627,10 +718,12 @@ Every evidence original is scanned before anything may read it: a document stays
 
 - **Service.** `scanner` in `compose.yaml`, reached at `tcp://scanner:3310` (`DOCUMENTS_SCANNER_ADDRESS`, default that) by the scanning workers over the internal `backend` network. clamd's command port is unauthenticated (SHUTDOWN, RELOAD, INSTREAM) and listens on every interface, so the scanner is **not** on `frontend` beside `php` and `pwa`: its outbound access, which the image's `freshclam` needs to refresh signatures from the ClamAV mirror (`database.clamav.net`), is a network of its own, `scanner_egress`, that no other service joins (`DocumentScannerLimitsGateTest` reads the merged prod stack for both). Configuration is the tracked, read-only-mounted `api/clamav/clamd.conf`; the signature database is the `clamav_db` volume (not a backup subject — a cold start downloads it, about 300 MiB). The first start of a fresh volume takes minutes before the healthcheck passes; the scan probes before it claims, so documents wait, untouched, until it answers.
 - **Limits** (measured by the scanner spike on clamd 1.4.6, 2026-11-12). `StreamMaxLength`, `MaxFileSize` and `MaxScanSize` are held at or above `UploadLimits::MAX_ORIGINAL_BYTES` (100 MiB) by `DocumentScannerLimitsGateTest`: exactly 104857600 bytes were accepted (`stream: OK`) and one byte more answered `INSTREAM size limit exceeded. ERROR`. With `AlertExceedsMax yes` an archive past `MaxFiles` (10100 entries), `MaxRecursion` (25 deep) or `MaxFileSize`/`MaxScanSize` (a 500 MiB gzip of zeros, 0.5 MB on the wire) answered `stream: Heuristics.Limits.Exceeded.<limit> FOUND`; the adapter maps both shapes to `ScanFailed`, never `Ready`. `MaxScanTime` is 90 s, under the 2-minute scan lease and the 10-minute per-claim deadline. A 100 MiB `INSTREAM` took 5–11 s against a local clamd.
+- **The tmpfs against expanding archives** (measured 2026-12-29, clamd 1.5.5, the pinned image, 512 MiB). What fills it is nesting, since every layer above the one being read stays on disk: three entries of 99 MiB side by side peak at 99 MiB, three nested layers behind 0.1 MiB on the wire at 291 MiB, and a 98 MiB original with three layers at 392 MiB. **One scan fits; two or three of the nested kind at once do not**: three filled it, two answered `Can't write to file ERROR` within 3 s and the third finished. No scan answered `OK` for want of space: an EICAR string at the bottom of one to three layers was found when there was room, and with 162, 62 and 1 MiB free every scan that did not fit answered the error. The adapter takes that as no verdict: a counted attempt, retried, `ScanFailed` after three. The host and clamd are untouched.
 - **Memory.** `mem_limit: 2g` with `memswap_limit: 2g`, literals. Measured `memory.peak`: about 1.0 GiB idle (the signatures), 1.2 GiB during one 100 MiB scan, 1.45 GiB with three at once; a signature `RELOAD` with `ConcurrentDatabaseReload no` added nothing to the peak — scanning pauses during a reload instead of holding two engines (the default would roughly double the resident set). `MaxThreads 3` assumes one `messenger_worker` replica plus the scheduler: every scanning process holds at most one scan at a time, so scaling `messenger_worker` past two replicas (`--scale messenger_worker=N`) can queue a scan behind clamd's thread limit and must raise `MaxThreads`, the tmpfs and `mem_limit` together.
 - **Plaintext never reaches a persistent layer.** clamd's `TemporaryDirectory` is a tmpfs (`/run/clamav-scan`, 512 MiB), swap is off for the container (`memswap_limit` = `mem_limit`), and core dumps are off for the scanner, `php`, `messenger_worker` and `scheduler_worker`. The host's `core_pattern`, memory contents and the unencrypted hop on the internal network are residuals in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 - **Hardening.** `no-new-privileges`, all capabilities dropped and `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID` re-added (the image's init chowns its volume, then drops to `clamav`); a literal `json-file` logging block (`make php.lint.log-retention`); `SCANNER_CPU_LIMIT` caps CPU.
 - **Dev and test.** (The `scanner` profile in `compose.dev.yaml` only, with the prod stack always starting the scanner, was accepted by the owner on 2026-11-12.) `make app.dev` does not start it: dev and test bind a fake scanner (clean, except a stream carrying the EICAR string). `make php.scanner.integration` starts the `scanner` profile and runs the opt-in real-clamd test (`ClamdScannerIntegrationTest`, group `scanner`).
+- **Scanner alarms** (`observability`; bounds in `ScanPolicy`, reasons in the ADR's D8). `The malware scanner does not answer and documents wait for it.` (`error`, `since`, `waiting`) comes about five minutes into an outage and then hourly; `The malware scanner answers again.` (`notice`) ends it. Check the `scanner` container and its healthcheck; the documents need nothing. `The malware signatures are stale or of an unknown age; scans still count.` (`error`, `publishedAt`, `maxAgeSeconds`) comes when the signatures pass three days, then daily; `The malware signatures are fresh again.` ends it. `What the scanner was last seen doing cannot be stored; this process remembers it.` (`error`, `condition`) is about `cache_items`, not the scanner: the alarms go on inside that worker and start again with the next one. `The mail about a document has no link: DEFAULT_URI is not an https address.` (`error`, `documentId`) means the worker's `DEFAULT_URI` is wrong; the mail went, with the ids alone. Check that `freshclam` reaches `database.clamav.net` from `scanner_egress`; a null `publishedAt` means clamd loaded no dated database or refuses `VERSION`. A fresh `clamav_db` volume starts from the signatures baked into the image, so the alarm can come once until the first refresh.
 - **Operating.** A `Quarantined` or `ScanFailed` document older than a day, a document stuck for more than 10 hours and one returned five times by an absent scanner each raise an `error` line on the `observability` channel (`ReportDocumentScansHandler`). An administrator reopens a failed scan with `POST /api/v1/documents/{id}/rescan` and a reason (`scanner_outage_resolved`, `scanner_limits_changed`, `failure_investigated`).
 - **A name that does not open.** The listing and the custody trail show `name: null` for a document whose sealed filename cannot be opened and log nothing per request. The daily `ReportDocumentNamesHandler` raises ONE `observability` line, `Documents whose sealed name does not open.` (`error`), with the count per cause and the first 20 ids: `keyMissing` (the key is destroyed or was never minted: expected after an erasure, a surprise on a document nobody erased), `decryptionFailed` (authentication failed or the key row is corrupt: stored data was altered or damaged, compare the row with a backup) and `unreadable`. When the run ran out of its 60 s budget before the end of the table it writes `Documents whose sealed names were not all checked.` (`warning`, `complete: false`) instead, or inside the error line; the next run starts over from the lowest id. Nothing to do for an erased document, which is never examined.
 
@@ -755,10 +848,10 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   all if both administrators are locked at once. The channel that does not depend on a peer is the recovery
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
-  administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account
-  (a later lockout that day is reported once the day is over); for a **second-step lock**, once per lock; and
-  for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
-  organization names the account
+  administrator gets a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
+  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for and when the latest
+  was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per
+  reset. The audit trail of that administrator's organization names the account
   (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
@@ -766,7 +859,11 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   it. Make sure each administrator's address is a mailbox someone reads. An owed alert whose delivery fails for a
   reason other than the mail server writes `An administrators' owed alert could not be delivered; it is put off to
   a later tick.` on the `observability` stream, with the exception's class only, and is retried on the same backoff;
-  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every mail
+  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every notice
+  that has reached nobody for a day, whatever the reason — one of these alerts, or a lockout or second-step notice
+  mailed to the owner of an account — is counted in one `error` line there, `Security notices have reached nobody for a
+  day or more.`, with the age in hours and the attempts of the oldest, and is reported again each time its own age
+  doubles, so an old one never hides a new one: alert on that line, and look at the mail server first. Every mail
   sweep stops sending after 15 seconds of its tick and leaves the rest for the next one, so a slow mail server delays
   these notices rather than holding the maintenance worker.
 
@@ -792,14 +889,23 @@ exit of this table is then the number in its last line, `Error 1` or `Error 3`.
 | Exit | What happened | What to do |
 | --- | --- | --- |
 | 0 | created; the mailer took the invitation | note the organization's id, which every command that acts for one organization now asks for (`--organization=<id>`), and the `iam:invitation:resend …` line: nothing lists the invitation's id later |
-| 1 | nothing was created, unless the connection was lost at the very end | read the reason: the name is taken, the address has an account or is missing, or **this installation cannot hold another organization yet**, with what it owes. If it is a lost connection, list the organizations before trying again: `ENV=prod make db.shell`, `SELECT id, name FROM organization;` |
+| 1 | nothing was created, unless the connection was lost at the very end | read the reason: the name is taken, the address is missing or is not one, or **this installation cannot hold another organization yet**, with what it owes. If it is a lost connection, list the organizations before trying again: `ENV=prod make db.shell`, `SELECT id, name FROM organization;` |
 | 2 | nothing was created: no name, no address on standard input, both options at once, or neither with no terminal | write the command again |
 | 3 | created, and the mail did not leave | run the `iam:invitation:resend …` it prints |
 
 A refusal that lists what is owed is not overridden: it says which table, route or command of this release, or which policy
-of this database, would mix two companies. Until the invitation is accepted, which is possible for three days, the organization has no administrator;
-`iam:invitation:resend` renews it, and `organization:administrator:create <email> --organization=<id>` gives it one from the host, with
-**another address**: the invited one already has an account.
+of this database, would mix two companies. This release owes nothing.
+
+**Until the invitation is accepted the organization has nobody.** Whether the address has an account is not said: whoever has one joins with it.
+
+| When | How it gets its administrator |
+| --- | --- |
+| in the first 3 days | the link in the mail |
+| after that, for 30 days | `iam:invitation:resend <invitation id> --organization=<id>`, which mails a new link of 3 days and starts the count again |
+| later | the invitation has ended by itself and its address is gone, so the resend answers that there is none: `iam:invitation:create <email> ADMIN --organization=<id>` |
+| at any time, with no mail | `organization:administrator:create <email> --organization=<id>`, with the invited address or another. It ends the pending invitation to that address. It refuses an address that has an account, which can only be invited |
+
+Nothing warns that nobody has answered: note the date with the two ids.
 
 **A mistyped address** has been sent a link that makes its reader the administrator. Withdraw it at once with
 `iam:invitation:revoke <invitation id> --organization=<id>`, whose two ids are those of the resend line, and invite the right person with
@@ -811,7 +917,8 @@ of this database, would mix two companies. Until the invitation is accepted, whi
 - **Backup and restore are the installation's.** Going back for one customer takes every other back to the same moment
   ([`vps-deployment.md`](./vps-deployment.md) § Restore). There is no restore, export or removal of one organization.
 - **There is one erasure ledger**, replayed whole after a restore.
-- **They share the machine.** What one takes from the others is in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+- **What the companies of one installation still share** is listed, for the owner to accept before a second real one, in
+  [`PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md) §7. The software does not wait for that; whoever runs the command has to.
 
 ### The recovery secret — mint it before it is needed, or it cannot help
 
@@ -882,11 +989,11 @@ process, never the operator.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
 - **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Four** shapes break under that, and they break different parts of the application:
   - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
-  - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it. `Version20261229110000` drops `identity_user.roles` with the same effect, on purpose (§ *The release that puts roles and suspension on the membership*).
+  - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) asks for the person's memberships — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it. `Version20261229110000` drops `identity_user.roles` with the same effect, on purpose (§ *The release that puts roles and suspension on the membership*).
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
   - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
 - **With more than one organization, no image from before `Version20261229110000` may run, and there is no going back past it without a restore.** One from before it reads the roles from a column that is gone and serves nobody. One from before `Version20261229075429` also sees part of the event log and would move a projection's checkpoint past the rest, which is then lost to every total with no error.
-  - **The database refuses that one step.** `Version20261229120000` puts a trigger on `projection_checkpoint`: over more than one organization, a session that never named the events it projects cannot advance it. Measured with the release before both over three organizations: without the trigger its worker moved the checkpoint, with it the message failed with `SQLSTATE[55000] … this release may not run over more than one organization` and the checkpoint stayed.
+  - **The database refuses that one step.** `Version20261230090000` puts a trigger on `projection_checkpoint`: over more than one organization, a session that never named the events it projects cannot advance it. Measured with the release before both over three organizations: without the trigger its worker moved the checkpoint, with it the message failed with `SQLSTATE[55000] … this release may not run over more than one organization` and the checkpoint stayed.
   - **What people see is the intent**: whatever has an event to project fails, a message by going to retry and then to the dead letter, a request that projects in its own transaction with a 500 and nothing written. Signing in already answered 500 there. Deploy the current release again: messages still waiting are handled, those in `failed` are retried, and no total is wrong.
   - **It guards against an accident and is not a boundary**: any session can set `app.projected_events`. It costs a release that sets it a comparison, and an older one over a single organization under 0.05 ms for each advance.
   - **The rest is a rule of this guide and nothing enforces it.** The trigger stops neither what an older image reads, nor anything it writes elsewhere, nor its start. No script refuses the rollback either: a rollback runs the older checkout, which holds none of this. This migration's `down()` refuses with more than one organization, so `migrate prev` stops there; `migrations:execute` of an earlier one alone does not, and leaves a table of two companies with nothing between them.
@@ -1081,8 +1188,7 @@ Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
     Coming back from a later release, the order is newest first: the guard of the projections' checkpoint
-    (`Version20261229120000`), roles on the membership (`Version20261229110000`), the event log (`Version20261229075429`),
-    images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
-  - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
-    creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
-    default would turn each invitation of that writer into a 500.
+    (`Version20261230090000`), the organization of a re-sweep (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
+    (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
+    event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
+    (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.

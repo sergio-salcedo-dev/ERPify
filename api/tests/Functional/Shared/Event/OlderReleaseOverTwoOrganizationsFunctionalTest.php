@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\Exception\AbortMigration;
-use DoctrineMigrations\Version20261229120000;
+use DoctrineMigrations\Version20261230090000;
 use Erpify\Shared\Event\Infrastructure\Projection\DbalProjectionCheckpointStore;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecuritySetting;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -38,7 +38,7 @@ final class OlderReleaseOverTwoOrganizationsFunctionalTest extends KernelTestCas
     protected function setUp(): void
     {
         self::bootKernel();
-        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229120000.php';
+        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261230090000.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
         $this->application = $application;
@@ -185,7 +185,7 @@ final class OlderReleaseOverTwoOrganizationsFunctionalTest extends KernelTestCas
      */
     private function migrate(string $direction): void
     {
-        $migration = new Version20261229120000($this->older, new NullLogger());
+        $migration = new Version20261230090000($this->older, new NullLogger());
         $migration->{$direction}(new Schema());
 
         foreach ($migration->getSql() as $query) {

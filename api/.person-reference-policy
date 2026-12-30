@@ -160,7 +160,12 @@
 #     transient false positive — but a finding is not proof that the state was ever wrong.
 #   - IT DETECTS ERASURE RESIDUE, NOT ILLEGITIMATE REFERENCES. A finding is an id that resolves to no live
 #     identity. A row that names a person who still exists but should no longer be referenced is a correct
-#     row to this control, whatever the business rule says.
+#     row to this control, whatever the business rule says. The one such rule with a control of its own is the
+#     removal from an organization: `ReconcilePeopleOfOrganizations`, in the same command and on the same
+#     schedule, reports a living person an organization names and does not have.
+#   - THAT SECOND CONTROL READS ONLY THE SOURCES THAT ANSWER FOR ONE ORGANIZATION
+#     (`OrganizationPersonReferenceSource`), AND NO GATE ASKS A NEW ONE TO. A source that names a person in rows of
+#     an organization and implements `PersonReferenceSource` alone passes every check here and is not looked at there.
 #   - IT CANNOT TELL AN ERASURE THAT NEVER RAN FROM ONE A LATER WRITE UNDID. Both leave the same dangling id,
 #     and nothing here dates it or attributes it, so a finding says WHAT is wrong and never HOW it got there.
 #   - IT ONLY READS. Repair is a deliberate operator act through the erasure use case; a green run therefore
@@ -199,6 +204,7 @@ Erpify\Iam\Session\Domain\Entity\Session::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\PasswordResetToken::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\RecoverySecret::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\ErasureResweep::$id => non-person
+Erpify\Iam\Identity\Domain\Entity\ErasureResweep::$organizationId => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$scopeId => non-person
 Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert::$id => non-person

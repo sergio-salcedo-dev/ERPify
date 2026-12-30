@@ -52,8 +52,8 @@ use Override;
  *
  *  - `route_parameters`. On `GET /api/v1/backoffice/users/<uuid>` the router listener writes it and
  *    `request_uri` in the SAME record, holding the same uuid, because a route parameter is a path segment.
- *    The path of `request_uri` is a declared, accepted residual (`PRODUCTION_SECURITY_CHECKLIST.md`) held in
- *    common with Caddy's access log, which filters `request>uri query` and cannot touch a path at all.
+ *    The path of `request_uri` stays there in clear (`PRODUCTION_SECURITY_CHECKLIST.md`, §7), as it does in
+ *    Caddy's access log, which filters `request>uri query` and cannot touch a path at all.
  *    Redacting one spelling while the other stands in the same record removes nothing and costs the operator
  *    the parameters. Bounded rather than absolute, and `DeclinedRouteParameterCarrierTest` owns the whole
  *    argument: it pins the direction that can be pinned (the sibling starts redacting paths) and states the

@@ -30,7 +30,12 @@
   },
   "signOut": {
     "leaving": "Signing out…",
-    "unfinished": "Sign-out didn't finish. Please try again."
+    "unfinished": "Sign-out didn't finish. Please try again.",
+    "unconfirmed": "We couldn't confirm that you're signed out, so you may still be signed in on this computer. Check your connection and sign out again before you leave it.",
+    "waiting": "Signing out as soon as another change to your account finishes. Please wait…",
+    "busy": "You're still signed in: another change to your account hasn't finished. Sign out again in a moment.",
+    "notByTheServer": "The server couldn't sign you out, so you may still be signed in on this computer. Wait a moment and sign out again before you leave it.",
+    "codesUnread": "You're still signed in, because your new recovery codes are shown only once. Save them on your profile page, confirm it there, and then sign out."
   },
   "recovery": {
     "label": "Account recovery",
@@ -90,5 +95,33 @@
     "planned": "{count, plural, one {# more module is planned and marked “Soon” in the menu.} other {# more modules are planned and marked “Soon” in the menu.}}",
     "roadmapHint": "Open the product roadmap",
     "roadmap": "See the roadmap"
+  },
+  "organization": {
+    "label": "Organization:",
+    "change": "Switch organization",
+    "instructions": "Choose where you want to work. The home page of that organization will open.",
+    "list": "Your organizations",
+    "filter": "Filter organizations",
+    "found": "{count, plural, one {# organization found.} other {# organizations found.}}",
+    "none": "No organization matches “{query}”.",
+    "current": "You are here",
+    "switching": "Opening {name}…",
+    "unconfirmed": "The change of organization could not be confirmed",
+    "unsaved": {
+      "title": "You will lose what you have not saved",
+      "body": "If you switch to {name}, the unsaved changes or the operation in progress on this page will be lost.",
+      "stay": "Stay here",
+      "discard": "Discard and switch"
+    },
+    "stalled": {
+      "title": "You now work in {name}",
+      "body": "The change is done, but the page of that organization did not load.",
+      "load": "Load the page"
+    },
+    "moved": {
+      "title": "This page is out of date",
+      "body": "Your session has changed or ended. What you have not saved here can no longer be saved: copy it if you need it, then load the page again. You may have to sign in.",
+      "reload": "Load again"
+    }
   }
 }

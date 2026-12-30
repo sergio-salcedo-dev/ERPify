@@ -9,12 +9,15 @@ use Erpify\Documents\Document\Application\Scanning\ExpireScanLeases;
 use Erpify\Documents\Document\Application\Scanning\ScanDocument;
 use Erpify\Documents\Document\Application\Scanning\ScanDueDocuments;
 use Erpify\Documents\Document\Application\Scanning\ScannerHealth;
+use Erpify\Documents\Document\Application\Scanning\WatchScanner;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
+use Erpify\Documents\Document\Domain\Scanning\StandingConditions;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
@@ -60,6 +63,13 @@ trait BuildsScanServices
             $scanner,
             $this->scanner($scanner),
             $this->service(OrganizationScope::class),
+            new WatchScanner(
+                $scanner,
+                $this->service(DocumentScanBacklog::class),
+                $this->service(StandingConditions::class),
+                $this->service(Clock::class),
+                new Logger('observability', [$this->log]),
+            ),
             new Logger('observability', [$this->log]),
         );
     }

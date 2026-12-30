@@ -34,7 +34,7 @@ Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `tr
 
 **A command that acts for one organization asks which**, because there are two: `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50` is `ERPify`, `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab0` is `Nordwind`. `make pwa.test.e2e` adds a third of its own, and its accounts belong to that one.
 
-`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` holds an owed line ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D21).
+`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` holds an owed line ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
 
 ### Bootstrap the first administrator (fresh install — staging/prod, or dev without fixtures)
 
@@ -48,7 +48,7 @@ make sf c='identity:second-factor:reset <email>'                 # reset a lost 
 
 Prefer omitting the password so it is read from a hidden prompt — passing it as an argument leaves it visible in the process list.
 
-There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which provisions their identity + membership and emails an accept link:
+There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which emails an accept link and creates nobody until it is accepted:
 
 ```bash
 make sf c='iam:invitation:create <email> [ROLE ...]'             # default role: VIEWER

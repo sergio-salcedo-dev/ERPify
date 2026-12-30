@@ -27,7 +27,10 @@ namespace Erpify\Shared\Privacy\Application;
 interface PersonReferenceErasure
 {
     /**
+     * With an organization, only its own rows are touched: the person leaves it and stays a person, so a holder whose
+     * rows belong to nobody but the person answers zero and removes nothing.
+     *
      * @return ErasedPersonReferences what was rewritten or removed, under the word this holder names itself by
      */
-    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences;
+    public function eraseReferencesTo(string $subjectId, ?string $organizationId = null): ErasedPersonReferences;
 }

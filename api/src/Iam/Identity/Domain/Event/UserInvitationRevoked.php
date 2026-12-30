@@ -12,12 +12,10 @@ use Override;
  * Records that an identity provisioned by invitation was withdrawn before it ever activated
  * (`INVITED → REVOKED`) — the terminal wall of the invitation machine, distinct from {@see UserDeactivated},
  * which retires an identity that did come into service. The subject is the aggregate id alone, so the payload
- * is empty and carries no PII. Emitted where the transition happens because a domain fact is always recorded
- * at its source.
+ * is empty and carries no PII.
  *
- * Its sibling `InvitationRevoked` records the same act on the delivery record. Both are needed and neither is
- * redundant: one says the token is dead, this one says the identity behind it never came into service, and
- * the two aggregates are erased and retained on different terms.
+ * Nothing records it any more, since an invitation creates no identity to withdraw. The class stays because the event
+ * store holds rows of it, which a replay has to read.
  */
 final class UserInvitationRevoked extends DomainEvent
 {

@@ -97,14 +97,15 @@
     "missingHint": "We could not find a user with that id. It may have been deleted.",
     "failed": "We couldn't load this user",
     "failedHint": "The request did not complete. The user has not been changed.",
-    "avatar": "Avatar"
+    "avatar": "Avatar",
+    "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users."
   },
   "invite": {
     "title": "Invite user",
     "action": "Invite user",
     "actionHint": "Invite a new user",
-    "purpose": "Invite a new member by email and assign their roles. Sign-up is by invitation — they set their own password from the emailed link.",
-    "emailHint": "The invited person receives an email to set their password and sign in.",
+    "purpose": "Invite a new member by email and assign their roles. Sign-up is by invitation — they join from the emailed link.",
+    "emailHint": "The invited person receives an email with the link to join.",
     "emailTaken": "That email was just taken by another request. Try sending it again.",
     "rolesHint": "Choose at least one role for the new member.",
     "password": "Your current password",
@@ -130,7 +131,7 @@
   },
   "revoke": {
     "action": "Revoke invitation",
-    "body": "The emailed link stops working immediately and {email} is withdrawn as Revoked — they can never sign in with it. This cannot be undone, and the address stays taken: re-inviting it is refused until the revoked user is erased.",
+    "body": "The emailed link stops working immediately, and {email} leaves this list. This cannot be undone, but you can invite the address again.",
     "cancel": "Cancel",
     "cancelLabel": "Cancel revocation",
     "confirmLabel": "Confirm revocation",
@@ -139,11 +140,33 @@
     "done": "Invitation revoked",
     "failed": "Couldn't revoke the invitation — see error details"
   },
+  "remove": {
+    "title": "Remove from the organization",
+    "self": "You cannot remove yourself from the organization. Another administrator has to do it.",
+    "purpose": "Ends their membership, sessions and pending invitation in this organization, and takes their identity out of its records. If they work in no other organization, their account is erased and cannot be recovered.",
+    "action": "Remove from the organization: this user",
+    "actionHint": "Remove {email} from the organization",
+    "question": "Remove this person from the organization",
+    "consequence": "{email} loses access to this organization now, and its records keep what they did without saying it was them. If they work in another organization, what they have there and their sign-in stay as they are. If they work in no other organization, their account is erased and cannot be recovered. This cannot be undone.",
+    "type": "Type {email} to confirm.",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel removal",
+    "continue": "Continue",
+    "continueLabel": "Continue to remove",
+    "continueHint": "Continue to remove {email}",
+    "proofTitle": "Confirm with your password",
+    "proofBody": "Enter your password to remove {email} from the organization. This cannot be undone.",
+    "confirm": "Remove from the organization",
+    "done": "User removed from the organization",
+    "failed": "Couldn't remove user — see error details",
+    "unknown": "It is not known whether the user was removed",
+    "unknownDetail": "No confirmation arrived, and the removal may have finished. Look for them in the list before you try again: if they are not there, they were removed. If they are still there it may not have finished: wait a minute and look again before repeating it."
+  },
   "erase": {
     "title": "Erase (GDPR)",
     "self": "You cannot erase your own identity. Another administrator has to perform the erasure.",
     "purpose": "Permanently erase this identity to honour a right-to-erasure request. This hard-deletes the account and de-identifies every audit record they authored. It cannot be undone.",
-    "action": "Erase user",
+    "action": "Erase (GDPR): this user",
     "actionHint": "Erase {email}",
     "question": "Erase this identity",
     "consequence": "This permanently erases {email} and de-identifies every audit record they authored. It cannot be undone.",
@@ -157,7 +180,18 @@
     "proofBody": "Enter your password to permanently erase {email}. This cannot be undone.",
     "confirm": "Erase permanently",
     "done": "User erased",
-    "failed": "Couldn't erase user — see error details"
+    "failed": "Couldn't erase user — see error details",
+    "unknown": "It is not known whether the user was erased",
+    "unknownDetail": "No confirmation arrived, and the erasure may have finished. Look for them in the list before you try again: if they are not there, they were erased. If they are still there it may not have finished: wait a minute and look again before repeating it.",
+    "invitation": {
+      "purpose": "Permanently erase this pending invitation and the address it was sent to. It erases no account: this person has not joined your organization. It cannot be undone.",
+      "question": "Erase this invitation",
+      "consequence": "This permanently erases the invitation your organization sent to {email}, and its link stops working. It erases no account. It cannot be undone.",
+      "proofBody": "Enter your password to permanently erase the invitation sent to {email}. This cannot be undone.",
+      "done": "Invitation erased",
+      "unknown": "It is not known whether the invitation was erased",
+      "unknownDetail": "No confirmation arrived, and the erasure may have finished. Look for the invitation in the list before you try again: if it is not there, it was erased. If it is still there it may not have finished: wait a minute and look again before repeating it."
+    }
   },
   "roles": {
     "self": "You cannot change your own roles. Another administrator has to make this change.",

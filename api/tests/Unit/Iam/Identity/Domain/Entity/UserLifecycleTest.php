@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Event\UserDeactivated;
-use Erpify\Iam\Identity\Domain\Event\UserInvitationRevoked;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -23,14 +22,6 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(User::class)]
 final class UserLifecycleTest extends TestCase
 {
-    public function testInviteProvisionsAnInvitedIdentityWithoutACredential(): void
-    {
-        $user = User::invite(UserMother::DEFAULT_ID, UserMother::DEFAULT_EMAIL);
-
-        $this->assertSame(IdentityStatus::INVITED, $user->status());
-        $this->assertNotInstanceOf(HashedPassword::class, $user->passwordHash());
-    }
-
     public function testRegisterProvisionsAnActiveCredentialedIdentity(): void
     {
         $password = HashedPassword::fromHash('a-precomputed-hash');
@@ -95,29 +86,25 @@ final class UserLifecycleTest extends TestCase
         $this->assertSame([], $user->pullDomainEvents());
     }
 
-    public function testRevokeInvitationWithdrawsAnIdentityThatNeverActivated(): void
+    /** Whoever never had a credential is a newcomer again when somebody else invites them. */
+    public function testActivateAdmitsAnIdentityWhoseInvitationWasWithdrawn(): void
     {
-        $user = UserMother::invited();
+        $user = UserMother::revoked();
 
-        $user->revokeInvitation();
+        $user->activate(HashedPassword::fromHash('the-chosen-hash'));
 
-        $this->assertSame(IdentityStatus::REVOKED, $user->status());
-
-        $events = $user->pullDomainEvents();
-        $this->assertCount(1, $events);
-
-        foreach ($events as $event) {
-            $this->assertInstanceOf(UserInvitationRevoked::class, $event);
-            $this->assertSame(UserMother::DEFAULT_ID, $event->aggregateId());
-        }
+        $this->assertSame(IdentityStatus::ACTIVE, $user->status());
+        $this->assertInstanceOf(HashedPassword::class, $user->passwordHash());
+        $this->assertSame([], $user->pullDomainEvents());
     }
 
-    public function testRevokeInvitationIsRejectedForAnIdentityThatCameIntoService(): void
+    public function testActivateIsRejectedWhenTheAccountWasDeactivated(): void
     {
-        // REVOKED answers "the invitation was withdrawn", never "the member was retired" — reaching it from
-        // ACTIVE would collapse the two and misreport a former member as one who never arrived.
+        $user = UserMother::create();
+        $user->deactivate();
+
         $this->expectException(InvalidIdentityTransition::class);
 
-        UserMother::create()->revokeInvitation();
+        $user->activate(HashedPassword::fromHash('another-hash'));
     }
 }

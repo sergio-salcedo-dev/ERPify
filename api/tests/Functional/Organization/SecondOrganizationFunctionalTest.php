@@ -6,14 +6,17 @@ namespace Erpify\Tests\Functional\Organization;
 
 use Erpify\Iam\Invitation\Infrastructure\InvitedFirstAdministrator;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Doctrine\TestDebugDataHolder;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Mime\Email;
 
 /**
@@ -76,7 +79,11 @@ final class SecondOrganizationFunctionalTest extends WebTestCase
         $this->assertSame([], $this->resource('/api/v1/documents'));
         $this->assertSame(0, $this->get('/api/v1/backoffice/banks/count')['total'] ?? null);
         $trail = $this->resource('/api/v1/backoffice/audit/timeline');
-        $its = [$organization->id, ...\array_column($this->resource('/api/v1/backoffice/users'), 'id')];
+        $its = [
+            $organization->id,
+            $organization->invitationId,
+            ...\array_column($this->resource('/api/v1/backoffice/users'), 'id'),
+        ];
         $this->assertContains('ORGANIZATION_PROVISIONED', \array_column($trail, 'action'));
 
         foreach (['actorId', 'resourceId'] as $who) {
@@ -86,6 +93,37 @@ final class SecondOrganizationFunctionalTest extends WebTestCase
         }
 
         $this->assertSame([], \array_diff($before, $this->rows->snapshot(...$others)));
+    }
+
+    /** Whoever the host let in finds the one who was invited first, still to answer, and can send it again. */
+    #[Test]
+    public function theInvitationOfTheFirstAdministratorIsOneOfItsRegister(): void
+    {
+        $organization = SettledProvisioning::over(self::getContainer())->provision('Third Corp', self::ADDRESS);
+        $host = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))
+            ->find('organization:administrator:create'));
+        $context = self::getContainer()->get(ScopedTenantContext::class);
+        $this->assertInstanceOf(ScopedTenantContext::class, $context);
+        $context->enter($organization->id);
+        $host->execute(['email' => 'from-the-host@erpify.test', 'password' => self::PASSWORD]);
+        $host->assertCommandIsSuccessful();
+        $context->reset();
+
+        $this->post('/api/v1/backoffice/login', [
+            'email' => 'from-the-host@erpify.test',
+            'password' => self::PASSWORD,
+        ]);
+        self::assertResponseIsSuccessful();
+        $register = \array_column($this->resource('/api/v1/backoffice/users'), null, 'email');
+        $this->assertCount(2, $register);
+        $pending = $register[self::ADDRESS] ?? null;
+        $this->assertIsArray($pending);
+        $this->assertSame('INVITED', $pending['status'] ?? null);
+        $this->assertIsString($pending['id'] ?? null);
+
+        $this->post('/api/v1/backoffice/users/' . $pending['id'] . '/invitation/resend', []);
+        self::assertResponseIsSuccessful();
+        self::assertEmailCount(2, message: 'the first mail and the second');
     }
 
     private function mailedToken(): string

@@ -39,15 +39,22 @@ import { goToDestinations } from "./_lib/goToDestinations";
 import { userAvatarUrl } from "./_lib/userAvatarUrl";
 import { GoToPalette } from "./_components/GoToPalette";
 import { MobileNavEntry } from "./_components/MobileNavEntry";
+import { MovedSessionNotice } from "./_components/MovedSessionNotice";
+import { OrganizationChoiceGate } from "./_components/OrganizationChoiceGate";
+import { OrganizationControl } from "./_components/OrganizationControl";
+import { OrganizationSwitchDialog } from "./_components/OrganizationSwitchDialog";
 import { RecoveryEnrolmentGate } from "./_components/RecoveryEnrolmentGate";
 import {
   RequireAuth,
   DevSessionSwitcher,
+  OrganizationSwitchError,
   RecoveryReadinessProvider,
 } from "@/context/shared/access/infrastructure/ui";
+import { useOrganizationSwitch } from "@/context/shared/access/application/useOrganizationSwitch";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { useCanRole } from "@/context/shared/access/application/useCan";
 import { useRecoveryReadiness } from "@/context/shared/access/application/useRecoveryReadiness";
+import { activeMembership } from "@/context/shared/access/domain/memberships";
 import { Role } from "@/context/shared/access/domain/Role";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -57,29 +64,19 @@ import {
   currentDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { cn } from "@/components/cn";
+import { NotSignedOut, whyNotSignedOut } from "@/context/shared/access/application/whyNotSignedOut";
+import { signOutInTime } from "@/context/shared/access/application/signOutInTime";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 
 const SIDEBAR_STORAGE_KEY = "erpify:sidebar-open";
 
-// How long sign-out waits for the server revoke before leaving anyway, handed to the
-// transport rather than enforced here: a request that never settles leaves the user on a page
-// that looks signed in and answers nothing, and "no request hangs forever" is an invariant of
-// the transport, not of a layout. What stays this component's to decide is the NUMBER — how
-// long *this* interaction is willing to wait — which is why it is passed in rather than
-// inherited from the client's default.
-const SIGN_OUT_BUDGET_MS = 3_000;
-
-function afterMs(ms: number): { elapsed: Promise<void>; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout>;
-  const elapsed = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  return { elapsed, cancel: () => clearTimeout(timer) };
-}
-
 /**
- * Where the sign-out interaction is. `leaving` is the in-flight window; the other three are the
- * ways it can end with the user still here. They stay distinct because their BEHAVIOUR differs —
+ * Where the sign-out interaction is. `leaving` is the in-flight window, and `waiting` the same window
+ * once it is known to wait for another change of the session, which can take as long as that change takes. In
+ * `unconfirmed`, `busy`, `not-by-the-server` and `codes-unread` nobody said that the session is over, so the page stays
+ * and says so, each with what the person can do about it. The other three are the
+ * ways a confirmed sign-out can end with the user still here. They stay distinct because their BEHAVIOUR differs —
  * `superseded` must not release a departure it never won, and must not raise a toast under the
  * expiry curtain — not because they are different things to SAY. What the user is told is one
  * message; see {@link useSignOutMessages}.
@@ -87,6 +84,8 @@ function afterMs(ms: number): { elapsed: Promise<void>; cancel: () => void } {
 const SignOut = {
   IDLE: "idle",
   LEAVING: "leaving",
+  WAITING: "waiting",
+  ...NotSignedOut,
   REFUSED: "refused",
   STALLED: "stalled",
   SUPERSEDED: "superseded",
@@ -103,12 +102,12 @@ type SignOut = (typeof SignOut)[keyof typeof SignOut];
  * ("another redirect took over") explains our internals to someone who never asked, and the
  * distinction it draws is one no user can act on differently.
  *
- * What it deliberately does NOT claim, and this is the constraint the wording is built around:
- * that they are still signed IN. `logout()` revokes the server session before any of this and
- * swallows its own failures by contract, so the session may well be gone while the document
- * stayed — "we couldn't sign you out" would be a guess stated as a fact. "Didn't finish" is true
- * either way, and "try again" is safe either way, because a repeat sign-out on an
- * already-revoked session is a no-op that still leaves.
+ * What it deliberately does NOT claim is that they are still signed IN: the server confirmed the end
+ * of the session before any navigation. "Try again" is safe, because a repeat sign-out finds no
+ * session to end and still leaves.
+ *
+ * The states where the session may be alive have a sentence each, because there walking away from a shared computer is
+ * what must not happen, and what helps differs: the connection, the change in front, the server, the codes on the page.
  *
  * Emptying a live region announces NOTHING — a `role="status"` speaks on insertion — so every
  * state that ends the window carries a message. Falling back to "" is what made the recovery path
@@ -120,6 +119,11 @@ function useSignOutMessages(): Record<SignOut, string> {
   return {
     [SignOut.IDLE]: "",
     [SignOut.LEAVING]: t("signOut.leaving"),
+    [SignOut.WAITING]: t("signOut.waiting"),
+    [SignOut.UNCONFIRMED]: t("signOut.unconfirmed"),
+    [SignOut.BUSY]: t("signOut.busy"),
+    [SignOut.NOT_BY_THE_SERVER]: t("signOut.notByTheServer"),
+    [SignOut.CODES_UNREAD]: t("signOut.codesUnread"),
     [SignOut.REFUSED]: unfinished,
     [SignOut.STALLED]: unfinished,
     [SignOut.SUPERSEDED]: unfinished,
@@ -138,6 +142,45 @@ const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
   preempted: SignOut.STALLED,
   "not-committed": SignOut.STALLED,
 };
+
+function isUnderWay(signOut: SignOut): boolean {
+  return signOut === SignOut.LEAVING || signOut === SignOut.WAITING;
+}
+
+/**
+ * The only signal of a sign-out that survives the click. Both menus close on activation, so on every path but the
+ * expanded sidebar the relabelled entry is unmounted before it can say anything, and meanwhile the in-flight guard drops
+ * every menu-driven navigation.
+ *
+ * While it leaves it is `sr-only`: the sighted affordance is the relabelled entry. One that waits for its turn can take
+ * much longer, so there it is shown. A failure is an action error, so it is visible and `assertive` per DESIGN.md: a
+ * silent revert cannot tell "failed" from "never started". `superseded` is a failure too, because it arrives only once
+ * nobody left. The outcome is also a toast, which does not depend on this guarded subtree still being mounted.
+ *
+ * `<output>` carries the `status` role natively; `aria-live` is spelled out for the assistive technology that reads the
+ * attribute and not the implicit mapping.
+ */
+function SignOutStatus({ signOut, message }: Readonly<{ signOut: SignOut; message: string }>) {
+  const isWaiting = signOut === SignOut.WAITING;
+  const isFailure = signOut !== SignOut.IDLE && !isUnderWay(signOut);
+
+  return (
+    <output
+      aria-live={isFailure ? "assertive" : "polite"}
+      data-testid="bo-layout__leaving-status"
+      className={cn(
+        "bo-layout__leaving-status",
+        isFailure || isWaiting
+          ? "fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
+          : "sr-only",
+        isFailure && "border-destructive/30 bg-destructive/10 text-destructive",
+        isWaiting && "border-border bg-card text-foreground",
+      )}
+    >
+      {message}
+    </output>
+  );
+}
 
 /**
  * The standing warning an administrator without a live recovery secret sees on every back-office
@@ -191,6 +234,9 @@ export default function BackOfficeLayoutClient({
   const pathname = usePathname();
   const sectionTitle = sectionTitleFor(pathname, menu.sectionTitles);
   const { logout, session } = useSession();
+  const organizationSwitch = useOrganizationSwitch(Routes.BACKOFFICE);
+  const [isOrganizationsOpen, setIsOrganizationsOpen] = useState(false);
+  const organization = session ? activeMembership(session.user) : undefined;
 
   useEffect(() => {
     if (globalThis.window === undefined) return;
@@ -282,18 +328,7 @@ export default function BackOfficeLayoutClient({
   // Sign-out is in flight. State rather than a ref because the click closes the menu, so a
   // second attempt needs it reopened — an asynchronous gap a re-render always wins.
   const [signOut, setSignOut] = useState<SignOut>(SignOut.IDLE);
-  const isLeaving = signOut === SignOut.LEAVING;
-  // A failure is an action error, so it is `assertive` per DESIGN.md and — unlike the busy
-  // window, whose sighted affordance is the relabelled entry — it is VISIBLE. Every surface
-  // but the expanded sidebar closes over that entry on activation, and on the sidebar a
-  // silent revert cannot distinguish "failed" from "never started", so an sr-only-only
-  // failure is the silent dismissal pwa/CLAUDE.md forbids.
-  // `SUPERSEDED` belongs here now, and its absence was a real gap rather than a nuance: it
-  // rendered `sr-only` and `polite`, so the only person who learned the sign-out had not happened
-  // was one using a screen reader. That was defensible while the report meant "someone else is
-  // leaving with the document" — it is not, now that it arrives only once nobody left.
-  const isSignOutFailure =
-    signOut === SignOut.REFUSED || signOut === SignOut.STALLED || signOut === SignOut.SUPERSEDED;
+  const isLeaving = isUnderWay(signOut);
 
   const handleNavigation = (path: string, action?: NavAction) => {
     // Read before closing: this is the only signal, once the Sheet is shut, of whether it WAS
@@ -305,7 +340,7 @@ export default function BackOfficeLayoutClient({
       // A second click POSTs a second revoke against a session the first one already
       // revoked, and schedules a second navigation behind it. Reachable for as long as the
       // first revoke is outstanding: the click closes the menu, so it needs the menu
-      // reopened, which is exactly the window SIGN_OUT_BUDGET_MS bounds.
+      // reopened.
       if (isLeaving) return;
       if (closingMobileSheet) closingSheetViaNavigationRef.current = true;
       setSignOut(SignOut.LEAVING);
@@ -326,31 +361,20 @@ export default function BackOfficeLayoutClient({
       // one per direction: the model guard asserts the entry's declared path, and the
       // per-surface sign-out cases assert where this branch actually lands.
       //
-      // logout() revokes the server session (dropping its cookie) then clears client state, and
-      // gives the revoke SIGN_OUT_BUDGET_MS to answer so the cookie is normally gone before
-      // leaving. Then leave the authenticated area with a full-document navigation rather than
-      // router.push: an SPA push keeps this guarded subtree mounted, so RequireAuth observes the
-      // just-cleared session mid-transition and redirects to /login before the push to HOME
-      // commits. A hard navigation discards all in-memory client state and lands on the public
-      // landing unconditionally — and it fires even if the server revoke failed.
-      // The budget is raced here AND handed to the transport, and the two are not
-      // alternatives. The transport bound covers a REQUEST; this one covers the OPERATION,
-      // and only the second keeps the interaction from being pinned on something that is not
-      // a fetch. It is also what makes the recovery below reachable at all: logout() clears
-      // the session in its own `finally`, and the guarded subtree this menu lives in — the
-      // status region included — goes away with it. Waiting for logout() to settle before
-      // navigating therefore guarantees there is nothing left to announce into. When the
-      // budget wins instead, the session is still live, the subtree is still mounted, and a
-      // navigation that does not commit is exactly the case the recovery states.
-      const budget = afterMs(SIGN_OUT_BUDGET_MS);
-      void Promise.race([logout(SIGN_OUT_BUDGET_MS), budget.elapsed])
-        .catch(() => {
-          // logout() swallows its own failures by contract; this is the belt for one that stops
-          // doing so, because a rejection here would otherwise surface as an unhandled rejection
-          // *after* the navigation below has already been scheduled.
-        })
-        .finally(() => {
-          budget.cancel();
+      // logout() revokes the server session (dropping its cookie) then clears client state, and only
+      // a sign-out the server confirmed leaves: the public landing reads as "signed out", and over a
+      // live cookie it would hand the session to the next person at this computer.
+      //
+      // It leaves with a full-document navigation rather than router.push: an SPA push keeps this
+      // guarded subtree mounted, so RequireAuth observes the just-cleared session mid-transition and
+      // redirects to /login before the push to HOME commits. A hard navigation discards all in-memory
+      // client state and lands on the public landing.
+      //
+      // It always settles: the wait for its turn has an end, and so has the server's time. So nothing here races it,
+      // and the departure stays claimed until it does, however late: confirmed, it goes to HOME; not confirmed, the
+      // person is still signed in and the page says why.
+      void signOutInTime(logout, () => setSignOut(SignOut.WAITING)).then(
+        () => {
           // Both ways the document can stay are handled, not just the one that raises: a
           // sandboxed navigable IGNORES a navigation silently, and keying recovery on the throw
           // left `isLeaving` latched for the life of the document — every menu-driven navigation
@@ -391,7 +415,14 @@ export default function BackOfficeLayoutClient({
             // RequireAuth's own redirect: the navigation did not commit, so the ordinary
             // unauthenticated-route guard takes back over.
           });
-        });
+        },
+        (error: unknown) => {
+          const why = whyNotSignedOut(error);
+          setSignOut(why);
+          toastNotifier.error(signOutMessages[why]);
+          departure.stay();
+        },
+      );
       return;
     }
     // Gated too: a sidebar click during the sign-out window would route somewhere the
@@ -462,383 +493,399 @@ export default function BackOfficeLayoutClient({
 
   return (
     <RequireAuth>
-      {/* The only signal that survives the click. Both menus close on activation, so on every
-          path but the expanded sidebar the relabelled entry is unmounted before it can say
-          anything — and meanwhile the in-flight guard drops every menu-driven navigation for up
-          to SIGN_OUT_BUDGET_MS. This announces that window to assistive technology, which is the
-          surface that otherwise gets nothing at all. It is `sr-only`, so it states the window
-          without showing it: the sighted affordance is the relabelled entry, which survives on
-          the expanded sidebar and not on the two menus that close over it. It only has to reach
-          the pre-outcome WAIT state — the outcome itself is a toast, which does not depend on
-          this guarded subtree still being mounted once it is known.
-          `<output>` carries the `status` role natively, so spelling it out would be redundant;
-          `aria-live` is spelled out anyway, for the assistive technology that reads the attribute
-          and not the implicit mapping. */}
-      <output
-        aria-live={isSignOutFailure ? "assertive" : "polite"}
-        data-testid="bo-layout__leaving-status"
-        className={
-          isSignOutFailure
-            ? "bo-layout__leaving-status border-destructive/30 bg-destructive/10 text-destructive fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
-            : "bo-layout__leaving-status sr-only"
-        }
-      >
-        {signOutMessages[signOut]}
-      </output>
-      <RecoveryReadinessProvider>
-        <TooltipProvider>
-          <div className="bo-layout min-h-screen bg-background flex font-sans">
-            <a
-              href="#main-content"
-              className="bo-layout__skip-link bg-primary text-primary-foreground sr-only z-50 px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md"
-            >
-              {t("skipToContent")}
-            </a>
+      <OrganizationChoiceGate>
+        <SignOutStatus signOut={signOut} message={signOutMessages[signOut]} />
+        <RecoveryReadinessProvider>
+          <TooltipProvider>
+            <div className="bo-layout min-h-screen bg-background flex font-sans">
+              <a
+                href="#main-content"
+                className="bo-layout__skip-link bg-primary text-primary-foreground sr-only z-50 px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md"
+              >
+                {t("skipToContent")}
+              </a>
 
-            {/* Sidebar Desktop */}
-            <aside
-              data-testid="bo-layout__sidebar"
-              data-sidebar-open={!isCompact}
-              className={`bo-layout__sidebar hidden md:flex flex-col bg-card border-r border-border sticky top-0 h-screen shadow-sm transition-all duration-300 ${
-                isCompact ? "w-20" : "w-64"
-              }`}
-            >
-              <div className="bo-layout__sidebar-header flex shrink-0 items-center border-b border-border h-16 px-4">
-                {!isCompact && (
-                  <Logo
-                    href="/backoffice"
-                    variant="badge"
-                    size="md"
-                    className="bo-layout__logo"
-                    iconClassName="bo-layout__logo-icon"
-                    textClassName="bo-layout__logo-text"
-                  />
-                )}
-                {isCompact && (
-                  <Logo
-                    href="/backoffice"
-                    variant="badge"
-                    size="md"
-                    iconOnly
-                    className="bo-layout__logo bo-layout__logo--compact mx-auto"
-                    iconClassName="bo-layout__logo-icon"
-                  />
-                )}
-              </div>
-
-              <nav className="bo-layout__sidebar-nav relative flex-grow p-3 space-y-6 overflow-y-auto">
-                {menuGroups.map((group) => (
-                  <div key={group.id} className="bo-layout__nav-group space-y-1">
-                    {!isCompact && (
-                      <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
-                        {group.label}
-                      </p>
-                    )}
-                    {group.items.map((item) => (
-                      <SidebarItem
-                        key={item.path}
-                        {...withEntryState(item)}
-                        isActive={item === currentItem}
-                        onClick={handleNavigation}
-                        isCompact={isCompact}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </nav>
-
-              {/* User Profile at bottom */}
-              <div className="bo-layout__footer p-3 border-t border-border">
-                {!isCompact && (
-                  <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
-                    {t("account")}
-                  </p>
-                )}
-                <SidebarItem
-                  {...withEntryState(permittedAccountItem)}
-                  isActive={permittedAccountItem === currentItem}
-                  onClick={handleNavigation}
-                  isCompact={isCompact}
-                />
-              </div>
-            </aside>
-
-            {/* Mobile Header */}
-            <div className="bo-layout__header-mobile md:hidden fixed top-0 left-0 right-0 bg-card border-b border-border h-14 flex items-center justify-between px-4 z-50">
-              <Logo
-                href="/backoffice"
-                variant="badge"
-                size="md"
-                className="bo-layout__logo-mobile"
-                iconClassName="bo-layout__logo-icon"
-                textClassName="bo-layout__logo-text"
-              />
-              <div className="bo-layout__header-mobile-actions flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("goTo.open")}
-                  title={t("goTo.open")}
-                  aria-haspopup="dialog"
-                  data-testid="bo-layout__header-mobile-search"
-                  className="bo-layout__header-mobile-search"
-                  onClick={() => setIsGoToOpen(true)}
-                >
-                  <Search className="size-5" aria-hidden />
-                  <span className="sr-only">{t("goTo.open")}</span>
-                </Button>
-                <ThemeToggle testId="bo-layout__header-mobile-theme" />
-                <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
-                  <SheetTrigger
-                    render={
-                      <button
-                        type="button"
-                        aria-label={t("navigation.open")}
-                        className="bo-layout__toggle-mobile p-2 text-foreground"
-                      >
-                        <Menu className="w-6 h-6" aria-hidden />
-                      </button>
-                    }
-                  />
-                  <SheetContent
-                    side="left"
-                    className="bo-layout__sidebar-mobile p-0 w-72"
-                    finalFocus={() => {
-                      const viaNavigation = closingSheetViaNavigationRef.current;
-                      closingSheetViaNavigationRef.current = false;
-                      // `true` keeps Base UI's own default (return focus to the trigger) for
-                      // Escape / backdrop / the X button — a real close, not a navigation. It is
-                      // also the fallback if `<main>` were somehow not yet mounted, rather than
-                      // handing Base UI a `null` whose meaning this prop never documents.
-                      return viaNavigation ? (mainRef.current ?? true) : true;
-                    }}
-                  >
-                    <SheetHeader className="bo-layout__sidebar-mobile-header p-4 flex flex-row items-center justify-between border-b border-border">
-                      <SheetTitle className="sr-only">{t("navigation.title")}</SheetTitle>
-                      <Logo
-                        href="/backoffice"
-                        variant="badge"
-                        size="md"
-                        className="bo-layout__logo-mobile"
-                        iconClassName="bo-layout__logo-icon"
-                        textClassName="bo-layout__logo-text"
-                      />
-                    </SheetHeader>
-                    <nav className="bo-layout__sidebar-mobile-nav p-4 space-y-6 overflow-y-auto h-[calc(100vh-64px)]">
-                      {menuGroups.map((group) => (
-                        <div key={group.id} className="bo-layout__mobile-group space-y-1">
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
-                            {group.label}
-                          </p>
-                          {group.items.map((item) => (
-                            <MobileNavEntry
-                              key={item.path}
-                              {...withEntryState(item)}
-                              isActive={item === currentItem}
-                              onNavigate={handleNavigation}
-                            />
-                          ))}
-                        </div>
-                      ))}
-
-                      <div className="bo-layout__mobile-group space-y-1 pt-4 border-t border-border">
-                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
-                          {t("account")}
-                        </p>
-                        <MobileNavEntry
-                          {...withEntryState(permittedAccountItem)}
-                          isActive={permittedAccountItem === currentItem}
-                          onNavigate={handleNavigation}
-                        />
-                      </div>
-                      <LanguageSwitcher
-                        testId="bo-layout__sidebar-mobile-language"
-                        className="bo-layout__sidebar-mobile-language px-4"
-                      />
-                    </nav>
-                  </SheetContent>
-                </Sheet>
-              </div>
-            </div>
-
-            {/* Main column: desktop top bar + scrollable content */}
-            <div className="bo-layout__column flex min-w-0 flex-1 flex-col">
-              <header className="bo-layout__topbar hidden md:flex items-center gap-3 bg-card border-b border-border h-16 px-4">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
-                  aria-expanded={!isCompact}
-                  title={isCompact ? t("sidebar.expandHint") : t("sidebar.collapseHint")}
-                  data-testid="bo-layout__topbar-toggle"
-                  onClick={() => setIsCompact((compact) => !compact)}
-                  className="bo-layout__topbar-toggle"
-                >
-                  {isCompact ? (
-                    <PanelLeftOpen className="size-4" aria-hidden />
-                  ) : (
-                    <PanelLeftClose className="size-4" aria-hidden />
+              {/* Sidebar Desktop */}
+              <aside
+                data-testid="bo-layout__sidebar"
+                data-sidebar-open={!isCompact}
+                className={`bo-layout__sidebar hidden md:flex flex-col bg-card border-r border-border sticky top-0 h-screen shadow-sm transition-all duration-300 ${
+                  isCompact ? "w-20" : "w-64"
+                }`}
+              >
+                <div className="bo-layout__sidebar-header flex shrink-0 items-center border-b border-border h-16 px-4">
+                  {!isCompact && (
+                    <Logo
+                      href="/backoffice"
+                      variant="badge"
+                      size="md"
+                      className="bo-layout__logo"
+                      iconClassName="bo-layout__logo-icon"
+                      textClassName="bo-layout__logo-text"
+                    />
                   )}
-                  <span className="sr-only">
-                    {isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
-                  </span>
-                </Button>
+                  {isCompact && (
+                    <Logo
+                      href="/backoffice"
+                      variant="badge"
+                      size="md"
+                      iconOnly
+                      className="bo-layout__logo bo-layout__logo--compact mx-auto"
+                      iconClassName="bo-layout__logo-icon"
+                    />
+                  )}
+                </div>
 
-                <span
-                  data-testid="bo-layout__topbar-title"
-                  title={sectionTitle}
-                  className="bo-layout__topbar-title text-foreground text-sm font-semibold truncate"
-                >
-                  {sectionTitle}
-                </span>
+                <nav className="bo-layout__sidebar-nav relative flex-grow p-3 space-y-6 overflow-y-auto">
+                  {menuGroups.map((group) => (
+                    <div key={group.id} className="bo-layout__nav-group space-y-1">
+                      {!isCompact && (
+                        <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
+                          {group.label}
+                        </p>
+                      )}
+                      {group.items.map((item) => (
+                        <SidebarItem
+                          key={item.path}
+                          {...withEntryState(item)}
+                          isActive={item === currentItem}
+                          onClick={handleNavigation}
+                          isCompact={isCompact}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </nav>
 
-                <div className="bo-layout__topbar-actions ml-auto flex items-center gap-1">
-                  {isDevToolsAvailable() ? <DevSessionSwitcher /> : null}
-                  <LanguageSwitcher testId="bo-layout__topbar-language" />
-                  <ThemeToggle testId="bo-layout__topbar-theme" />
+                {/* User Profile at bottom */}
+                <div className="bo-layout__footer p-3 border-t border-border">
+                  {!isCompact && (
+                    <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
+                      {t("account")}
+                    </p>
+                  )}
+                  <SidebarItem
+                    {...withEntryState(permittedAccountItem)}
+                    isActive={permittedAccountItem === currentItem}
+                    onClick={handleNavigation}
+                    isCompact={isCompact}
+                  />
+                </div>
+              </aside>
+
+              {/* Mobile Header */}
+              <div className="bo-layout__header-mobile md:hidden fixed top-0 left-0 right-0 bg-card border-b border-border h-14 flex items-center justify-between px-4 z-50">
+                <Logo
+                  href="/backoffice"
+                  variant="badge"
+                  size="md"
+                  iconOnly
+                  className="bo-layout__logo-mobile shrink-0"
+                  iconClassName="bo-layout__logo-icon"
+                />
+                <OrganizationControl
+                  testId="organization-control__header-mobile"
+                  className="mx-2 flex-1"
+                  onOpen={() => setIsOrganizationsOpen(true)}
+                />
+                <div className="bo-layout__header-mobile-actions ml-auto flex shrink-0 items-center gap-1">
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     aria-label={t("goTo.open")}
-                    title={t("goTo.openHint")}
+                    title={t("goTo.open")}
                     aria-haspopup="dialog"
-                    data-testid="bo-layout__topbar-search"
-                    className="bo-layout__topbar-search"
+                    data-testid="bo-layout__header-mobile-search"
+                    className="bo-layout__header-mobile-search"
                     onClick={() => setIsGoToOpen(true)}
                   >
-                    <Search className="size-4" aria-hidden />
+                    <Search className="size-5" aria-hidden />
                     <span className="sr-only">{t("goTo.open")}</span>
                   </Button>
+                  <ThemeToggle testId="bo-layout__header-mobile-theme" />
+                  <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
+                    <SheetTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label={t("navigation.open")}
+                          className="bo-layout__toggle-mobile p-2 text-foreground"
+                        >
+                          <Menu className="w-6 h-6" aria-hidden />
+                        </button>
+                      }
+                    />
+                    <SheetContent
+                      side="left"
+                      className="bo-layout__sidebar-mobile p-0 w-72"
+                      finalFocus={() => {
+                        const viaNavigation = closingSheetViaNavigationRef.current;
+                        closingSheetViaNavigationRef.current = false;
+                        // `true` keeps Base UI's own default (return focus to the trigger) for
+                        // Escape / backdrop / the X button — a real close, not a navigation. It is
+                        // also the fallback if `<main>` were somehow not yet mounted, rather than
+                        // handing Base UI a `null` whose meaning this prop never documents.
+                        return viaNavigation ? (mainRef.current ?? true) : true;
+                      }}
+                    >
+                      <SheetHeader className="bo-layout__sidebar-mobile-header p-4 flex flex-row items-center justify-between border-b border-border">
+                        <SheetTitle className="sr-only">{t("navigation.title")}</SheetTitle>
+                        <Logo
+                          href="/backoffice"
+                          variant="badge"
+                          size="md"
+                          className="bo-layout__logo-mobile"
+                          iconClassName="bo-layout__logo-icon"
+                          textClassName="bo-layout__logo-text"
+                        />
+                      </SheetHeader>
+                      {organization ? (
+                        <p
+                          className="bo-layout__sidebar-mobile-organization border-border border-b px-4 py-3 text-sm font-medium break-words"
+                          data-testid="bo-layout__sidebar-mobile-organization"
+                        >
+                          <span className="sr-only">{t("organization.label")}</span>{" "}
+                          {organization.organizationName}
+                        </p>
+                      ) : null}
+                      <nav className="bo-layout__sidebar-mobile-nav p-4 min-h-0 flex-1 space-y-6 overflow-y-auto">
+                        {menuGroups.map((group) => (
+                          <div key={group.id} className="bo-layout__mobile-group space-y-1">
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
+                              {group.label}
+                            </p>
+                            {group.items.map((item) => (
+                              <MobileNavEntry
+                                key={item.path}
+                                {...withEntryState(item)}
+                                isActive={item === currentItem}
+                                onNavigate={handleNavigation}
+                              />
+                            ))}
+                          </div>
+                        ))}
+
+                        <div className="bo-layout__mobile-group space-y-1 pt-4 border-t border-border">
+                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
+                            {t("account")}
+                          </p>
+                          <MobileNavEntry
+                            {...withEntryState(permittedAccountItem)}
+                            isActive={permittedAccountItem === currentItem}
+                            onNavigate={handleNavigation}
+                          />
+                        </div>
+                        <LanguageSwitcher
+                          testId="bo-layout__sidebar-mobile-language"
+                          className="bo-layout__sidebar-mobile-language px-4"
+                        />
+                      </nav>
+                    </SheetContent>
+                  </Sheet>
+                </div>
+              </div>
+
+              {/* Main column: desktop top bar + scrollable content */}
+              <div className="bo-layout__column flex min-w-0 flex-1 flex-col">
+                <header className="bo-layout__topbar hidden md:flex items-center gap-3 bg-card border-b border-border h-16 px-4">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={routes("notifications")}
-                    title={routes("notifications")}
-                    data-testid="bo-layout__topbar-notifications"
-                    className="bo-layout__topbar-notifications"
-                    onClick={() => handleNavigation(PlannedModules.NOTIFICATIONS.path)}
+                    aria-label={isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
+                    aria-expanded={!isCompact}
+                    title={isCompact ? t("sidebar.expandHint") : t("sidebar.collapseHint")}
+                    data-testid="bo-layout__topbar-toggle"
+                    onClick={() => setIsCompact((compact) => !compact)}
+                    className="bo-layout__topbar-toggle"
                   >
-                    <Bell className="size-4" aria-hidden />
-                    <span className="sr-only">{routes("notifications")}</span>
+                    {isCompact ? (
+                      <PanelLeftOpen className="size-4" aria-hidden />
+                    ) : (
+                      <PanelLeftClose className="size-4" aria-hidden />
+                    )}
+                    <span className="sr-only">
+                      {isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
+                    </span>
                   </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("accountMenu")}
-                          title={t("accountMenu")}
-                          data-testid="bo-layout__topbar-account"
-                          className="bo-layout__topbar-account"
-                        >
-                          {/* The avatar is decorative (`alt=""`) and the monogram under it is
+
+                  <span
+                    data-testid="bo-layout__topbar-title"
+                    title={sectionTitle}
+                    className="bo-layout__topbar-title text-foreground text-sm font-semibold truncate"
+                  >
+                    {sectionTitle}
+                  </span>
+
+                  <div className="bo-layout__topbar-actions ml-auto flex min-w-0 items-center gap-1">
+                    <OrganizationControl
+                      testId="organization-control__topbar"
+                      className="mr-1 max-w-64 lg:max-w-96"
+                      onOpen={() => setIsOrganizationsOpen(true)}
+                    />
+                    {isDevToolsAvailable() ? <DevSessionSwitcher /> : null}
+                    <LanguageSwitcher testId="bo-layout__topbar-language" />
+                    <ThemeToggle testId="bo-layout__topbar-theme" />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("goTo.open")}
+                      title={t("goTo.openHint")}
+                      aria-haspopup="dialog"
+                      data-testid="bo-layout__topbar-search"
+                      className="bo-layout__topbar-search"
+                      onClick={() => setIsGoToOpen(true)}
+                    >
+                      <Search className="size-4" aria-hidden />
+                      <span className="sr-only">{t("goTo.open")}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={routes("notifications")}
+                      title={routes("notifications")}
+                      data-testid="bo-layout__topbar-notifications"
+                      className="bo-layout__topbar-notifications"
+                      onClick={() => handleNavigation(PlannedModules.NOTIFICATIONS.path)}
+                    >
+                      <Bell className="size-4" aria-hidden />
+                      <span className="sr-only">{routes("notifications")}</span>
+                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("accountMenu")}
+                            title={t("accountMenu")}
+                            data-testid="bo-layout__topbar-account"
+                            className="bo-layout__topbar-account"
+                          >
+                            {/* The avatar is decorative (`alt=""`) and the monogram under it is
                           aria-hidden by contract, so the trigger keeps its own static name in
                           aria-label and the sr-only fallback. The owner route is requested only
                           when the session says an avatar is held. The monogram is fed the local
                           part because `initials()` reads a single-word input as a name and takes
                           its first two characters — on a whole address that yields "A@". */}
-                          <ImageDisplay
-                            src={accountAvatarUrl}
-                            alt=""
-                            placeholder={
-                              <MonogramAvatar
-                                name={accountEmail.split("@")[0]}
-                                className="size-full rounded-none text-[10px]"
-                              />
-                            }
-                            className="size-6 rounded-md"
-                            testId="bo-layout__topbar-avatar"
-                          />
-                          <span className="sr-only">{t("accountMenu")}</span>
-                        </Button>
-                      }
-                    />
-                    <DropdownMenuContent
-                      align="end"
-                      className="w-56"
-                      data-testid="bo-layout__account-menu"
-                    >
-                      <DropdownMenuGroup>
-                        <DropdownMenuLabel className="truncate" title={accountEmail}>
-                          {accountEmail}
-                        </DropdownMenuLabel>
-                        {accountLinks.map((entry) => (
-                          <DropdownMenuItem
-                            key={entry.testId ?? entry.path}
-                            onClick={() => handleNavigation(entry.path, entry.action)}
-                            title={entry.name}
-                            data-testid={entry.testId ? `${entry.testId}--menu` : undefined}
-                          >
-                            {entry.icon ? <entry.icon className="size-4" aria-hidden /> : null}
-                            {entry.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuGroup>
-                      {accountLogout ? (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              handleNavigation(accountLogout.path, accountLogout.action)
-                            }
-                            title={entryLabel(accountLogout)}
-                            aria-disabled={isEntryLeaving(accountLogout) || undefined}
-                            data-testid={
-                              accountLogout.testId ? `${accountLogout.testId}--menu` : undefined
-                            }
-                          >
-                            {accountLogout.icon ? (
-                              <accountLogout.icon className="size-4" aria-hidden />
-                            ) : null}
-                            {entryLabel(accountLogout)}
-                          </DropdownMenuItem>
-                        </>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </header>
+                            <ImageDisplay
+                              src={accountAvatarUrl}
+                              alt=""
+                              placeholder={
+                                <MonogramAvatar
+                                  name={accountEmail.split("@")[0]}
+                                  className="size-full rounded-none text-[10px]"
+                                />
+                              }
+                              className="size-6 rounded-md"
+                              testId="bo-layout__topbar-avatar"
+                            />
+                            <span className="sr-only">{t("accountMenu")}</span>
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-56"
+                        data-testid="bo-layout__account-menu"
+                      >
+                        <DropdownMenuGroup>
+                          <DropdownMenuLabel className="truncate" title={accountEmail}>
+                            {accountEmail}
+                          </DropdownMenuLabel>
+                          {accountLinks.map((entry) => (
+                            <DropdownMenuItem
+                              key={entry.testId ?? entry.path}
+                              onClick={() => handleNavigation(entry.path, entry.action)}
+                              title={entry.name}
+                              data-testid={entry.testId ? `${entry.testId}--menu` : undefined}
+                            >
+                              {entry.icon ? <entry.icon className="size-4" aria-hidden /> : null}
+                              {entry.name}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                        {accountLogout ? (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                handleNavigation(accountLogout.path, accountLogout.action)
+                              }
+                              title={entryLabel(accountLogout)}
+                              aria-disabled={isEntryLeaving(accountLogout) || undefined}
+                              data-testid={
+                                accountLogout.testId ? `${accountLogout.testId}--menu` : undefined
+                              }
+                            >
+                              {accountLogout.icon ? (
+                                <accountLogout.icon className="size-4" aria-hidden />
+                              ) : null}
+                              {entryLabel(accountLogout)}
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </header>
 
-              {/* No overflow on <main>: the window is the scroll container (the
+                {/* No overflow on <main>: the window is the scroll container (the
               column grows with content), and an overflow value here would
               re-scope every descendant `position: sticky` to a scrollport
               that never scrolls — breaking e.g. the banks bulk bar. Wide
               content (tables) brings its own overflow-x wrapper. */}
-              <main
-                id="main-content"
-                ref={mainRef}
-                tabIndex={-1}
-                className="bo-layout__main flex-grow pt-14 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:pt-0"
-              >
-                {/* First child of <main>, not a sibling before it: navigation moves the focus to
+                <main
+                  id="main-content"
+                  ref={mainRef}
+                  tabIndex={-1}
+                  className="bo-layout__main flex-grow pt-14 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:pt-0"
+                >
+                  <MovedSessionNotice />
+                  {organizationSwitch.problem ? (
+                    <div className="bo-layout__organization-error p-4 md:px-8">
+                      <OrganizationSwitchError
+                        problem={organizationSwitch.problem}
+                        onDismiss={organizationSwitch.dismissProblem}
+                        testId="organization-switch__error"
+                      />
+                    </div>
+                  ) : null}
+                  {/* Inside <main>, not a sibling before it: navigation moves the focus to
                   <main>, so a screen reader starts reading here and hears the warning first.
                   Outside it, reading would begin after the warning and never reach it. */}
-                <RecoveryEnrolmentGate
-                  onSignOut={() => handleNavigation(Routes.HOME, "sign-out")}
-                  signingOut={isLeaving}
-                >
-                  <RecoveryReadinessNotice />
-                  <div className="bo-layout__content mx-auto p-4 md:p-8">{children}</div>
-                </RecoveryEnrolmentGate>
-              </main>
+                  <RecoveryEnrolmentGate
+                    onSignOut={() => handleNavigation(Routes.HOME, "sign-out")}
+                    signingOut={isLeaving}
+                  >
+                    <RecoveryReadinessNotice />
+                    <div className="bo-layout__content mx-auto p-4 md:p-8">{children}</div>
+                  </RecoveryEnrolmentGate>
+                </main>
+              </div>
             </div>
-          </div>
-          <GoToPalette
-            open={isGoToOpen}
-            onOpenChange={setIsGoToOpen}
-            destinations={destinations}
-            onSelect={(path) => handleNavigation(path)}
-            focusAfterSelect={() => mainRef.current}
-          />
-        </TooltipProvider>
-      </RecoveryReadinessProvider>
+            <GoToPalette
+              open={isGoToOpen}
+              onOpenChange={setIsGoToOpen}
+              destinations={destinations}
+              onSelect={(path) => handleNavigation(path)}
+              focusAfterSelect={() => mainRef.current}
+            />
+            <OrganizationSwitchDialog
+              open={isOrganizationsOpen}
+              onOpenChange={setIsOrganizationsOpen}
+              memberships={session?.user.memberships ?? []}
+              organizationSwitch={organizationSwitch}
+              finalFocus={() => organizationSwitch.problem === null}
+            />
+          </TooltipProvider>
+        </RecoveryReadinessProvider>
+      </OrganizationChoiceGate>
     </RequireAuth>
   );
 }

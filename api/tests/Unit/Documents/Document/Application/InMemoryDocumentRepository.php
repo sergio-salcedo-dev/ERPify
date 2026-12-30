@@ -75,7 +75,7 @@ final class InMemoryDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function anonymiseUploader(string $subjectId): int
+    public function anonymiseUploader(string $subjectId, ?string $organizationId = null): int
     {
         $this->calls[] = 'anonymise-uploader';
         $this->anonymisedSubjects[] = $subjectId;

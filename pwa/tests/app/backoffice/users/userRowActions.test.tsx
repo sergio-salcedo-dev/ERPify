@@ -74,17 +74,6 @@ const INVITED_USER = new User(
   "2026-07-01T10:00:00+00:00",
 );
 
-// What the register returns for the same identity once its invitation has been withdrawn: the row survives at
-// the terminal REVOKED state, which is what the re-read after a successful revocation observes.
-const WITHDRAWN_USER = new User(
-  INVITED_USER.id,
-  INVITED_USER.email,
-  UserStatus.REVOKED,
-  INVITED_USER.roles,
-  INVITED_USER.createdAt,
-  "2026-07-02T09:00:00+00:00",
-);
-
 const ACTIVE_USER = new User(
   "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d",
   "member@erpify.test",
@@ -104,18 +93,9 @@ const SECOND_INVITED_USER = new User(
   "2026-07-01T10:00:00+00:00",
 );
 
-const SECOND_WITHDRAWN_USER = new User(
-  SECOND_INVITED_USER.id,
-  SECOND_INVITED_USER.email,
-  UserStatus.REVOKED,
-  SECOND_INVITED_USER.roles,
-  SECOND_INVITED_USER.createdAt,
-  "2026-07-02T09:00:00+00:00",
-);
-
 const INVITED_ROW = `users-table__row-${INVITED_USER.id}`;
 const STATUS_BADGE = `users-table__status-${INVITED_USER.id}`;
-const SECOND_STATUS_BADGE = `users-table__status-${SECOND_INVITED_USER.id}`;
+const SECOND_INVITED_ROW = `users-table__row-${SECOND_INVITED_USER.id}`;
 
 function renderList() {
   renderWithIntl(
@@ -178,12 +158,11 @@ describe("Users row revoke-invitation action", () => {
     expect(screen.queryByTestId(`users-table__actions-${INVITED_USER.id}`)).not.toBeInTheDocument();
   });
 
-  it("revokes through the use case, toasts, and the re-read shows the row withdrawn", async () => {
+  it("revokes through the use case, toasts, and the re-read comes back without the row", async () => {
     revoke.mockResolvedValue(undefined);
-    // The register answers the reconciling read with the withdrawn row, which is what the API leaves behind.
     search
       .mockResolvedValueOnce(pageOf(INVITED_USER, ACTIVE_USER))
-      .mockResolvedValue(pageOf(WITHDRAWN_USER, ACTIVE_USER));
+      .mockResolvedValue(pageOf(ACTIVE_USER));
     renderList();
     await screen.findByTestId(INVITED_ROW);
     expect(screen.getByTestId(STATUS_BADGE)).toHaveTextContent("Invited");
@@ -195,50 +174,32 @@ describe("Users row revoke-invitation action", () => {
     expect(toastNotifier.success).toHaveBeenCalledWith("Invitation revoked", {
       description: INVITED_USER.email,
     });
-    // The identity is withdrawn, not removed: the list reconciles by re-reading, the row keeps its place and
-    // its badge flips.
+    // The list reconciles by re-reading, and what comes back no longer holds the invitation.
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByTestId(STATUS_BADGE)).toHaveTextContent("Revoked"));
-    expect(screen.getByTestId(INVITED_ROW)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId(INVITED_ROW)).not.toBeInTheDocument());
+    expect(screen.getByTestId(`users-table__row-${ACTIVE_USER.id}`)).toBeInTheDocument();
     expect(screen.queryByTestId("users-list__invitation-error")).not.toBeInTheDocument();
   });
 
-  it("lands focus in the row it acted on instead of stranding it on the document", async () => {
+  it("lands focus on the list, because the row it acted on is gone", async () => {
     revoke.mockResolvedValue(undefined);
     search
       .mockResolvedValueOnce(pageOf(INVITED_USER, ACTIVE_USER))
-      .mockResolvedValue(pageOf(WITHDRAWN_USER, ACTIVE_USER));
+      .mockResolvedValue(pageOf(ACTIVE_USER));
     renderList();
     await screen.findByTestId(INVITED_ROW);
 
     fireEvent.click(await openRowMenuItem("users-table", "revoke", INVITED_USER.id));
     fireEvent.click(await screen.findByTestId("user-revoke-invitation__confirm"));
 
-    // The control that opened the dialog is gone with the status it was gated on, so the default restore has
-    // nothing to return to. Focus must land inside the row's action cluster, never on <body>.
-    const cluster = await screen.findByTestId(`users-table__rowactions-${INVITED_USER.id}`);
-    await waitFor(() => expect(cluster).toContainElement(document.activeElement as HTMLElement));
-    expect(document.activeElement).not.toBe(document.body);
-  });
-
-  it("retires the row action once the identity is withdrawn, with no client-side bookkeeping", async () => {
-    revoke.mockResolvedValue(undefined);
-    search
-      .mockResolvedValueOnce(pageOf(INVITED_USER, ACTIVE_USER))
-      .mockResolvedValue(pageOf(WITHDRAWN_USER, ACTIVE_USER));
-    renderList();
-    await screen.findByTestId(INVITED_ROW);
-
-    fireEvent.click(await openRowMenuItem("users-table", "revoke", INVITED_USER.id));
-    fireEvent.click(await screen.findByTestId("user-revoke-invitation__confirm"));
-
-    // The menu is gated on the row's own status, so the reconciling read removes it — the component never
-    // tracks which rows it has already revoked.
-    await waitFor(() => {
-      expect(
-        screen.queryByTestId(`users-table__actions-${INVITED_USER.id}`),
-      ).not.toBeInTheDocument();
-    });
+    // The control that opened the dialog leaves with its row, so the default restore has nothing to return to and the
+    // focus would end on <body>.
+    await waitFor(() => expect(screen.queryByTestId(INVITED_ROW)).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("users-list")).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
   });
 
   it("reconciles a revocation confirmed while the previous one's read is still in flight", async () => {
@@ -249,13 +210,13 @@ describe("Users row revoke-invitation action", () => {
     // reconcile behind it would leave that row reading Invited, still offering an action that now 404s.
     let releaseFirstReconcile: (page: ReturnType<typeof pageOf>) => void = () => {};
     search
-      .mockResolvedValueOnce(pageOf(INVITED_USER, SECOND_INVITED_USER))
+      .mockResolvedValueOnce(pageOf(INVITED_USER, SECOND_INVITED_USER, ACTIVE_USER))
       .mockReturnValueOnce(
         new Promise<ReturnType<typeof pageOf>>((resolve) => {
           releaseFirstReconcile = resolve;
         }),
       )
-      .mockResolvedValue(pageOf(WITHDRAWN_USER, SECOND_WITHDRAWN_USER));
+      .mockResolvedValue(pageOf(ACTIVE_USER));
 
     renderList();
     await screen.findByTestId(INVITED_ROW);
@@ -272,12 +233,10 @@ describe("Users row revoke-invitation action", () => {
     expect(search).toHaveBeenCalledTimes(2);
 
     // That read lands too early to know about the second revocation.
-    releaseFirstReconcile(pageOf(WITHDRAWN_USER, SECOND_INVITED_USER));
+    releaseFirstReconcile(pageOf(SECOND_INVITED_USER, ACTIVE_USER));
 
     await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
-    await waitFor(() =>
-      expect(screen.getByTestId(SECOND_STATUS_BADGE)).toHaveTextContent("Revoked"),
-    );
+    await waitFor(() => expect(screen.queryByTestId(SECOND_INVITED_ROW)).not.toBeInTheDocument());
   });
 
   it("closes the dialog and anchors a failure in the list-level error surface", async () => {

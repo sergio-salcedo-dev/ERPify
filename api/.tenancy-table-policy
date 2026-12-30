@@ -75,7 +75,7 @@ upload_intent                   => tenant-owned :: global-unique uniq_upload_int
 image                           => tenant-owned :: with rows of nobody, shown by proven key id: a person's avatar, because a person may work in several organizations and has one face
 iam_invitation                  => tenant-owned :: read by proven key id, invited_user_id: the link of a mail names the invitation before anybody is in context, and an erasure finds every organization that invited the person
 iam_session                     => tenant-owned :: read by proven key id, user_id: a request is admitted by its session before its organization is known, and signing out everywhere reaches every organization the person is signed in to
-membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person belongs to one organization :: read by proven key user_id: a sign-in reads it to learn which organization it is for
+membership                      => tenant-owned :: read by proven key user_id: a sign-in reads it to learn which organization it is for
 
 # —— identity ——
 identity_user                   => identity

@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
 import {
@@ -11,17 +12,30 @@ import {
   serverFieldError,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
+import { noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
+import {
+  currentDeparture,
+  DepartureReason,
+} from "@/context/shared/navigation/application/departure";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { Routes } from "@/context/shared/routing/domain/Routes";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { useSession } from "@/context/shared/access/application/useSession";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
   SecondFactorActivationUnreadable,
   SecondFactorProblemType,
+  type EnabledSecondFactor,
   type TotpEnrolment,
 } from "@/context/shared/access/domain/SecondFactor";
+import {
+  recoveryCodesIssued,
+  recoveryCodesRead,
+} from "@/context/shared/access/application/unreadRecoveryCodes";
 import { holdCredentialReplacementReload } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   SECOND_FACTOR_REPOSITORY_KEY,
@@ -34,6 +48,7 @@ import {
   SecondStepCodeSchema,
   type SecondStepCodeFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import { ConcealedSecret } from "@/app/backoffice/_components/ConcealedSecret";
 import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
@@ -116,9 +131,31 @@ export function SecondFactorPanel() {
   // Only the confirmation's own 409 means the setup closed; the same type elsewhere means no factor is on.
   const [enrolmentClosed, setEnrolmentClosed] = useState(false);
   const [activationUnreadable, setActivationUnreadable] = useState(false);
+  // The organization suspended the person while they enrolled: this device holds no session any more.
+  const [signedOut, setSignedOut] = useState(false);
   // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the codes'
   // acknowledgement once the codes are hidden.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Held from the moment a code is sent, so that a request refused meanwhile cannot take the page away before the codes
+  // it brings are on it; from there on they hold it themselves.
+  const releaseConfirmation = useRef<(() => void) | null>(null);
+  const endConfirmation = useCallback((): void => {
+    releaseConfirmation.current?.();
+    releaseConfirmation.current = null;
+  }, []);
+  const holdForConfirmation = (): void => {
+    endConfirmation();
+    releaseConfirmation.current = holdCredentialReplacementReload();
+  };
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      endConfirmation();
+    };
+  }, [endConfirmation]);
+
   // An act that succeeded replaced the button that opened its dialog, so the focus cannot go back to it.
   const actSucceeded = useRef(false);
 
@@ -169,9 +206,13 @@ export function SecondFactorPanel() {
     }
   };
 
-  const handleEnabled = (codes: readonly string[]): void => {
+  const handleEnabled = ({ recoveryCodes: codes, accessSuspended }: EnabledSecondFactor): void => {
+    // Whoever left the page meanwhile will not see them, and nothing waits for them any more.
+    if (!isMounted.current) recoveryCodesRead();
     setEnrolment(null);
     clearNotices();
+    setSignedOut(accessSuspended);
+    if (accessSuspended) noteSessionGone();
     setRecoveryCodes(codes);
     markEnabled(true);
     toastNotifier.success(t("factor.enrol.done"));
@@ -203,6 +244,7 @@ export function SecondFactorPanel() {
       return (
         <RecoveryCodesNotice
           codes={recoveryCodes}
+          onShown={endConfirmation}
           onAcknowledge={() => {
             setRecoveryCodes(null);
             headingRef.current?.focus();
@@ -210,11 +252,14 @@ export function SecondFactorPanel() {
         />
       );
     }
+    if (signedOut) return null;
     if (enrolment) {
       return (
         <EnrolmentStep
           enrolment={enrolment}
+          onSent={holdForConfirmation}
           onEnabled={handleEnabled}
+          onFailed={endConfirmation}
           onUnreadable={handleActivationUnreadable}
           onProblem={handleEnrolmentProblem}
           onCancel={() => setEnrolment(null)}
@@ -308,6 +353,25 @@ export function SecondFactorPanel() {
           {t("factor.unreadable")}
         </p>
       ) : null}
+      {signedOut ? (
+        <div
+          className="second-factor__signed-out space-y-2"
+          data-testid="second-factor__signed-out"
+        >
+          <p role="alert" className="text-warning-strong text-sm leading-relaxed">
+            {t("factor.withoutAccess")}
+          </p>
+          <Link
+            href={safeHref(Routes.LOGIN)}
+            className="text-foreground text-sm font-medium underline underline-offset-4"
+            aria-label={t("password.signIn")}
+            title={t("password.signIn")}
+            data-testid="second-factor__sign-in"
+          >
+            {t("password.signIn")}
+          </Link>
+        </div>
+      ) : null}
       {enrolmentClosed ? (
         <p
           className="text-foreground text-sm leading-relaxed"
@@ -355,18 +419,24 @@ export function SecondFactorPanel() {
  */
 function EnrolmentStep({
   enrolment,
+  onSent,
   onEnabled,
+  onFailed,
   onUnreadable,
   onProblem,
   onCancel,
 }: Readonly<{
   enrolment: TotpEnrolment;
-  onEnabled: (recoveryCodes: readonly string[]) => void;
+  onSent: () => void;
+  onEnabled: (enabled: EnabledSecondFactor) => void;
+  onFailed: () => void;
   onUnreadable: () => void;
   onProblem: (problem: ProblemDetails) => void;
   onCancel: () => void;
 }>) {
   const t = useTranslations("profile");
+  // The secret is shown in this step alone: leaving the page starts the setup again.
+  useUnsavedWork(true);
   const fieldError = useFieldError();
   const [fatal, setFatal] = useState<unknown>(null);
   // In-flight latch: a second Enter would present the same code twice, and the replay is a refusal the pending
@@ -381,10 +451,11 @@ function EnrolmentStep({
   } = useZodForm<SecondStepCodeFormValues>(SecondStepCodeSchema, { defaultValues: { code: "" } });
 
   const confirm = handleSubmit(async ({ code }) => {
+    onSent();
     try {
-      const enabled = await secondFactors().confirm(code);
-      onEnabled(enabled.recoveryCodes);
+      onEnabled(await secondFactors().confirm(code));
     } catch (error) {
+      onFailed();
       if (error instanceof SecondFactorActivationUnreadable) {
         onUnreadable();
         return;
@@ -427,22 +498,24 @@ function EnrolmentStep({
         <li>{t("factor.setup.enter")}</li>
       </ol>
 
-      <SecretRow
-        label={t("factor.setup.key")}
-        value={enrolment.secret}
-        copyLabel={t("factor.setup.keyCopy")}
-        copiedLabel={t("factor.setup.keyCopied")}
-        copyTitle={t("factor.setup.keyHint")}
-        testId="second-factor__secret"
-      />
-      <SecretRow
-        label={t("factor.setup.link")}
-        value={enrolment.provisioningUri}
-        copyLabel={t("factor.setup.linkCopy")}
-        copiedLabel={t("factor.setup.linkCopied")}
-        copyTitle={t("factor.setup.linkHint")}
-        testId="second-factor__uri"
-      />
+      <ConcealedSecret testId="second-factor__show-secret">
+        <SecretRow
+          label={t("factor.setup.key")}
+          value={enrolment.secret}
+          copyLabel={t("factor.setup.keyCopy")}
+          copiedLabel={t("factor.setup.keyCopied")}
+          copyTitle={t("factor.setup.keyHint")}
+          testId="second-factor__secret"
+        />
+        <SecretRow
+          label={t("factor.setup.link")}
+          value={enrolment.provisioningUri}
+          copyLabel={t("factor.setup.linkCopy")}
+          copiedLabel={t("factor.setup.linkCopied")}
+          copyTitle={t("factor.setup.linkHint")}
+          testId="second-factor__uri"
+        />
+      </ConcealedSecret>
       <p className="text-muted-foreground text-sm leading-relaxed">{t("factor.setup.secrecy")}</p>
 
       <form
@@ -538,23 +611,32 @@ function SecretRow({
  */
 function RecoveryCodesNotice({
   codes,
+  onShown,
   onAcknowledge,
-}: Readonly<{ codes: readonly string[]; onAcknowledge: () => void }>) {
+}: Readonly<{ codes: readonly string[]; onShown: () => void; onAcknowledge: () => void }>) {
   const t = useTranslations("profile");
+  useUnsavedWork(true);
   // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
   // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
-  // one — held until they are acknowledged — and leaving the page asks first.
+  // one — held until they are acknowledged — a sign-out stops, and leaving the page asks first.
   useEffect(() => {
     const release = holdCredentialReplacementReload();
+    recoveryCodesIssued();
+    onShown();
     const warn = (event: BeforeUnloadEvent): void => {
+      // Both were asked for knowing what would be lost, and the session has moved whether or not the page stays.
+      const departure = currentDeparture();
+      if (departure === DepartureReason.ORGANIZATION_SWITCH) return;
+      if (departure === DepartureReason.SESSION_MOVED) return;
       event.preventDefault();
     };
     globalThis.addEventListener("beforeunload", warn);
     return () => {
       globalThis.removeEventListener("beforeunload", warn);
+      recoveryCodesRead();
       release();
     };
-  }, []);
+  }, [onShown]);
 
   return (
     <div
@@ -568,17 +650,17 @@ function RecoveryCodesNotice({
         />
         {t("factor.codes.once")}
       </output>
-      <ol
-        className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
-        data-testid="second-factor__codes-list"
-      >
-        {codes.map((code) => (
-          <li key={code}>
-            <code className="text-foreground font-mono text-sm select-all">{code}</code>
-          </li>
-        ))}
-      </ol>
-      <div className="flex flex-wrap gap-2">
+      <ConcealedSecret testId="second-factor__show-codes">
+        <ol
+          className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
+          data-testid="second-factor__codes-list"
+        >
+          {codes.map((code) => (
+            <li key={code}>
+              <code className="text-foreground font-mono text-sm select-all">{code}</code>
+            </li>
+          ))}
+        </ol>
         <CopyButton
           value={codes.join("\n")}
           label={t("factor.codes.copy")}
@@ -586,6 +668,8 @@ function RecoveryCodesNotice({
           title={t("factor.codes.copyHint")}
           testId="second-factor__codes-copy"
         />
+      </ConcealedSecret>
+      <div>
         <Button
           type="button"
           variant="outline"

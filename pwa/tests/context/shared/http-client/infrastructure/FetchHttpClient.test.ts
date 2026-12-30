@@ -707,7 +707,7 @@ describe("FetchHttpClient", () => {
         });
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
       it("still bounces to /login when the replacement is older than the request budget", async () => {
@@ -747,7 +747,7 @@ describe("FetchHttpClient", () => {
         ]);
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
       it("swallows the rest of a burst while a surface holds the reload, instead of bouncing it to /login", async () => {
@@ -773,10 +773,33 @@ describe("FetchHttpClient", () => {
         release();
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
-      it("bounces a 401 that arrives after the replacement window, even while the reload is held", async () => {
+      it("loads the page again, not the login screen, for a 401 that came before the replacement", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          respond401();
+          const client = await freshClient();
+          const { holdCredentialReplacementReload, markCredentialReplaced } =
+            await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+          const release = holdCredentialReplacementReload();
+
+          await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+          await vi.advanceTimersByTimeAsync(1_000);
+          markCredentialReplaced();
+          // However long the codes take to be written down.
+          await vi.advanceTimersByTimeAsync(120_000);
+          expect(replace).not.toHaveBeenCalled();
+          release();
+
+          expect(replace.mock.calls).toEqual([["/backoffice/banks"]]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("bounces a 401 that arrives after the replacement window once the surface lets go of the page", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
           localStorage.setItem(MARKER_KEY, String(Date.now()));
@@ -784,15 +807,19 @@ describe("FetchHttpClient", () => {
           const client = await freshClient();
           const { holdCredentialReplacementReload } =
             await import("@/context/shared/navigation/infrastructure/credentialReplacement");
-          holdCredentialReplacementReload();
+          const release = holdCredentialReplacementReload();
 
           await client.get("/api/v1/backoffice/banks").catch(() => undefined);
           expect(replace).not.toHaveBeenCalled();
 
           // No request sent under the old cookie can still be in flight: this 401 is the session
-          // itself being gone, and holding it back would leave a revoked session looking signed in.
+          // itself being gone. The page shows nothing the user had not been given, and the server
+          // refuses whatever else it asks for, so what is shown once is not taken away.
           await vi.advanceTimersByTimeAsync(30_001);
           await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+          expect(replace).not.toHaveBeenCalled();
+
+          release();
 
           expect(replace).toHaveBeenCalledTimes(1);
           expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
@@ -802,6 +829,21 @@ describe("FetchHttpClient", () => {
       });
     });
 
+    it("leaves the codes it showed once to somebody who has no session any more", async () => {
+      respond401();
+      const client = await freshClient();
+      const { holdCredentialReplacementReload } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      const release = holdCredentialReplacementReload();
+
+      await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+      expect(replace).not.toHaveBeenCalled();
+
+      release();
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
+    });
+
     // Three callers reach the one navigation sink: the expiry bounce and the credential-replaced
     // reload from this adapter, and the sign-out from the back-office layout. The first two navigate
     // only while holding the departure claim. The sign-out navigates whether or not it won it, and
@@ -809,7 +851,7 @@ describe("FetchHttpClient", () => {
     // the layout itself calls, so the two cannot drift.
     describe("three departures over one navigation sink", () => {
       const MARKER_KEY = "erpify:credential-replaced";
-      const HERE = "/backoffice/banks?page=2";
+      const HERE = "/backoffice/banks";
       const LOGIN = expect.stringContaining("reason=session-expired");
 
       afterEach(() => {

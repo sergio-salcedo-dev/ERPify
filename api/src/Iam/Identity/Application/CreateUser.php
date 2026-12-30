@@ -8,6 +8,9 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Application\AuditLogger;
+use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 use SensitiveParameter;
@@ -26,10 +29,12 @@ use SensitiveParameter;
  */
 final readonly class CreateUser
 {
+    private const string ROLES_GRANTED_ACTION = 'USER_ROLES_GRANTED';
+
     public function __construct(
         private UserRepository $users,
         private Validator $validator,
-        private RecordGrantedRoles $grantedRoles,
+        private AuditLogger $auditLogger,
     ) {
     }
 
@@ -44,8 +49,22 @@ final readonly class CreateUser
 
         $this->validator->ensure($user);
         $this->users->save($user);
-        $this->grantedRoles->record($user, $role, ...$others);
+        $this->recordRoles($user, $role, ...$others);
 
         return $user;
+    }
+
+    /** The row {@see JoinOrganization} writes for whoever accepts an invitation, so one query answers for both. */
+    private function recordRoles(User $user, Role ...$roles): void
+    {
+        $granted = \array_values(\array_unique(\array_column($roles, 'value')));
+        \sort($granted);
+
+        $this->auditLogger->log(
+            self::ROLES_GRANTED_ACTION,
+            AuditLevel::SECURITY,
+            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, (string) $user->getId()),
+            ['previous_roles' => [], 'new_roles' => $granted],
+        );
     }
 }

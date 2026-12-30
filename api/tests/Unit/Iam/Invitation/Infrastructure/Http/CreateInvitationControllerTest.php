@@ -4,60 +4,40 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http;
 
-use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\AdministrationLock;
-use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\RecordGrantedRoles;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Iam\Invitation\Application\SendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Http\CreateInvitationController;
 use Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest;
-use Erpify\Organization\Membership\Application\GrantMembership;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
-use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
 use Erpify\Tests\Unit\Iam\Invitation\Application\SpyInvitationEmailSender;
-use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactory;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
- * Drives the thin invitation controller over the real {@see SendInvitation} funnel (Identity + Organization +
- * Invitation use cases on in-memory repositories) so the wire path proves out: the validated request maps to
- * the {@see Role} enum, the member is invited, and the answer is a bodyless 201 (the accept token stays a
- * secret, the identity stays out of the response).
+ * Drives the thin invitation controller over the real use case on in-memory stores, so the wire path proves out: the
+ * validated request maps to the {@see Role} enum, the address is invited, and the answer is a bodyless 201 (the accept
+ * token stays a secret).
  *
  * Minting an administrator also costs the CALLER's current password, and only then: the proof is asked when
  * the payload carries `ADMIN`, spends the shared per-identity budget before the funnel writes anything, and a
@@ -68,9 +48,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * when the payload actually carries `ADMIN`, and it asks with no subject — an authorization decision taken on
  * the row or the payload would be the ABAC drift the voter's own tripwires forbid.
  *
- * The coupling is inherent to weaving that real three-context funnel with concrete collaborators rather than
- * mocking the use case away.
- *
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
@@ -78,8 +55,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 #[CoversClass(CreateInvitationController::class)]
 final class CreateInvitationControllerTest extends TestCase
 {
-    private const string ORG_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b70';
-
     private const string NOW = '2026-07-17T10:00:00+00:00';
 
     private const string GRANT_ADMIN = 'users.grantAdmin';
@@ -108,9 +83,10 @@ final class CreateInvitationControllerTest extends TestCase
         $this->assertSame(Response::HTTP_CREATED, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('', (string) $response->getContent());
 
-        $this->assertCount(1, $users->saved);
-        $this->assertSame(IdentityStatus::INVITED, $users->saved[0]->status());
         $this->assertCount(1, $invitations->saved);
+        $this->assertSame('newbie@erpify.test', $invitations->saved[0]->address());
+        $this->assertSame([Role::MANAGER, Role::VIEWER], $invitations->saved[0]->roles());
+        $this->assertSame([], $users->saved, 'nobody exists because they were invited');
 
         // The checker denies everything here, and the invite still succeeds: the extra permission is a
         // property of the payload, never of the route, so a non-admin set must not be made to depend on it.
@@ -136,8 +112,6 @@ final class CreateInvitationControllerTest extends TestCase
             $this->assertSame('You may not grant the ADMIN role.', $accessDeniedException->getMessage());
         }
 
-        // Refused before the funnel, so no identity, no membership and no invitation exist to clean up.
-        $this->assertSame([], $users->saved);
         $this->assertSame([], $invitations->saved);
     }
 
@@ -195,7 +169,6 @@ final class CreateInvitationControllerTest extends TestCase
             // Expected — what the case asserts is what did NOT happen afterwards.
         }
 
-        $this->assertSame([], $users->saved, 'an identity was provisioned for a caller who failed the proof');
         $this->assertSame([], $invitations->saved);
     }
 
@@ -302,6 +275,30 @@ final class CreateInvitationControllerTest extends TestCase
         $this->assertSame(Response::HTTP_CREATED, $response->getStatusCode(), (string) $response->getContent());
     }
 
+    /** Taking an invitation back and sending it again mails the address each time. */
+    #[Test]
+    public function anAddressInvitedTooOftenIsRefusedAndNothingIsWritten(): void
+    {
+        $invitations = new InMemoryInvitationRepository();
+        $controller = $this->controller(
+            $this->usersWithTheCaller(),
+            $invitations,
+            new RecordingAuthorizationChecker(granted: true),
+            addressBudget: 1,
+        );
+        $controller($this->caller(), new InviteUserRequest('one@erpify.test', [Role::VIEWER->value]));
+
+        try {
+            $controller($this->caller(), new InviteUserRequest('ONE@erpify.test', [Role::VIEWER->value]));
+            $this->fail('Expected RateLimitExceeded.');
+        } catch (RateLimitExceeded) {
+            $this->assertCount(1, $invitations->saved);
+        }
+
+        $another = $controller($this->caller(), new InviteUserRequest('two@erpify.test', [Role::VIEWER->value]));
+        $this->assertSame(Response::HTTP_CREATED, $another->getStatusCode(), (string) $another->getContent());
+    }
+
     private function usersWithTheCaller(): InMemoryUserRepository
     {
         return new InMemoryUserRepository($this->callerAggregate());
@@ -323,15 +320,22 @@ final class CreateInvitationControllerTest extends TestCase
         RecordingAuthorizationChecker $authorization,
         int $budget = 5,
         ?RateLimiterFactory $limiter = null,
+        int $addressBudget = 100,
     ): CreateInvitationController {
         $limiter ??= $this->limiter($budget);
 
         return new CreateInvitationController(
-            $this->sendInvitation($users, $invitations),
+            InvitationActs::send($invitations, new SpyInvitationEmailSender()),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
             $authorization,
+            new InvitationCreateThrottle(
+                $this->limiter($addressBudget),
+                new RequestStack(),
+                new FixedTenantContext(),
+                'test-kernel-secret',
+            ),
         );
     }
 
@@ -341,41 +345,5 @@ final class CreateInvitationControllerTest extends TestCase
             ['id' => 'per_identity', 'policy' => 'sliding_window', 'limit' => $budget, 'interval' => '15 minutes'],
             new InMemoryStorage(),
         );
-    }
-
-    private function sendInvitation(
-        InMemoryUserRepository $users,
-        InMemoryInvitationRepository $invitations,
-    ): SendInvitation {
-        $memberships = new InMemoryMembershipRepository();
-
-        return new SendInvitation(
-            new InviteUser(
-                $users,
-                $this->passingValidator(),
-                new RecordGrantedRoles(new RecordingAuditLogger()),
-                new RecordingIdentityAddressLock(),
-            ),
-            new GrantMembership($memberships),
-            $invitations,
-            new SendInvitationEmailBestEffort(new SpyInvitationEmailSender(), new NullLogger()),
-            new RecordingEventBus(),
-            new InlineTransactionManager(),
-            new FixedClock(new DateTimeImmutable(self::NOW)),
-            new FixedTenantContext(self::ORG_ID),
-            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
-            new AdministrationLock(
-                new InMemoryActiveAdministratorDirectory([]),
-                new FixedActorContextFactory(ActorContext::system()),
-            ),
-        );
-    }
-
-    private function passingValidator(): Validator
-    {
-        $inner = $this->createStub(ValidatorInterface::class);
-        $inner->method('validate')->willReturn(new ConstraintViolationList());
-
-        return new Validator($inner);
     }
 }

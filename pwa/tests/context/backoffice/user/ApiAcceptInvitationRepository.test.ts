@@ -86,6 +86,46 @@ describe("ApiAcceptInvitationRepository.accept", () => {
     expect(outcome.kind).toBe(AcceptInvitationOutcomeKind.INVALID_LINK);
   });
 
+  it.each([
+    [{ currentPassword: "mine" }, { currentPassword: "mine" }],
+    [
+      { currentPassword: "mine", code: " 123456 " },
+      { currentPassword: "mine", code: "123456" },
+    ],
+    [{ currentPassword: "mine", code: "  " }, { currentPassword: "mine" }],
+  ])("sends the credentials of an account as they are: %o", async (credentials, sent) => {
+    const post = vi.fn().mockResolvedValue(undefined);
+
+    await new ApiAcceptInvitationRepository(httpClientPosting(post)).accept({
+      token: "opaque",
+      ...credentials,
+    });
+
+    expect(post.mock.calls[0][1]).toEqual({ token: "opaque", ...sent });
+  });
+
+  it.each([
+    [
+      HttpStatus.CONFLICT,
+      "invitation-for-existing-account",
+      AcceptInvitationOutcomeKind.EXISTING_ACCOUNT,
+    ],
+    [
+      HttpStatus.FORBIDDEN,
+      "invalid-current-password",
+      AcceptInvitationOutcomeKind.CREDENTIAL_REFUSED,
+    ],
+    [HttpStatus.FORBIDDEN, "invalid-second-factor-code", AcceptInvitationOutcomeKind.CODE_NEEDED],
+    [HttpStatus.TOO_MANY_REQUESTS, "rate-limited", AcceptInvitationOutcomeKind.RATE_LIMITED],
+    [HttpStatus.CONFLICT, "user-already-member", AcceptInvitationOutcomeKind.ALREADY_MEMBER],
+  ])("maps a %i %s to %s", async (status, type, kind) => {
+    const post = vi.fn().mockRejectedValue(new HttpError(problem(status, type)));
+
+    await expect(
+      new ApiAcceptInvitationRepository(httpClientPosting(post)).accept(COMMAND),
+    ).resolves.toEqual({ kind });
+  });
+
   it("maps a 422 validation-failed to validation-error carrying the violations", async () => {
     const violations: ProblemViolation[] = [
       { field: "password", message: "La contraseña es demasiado débil.", code: "weak" },

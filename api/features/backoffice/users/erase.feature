@@ -146,12 +146,19 @@ Feature: Erase an identity (GDPR right to erasure)
     # sessions, before their delete and before the membership's, the organizations that hold one, since each write runs
     # once per organization found; and -1 because nobody invited the subject, so one read of which organizations did
     # stands where the invitations' lock and delete were.
+    # The address is +3: the subject's is read, held, and the invitation this organization has pending to it deleted.
     # The Documents references are +3: uploads, documents and custody rows are rewritten organization by
     # organization, in that order, and each of the three asks which organizations there are. The seed holds two
     # organizations, so each of the three rewrites is one statement more (+3).
     # The administrator role is the membership's, so the locked reading is two round trips: the identity's row is held and
-    # then the memberships are read. And +1: whether the account is this organization's alone to erase.
-    And 46 requests got executed for doctrine connection "default"
+    # then the memberships are read. And +3: whether the person is this organization's and nobody else's, asked before
+    # anything that would say more about them, and again the second half once their row is held.
+    # An administrator's erasure counts its own organization's rows apart, so each pass that reaches several of them runs
+    # twice, over this one and then over the rest: +12, measured. +2 for the invitations (this organization's lock and
+    # delete run whether or not it invited the subject), +3 for the Documents rewrites, +2 for the two resource types of
+    # the trail, +2 for the sessions, and +1 for each of the owed alerts, the actor's rows and the events. The memberships
+    # cost the same, one delete and one reading of which organizations are left.
+    And 63 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names
@@ -280,8 +287,8 @@ Feature: Erase an identity (GDPR right to erasure)
   Scenario: Erasure reaches the references no foreign key would have cascaded
     # membership.user_id and iam_invitation.invited_user_id cross a bounded context, so they are referenced
     # by id. Nothing in the schema references identity_user, so deleting it cascades nowhere and each has to
-    # be erased by the context that owns it. A terminal invitation is seeded beside a live one — a retired delivery record
-    # still carries the invited person's id, so the lifecycle state buys it no exemption.
+    # be erased by the context that owns it. An accepted invitation is seeded beside a pending one: the first carries
+    # the person's id and the second their address, so neither state buys an exemption.
     #
     # The subject is seeded here rather than taken from the fixtures because the scenarios above erase theirs.
     # Its identity carries no role, and that is load-bearing: a subject still holding ADMIN is refused with a
@@ -289,7 +296,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # would exercise that refusal instead of the reference sweep this scenario exists for.
     Given I execute the SQL query "INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fa01', 'referenced-subject@erpify.test', 'x', 'ACTIVE', 0, NOW(), NOW())" on connection "seed"
     And I execute the SQL query "INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fa11', '0190f200-0000-7000-8000-00000000fa01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', NOW(), NOW())" on connection "seed"
-    And I execute the SQL query "INSERT INTO iam_invitation (id, organization_id, invited_user_id, token_hash, expires_at, status, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fa21', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '0190f200-0000-7000-8000-00000000fa01', '70f0759d523f100bb31c67201828646721d77adfb44ce75ab59d9c6c5bf99b29', '2099-01-01 00:00:00', 'SENT', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO iam_invitation (id, organization_id, invited_user_id, token_hash, expires_at, status, address, roles, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fa21', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '0190f200-0000-7000-8000-00000000fa41', '70f0759d523f100bb31c67201828646721d77adfb44ce75ab59d9c6c5bf99b29', '2099-01-01 00:00:00', 'SENT', 'referenced-subject@erpify.test', '[]', NOW(), NOW())" on connection "seed"
     And I execute the SQL query "INSERT INTO iam_invitation (id, organization_id, invited_user_id, token_hash, expires_at, status, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000fa31', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '0190f200-0000-7000-8000-00000000fa01', '70f0759d523f100bb31c67201828646721d77adfb44ce75ab59d9c6c5bf99b29', '2099-01-01 00:00:00', 'ACCEPTED', NOW(), NOW())" on connection "seed"
     And I am logged in as an administrator
     When I send a POST request to "/backoffice/users/0190f200-0000-7000-8000-00000000fa01/erase" with body:
@@ -302,7 +309,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # Neither reference outlives the identity it pointed at.
     And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190f200-0000-7000-8000-00000000fa01'"
     And there should have 0 records in SQL result
-    And I execute the SQL query "SELECT id FROM iam_invitation WHERE invited_user_id = '0190f200-0000-7000-8000-00000000fa01'"
+    And I execute the SQL query "SELECT id FROM iam_invitation WHERE invited_user_id = '0190f200-0000-7000-8000-00000000fa01' OR address = 'referenced-subject@erpify.test'"
     And there should have 0 records in SQL result
     # Scoped to the subject: the acting administrator's own membership is untouched.
     And I execute the SQL query "SELECT id FROM membership WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"

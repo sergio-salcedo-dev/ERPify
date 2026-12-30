@@ -6,13 +6,13 @@
 #
 # Format, one per line:
 #   <route name> => tenant-scoped :: <clause> [until mt-<n>] [:: <clause> [until mt-<n>]]...
-#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]]
+#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]] [:: body ...]
 #   <route name> => anonymous
 #   <route name> => platform :: <reason>
 #
 #   tenant-scoped    answers with, or acts on, rows of the session's organization and no other.
-#   identity-scoped  acts on the caller alone. If it takes an id, that id may only be the caller's, and the
-#                    probe shows it.
+#   identity-scoped  acts on the caller alone. If it takes an id, that id may only be the caller's, or of a row of
+#                    theirs, and the probe shows it.
 #   anonymous        served without a session; a pattern of `api/.public-access-exemptions` admits its path.
 #   platform         answers with nothing of any organization.
 #
@@ -26,9 +26,11 @@
 #       stored documents. One clause per parameter. Its owner first succeeds with the first resource; the others are
 #       rows in a state the route treats apart, so that the refusal of a state is not taken for that of an organization.
 #       `files <table> of nobody` says the owner's request leaves there a row that no organization owns, a person's
-#       image: without it such a row is a failure, and with it its absence is.
+#       image or the re-sweep owed after an erased account: without it such a row is a failure, and with it its absence is.
 #   body <property>=<resource>[,...] [answers <4xx>]
-#       The same for a value in the payload. One per UUID property `api/openapi.json` declares.
+#       The same for a value in the payload. One per UUID property `api/openapi.json` declares. The resource
+#       `elsewhereMembership` is the caller's in an organization of theirs that is neither of the two: a request that
+#       names it may open a session there, and write nothing else there.
 #   query <parameter>=<resource>[,...] [answers <2xx|4xx>]
 #       The same for a parameter of the query string. One per UUID parameter `api/openapi.json` declares.
 #   filter <field>=<resource>[,...]
@@ -103,6 +105,7 @@ iam_me_update_preferences                  => identity-scoped
 iam_my_sessions                            => identity-scoped
 iam_revoke_current_session                 => identity-scoped
 iam_revoke_other_sessions                  => identity-scoped
+iam_switch_organization                    => identity-scoped :: body membershipId=elsewhereMembership,administratorMembership,colleagueMembership
 backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403 files image of nobody
 backoffice_user_avatar_remove              => identity-scoped :: path id=self answers 403
 
@@ -116,7 +119,7 @@ iam_invitation_accept                      => anonymous
 # —— the organization ——
 # The rows are the caller's own; what the list owes is a cursor another organization cannot use.
 organization_get                           => tenant-scoped :: method theOrganizationReadIsTheCallersOwn
-organization_member_search                 => tenant-scoped :: collection administrator,colleague,member,invitee by joinedAt :: count :: cursor
+organization_member_search                 => tenant-scoped :: collection administrator,colleague,member by joinedAt :: count :: cursor
 
 # —— banks ——
 backoffice_bank_search                     => tenant-scoped :: collection bank,emptyBank by name,shortName,createdAt,updatedAt :: count :: cursor :: filter id=bank
@@ -157,17 +160,18 @@ documents_version_declare                  => tenant-scoped :: path id=document,
 shared_image_get                           => tenant-scoped :: path imageId=logo,avatar
 
 # —— users and invitations ——
-backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee,withdrawn by email,status,createdAt,updatedAt :: count :: cursor
-backoffice_user_get                        => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee by email,status,createdAt,updatedAt :: count :: cursor
+backoffice_user_get                        => tenant-scoped :: path id=member,invitee
 backoffice_user_avatar_get                 => tenant-scoped :: path id=member,colleague
-backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee,withdrawn
-backoffice_user_change_status              => tenant-scoped :: path id=member,invitee,withdrawn
+backoffice_user_change_roles               => tenant-scoped :: path id=member,invitee
+backoffice_user_change_status              => tenant-scoped :: path id=member,invitee
 backoffice_user_unlock                     => tenant-scoped :: path id=member
-backoffice_user_erase                      => tenant-scoped :: path id=member,withdrawn
+backoffice_user_erase                      => tenant-scoped :: path id=member,invitee files identity_erasure_resweep of nobody
+backoffice_user_remove                     => tenant-scoped :: path id=member,invitee files identity_erasure_resweep of nobody
 backoffice_user_reset_second_factor        => tenant-scoped :: path id=member,colleague
 backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee,member
 backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee,member
-backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: method anInvitationOfAPersonKnownElsewhereCanBeAccepted until mt-12 :: method anInvitationOfAPersonKnownElsewhereIsListed until mt-12
+backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: method anInvitationOfAPersonKnownElsewhereCanBeAccepted :: method anInvitationOfAPersonKnownElsewhereIsListed
 
 # —— audit ——
 backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn :: cursor :: filter actorId=administrator :: filter resourceId=bank :: filter correlationId=correlation

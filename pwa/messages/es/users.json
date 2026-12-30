@@ -97,14 +97,15 @@
     "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya suprimido.",
     "failed": "No hemos podido cargar este usuario",
     "failedHint": "La solicitud no se ha completado. El usuario no ha cambiado.",
-    "avatar": "Avatar"
+    "avatar": "Avatar",
+    "pending": "Esta persona todavía no ha aceptado la invitación. Podrás cambiar sus roles y su acceso cuando lo haga. Para retirar la invitación o volver a enviarla, usa la lista de usuarios."
   },
   "invite": {
     "title": "Invitar a un usuario",
     "action": "Invitar usuario",
     "actionHint": "Invitar a un usuario nuevo",
-    "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona define su propia contraseña desde el enlace que recibe por correo.",
-    "emailHint": "La persona invitada recibe un correo para definir su contraseña e iniciar sesión.",
+    "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona se une desde el enlace que recibe por correo.",
+    "emailHint": "La persona invitada recibe un correo con el enlace para unirse.",
     "emailTaken": "Otra solicitud acaba de ocupar ese correo electrónico. Prueba a enviar la invitación de nuevo.",
     "rolesHint": "Elige al menos un rol para el nuevo miembro.",
     "password": "Tu contraseña actual",
@@ -130,7 +131,7 @@
   },
   "revoke": {
     "action": "Revocar invitación",
-    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} queda retirado como Revocado: nunca podrá iniciar sesión con él. Esta acción no se puede deshacer y la dirección sigue ocupada: no se podrá volver a invitar hasta que se suprima al usuario revocado.",
+    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} sale de esta lista. Esta acción no se puede deshacer, pero puedes volver a invitar esa dirección.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar la revocación",
     "confirmLabel": "Revocar invitación",
@@ -138,6 +139,28 @@
     "revoking": "Revocando…",
     "done": "Invitación revocada",
     "failed": "No se ha podido revocar la invitación: consulta los detalles del error"
+  },
+  "remove": {
+    "title": "Quitar de la organización",
+    "self": "No puedes quitarte de la organización. Tiene que hacerlo otro administrador.",
+    "purpose": "Termina su acceso, sus sesiones y su invitación pendiente en esta organización, y desvincula de su identidad los registros de esta. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar.",
+    "action": "Quitar de la organización a este usuario",
+    "actionHint": "Quitar a {email} de la organización",
+    "question": "Quitar a esta persona de la organización",
+    "consequence": "{email} pierde ahora el acceso a esta organización, y sus registros conservan lo que hizo sin decir que fue esta persona. Si trabaja en otra organización, lo que tiene allí y su inicio de sesión siguen igual. Si no trabaja en ninguna otra organización, su cuenta se suprime y no se puede recuperar. Esta acción no se puede deshacer.",
+    "type": "Escribe {email} para confirmar.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar y no quitar a nadie",
+    "continue": "Continuar",
+    "continueLabel": "Continuar para quitar de la organización",
+    "continueHint": "Continuar para quitar a {email} de la organización",
+    "proofTitle": "Confirma con tu contraseña",
+    "proofBody": "Introduce tu contraseña para quitar a {email} de la organización. Esta acción no se puede deshacer.",
+    "confirm": "Quitar de la organización",
+    "done": "Usuario quitado de la organización",
+    "failed": "No se ha podido quitar al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha quitado de la organización",
+    "unknownDetail": "No ha llegado ninguna confirmación, y puede que ya no esté en la organización. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha quitado. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
   },
   "erase": {
     "title": "Suprimir (RGPD)",
@@ -157,7 +180,18 @@
     "proofBody": "Introduce tu contraseña para suprimir a {email} de forma permanente. Esta acción no se puede deshacer.",
     "confirm": "Suprimir de forma permanente",
     "done": "Usuario suprimido",
-    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error"
+    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error",
+    "unknown": "No se sabe si el usuario se ha suprimido",
+    "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca al usuario en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo.",
+    "invitation": {
+      "purpose": "Suprime de forma permanente esta invitación pendiente y la dirección a la que se envió. No suprime ninguna cuenta: esta persona no se ha unido a tu organización. Esta acción no se puede deshacer.",
+      "question": "Suprimir esta invitación",
+      "consequence": "Esto suprime de forma permanente la invitación que tu organización envió a {email}, y su enlace deja de funcionar. No suprime ninguna cuenta. Esta acción no se puede deshacer.",
+      "proofBody": "Introduce tu contraseña para suprimir de forma permanente la invitación enviada a {email}. Esta acción no se puede deshacer.",
+      "done": "Invitación suprimida",
+      "unknown": "No se sabe si la invitación se ha suprimido",
+      "unknownDetail": "No ha llegado ninguna confirmación, y la supresión puede haber terminado. Busca la invitación en la lista antes de volver a intentarlo: si no está, se ha suprimido. Si sigue ahí, puede que no haya terminado: espera un minuto y vuelve a mirar antes de repetirlo."
+    }
   },
   "roles": {
     "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",

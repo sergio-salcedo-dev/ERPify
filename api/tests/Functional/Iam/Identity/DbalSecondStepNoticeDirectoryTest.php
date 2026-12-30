@@ -53,9 +53,7 @@ final class DbalSecondStepNoticeDirectoryTest extends KernelTestCase
             });
             $toldLock = $this->seed(function (TotpFactor $factor): void {
                 $this->lock($factor);
-                $lockedAt = $factor->secondStepLockedAt();
-                $this->assertInstanceOf(DateTimeImmutable::class, $lockedAt);
-                $factor->markLockNoticeSent($lockedAt, $this->at());
+                $factor->markLockNoticeSent(1, $this->at());
             });
             $untoldClearing = $this->seed(function (TotpFactor $factor): void {
                 $this->clearRefusals($factor);
@@ -75,6 +73,32 @@ final class DbalSecondStepNoticeDirectoryTest extends KernelTestCase
             $this->assertNotContains($toldLock, $owed, 'a lock already told is told once');
             $this->assertNotContains($toldClearing, $owed, 'cleared refusals already told are not owed again');
             $this->assertNotContains($quiet, $owed, 'a refusal under the thresholds owes nothing');
+        });
+    }
+
+    /**
+     * The columns hold whole seconds, so two locks tripped inside one are told apart by nothing but their ordinal.
+     */
+    public function testALockTrippedInTheStoredSecondOfTheOneToldIsStillOwed(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $userId = $this->seed(function (TotpFactor $factor): void {
+                $factor->replaceRecoveryCodes(['digest-a'], $this->at());
+                $this->lock($factor);
+                $factor->acceptRecoveryCode('digest-a', $this->at());
+                $this->lock($factor);
+            });
+            $this->entityManager->clear();
+            $factor = $this->entityManager->getRepository(TotpFactor::class)->findOneBy(['userId' => $userId]);
+            $this->assertInstanceOf(TotpFactor::class, $factor);
+
+            $factor->markLockNoticeSent(1, $this->at());
+            $factor->markClearedFailuresNoticeSent($factor->clearedFailuresPendingNotice(), $this->at());
+            $factor->markRecoveryCodeNoticeSent(1, $this->at());
+            $this->entityManager->flush();
+
+            $this->assertSame(2, $factor->untoldLock());
+            $this->assertContains($userId, (new DbalSecondStepNoticeDirectory($this->connection))->owedNotices());
         });
     }
 

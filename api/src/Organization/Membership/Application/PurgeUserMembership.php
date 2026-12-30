@@ -26,10 +26,13 @@ final readonly class PurgeUserMembership
     ) {
     }
 
-    public function purge(string $userId): int
+    /**
+     * @param string|null $organizationId the one organization the person leaves, instead of every one's
+     */
+    public function purge(string $userId, ?string $organizationId = null): int
     {
         Uuid::ensure($userId);
 
-        return $this->memberships->deleteAllForUser($userId);
+        return $this->memberships->deleteAllForUser($userId, $organizationId);
     }
 }

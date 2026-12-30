@@ -483,7 +483,7 @@
         },
         "organizations": {
           "name": "Organizations (multi-tenant boundary)",
-          "note": "Read-only profile and member list; no editing yet, and a person belongs to a single organization"
+          "note": "Read-only profile and member list; a person of several organizations can switch between them; no editing yet, and another organization is added from the server's console"
         },
         "teams": {
           "name": "Teams"

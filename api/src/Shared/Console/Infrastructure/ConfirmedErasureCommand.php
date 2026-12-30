@@ -78,6 +78,11 @@ abstract class ConfirmedErasureCommand extends Command
         };
     }
 
+    final protected function fail(SymfonyStyle $io, string ...$reasons): void
+    {
+        FailureReport::say($io, ...$reasons);
+    }
+
     private function reportDryRun(SymfonyStyle $io): int
     {
         $io->note(\sprintf('Dry run: nothing was %s.', $this->actPastParticiple()));

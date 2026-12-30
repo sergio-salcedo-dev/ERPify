@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -70,6 +71,20 @@ final class CreateAdministratorCommandTest extends KernelTestCase
         // Unicode whitespace survives an ASCII trim, which is why the rule is written with `mb_trim`.
         yield 'non-breaking spaces only' => [\str_repeat("\u{00A0}", 8), 'non-whitespace'];
         yield 'astral characters below the floor' => [\str_repeat("\u{1F600}", 5), 'at least 8'];
+    }
+
+    public function testUnderQuietWhyItRefusedIsSaidOnTheErrorOutput(): void
+    {
+        $commandTester = $this->commandTester();
+
+        $exitCode = $commandTester->execute(['email' => self::EMAIL, 'password' => 'x'], [
+            'verbosity' => OutputInterface::VERBOSITY_QUIET,
+            'capture_stderr_separately' => true,
+        ]);
+
+        $this->assertSame(Command::INVALID, $exitCode);
+        $this->assertSame('', $commandTester->getDisplay());
+        $this->assertStringContainsString('at least 8', $commandTester->getErrorOutput());
     }
 
     /**

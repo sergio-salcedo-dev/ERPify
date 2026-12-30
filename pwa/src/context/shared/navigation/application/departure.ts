@@ -11,9 +11,17 @@ export const DepartureReason = {
    * A gated request came back 401 moments after this browser replaced its own credential (change
    * password, complete a reset). The cookie is shared, so the session is alive under its new value and
    * the request was simply sent under the old one. Ends on a reload of the current page — never on
-   * `/login`, which would tell the user their change threw them out.
+   * `/login`, which would tell the user their change threw them out. A page with something unsaved is not
+   * left, so it claims nothing until the person asks.
    */
   CREDENTIAL_REPLACED: "credential-replaced",
+  /**
+   * The browser's session is not the one this page was drawn for: another tab changed the organization or signed in
+   * again. Ends on a reload of the current page, which one with something unsaved puts off until the person asks.
+   */
+  SESSION_MOVED: "session-moved",
+  /** The user is going on in another of their organizations. Ends on the start of the back office. */
+  ORGANIZATION_SWITCH: "organization-switch",
 } as const;
 
 export type DepartureReason = (typeof DepartureReason)[keyof typeof DepartureReason];

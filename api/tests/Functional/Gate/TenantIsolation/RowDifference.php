@@ -54,12 +54,16 @@ final readonly class RowDifference
     /**
      * Every row that has a column for its organization is filed under the one that wrote it.
      *
-     * @param string|null $unowned the table where this request files a row no organization owns, and has to, once
+     * @param string|null $unowned  the table where this request files a row no organization owns, and has to, once
+     * @param string|null $openedIn the organization where this request opens a session of its caller
      *
      * @return Generator<int, string>
      */
-    public function misfiledBy(SeededOrganization $caller, ?string $unowned = null): Generator
-    {
+    public function misfiledBy(
+        SeededOrganization $caller,
+        ?string $unowned = null,
+        ?string $openedIn = null,
+    ): Generator {
         $filedForNobody = 0;
 
         foreach (\array_diff($this->after, $this->before) as $row) {
@@ -71,7 +75,7 @@ final readonly class RowDifference
                 continue;
             }
 
-            if (null !== $organization && $caller->id !== $organization) {
+            if (null !== $organization && !$this->mayBeFiledUnder($organization, $row, $caller, $openedIn)) {
                 yield \sprintf('it filed a row under "%s", not its caller: %s', $organization, \substr($row, 0, 300));
             }
         }
@@ -100,6 +104,20 @@ final readonly class RowDifference
             $this->before,
             static fn (string $row): bool => 1 === \preg_match($held, $row),
         );
+    }
+
+    private function mayBeFiledUnder(
+        string $organization,
+        string $row,
+        SeededOrganization $caller,
+        ?string $openedIn,
+    ): bool {
+        return $caller->id === $organization || ($openedIn === $organization && self::isOfASession($row));
+    }
+
+    private static function isOfASession(string $row): bool
+    {
+        return \str_starts_with($row, 'iam_session ') || \str_contains($row, '"aggregate_type": "Iam.Session"');
     }
 
     /**

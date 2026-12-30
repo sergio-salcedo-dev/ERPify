@@ -50,7 +50,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
         [$invitation, $secret] = $this->sentInvitation();
         $spy = new SpyInvitationEmailSender();
 
-        $this->sender($spy, $invitation)->send(self::RECIPIENT, self::INVITATION_ID . '.' . $secret);
+        $this->sender($spy, $invitation)->send(self::RECIPIENT, 'Obras', self::INVITATION_ID . '.' . $secret);
 
         $this->assertSame(
             [['recipient' => self::RECIPIENT, 'token' => self::INVITATION_ID . '.' . $secret]],
@@ -69,7 +69,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
         $invitation->resend($second->token);
 
         try {
-            $sender->send(self::RECIPIENT, self::INVITATION_ID . '.' . $firstSecret);
+            $sender->send(self::RECIPIENT, 'Obras', self::INVITATION_ID . '.' . $firstSecret);
             $this->fail('A superseded link must not be mailed.');
         } catch (InvitationLinkSuperseded) {
             $this->assertSame([], $spy->sent, 'nothing reached the mailer');
@@ -77,7 +77,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
 
         $replacement = new SpyInvitationEmailSender();
         $secondLink = self::INVITATION_ID . '.' . $second->plaintext();
-        $this->sender($replacement, $invitation)->send(self::RECIPIENT, $secondLink);
+        $this->sender($replacement, $invitation)->send(self::RECIPIENT, 'Obras', $secondLink);
         $this->assertCount(1, $replacement->sent, 'the replacement is still mailed');
     }
 
@@ -89,7 +89,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
         $this->expectException(InvitationLinkSuperseded::class);
 
         try {
-            $this->sender($spy, $invitation)->send(self::RECIPIENT, self::INVITATION_ID . '.' . $secret);
+            $this->sender($spy, $invitation)->send(self::RECIPIENT, 'Obras', self::INVITATION_ID . '.' . $secret);
         } finally {
             $this->assertSame([], $spy->sent);
         }
@@ -104,7 +104,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
         $this->expectException(InvitationLinkSuperseded::class);
 
         try {
-            $this->sender($spy, $invitation)->send(self::RECIPIENT, self::INVITATION_ID . '.' . $secret);
+            $this->sender($spy, $invitation)->send(self::RECIPIENT, 'Obras', self::INVITATION_ID . '.' . $secret);
         } finally {
             $this->assertSame([], $spy->sent);
         }
@@ -121,7 +121,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
 
         $this->expectException(InvitationLinkSuperseded::class);
 
-        $sender->send(self::RECIPIENT, self::INVITATION_ID . '.some-secret');
+        $sender->send(self::RECIPIENT, 'Obras', self::INVITATION_ID . '.some-secret');
     }
 
     #[DataProvider('provideAMalformedTokenIsNotMailedCases')]
@@ -133,7 +133,7 @@ final class CurrentTokenInvitationEmailSenderTest extends TestCase
         $this->expectException(InvitationLinkSuperseded::class);
 
         try {
-            $this->sender($spy, $invitation)->send(self::RECIPIENT, $token);
+            $this->sender($spy, $invitation)->send(self::RECIPIENT, 'Obras', $token);
         } finally {
             $this->assertSame([], $spy->sent);
         }

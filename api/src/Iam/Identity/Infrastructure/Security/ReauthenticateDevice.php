@@ -64,11 +64,18 @@ final readonly class ReauthenticateDevice
     }
 
     /**
+     * @param string|null $organizationId the organization the person has just joined, to sign them in to that one and
+     *                                    ask nothing; `null` leaves it to the choice every sign-in makes
+     *
      * @throws AccountSuspended when the organization the person signs in to suspended them
      * @throws LogicException   when the identity is gone, or the second step's statement does not cover it
      */
-    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): void
-    {
+    public function reauthenticate(
+        #[SensitiveParameter]
+        string $emailIdentifier,
+        SecondStep $secondStep,
+        ?string $organizationId = null,
+    ): void {
         $user = $this->users->findByEmail(Email::from($emailIdentifier))
             // Reached only if the row vanished between a committed credential change and this line, which is
             // an orchestration fault rather than a user path: fail closed instead of minting a session for an
@@ -94,7 +101,10 @@ final readonly class ReauthenticateDevice
         $this->security->login(
             new SecurityUser($user),
             firewallName: self::FIREWALL,
-            attributes: [SecondStepLoginGate::PROOF_ATTRIBUTE => $secondStep],
+            attributes: [
+                SecondStepLoginGate::PROOF_ATTRIBUTE => $secondStep,
+                SessionMintingSuccessListener::ORGANIZATION_ATTRIBUTE => $organizationId,
+            ],
         );
     }
 }

@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * Lists the accounts no organization has as a member, by id and status and without an address, because each has to be
- * decided one by one. `SUCCESS` when there is none, `FAILURE` when there is one, `INVALID` when the read failed.
+ * decided one by one. One that is waiting for an answer to an invitation is not listed. `SUCCESS` when there is none,
+ * `FAILURE` when there is one, `INVALID` when the read failed.
  */
 #[AsCommand(
     name: 'identity:membership:missing',
@@ -61,6 +62,9 @@ final class ListAccountsOfNoOrganizationCommand extends Command
             'None of them can sign in, and no administrator sees them. Decide each one:',
             'it is of an organization: `identity:membership:grant <id> --organization=<its id> --role=<role>`;',
             'it is of none: `identity:gdpr:erase-subject <id>`.',
+            'An INVITED or REVOKED one never had a password and is given to nobody: erase it, or invite its address.',
+            'One whose address has a pending invitation is not listed: wait for the answer. It is listed again if the '
+                . 'invitation ends without one.',
         ]);
 
         return Command::FAILURE;

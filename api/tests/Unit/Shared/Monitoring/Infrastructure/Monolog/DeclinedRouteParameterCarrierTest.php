@@ -20,8 +20,8 @@ use PHPUnit\Framework\TestCase;
  *
  * Symfony's `RouterListener` writes `route_parameters` beside `request_uri` in a single `Matched route` record
  * and a route parameter IS a path segment, so on `GET /api/v1/backoffice/users/<uuid>` the id is spelled
- * twice. The path is a residual this repository accepts and records in `PRODUCTION_SECURITY_CHECKLIST.md`,
- * held in common with Caddy's access log — whose filter reads `request>uri query` and is structurally
+ * twice. The path stays in clear, as `PRODUCTION_SECURITY_CHECKLIST.md` records in its §7, and so it does in
+ * Caddy's access log — whose filter reads `request>uri query` and is structurally
  * incapable of touching a path. Redacting one spelling while the other stands in the same record removes
  * nothing and costs an operator the route parameters.
  *

@@ -14,7 +14,26 @@ import { telemetry } from "@/context/shared/observability/infrastructure";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { AuthContext, AuthStatus, type AuthContextValue } from "./AuthContext";
 import { SessionExpiryCurtain } from "./SessionExpiryCurtain";
+import {
+  isOnACredentialPage,
+  isPageKept,
+  reloadForMovedSession,
+  waitsForThePerson,
+} from "@/context/shared/navigation/infrastructure/movedSession";
+import {
+  lastCredentialReplacement,
+  mayBeTheSessionBefore,
+  rememberCredentialReplacement,
+  watchCredentialReplacedElsewhere,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import {
+  onSessionLeftBehind,
+  rememberSessionTag,
+} from "@/context/shared/http-client/infrastructure/sessionTag";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { worksElsewhere } from "../../domain/memberships";
 import { clearSessionRedeemed } from "../redeemedSession";
+import { SignOutWaitsForRecoveryCodes } from "../../domain/SignOutWaitsForRecoveryCodes";
 
 const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
 const SESSIONS_REPOSITORY_KEY = "SessionsRepository";
@@ -24,7 +43,13 @@ const SESSIONS_REPOSITORY_KEY = "SessionsRepository";
  * catch cannot collapse "no live session", "the server could not decide" and "no decision
  * reached us" into one value again.
  */
-type Probe = { session: Session | null; unavailable: boolean; decided: boolean };
+type Probe = {
+  session: Session | null;
+  unavailable: boolean;
+  decided: boolean;
+  /** The last replaced credential known of when it was asked, so the answer speaks for that one and those before. */
+  seen: number | null;
+};
 
 /** A started probe and the ticket it took; see the provider's docblock. */
 type TicketedProbe = { ticket: number; answer: Promise<Probe> };
@@ -76,6 +101,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   // no protected content can flash before `/me` resolves. `hydrated` flips once
   // the probe (or a login re-probe) has settled.
   const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   const [hydrated, setHydrated] = useState(false);
   // The route an unavailable verdict was observed on (or VERDICT_BEING_REPROBED once a re-probe
   // for it started elsewhere), or null when the last probe decided. Bound to the route rather than
@@ -102,12 +131,18 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const latestProbeRef = useRef<TicketedProbe | null>(null);
 
   const resolveSession = useCallback(async (): Promise<Probe> => {
+    let seen = lastCredentialReplacement();
     try {
-      const identity = await identityRepository.me();
+      let identity = await identityRepository.me();
+      if (identity === null && (await mayBeTheSessionBefore())) {
+        seen = lastCredentialReplacement();
+        identity = await identityRepository.me();
+      }
       return {
         session: identity ? sessionFromIdentity(identity) : null,
         unavailable: false,
         decided: true,
+        seen,
       };
     } catch (error) {
       // The adapter already maps 401 to null and a 502/503/504 to
@@ -117,6 +152,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         session: null,
         unavailable: error instanceof IdentityUnavailableError,
         decided: false,
+        seen,
       };
     }
   }, [identityRepository]);
@@ -150,7 +186,15 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   // Stamped with the route current when the probe ANSWERED, not when it started. A probe that
   // decided nothing while an outage is known keeps that outage; see the provider's docblock.
+  //
+  // The session tag is remembered here and nowhere earlier: an answer that is read and not adopted belongs to another
+  // session than the page shows, and its tag would let this page act in that one.
   const applyProbe = useCallback((probe: Probe): void => {
+    if (probe.decided) {
+      rememberSessionTag(probe.session?.user.sessionTag);
+      rememberCredentialReplacement(probe.seen, probe.session !== null);
+      endHeldMove();
+    }
     const outageKnown = unavailableAtRef.current !== null;
     const unavailable = probe.unavailable || (!probe.decided && outageKnown);
     setSession((held) => keepAvatarRevision(held, probe.session));
@@ -196,6 +240,37 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     return probe.session;
   }, [sequencedProbe, applyProbe, winningSession]);
 
+  const revalidate = useCallback(async (): Promise<boolean> => {
+    const ticket = probeSeqRef.current;
+    const probe = await resolveSession();
+    if (!probe.decided || ticket !== probeSeqRef.current) return false;
+    // Asking may be what found that the session moved: whatever the answer, it is not for the page that is kept.
+    if (waitsForThePerson()) return false;
+    const held = sessionRef.current;
+    if (held && !isOnACredentialPage()) {
+      if (probe.session && worksElsewhere(held.user, probe.session.user)) {
+        reloadForMovedSession();
+        return false;
+      }
+      // Without a session the guard takes the page away, and what somebody typed on it. It keeps what it already shows
+      // and gets nothing more: the server refuses whatever is asked from it.
+      if (!probe.session && isPageKept(reloadForMovedSession)) {
+        noteSessionGone();
+        return false;
+      }
+    }
+    applyProbe(probe);
+    return true;
+  }, [resolveSession, applyProbe]);
+
+  const isSignedIn = session !== null;
+  useEffect(() => {
+    if (!isSignedIn) return;
+    return watchCredentialReplacedElsewhere(async () => !waitsForThePerson() && revalidate());
+  }, [isSignedIn, revalidate]);
+
+  useEffect(() => onSessionLeftBehind(() => void refresh()), [refresh]);
+
   // A sign-in starts a session of its own, so whatever the previous one was opened by is not its to inherit.
   const login = useCallback((): Promise<Session | null> => {
     clearSessionRedeemed();
@@ -204,23 +279,25 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const logout = useCallback(
     async (budgetMs?: number): Promise<void> => {
-      clearSessionRedeemed();
       probeSeqRef.current += 1;
       try {
         await sessionsRepository.revokeCurrent(budgetMs);
-      } catch (error) {
-        // Best-effort: the gate 401s the stale session on its next use regardless,
-        // so a failed server-side revoke must never trap the user signed in.
-        telemetry.warn("Failed to revoke the session on sign-out", {
-          scope: apiScope("sessions-revoke-current"),
-          cause: error,
-        });
-      } finally {
-        // Again on settling: a probe started while the revoke was in flight read a session
-        // this sign-out is ending, and the local session is always cleared.
-        probeSeqRef.current += 1;
+        clearSessionRedeemed();
         setSession(null);
         setUnavailableAt(null);
+      } catch (error) {
+        // The browser may still hold a session that works, so the page does not go on as if it had none.
+        if (!(error instanceof SignOutWaitsForRecoveryCodes)) {
+          telemetry.warn("Failed to revoke the session on sign-out", {
+            scope: apiScope("sessions-revoke-current"),
+            cause: error,
+          });
+        }
+        throw error;
+      } finally {
+        // Again on settling: a probe started while the revoke was in flight read a session
+        // this sign-out is ending.
+        probeSeqRef.current += 1;
         setHydrated(true);
       }
     },
@@ -258,8 +335,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, [hydrated, unavailableAt, route, session]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, session, login, refresh, logout, override }),
-    [status, session, login, refresh, logout, override],
+    () => ({ status, session, login, refresh, revalidate, logout, override }),
+    [status, session, login, refresh, revalidate, logout, override],
   );
 
   return (

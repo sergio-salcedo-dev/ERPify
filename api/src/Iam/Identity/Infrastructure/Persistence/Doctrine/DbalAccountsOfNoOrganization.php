@@ -26,16 +26,16 @@ final readonly class DbalAccountsOfNoOrganization implements AccountsOfNoOrganiz
     public function all(): array
     {
         /** @var array<string, string> $statuses */
-        $statuses = $this->connection->fetchAllKeyValue(
-            <<<'SQL'
-                SELECT id, status
-                FROM identity_user
-                WHERE status <> :withdrawn
-                  AND NOT EXISTS (SELECT 1 FROM membership WHERE membership.user_id = identity_user.id)
-                ORDER BY id
-                SQL,
-            ['withdrawn' => IdentityStatus::REVOKED->value],
-        );
+        $statuses = $this->connection->fetchAllKeyValue(<<<'SQL'
+            SELECT id, status
+            FROM identity_user
+            WHERE NOT EXISTS (SELECT 1 FROM membership WHERE membership.user_id = identity_user.id)
+                AND NOT EXISTS (
+                    SELECT 1 FROM iam_invitation
+                    WHERE iam_invitation.address = identity_user.email AND iam_invitation.status = 'SENT'
+                )
+            ORDER BY id
+            SQL);
 
         return \array_map(IdentityStatus::from(...), $statuses);
     }

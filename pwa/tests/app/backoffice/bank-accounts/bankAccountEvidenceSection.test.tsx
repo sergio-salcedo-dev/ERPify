@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -215,6 +216,7 @@ describe("BankAccountEvidenceSection", () => {
     expect(progress.tagName).toBe("PROGRESS");
     expect(progress).toHaveAttribute("aria-label", "Upload progress");
     expect(progress).toHaveAttribute("value", "25");
+    expect(hasUnsavedWork()).toBe(true);
 
     // The last byte has left: no inference from the figures, the use case says so.
     act(() => observer?.onProgress?.({ loaded: 4, total: 4 }));
@@ -242,6 +244,7 @@ describe("BankAccountEvidenceSection", () => {
       await screen.findByTestId(`bank-accounts-detail__evidence-name-${READY.id}`),
     ).toBeVisible();
     expect(toast.success).toHaveBeenCalledWith("Evidence attached", { description: "cert.pdf" });
+    expect(hasUnsavedWork()).toBe(false);
   });
 
   it("refuses an empty file before anything is sent", async () => {

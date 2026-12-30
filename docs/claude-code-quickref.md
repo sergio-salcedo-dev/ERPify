@@ -54,6 +54,7 @@ make sf c='organization:administrator:create <email>'  # An administrator with a
 make sf c='identity:second-factor:reset <email>'         # Last-administrator reset of a lost second factor: deletes the factor and its key, ends every session, mails the owner, as `system`. --dry-run / --force / --confirm-locked (a locked factor); exit 0 reset or nothing to reset / 1 a read or the reset failed / 2 command line to fix.
 make sf c='identity:membership:missing'                # Accounts that belong to no organization, by status: nobody can see or manage them. Exit 0 none / 1 some / 2 the read failed.
 make sf c='identity:membership:grant <userId> --organization=<id>'  # Gives one of those accounts to an organization, named by hand always.
+make sf c='identity:membership:remove <userId> --organization=<id>'  # Ends that person's membership, sessions and invitations there and takes their id out of its rows; erases the account when no other organization has it. No time limit. --dry-run / --force; exit 0 removed / 1 failed and undone / 2 refused, nothing done.
 make sf c='identity:integrity:inspect'                 # Report identity rows the auth path tolerates silently: role values no Role case backs, credentials HashedPassword refuses. SUCCESS clean / FAILURE finding / INVALID the read failed. Counts, never ids.
 make profiler.open                  # Open the Symfony Profiler UI (/_profiler/latest) in the browser (dev).
 make profiler.dump-server           # Start the var-dumper server: collects dump() out-of-band (dev).

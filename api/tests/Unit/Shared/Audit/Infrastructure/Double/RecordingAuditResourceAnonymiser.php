@@ -36,16 +36,20 @@ final class RecordingAuditResourceAnonymiser implements AuditResourceAnonymiser
      */
     public array $resources = [];
 
+    /** @var list<string|null> the organization each call was bounded to */
+    public array $organizations = [];
+
     public function __construct(
         private readonly int $matchCount,
     ) {
     }
 
     #[Override]
-    public function anonymise(AuditResource $resource, string $pseudonym): int
+    public function anonymise(AuditResource $resource, string $pseudonym, ?string $organizationId = null): int
     {
         $this->calls[] = ['type' => $resource->type, 'id' => $resource->id, 'pseudonym' => $pseudonym];
         $this->resources[] = $resource;
+        $this->organizations[] = $organizationId;
 
         return $this->matchCount;
     }

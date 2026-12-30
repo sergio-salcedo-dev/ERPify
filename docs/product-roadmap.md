@@ -77,14 +77,18 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, miembros,
-  sesiones, invitaciones, auditoría, eventos y tiempo real están aislados por organización en el
-  código, y sus tablas también en la base de datos con seguridad a nivel de fila; las cuentas de las
-  personas, solo en el código; ninguna proyección pierde un evento confirmado tarde y se
-  puede restaurar una copia anterior al esquema actual; una instalación crea más
-  organizaciones con `organization:provision`, que se niega mientras quede algo sin
-  aislar, y hoy queda: las invitaciones a quien ya tiene cuenta y la supresión de una persona;
-  falta también que una persona pertenezca a varias; el perfil de la organización
+- **A medias:** multi-tenant (los bancos, sus cuentas, los documentos, las imágenes, los
+  miembros, las sesiones, las invitaciones, la auditoría, los eventos y el tiempo real de
+  cada organización están aislados en el código, y sus tablas también en la base de datos
+  con seguridad a nivel de fila; las cuentas de las personas, solo en el código; ninguna
+  proyección pierde un evento confirmado tarde y se puede restaurar una copia anterior al
+  esquema actual; una instalación da de alta más organizaciones con
+  `organization:provision`, desde la consola del servidor, y se niega si queda algo sin
+  aislar; antes de la segunda organización real, lo que comparten las organizaciones de una
+  instalación espera la decisión del responsable del producto; quien
+  pertenece a varias organizaciones cambia de una a otra en el backoffice; quien
+  administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda
+  en ninguna otra; falta la pantalla del operador para dar de alta organizaciones; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias
@@ -102,7 +106,8 @@ agregados, objetos de valor, invariantes y eventos está en
 [`bounded-contexts.md`](bounded-contexts.md); el contexto Media & Document
 (módulo `0.8`) se reparte entre `Shared/Images` y `Documents`.
 
-Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
+Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**, del que ya está
+el cambio de organización en el backoffice y no el alta de otra organización
 (Fase H de [`saas-production-roadmap.md`](saas-production-roadmap.md)).
 
 ## Fases

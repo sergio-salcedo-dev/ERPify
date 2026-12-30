@@ -18,8 +18,8 @@ use SplFileInfo;
  * capability, and the place that mints one is where it must be true. `SecondStep::accepted(` is minted only where a
  * code was matched and counted (the two provers and the enrolment confirmation, which matches its own code), and
  * `SecondStep::notRequired(` only where it was decided (the two provers) or cannot be otherwise (the invitation's
- * acceptance: an `INVITED` identity holds no factor). A new call site anywhere else — an adapter stating "accepted"
- * on a hunch — reds here, in both directions, so a site that disappears reds too.
+ * acceptance by a newcomer: whoever has just set a first password holds no factor). A new call site anywhere else — an
+ * adapter stating "accepted" on a hunch — reds here, in both directions, so a site that disappears reds too.
  *
  * Read with `token_get_all`, so a call in a comment or a string does not count. **A green proves less than it
  * reads:** a call through an alias (`use … SecondStep as S`), a variable class name or reflection is not seen, nor
@@ -45,7 +45,7 @@ final class SecondStepStatementGateTest extends TestCase
     private const array NOT_REQUIRED_SITES = [
         'Iam/Identity/Application/ProveCurrentPassword.php',
         'Iam/Identity/Application/ProveSecondStepAtSignIn.php',
-        'Iam/Invitation/Infrastructure/Http/AcceptInvitationController.php',
+        'Iam/Invitation/Application/AcceptInvitation.php',
     ];
 
     #[Test]

@@ -98,11 +98,14 @@ interface SessionRepository
      * the retention sweep deletes across every user in one unordered statement, the exposure its own docblock accepts;
      * either one losing a deadlock surfaces as a retryable 503 and loses nothing.
      *
+     * @param string|null $organizationId the one organization whose sessions are taken, for a caller that reaches no
+     *                                    other; `null` takes them in each, in the ascending order of their ids
+     *
      * @throws \Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable when the store is unreachable
      *
      * @return list<SessionId>
      */
-    public function lockActiveForUser(string $userId): array;
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array;
 
     /**
      * Bulk-revokes every currently-active session of the user EXCEPT `$currentSessionId` — the "close the
@@ -140,8 +143,10 @@ interface SessionRepository
      * because it could not tell what the store returned. This method's callers read the number as erasure
      * evidence, so an implementation that cannot produce a count raises instead of reporting none.
      *
+     * @param string|null $organizationId the one organization whose sessions go, instead of every one's
+     *
      * @throws \Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable when the store is unreachable
      * @throws UnexpectedValueException                                     when the store yields no affected-row count
      */
-    public function deleteAllForUser(string $userId): int;
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int;
 }

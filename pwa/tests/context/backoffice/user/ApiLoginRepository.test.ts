@@ -83,11 +83,6 @@ describe("ApiLoginRepository.login", () => {
       HttpStatus.INTERNAL_SERVER_ERROR,
       "session-admission-unresolvable",
     ],
-    [
-      "a 500 membership-cardinality-violated",
-      HttpStatus.INTERNAL_SERVER_ERROR,
-      "membership-cardinality-violated",
-    ],
     ["an unmapped 5xx", 599, "unhandled-exception"],
   ])(
     "maps %s to request-failed (retryable, not a credentials error)",

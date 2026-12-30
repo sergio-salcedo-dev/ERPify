@@ -53,9 +53,9 @@ final readonly class RivalBeforeLockSessionRepository implements SessionReposito
     }
 
     #[Override]
-    public function lockActiveForUser(string $userId): array
+    public function lockActiveForUser(string $userId, ?string $organizationId = null): array
     {
-        return $this->inner->lockActiveForUser($userId);
+        return $this->inner->lockActiveForUser($userId, $organizationId);
     }
 
     #[Override]
@@ -71,8 +71,8 @@ final readonly class RivalBeforeLockSessionRepository implements SessionReposito
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
-        return $this->inner->deleteAllForUser($userId);
+        return $this->inner->deleteAllForUser($userId, $organizationId);
     }
 }

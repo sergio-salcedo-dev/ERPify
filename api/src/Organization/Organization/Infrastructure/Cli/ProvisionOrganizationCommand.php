@@ -9,6 +9,7 @@ use Erpify\Organization\Organization\Application\ProvisionedOrganization;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired;
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
@@ -91,7 +92,7 @@ final class ProvisionOrganizationCommand extends Command
 
             return $this->report($io, $this->provisionOrganization->provision($name, $address));
         } catch (InvalidArgumentException $misuse) {
-            $io->error(ThrowableSummary::of($misuse));
+            FailureReport::say($io, ThrowableSummary::of($misuse));
 
             return Command::INVALID;
         } catch (Throwable $refusal) {
@@ -123,7 +124,8 @@ final class ProvisionOrganizationCommand extends Command
     private function explain(SymfonyStyle $io, Throwable $refusal): void
     {
         if ($refusal instanceof InstallationNotIsolated) {
-            $io->error('This installation cannot hold another organization yet. What it owes first:');
+            $owes = 'This installation cannot hold another organization yet. What it owes first:';
+            FailureReport::say($io, $owes, ...($io->isQuiet() ? $refusal->debts : []));
             $io->listing($refusal->debts);
 
             return;
@@ -131,7 +133,7 @@ final class ProvisionOrganizationCommand extends Command
 
         $behind = $refusal instanceof DbalException ? $this->pendingMigrations() : 0;
 
-        $io->error(match (true) {
+        FailureReport::say($io, match (true) {
             $refusal instanceof FirstAdministratorRequired => \sprintf(
                 'Every organization after the first is created with the address of its first administrator. '
                 . 'Type it at the prompt, or pipe it in with --%s.',
@@ -203,18 +205,24 @@ final class ProvisionOrganizationCommand extends Command
             return Command::SUCCESS;
         }
 
-        if (!$organization->mailerAccepted) {
-            $io->error('The invitation of its first administrator could not be sent. Send it again once mail works; '
-                . "until then the same command prints the link's token to hand over.");
-        }
-
-        $io->writeln('This sends the invitation of its first administrator again:');
-        $io->writeln(\sprintf(
+        $resend = \sprintf(
             'iam:invitation:resend %s --%s=%s',
             $organization->invitationId,
             OrganizationOption::NAME,
             $organization->id,
-        ));
+        );
+
+        if (!$organization->mailerAccepted) {
+            FailureReport::say(
+                $io,
+                'The invitation of its first administrator could not be sent. Send it again once mail works; '
+                . "until then the same command prints the link's token to hand over.",
+                ...($io->isQuiet() ? [$resend] : []),
+            );
+        }
+
+        $io->writeln('This sends the invitation of its first administrator again:');
+        $io->writeln($resend);
 
         return $organization->mailerAccepted ? Command::SUCCESS : self::INVITATION_NOT_SENT;
     }

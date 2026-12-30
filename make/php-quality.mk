@@ -392,16 +392,14 @@ php.lint.schedule-consumption: ## Schedule transport-consumption gate
 # Every volume the production stack declares is archived by backup-prod.sh AND put back by restore-prod.sh, or
 # carries a reason why not (ProdVolumeBackupGateTest); and the two scripts do to the image store what they say,
 # run over real files with a fake docker (BackupProdImagesGateTest, RestoreProdImagesGateTest,
-# RestoreProdRecoveryModeGateTest); and the command that restores the database loads a dump older than the live
-# schema, over two throwaway databases of the test server (RestoreOverNewerSchemaGateTest, which needs the test
-# database). A green proves neither a real dump, nor the offsite copy, nor that the
-# reason given for a volume is a good one.
-php.lint.volume-backup: db.test.prepare ## Production volumes are backed up and restored, or say why not
+# RestoreProdRecoveryModeGateTest). That the restore command loads a dump older than the live schema is
+# RestoreOverNewerSchemaGateTest's, which php.lint.tenancy runs. A green proves neither a real dump, nor the
+# offsite copy, nor that the reason given for a volume is a good one.
+php.lint.volume-backup: ## Production volumes are backed up and restored, or say why not
 	@$(PHP_TEST) bin/phpunit --filter=ProdVolumeBackupGateTest
 	@$(PHP_TEST) bin/phpunit --filter=BackupProdImagesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdImagesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdRecoveryModeGateTest
-	@$(PHP_TEST) bin/phpunit --filter=RestoreOverNewerSchemaGateTest
 
 ## —— Prod-container compile gate ———————————————————————————————————————————
 
@@ -690,8 +688,10 @@ php.lint.credential-proof: ## Credential-affecting route current-password proof 
 	@$(PHP_TEST) bin/phpunit --filter=CodeProofRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=PhpCallSitesTest
 
-# The one lint member that reads the DATABASE: the table universe is asked of the migrated `<dbname>_test`, since
-# Doctrine's metadata knows nothing of the raw-DBAL tables. Hence the prerequisite, which is idempotent.
+# The one lint member that uses the DATABASE: the table universe is asked of the migrated `<dbname>_test`, since
+# Doctrine's metadata knows nothing of the raw-DBAL tables. Hence the prerequisite, which is idempotent. It has to
+# stay the only one: a gate here truncates that database, and the sweep runs its members at once, so one that dumps
+# it from another target deadlocks. That is why RestoreOverNewerSchemaGateTest runs here, in its turn.
 php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, queries, routes, entry points and who may create or choose an organization
 	@$(PHP_TEST) bin/phpunit --filter=TenancyTablePolicyGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenancyPolicyShapeGateTest
@@ -716,6 +716,7 @@ php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, queries, routes, ent
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateConditionRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantPredicateBlindSpotGateTest
+	@$(PHP_TEST) bin/phpunit --filter=RestoreOverNewerSchemaGateTest
 
 ## —— Artifact-gate placement gate ——————————————————————————————————————————
 

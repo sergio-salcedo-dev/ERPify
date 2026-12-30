@@ -51,7 +51,7 @@ final class NotifyLockedIdentitiesAuditTest extends TestCase
         $now = new DateTimeImmutable(self::NOW);
         $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
         $auditLogger = new RecordingAuditLogger();
-        $directory = new InMemoryLockedIdentityDirectory([self::FIRST_ID]);
+        $directory = new FixedUntoldLockoutDirectory([self::FIRST_ID]);
 
         $this->notifierWith(
             $repository,
@@ -83,7 +83,7 @@ final class NotifyLockedIdentitiesAuditTest extends TestCase
         $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
         $auditLogger = new RecordingAuditLogger();
         $sender = new RecordingAccountLockedEmailSender([$this->emailFor(self::FIRST_ID)]);
-        $directory = new InMemoryLockedIdentityDirectory([self::FIRST_ID]);
+        $directory = new FixedUntoldLockoutDirectory([self::FIRST_ID]);
 
         $this->notifierWith($repository, $sender, new FixedClock($now), $directory, $auditLogger)
             ->notifyLockedOwners()
@@ -102,7 +102,7 @@ final class NotifyLockedIdentitiesAuditTest extends TestCase
         $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
         $auditLogger = new RecordingAuditLogger();
         $sender = new RecordingAccountLockedEmailSender();
-        $directory = new InMemoryLockedIdentityDirectory([self::FIRST_ID]);
+        $directory = new FixedUntoldLockoutDirectory([self::FIRST_ID]);
         $notifier = $this->notifierWith($repository, $sender, new FixedClock($now), $directory, $auditLogger);
 
         $notifier->notifyLockedOwners();
@@ -132,7 +132,7 @@ final class NotifyLockedIdentitiesAuditTest extends TestCase
             $repository,
             $sender,
             new FixedClock($now),
-            new InMemoryLockedIdentityDirectory([self::FIRST_ID]),
+            new FixedUntoldLockoutDirectory([self::FIRST_ID]),
             $auditLogger,
             $identityRows,
         )->notifyLockedOwners();
@@ -153,7 +153,7 @@ final class NotifyLockedIdentitiesAuditTest extends TestCase
         $now = new DateTimeImmutable(self::NOW);
         $repository = $this->repositoryOf($this->lockedAt($now, self::FIRST_ID));
         $sender = new RecordingAccountLockedEmailSender();
-        $directory = new InMemoryLockedIdentityDirectory([self::FIRST_ID]);
+        $directory = new FixedUntoldLockoutDirectory([self::FIRST_ID]);
 
         $this->notifierWith(
             $repository,

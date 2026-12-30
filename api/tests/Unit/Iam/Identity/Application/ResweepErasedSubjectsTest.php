@@ -7,24 +7,31 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use ArrayObject;
 use Closure;
 use DateInterval;
+use Erpify\Iam\Identity\Application\EraseSubjectReferences;
 use Erpify\Iam\Identity\Application\ErasureResweepIncomplete;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
+use Erpify\Iam\Identity\Application\ReturnedSubjects;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
-use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
+use Erpify\Shared\Persistence\Application\TimeBound;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Persistence\InlineTimeBoundTransaction;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditActorAnonymiser;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditResourceAnonymiser;
@@ -34,6 +41,7 @@ use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Erpify\Tests\Unit\Shared\Privacy\Application\Double\RecordingPersonReferenceErasure;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -133,9 +141,9 @@ final class ResweepErasedSubjectsTest extends TestCase
             public ?Closure $onAnonymise = null;
 
             #[Override]
-            public function anonymise(SubjectPseudonymisation $pseudonymisation): int
+            public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
-                unset($pseudonymisation);
+                unset($pseudonymisation, $organizationId);
 
                 if ($this->onAnonymise instanceof Closure) {
                     ($this->onAnonymise)();
@@ -154,15 +162,23 @@ final class ResweepErasedSubjectsTest extends TestCase
 
         $resweep = new ResweepErasedSubjects(
             new InMemoryErasureResweepRepository(ErasureResweep::scheduleFor(self::SUBJECT_ID)),
-            new InMemoryUserRepository(),
-            new OrderedAuditSubjectTrailErasure($lock, $actor, new RecordingAuditResourceAnonymiser(matchCount: 0)),
-            $events,
-            new PurgeUserSessions($sessions),
+            new ReturnedSubjects(
+                new InMemoryUserRepository(),
+                new OrganizationMembers(new InMemoryMembershipRepository(), new FixedTenantContext()),
+                new RecordingIdentityAddressLock(),
+            ),
+            new EraseSubjectReferences(
+                new OrderedAuditSubjectTrailErasure($lock, $actor, new RecordingAuditResourceAnonymiser(matchCount: 0)),
+                $events,
+                new PurgeUserSessions($sessions),
+                SubjectInvitations::purgeOver(),
+                new RecordingPersonReferenceErasure(),
+            ),
+            new RecordingOrganizationScope(),
             new RecordingAuditLogger(),
             new InlineTransactionManager(),
+            new InlineTimeBoundTransaction(),
             new FixedClock(SystemClock::now()),
-            new RecordingPersonReferenceErasure(),
-            new PurgeUserInvitations(new InMemoryInvitationRepository()),
         );
         $resweep->resweep();
 
@@ -255,8 +271,10 @@ final class ResweepErasedSubjectsTest extends TestCase
             public ?Closure $onAnonymise = null;
 
             #[Override]
-            public function anonymise(SubjectPseudonymisation $pseudonymisation): int
+            public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
+                unset($organizationId);
+
                 if ($this->onAnonymise instanceof Closure) {
                     ($this->onAnonymise)($pseudonymisation->subjectId);
                 }
@@ -317,8 +335,10 @@ final class ResweepErasedSubjectsTest extends TestCase
             public string $failsFor = '';
 
             #[Override]
-            public function anonymise(SubjectPseudonymisation $pseudonymisation): int
+            public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int
             {
+                unset($organizationId);
+
                 if ($pseudonymisation->subjectId === $this->failsFor) {
                     throw new RuntimeException(\sprintf('Key (id)=(%s) is poisoned', $this->failsFor));
                 }
@@ -439,6 +459,39 @@ final class ResweepErasedSubjectsTest extends TestCase
         $this->assertSame(0, $audit->records[0]['metadata']['sessions_deleted'] ?? null);
     }
 
+    /**
+     * @param list<int> $lockMilliseconds
+     *
+     * A row somebody else holds, or the person, may stop a run and not the tick, so each run of who left has a bound.
+     * Only a tick that found something has the second one, which holds them
+     */
+    #[TestWith([1, [5_000, 5_000]])]
+    #[TestWith([0, [5_000]])]
+    public function testNoRunOverWhoLeftWaitsForLong(int $rows, array $lockMilliseconds): void
+    {
+        $bounded = new InlineTimeBoundTransaction();
+
+        $this->useCase(
+            new InMemoryErasureResweepRepository(
+                ErasureResweep::scheduleForOneWhoLeft(self::SUBJECT_ID, '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01'),
+            ),
+            new RecordingAuditActorAnonymiser(matchCount: $rows),
+            new RecordingAuditResourceAnonymiser(matchCount: 0),
+            new RecordingEventStoreSubjectAnonymiser(),
+            new InMemorySessionRepository(),
+            new RecordingAuditLogger(),
+            bounded: $bounded,
+        )->resweep();
+
+        $this->assertSame(
+            $lockMilliseconds,
+            \array_map(static fn (TimeBound $bound): int => $bound->lockMilliseconds, $bounded->bounds),
+        );
+    }
+
+    /**
+     * @SuppressWarnings("PHPMD.ExcessiveParameterList") a double for each table the sweep reaches
+     */
     private function useCase(
         InMemoryErasureResweepRepository $resweeps,
         RecordingAuditActorAnonymiser $actor,
@@ -450,18 +503,29 @@ final class ResweepErasedSubjectsTest extends TestCase
         ?InMemoryUserRepository $users = null,
         ?RecordingPersonReferenceErasure $documents = null,
         ?InMemoryInvitationRepository $invitations = null,
+        ?InMemoryMembershipRepository $memberships = null,
+        ?RecordingOrganizationScope $scope = null,
+        ?InlineTimeBoundTransaction $bounded = null,
     ): ResweepErasedSubjects {
         return new ResweepErasedSubjects(
             $resweeps,
-            $users ?? new InMemoryUserRepository(),
-            new OrderedAuditSubjectTrailErasure(new RecordingAuditSubjectRowLock(), $actor, $resource),
-            $events,
-            new PurgeUserSessions($sessions),
+            new ReturnedSubjects(
+                $users ?? new InMemoryUserRepository(),
+                new OrganizationMembers($memberships ?? new InMemoryMembershipRepository(), new FixedTenantContext()),
+                new RecordingIdentityAddressLock(),
+            ),
+            new EraseSubjectReferences(
+                new OrderedAuditSubjectTrailErasure(new RecordingAuditSubjectRowLock(), $actor, $resource),
+                $events,
+                new PurgeUserSessions($sessions),
+                SubjectInvitations::purgeOver($invitations),
+                $documents ?? new RecordingPersonReferenceErasure(),
+            ),
+            $scope ?? new RecordingOrganizationScope(),
             $audit,
             $transactions ?? new InlineTransactionManager(),
+            $bounded ?? new InlineTimeBoundTransaction(),
             new FixedClock(SystemClock::now()),
-            $documents ?? new RecordingPersonReferenceErasure(),
-            new PurgeUserInvitations($invitations ?? new InMemoryInvitationRepository()),
         );
     }
 

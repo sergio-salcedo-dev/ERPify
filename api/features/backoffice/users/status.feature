@@ -6,7 +6,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
   # ADMIN-only (users.changeStatus). Suspending and reinstating are of the membership, deactivating is of the account.
   # A same-state PATCH is a 409, not the idempotent no-op a bank account allows. A successful
   # transition records exactly one event, and one that bars somebody revokes the identity's sessions, which records an
-  # all-revoked event only when a live session was there to flip (every target here holds a fixture session);
+  # revocation event only when a live session was there to flip (every target here holds a fixture session);
   # neither is routed to the async worker, so the outbox stays empty (no realtime consumer).
   Background:
     Given I add "Content-Type" header equal to "application/json"
@@ -33,7 +33,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the JSON node "data.email" should be equal to "mallory@erpify.test"
     And the JSON node "data.status" should be equal to "SUSPENDED"
     And there should be 1 event stored named "erpify.organization.membership.suspended"
-    And there should be 1 event stored named "erpify.iam.session.all-revoked"
+    And there should be 1 event stored named "erpify.iam.session.organization-revoked"
     # Who did it and to whom is in the trail alone: the event says that it happened.
     And I execute the SQL query "SELECT action, level, actor_id, resource_type, resource_id, metadata FROM audit_log WHERE correlation_id = '<correlationId>' AND resource_id IS NOT NULL"
     And the SQL result as JSON should be:
@@ -52,18 +52,17 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And 0 outbox events were created on the queue "async"
     # Budget canary: the lock on the organization's row, the identity held, the guard's two reads (who administers the
     # organization, and which of them has an account in service), the membership held, the wrapped write (+2 BEGIN/COMMIT)
-    # and the wrapped session revoke (+4: the identity held against an erasure, then the ordered lock on its active
-    # sessions). A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
+    # and the wrapped session revoke (+3: the identity held against an erasure, then one statement that locks its active
+    # sessions here in order and ends them). A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    # Belonging costs reads of its own: +1 whether the target is a person of the caller's organization, and +1 before the
-    # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
+    # Belonging costs a read of its own: whether the target is a person of the caller's organization.
     # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
     # of them has an account in service. The row in the trail is +1.
     # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
-    And 42 requests got executed for doctrine connection "default"
+    And 39 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator
@@ -135,6 +134,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the JSON node "type" should be equal to "self-status-change-forbidden"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
     And there should be 0 events stored named "erpify.iam.identity.deactivated"
+    And there should be 0 events stored named "erpify.iam.session.organization-revoked"
     And there should be 0 events stored named "erpify.iam.session.all-revoked"
     And I execute the SQL query "SELECT id FROM identity_user WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND status = 'ACTIVE'"
     And there should have 1 records in SQL result
@@ -176,7 +176,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     Then the response status code should be 409
     And the JSON node "type" should be equal to "invalid-membership-transition"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
-    And there should be 0 events stored named "erpify.iam.session.all-revoked"
+    And there should be 0 events stored named "erpify.iam.session.organization-revoked"
 
   Scenario: A suspended member is reinstated
     Given I am logged in as an administrator
@@ -192,7 +192,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the JSON node "data.status" should be equal to "ACTIVE"
     And the JSON node "data.roles[0]" should be equal to "MANAGER"
     And there should be 1 event stored named "erpify.organization.membership.reinstated"
-    And there should be 0 events stored named "erpify.iam.session.all-revoked"
+    And there should be 0 events stored named "erpify.iam.session.organization-revoked"
 
   Scenario: Reinstating a member who is not suspended is a 409 invalid-membership-transition
     Given I am logged in as an administrator
@@ -349,7 +349,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And the header "Content-Type" should be equal to "application/problem+json"
     And the JSON node "type" should be equal to "administration-no-longer-held"
     And there should be 0 events stored named "erpify.organization.membership.suspended"
-    And there should be 0 events stored named "erpify.iam.session.all-revoked"
+    And there should be 0 events stored named "erpify.iam.session.organization-revoked"
 
   # Re-proving the caller's password is what turns "whoever holds the session cookie" into "whoever holds the
   # cookie AND the password": a suspended owner's next redemption is refused, so evicting the session that did

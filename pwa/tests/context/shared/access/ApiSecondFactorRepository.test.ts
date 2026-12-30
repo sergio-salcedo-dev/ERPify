@@ -77,6 +77,23 @@ describe("ApiSecondFactorRepository", () => {
     expect(guard({ data: { enabledAt: "x", recoveryCodes: [] } })).toBe(false);
   });
 
+  it("confirm() keeps the codes of somebody suspended meanwhile, whose cookie nothing replaced", async () => {
+    localStorage.clear();
+    const post = vi.fn().mockResolvedValue({
+      data: {
+        enabledAt: "2026-12-01T10:00:00+00:00",
+        recoveryCodes: CODES,
+        reason: "access-suspended",
+      },
+    });
+
+    const enabled = await new ApiSecondFactorRepository(posting(post)).confirm("123456");
+
+    expect(enabled.recoveryCodes).toEqual(CODES);
+    expect(enabled.accessSuspended).toBe(true);
+    expect(localStorage.getItem("erpify:credential-replaced")).toBeNull();
+  });
+
   it("regenerateRecoveryCodes() posts the password and the code and returns the new set", async () => {
     const post = vi.fn().mockResolvedValue({ data: { recoveryCodes: CODES } });
 

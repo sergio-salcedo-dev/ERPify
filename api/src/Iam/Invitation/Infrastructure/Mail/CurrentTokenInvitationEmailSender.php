@@ -53,13 +53,18 @@ final readonly class CurrentTokenInvitationEmailSender implements InvitationEmai
      * @throws InvitationLinkSuperseded when the link is not the live one of a `SENT` invitation
      */
     #[Override]
-    public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $acceptToken): void
-    {
+    public function send(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        string $organizationName,
+        #[SensitiveParameter]
+        string $acceptToken,
+    ): void {
         if (!$this->isCurrent($acceptToken)) {
             throw new InvitationLinkSuperseded();
         }
 
-        $this->inner->send($recipientEmail, $acceptToken);
+        $this->inner->send($recipientEmail, $organizationName, $acceptToken);
     }
 
     private function isCurrent(#[SensitiveParameter] string $acceptToken): bool

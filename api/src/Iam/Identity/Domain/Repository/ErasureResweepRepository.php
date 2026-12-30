@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Domain\Repository;
 
-use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\ErasureResweep;
 
 interface ErasureResweepRepository
 {
     /**
      * Joins the caller's transaction: the erasure schedules its re-sweep inside the transaction that erases,
-     * so a rolled-back erasure leaves nothing to re-sweep. A subject already scheduled has its window
-     * restarted rather than raising.
+     * so a rolled-back erasure leaves nothing to re-sweep. A subject already scheduled for the same reach, the same
+     * organization or none, has its window restarted rather than raising.
      */
     public function save(ErasureResweep $resweep): void;
 
@@ -24,9 +23,9 @@ interface ErasureResweepRepository
     public function findAll(): array;
 
     /**
-     * By the subject's id rather than by the entity, so a row read before an earlier transaction of the same
+     * By what the row says rather than through the entity, so a row read before an earlier transaction of the same
      * tick rolled back — and the EntityManager was reset under it — can still be deleted. Only while it is still
-     * the scheduling read at `$scheduledAt`: a re-erasure that restarted the window since keeps its row.
+     * the scheduling that was read: a re-erasure that restarted the window since keeps its row.
      */
-    public function deleteForSubject(string $subjectId, DateTimeImmutable $scheduledAt): void;
+    public function delete(ErasureResweep $scheduled): void;
 }

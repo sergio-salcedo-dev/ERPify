@@ -7,16 +7,15 @@ namespace Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\Query;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Enum\MembershipStatus;
-use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
 use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
 use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Infrastructure\AffectedRows;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
 use SortDirection as NativeSortDirection;
@@ -42,12 +41,9 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     }
 
     /**
-     * Translates the `user_id` UNIQUE breach into the domain {@see UserAlreadyMember} — the backstop for the
-     * grant-duplicate race the application-level pre-check cannot close (two concurrent grants both pass the
-     * "already a member?" read, then collide on INSERT). Mirroring how the session adapter maps a DBAL failure
-     * to its domain exception, this keeps DBAL confined to Infrastructure while the caller sees one meaning.
-     *
-     * @throws UserAlreadyMember when the user already has a membership (unique-constraint violation)
+     * Translates the breach of one membership per person and organization into the domain {@see UserAlreadyMember}: the
+     * backstop for two concurrent grants that both read "not a member yet". Any other unique is a defect and is raised
+     * as it came.
      */
     #[Override]
     public function save(Membership $membership): void
@@ -57,8 +53,10 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
                 $this->entityManager->persist($membership);
                 $this->entityManager->flush();
             });
-        } catch (UniqueConstraintViolationException) {
-            throw new UserAlreadyMember($membership->userId());
+        } catch (UniqueConstraintViolationException $violation) {
+            throw ViolatedUniqueConstraint::is($violation, Membership::ONE_PER_ORGANIZATION)
+                ? new UserAlreadyMember($membership->userId())
+                : $violation;
         }
     }
 
@@ -70,54 +68,24 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     }
 
     #[Override]
-    public function deleteAllForUser(string $userId): int
+    public function deleteAllForUser(string $userId, ?string $organizationId = null): int
     {
         $deleted = 0;
 
-        foreach ($this->organizationsOf($userId) as $organizationId) {
+        foreach (null === $organizationId ? $this->organizationsOf($userId) : [$organizationId] as $each) {
             $deleted += AffectedRows::from($this->rowSecurity->actingFor(
-                $organizationId,
+                $each,
                 fn (): mixed => $this->entityManager->createQueryBuilder()
                     ->delete(Membership::class, 'm')
                     ->where(self::THE_MEMBERSHIP)
                     ->setParameter('userId', $userId)
-                    ->setParameter('organizationId', $organizationId)
+                    ->setParameter('organizationId', $each)
                     ->getQuery()
                     ->execute(),
             ));
         }
 
         return $deleted;
-    }
-
-    /**
-     * Unbounded and unordered on purpose. `findOneBy()` adds `LIMIT 1`, which turns a second row into a
-     * silent pick of whichever the scan meets first; reading every match is what lets the ORM see the
-     * second one and refuse.
-     *
-     * @throws MembershipCardinalityViolated when the user resolves to more than one membership
-     */
-    #[Override]
-    public function findByUserId(string $userId): ?Membership
-    {
-        try {
-            $membership = $this->rowSecurity->provenBy(
-                $userId,
-                fn (): mixed => $this->entityManager->createQueryBuilder()
-                    ->select('m')
-                    ->from(Membership::class, 'm')
-                    ->where(self::OF_THE_PERSON)
-                    ->setParameter('userId', $userId)
-                    ->getQuery()
-                    ->getOneOrNullResult(),
-            );
-        } catch (NonUniqueResultException $nonUniqueResultException) {
-            throw MembershipCardinalityViolated::severalForOneUser($nonUniqueResultException);
-        }
-
-        \assert(null === $membership || $membership instanceof Membership);
-
-        return $membership;
     }
 
     #[Override]

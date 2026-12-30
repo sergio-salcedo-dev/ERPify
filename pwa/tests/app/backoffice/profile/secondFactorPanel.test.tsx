@@ -1,6 +1,14 @@
+import {
+  claimDeparture,
+  DepartureReason,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
+import { copies } from "../../../_copies";
 import { renderWithIntl } from "../../../_intl";
 
 const me = vi.hoisted(() => vi.fn());
@@ -31,6 +39,7 @@ import { Role } from "@/context/shared/access/domain/Role";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 import { SecondFactorActivationUnreadable } from "@/context/shared/access/domain/SecondFactor";
+import { recoveryCodesWaitToBeRead } from "@/context/shared/access/application/unreadRecoveryCodes";
 import {
   deferCredentialReplacementReload,
   resetCredentialReplacementForTests,
@@ -91,11 +100,13 @@ describe("<SecondFactorPanel>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetCredentialReplacementForTests();
+    endHeldMove();
     me.mockResolvedValue(ME);
     factors.enrol.mockResolvedValue({ secret: SECRET, provisioningUri: URI });
     factors.confirm.mockResolvedValue({
       enabledAt: "2026-12-01T10:00:00+00:00",
       recoveryCodes: CODES,
+      accessSuspended: false,
     });
   });
 
@@ -117,6 +128,7 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__uri")).toHaveTextContent(URI);
     expect(screen.getByTestId("second-factor__secret-copy")).toBeInTheDocument();
     expect(factors.enrol).toHaveBeenCalledWith({ currentPassword: PASSWORD });
+    expect(hasUnsavedWork()).toBe(true);
 
     fireEvent.change(screen.getByTestId("second-factor__confirm-code"), {
       target: { value: "123456" },
@@ -141,6 +153,54 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.queryByTestId("second-factor__codes")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(CODES[0]);
     expect(screen.getByTestId("second-factor__disable")).toBeInTheDocument();
+  });
+
+  it("puts the setup's secret out of sight once the session is gone, until it is asked for", async () => {
+    renderPanel();
+    fireEvent.click(await screen.findByTestId("second-factor__enable"));
+    await prove("enrol");
+    await screen.findByTestId("second-factor__secret");
+
+    act(() => noteSessionGone());
+    expect(document.body).not.toHaveTextContent(SECRET);
+    expect(screen.queryByTestId("second-factor__uri-copy")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("second-factor__show-secret"));
+    expect(screen.getByTestId("second-factor__uri")).toHaveTextContent(URI);
+    await copies("second-factor__secret-copy", SECRET);
+  });
+
+  it("puts the codes out of sight once the session is gone, until they are asked for", async () => {
+    renderPanel();
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes-list");
+
+    act(() => noteSessionGone());
+    for (const code of CODES) expect(document.body).not.toHaveTextContent(code);
+    expect(screen.queryByTestId("second-factor__codes-copy")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("second-factor__show-codes"));
+    expect(screen.getByTestId("second-factor__codes-list")).toHaveTextContent(CODES[9]);
+    await copies("second-factor__codes-copy", CODES.join("\n"));
+  });
+
+  it("shows the codes and the way to sign in to somebody suspended meanwhile", async () => {
+    factors.confirm.mockResolvedValueOnce({
+      enabledAt: "2026-12-01T10:00:00+00:00",
+      recoveryCodes: CODES,
+      accessSuspended: true,
+    });
+    renderPanel();
+    await enrolAndConfirm();
+
+    fireEvent.click(await screen.findByTestId("second-factor__show-codes"));
+    expect(screen.getByTestId("second-factor__codes-list")).toHaveTextContent(CODES[0]);
+    expect(screen.getByTestId("second-factor__sign-in")).toHaveAttribute("href", "/login");
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+
+    expect(screen.getByTestId("second-factor__signed-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("second-factor__disable")).not.toBeInTheDocument();
   });
 
   it("keeps a refused confirmation code on its field", async () => {
@@ -247,6 +307,45 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__regenerate")).toBeInTheDocument();
   });
 
+  it("shows the codes although another request was refused before they came", async () => {
+    let answer!: (enabled: unknown) => void;
+    factors.confirm.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    renderPanel();
+    await enrolAndConfirm();
+    await waitFor(() => expect(factors.confirm).toHaveBeenCalled());
+
+    const leave = vi.fn();
+    expect(deferCredentialReplacementReload(leave)).toBe(true);
+    answer({
+      enabledAt: "2026-12-01T10:00:00+00:00",
+      recoveryCodes: CODES,
+      accessSuspended: false,
+    });
+
+    await screen.findByTestId("second-factor__codes");
+    // The codes register in an effect, which may run after they are on screen.
+    await waitFor(() => expect(recoveryCodesWaitToBeRead()).toBe(true));
+    expect(leave).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(recoveryCodesWaitToBeRead()).toBe(false);
+  });
+
+  it("lets the page go once the code is refused", async () => {
+    let refuse!: (error: unknown) => void;
+    factors.confirm.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+    renderPanel();
+    await enrolAndConfirm();
+    await waitFor(() => expect(factors.confirm).toHaveBeenCalled());
+    const leave = vi.fn();
+    deferCredentialReplacementReload(leave);
+
+    refuse(refusal("invalid-second-factor-code", 422));
+
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+  });
+
   it("holds the credential-replaced reload and guards leaving while the codes are shown", async () => {
     const add = vi.spyOn(globalThis, "addEventListener");
     const remove = vi.spyOn(globalThis, "removeEventListener");
@@ -254,9 +353,10 @@ describe("<SecondFactorPanel>", () => {
     await enrolAndConfirm();
     await screen.findByTestId("second-factor__codes");
 
+    // The codes are on screen a moment before the effect that guards them has run.
+    await waitFor(() => expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function)));
     const reload = vi.fn();
     expect(deferCredentialReplacementReload(reload)).toBe(true);
-    expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function));
 
     fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
 
@@ -265,5 +365,21 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__title")).toHaveFocus();
     add.mockRestore();
     remove.mockRestore();
+  });
+
+  it("warns before the codes are lost, except to somebody who was told already", async () => {
+    renderPanel();
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes");
+    const isWarned = () =>
+      !globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+    expect(hasUnsavedWork()).toBe(true);
+    expect(isWarned()).toBe(true);
+    for (const told of [DepartureReason.ORGANIZATION_SWITCH, DepartureReason.SESSION_MOVED]) {
+      claimDeparture(told);
+      expect(isWarned()).toBe(false);
+      releaseDeparture();
+    }
   });
 });

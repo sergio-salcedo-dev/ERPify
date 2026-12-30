@@ -123,8 +123,8 @@ final readonly class RecordRecoveryThrottleAuditBestEffort
      * An address with no canonical form — blank, or not valid UTF-8 — takes no lock: there is no row it could
      * resolve to. It still gets its row, without a resource, for the reason the class docblock gives.
      *
-     * The actor is whoever's browser this is: `anonymous`, or the account of a session that happens to be live in it.
-     * Neither is the target, which rides in the resource columns, and the erasure chain rewrites both. An address
+     * The actor is `anonymous`, whatever session the browser holds: on this route nobody is known by one. The target
+     * rides in the resource columns, which the erasure chain rewrites. An address
      * matching no identity is the same answer as a malformed one: no resource, no metadata, and in particular no record
      * of what was typed.
      *

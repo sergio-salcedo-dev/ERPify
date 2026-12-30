@@ -4,37 +4,17 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli;
 
-use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\AdministrationLock;
-use Erpify\Iam\Identity\Application\InviteUser;
-use Erpify\Iam\Identity\Application\RecordGrantedRoles;
 use Erpify\Iam\Invitation\Application\SendInvitation;
-use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
-use Erpify\Organization\Membership\Application\GrantMembership;
-use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
-use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
-use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
-use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
-use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
-use Symfony\Component\Validator\ConstraintViolationList;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * The command's only decision: whether the raw accept token reaches stdout. It is a credential, and stdout is
@@ -52,8 +32,6 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 #[CoversClass(CreateInvitationCommand::class)]
 final class CreateInvitationCommandTest extends TestCase
 {
-    private const string ORG_ID = '0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b80';
-
     private const string NOW = '2026-07-13T10:00:00+00:00';
 
     private const string EMAIL = 'newbie@erpify.test';
@@ -112,44 +90,17 @@ final class CreateInvitationCommandTest extends TestCase
      */
     private function invite(bool $mailerFails, bool $showToken): array
     {
-        $memberships = new InMemoryMembershipRepository();
-
         $emailSender = $mailerFails
             ? CapturingInvitationEmailSender::refusing()
             : CapturingInvitationEmailSender::accepting();
 
-        $command = new CreateInvitationCommand(new SendInvitation(
-            new InviteUser(
-                new InMemoryUserRepository(),
-                $this->passingValidator(),
-                new RecordGrantedRoles(new RecordingAuditLogger()),
-                new RecordingIdentityAddressLock(),
-            ),
-            new GrantMembership($memberships),
-            new InMemoryInvitationRepository(),
-            new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
-            new RecordingEventBus(),
-            new InlineTransactionManager(),
-            new FixedClock(new DateTimeImmutable(self::NOW)),
-            new FixedTenantContext(self::ORG_ID),
-            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
-            new AdministrationLock(
-                new InMemoryActiveAdministratorDirectory([]),
-                new FixedActorContextFactory(ActorContext::system()),
-            ),
-        ));
+        $command = new CreateInvitationCommand(
+            InvitationActs::send(new InMemoryInvitationRepository(), $emailSender),
+        );
 
         $tester = new CommandTester($command);
         $tester->execute(['email' => self::EMAIL, 'roles' => [], '--show-token' => $showToken]);
 
         return [$tester, $emailSender];
-    }
-
-    private function passingValidator(): Validator
-    {
-        $inner = $this->createStub(ValidatorInterface::class);
-        $inner->method('validate')->willReturn(new ConstraintViolationList());
-
-        return new Validator($inner);
     }
 }

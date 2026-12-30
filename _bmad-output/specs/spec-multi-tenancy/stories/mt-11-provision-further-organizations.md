@@ -204,10 +204,10 @@ No domain event: nothing would consume it.
 | Lands | What this story does then |
 | --- | --- |
 | mt-12, first pull request | done: the fixtures give roles to memberships, `grantIn` takes the role, and inviting the first administrator holds the new organization's row, which the console is let through |
-| mt-12, second | the refusal of a known address goes; the adapter follows the new invitation; the person of two organizations is seeded |
-| mt-14 | its line goes from the registry |
-| mt-18 | its line is checked |
-| all | the refusal over the committed registries turns into a creation. The test names the two owed lines in full, so whoever settles one finds it red and takes it out; with none left it becomes a creation. (Until the review it passed whatever the files said, and this row was false.) |
+| mt-12, second | done: the refusal of a known address went, and the adapter is the ordinary invitation |
+| mt-14 | done: its line went |
+| mt-18 | done: its line owes nothing |
+| all | done: the test over the committed registries creates a second organization, and is red the day a line owes something |
 
 ## Acceptance criteria and their tests
 
@@ -215,13 +215,15 @@ No domain event: nothing would consume it.
 | --- | --- |
 | each case of section 1 refuses, in each file, and names the line | `RegistryIsolationDebtsFunctionalTest`, one row per case and file |
 | a planted `until` on one probe refuses (story plan) | the same, over the use case |
-| the committed registries refuse today, with exactly the two lines owed | `ProvisionOrganizationFunctionalTest`, which reads the files that ship and not the container's reader |
-| settled registries create a second one, with its invitation, membership and audit row in its own organization | the same, as the runtime role |
+| the committed registries owe nothing, and a second organization is created over them | `ProvisionOrganizationFunctionalTest`, which reads the files that ship and not the container's reader |
+| it is created with its invitation and its rows of the trail in its own organization, and nobody exists yet | the same, as the runtime role |
 | the first organization is created whatever the registries say | the same |
 | the new administrator accepts, signs in and sees empty lists; the first organization's rows, sessions and administrators are the same bytes | `SecondOrganizationFunctionalTest` (CAP-7) |
 | any failure after the organization is saved leaves nothing | `ProvisionOrganizationFunctionalTest`, failing at the invitation and once it is written |
 | the four races | two processes, both orders: `ProvisionOrganizationFunctionalTest`, with the invitation and the erasure first and second |
-| a known address is refused and nothing is written, no mail | functional |
+| a known address is invited as a new one is, with the same rows and the same answer | functional |
+| an organization with nobody yet: the link that lapsed, the invitation that ended, the host's way in, the rule of the last administrator | `OrganizationWithNobodyYetFunctionalTest`; its register, `SecondOrganizationFunctionalTest` |
+| a failure is said under `--quiet` | `ProvisionOrganizationCommandTest` |
 | neither address nor password in the arguments; the prompt and standard input both serve | `ProvisionOrganizationCommandTest` |
 | `--organization` is required at two, and the account is a member of the one named | `BootstrapCommandsTest` |
 | the registries are in the final image | `TenancyRegistriesShipGateTest` and the two runs by hand |
@@ -248,8 +250,8 @@ lines 96 and 252, and the roadmap page's copy.
 - The name's refusal says "Choose one that tells the two apart, such as the name with its city". `Organization::$name` is readonly, and a gate holds it.
 - `findTheOne()` is `findTheOnlyOne()`: it answers only while there is a single one.
 - Names are compared without the characters nobody can see, and one with nothing to see is refused: a name cannot be changed later.
-- `CreateUser` is told the roles the membership will hold, at least one, and writes `USER_ROLES_GRANTED` through `RecordGrantedRoles`, as `InviteUser` does; the command grants both in one transaction.
-- The e2e seed creates its organization by SQL and not with `organization:provision`, which refuses a further one while something is owed and would mail somebody.
+- `CreateUser` is told the roles the membership will hold, at least one, and writes `USER_ROLES_GRANTED`; the command grants both in one transaction.
+- The e2e seed creates its organization by SQL and not with `organization:provision`, which would mail somebody.
 
 **In a `prod` container** (`APP_ENV=prod`, debug off), assembled by Docker from the real context, `.dockerignore` and the two `COPY` lines of
 `api/Dockerfile`, over the development base and its `vendor`: the three files are there and `tests/` is not. As shipped the command refused with
@@ -259,7 +261,7 @@ and the same name again is refused. **The production image itself was not built*
 **The seed**, loaded three times in a row: 31 banks and a total of 31 for `ERPify`, 3 and 3 for `Nordwind`, the same over HTTP signed in to each.
 
 **Counts that needed their predicate**: `users/roles.feature` and `users/status.feature` counted the administrators of the installation and now count
-those of `ERPify`. `users/erase.feature` allows 46 queries and not 43, because the erasure runs three Documents statements once per organization.
+those of `ERPify`. `users/erase.feature` allowed three more queries, because the erasure runs three Documents statements once per organization; mt-14 rewrote that act and its count.
 
 **The way out of a refused upgrade.** The migrations that give rows to an organization tell the operator to run `organization:provision` past the entrypoint. This story broke that: the
 command writes to `audit_log.organization_id`, which the schemas of the banks and of the audit trail do not have, and grants a role to a membership, which that of the documents does not have. Reproduced on three
@@ -269,9 +271,24 @@ and the command says that the database is behind the release and names that sect
 **The seed of the end-to-end suite** inserts an organization by SQL and accounts with public passwords, and nothing stopped `ENV=prod make pwa.test.e2e.seed`. It, `db.load.fixtures` and `db.drop` (so `db.reset`) now start with
 `guard_dev_database`, which refuses `ENV=prod` and, because `ENV` is `dev` when nobody says anything, asks the running container for its `APP_ENV` too. Proven with a stand-in for `docker` that records its calls: nothing but that question was asked.
 
+## Over the invitation of mt-12 and the removal of mt-14
+
+Merged with main at `4c8dcd0b` on 2026-12-30.
+
+- **Nothing is owed.** The three registries hold no `until` and no `unscoped`; the last line, `organization:administrator:create`, was this story's. So
+  **an installation may hold a second organization**, and `organization:provision` creates one over the files as they ship.
+- **Nobody exists until they accept.** `SendInvitation::write()` writes the invitation inside the transaction of the creation and `mail()` sends it after. No identity, no membership.
+  An address with an account leaves the same rows and the same answer.
+- **An organization with nobody.** The rule of the last administrator refuses nothing in it until it has one. The register shows the invitation to whoever the host lets
+  in, who can send it again. The link lasts 3 days and the invitation 30 more; after the sweep the resend finds nothing, and another invitation, or
+  `organization:administrator:create` with the same address, is the way. That command ends the pending one.
+- **Two companies may invite one person at once**, both are written. The locks go names, address, organization; run in two processes against an invitation elsewhere in both orders, another provision and an erasure.
+- **A failure is said under `--quiet`**, on the error output, with the resend line that nothing else holds.
+- `InviteUser` and `RecordGrantedRoles` are gone, their callers with them.
+
 ## The guard against an older release
 
-`Version20261229120000`, a trigger on `projection_checkpoint`. It refuses an advance when the session never set `app.projected_events` and there is more than one
+`Version20261230090000`, a trigger on `projection_checkpoint`. It refuses an advance when the session never set `app.projected_events` and there is more than one
 organization. Every image from mt-18 on sends that setting with the first statement of each connection.
 
 - **An accident's guard, not a boundary.** Any session can set it.

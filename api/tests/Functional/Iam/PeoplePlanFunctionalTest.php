@@ -12,13 +12,16 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DoctrineInvitationRepository;
 use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalOrganizationSessions;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
+use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DbalPersonMemberships;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineMembershipRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -33,8 +36,9 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 
 /**
  * What every request and every sign-in reads of a person is reached through an index, over two organizations of people
- * the test seeds and analyzes. The statements are the ones the adapters sent, explained as the application's role, so
- * each plan carries the comparison of both policies.
+ * among many empty ones, which the test seeds and analyzes: every table a plan reads, since a plan over one that is not
+ * depends on when it was last analyzed. The statements are the ones the adapters sent, explained as the application's
+ * role, so each plan carries the comparison of both policies.
  *
  * @internal
  *
@@ -49,6 +53,11 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     /** Either finds the few invitations of one person, at the same cost, so the planner may take any of the two. */
     private const string INVITATIONS_OF_A_PERSON = 'idx_iam_invitation_invited_user_id or '
         . 'idx_iam_invitation_organization_invited_user';
+
+    private const array PENDING_INVITATIONS_OF_AN_ORGANIZATION = [
+        'uniq_iam_invitation_pending_address',
+        self::INVITATIONS_OF_A_PERSON,
+    ];
 
     private Connection $connection;
 
@@ -106,11 +115,14 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
             'deleteAllForUser' => ['idx_iam_session_user_id_status'],
             'findByIdFresh' => ['iam_invitation_pkey'],
             'findByIdForUpdate' => ['iam_invitation_pkey'],
-            'hasInvited' => [self::INVITATIONS_OF_A_PERSON],
             'findSentByInvitedUserForUpdate' => [self::INVITATIONS_OF_A_PERSON],
-            'findByUserId of the memberships' => ['uniq_86ffd285a76ed395'],
-            'standingsOf' => ['uniq_86ffd285a76ed395'],
-            'findInForUpdate' => ['uniq_86ffd285a76ed395'],
+            'lastOpenedBy' => ['idx_iam_session_user_id_status'],
+            'of the memberships a person may switch to' => [
+                'uniq_membership_user_id_organization_id',
+                'organization_pkey',
+            ],
+            'standingsOf' => ['uniq_membership_user_id_organization_id'],
+            'findInForUpdate' => ['uniq_membership_user_id_organization_id'],
         ], \array_map($this->indexesReadBy(...), [
             'findActiveById' => static fn (): mixed => $sessions->findActiveById(SessionId::fromString($sessionId)),
             'lockActiveById' => static fn (): mixed => $sessions->lockActiveById(SessionId::fromString($sessionId)),
@@ -123,12 +135,19 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
                 $this->organizationId,
                 $invitationId,
             ),
-            'hasInvited' => fn (): mixed => $invitations->hasInvited($this->organizationId, $this->userId),
             'findSentByInvitedUserForUpdate' => fn (): mixed => $invitations->findSentByInvitedUserForUpdate(
                 $this->organizationId,
                 $this->userId,
             ),
-            'findByUserId of the memberships' => fn (): mixed => $memberships->findByUserId($this->userId),
+            'lastOpenedBy' => fn (): mixed => (new DbalOrganizationSessions(
+                $this->connection,
+                $this->service(Clock::class),
+                $this->rowSecurity(),
+            ))->lastOpenedBy($this->userId),
+            'of the memberships a person may switch to' => fn (): mixed => (new DbalPersonMemberships(
+                $this->connection,
+                $this->rowSecurity(),
+            ))->of($this->userId),
             'standingsOf' => fn (): mixed => $memberships->standingsOf($this->userId),
             'findInForUpdate' => fn (): mixed => $memberships->findInForUpdate(
                 $this->organizationId,
@@ -164,7 +183,8 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
 
     /**
      * The view has no index of its own to sort by, so what each order and the filter have to keep is the
-     * organization's.
+     * organization's, on its members and on its pending invitations. Those have one status for all, so a filter by
+     * another leaves them unread.
      */
     #[Test]
     public function everyOrderAndTheFilterOfTheRegisterReadTheOrganizationByItsIndex(): void
@@ -182,9 +202,12 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         ];
 
         foreach ($pages as $criteria) {
-            $this->assertContains(
-                'idx_membership_organization_id',
-                $this->indexesReadBy(fn (): mixed => $register->search($this->organizationId, $criteria)),
+            $indexes = $this->indexesReadBy(fn (): mixed => $register->search($this->organizationId, $criteria));
+
+            $this->assertContains('idx_membership_organization_id', $indexes);
+            $this->assertSame(
+                $criteria->filters === $active,
+                [] === \array_intersect(self::PENDING_INVITATIONS_OF_AN_ORGANIZATION, $indexes),
             );
         }
     }
@@ -263,7 +286,11 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
 
     private function invitations(): DoctrineInvitationRepository
     {
-        return new DoctrineInvitationRepository($this->entityManager, $this->rowSecurity());
+        return new DoctrineInvitationRepository(
+            $this->entityManager,
+            $this->rowSecurity(),
+            $this->service(EachOrganization::class),
+        );
     }
 
     private function idIn(string $table, string $column): string
@@ -282,8 +309,13 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         $this->organizationId = Uuid::generate();
         $this->userId = $this->seed($this->organizationId, $here);
         $this->seed(Uuid::generate(), $elsewhere);
+        // Enough of them that finding one by its key is cheaper than reading them all.
+        $this->connection->executeStatement(
+            'INSERT INTO organization (id, name, created_at, updated_at) '
+            . "SELECT gen_random_uuid(), 'Plan', now(), now() FROM generate_series(1, 1000)",
+        );
 
-        foreach (['identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
+        foreach (['organization', 'identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
             OwnerConnection::letAnalyze($this->connection, $table);
         }
     }
@@ -316,9 +348,10 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
                 . "now() + interval '99 years', "
                 . 'now(), now() FROM membership m, generate_series(1, 3) WHERE m.organization_id = CAST(:o AS UUID)',
                 'INSERT INTO iam_invitation (id, organization_id, invited_user_id, token_hash, expires_at, status, '
-                . 'provisions_identity, created_at, updated_at) '
-                . "SELECT gen_random_uuid(), m.organization_id, m.user_id, md5(m.id::text), now(), 'SENT', TRUE, "
-                . 'now(), now() FROM membership m WHERE m.organization_id = CAST(:o AS UUID)',
+                . 'address, roles, created_at, updated_at) '
+                . "SELECT gen_random_uuid(), m.organization_id, m.user_id, md5(m.id::text), now(), 'SENT', "
+                . "m.user_id || '@plan.test', '[\"VIEWER\"]', now(), now() FROM membership m "
+                . 'WHERE m.organization_id = CAST(:o AS UUID)',
             ];
 
             foreach ($statements as $statement) {

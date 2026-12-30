@@ -114,6 +114,7 @@
 # ---------------------------------------------------------------------------------------------------------
 
 tests/Unit/Gate/AcceptedAsyncTransportClassesGateTest.php :: home
+tests/Unit/Gate/MailLinkBaseGateTest.php :: home
 tests/Unit/Gate/SlowTransferDeadlineGateTest.php :: home
 tests/Unit/Gate/AcceptedRiskTagGateTest.php :: home
 tests/Unit/Gate/ApplicationSecretGuardGateTest.php :: home
@@ -320,3 +321,4 @@ tests/Unit/Gate/ValidationMessageCoverageGateTest.php :: home
 tests/Unit/Gate/ValidationMessageSourceGateTest.php :: home
 tests/Unit/Gate/ProjectedPersonEventGateTest.php :: home
 tests/Unit/Gate/EventLogWriterGateTest.php :: home
+tests/Unit/Gate/SessionChangeDeclarationGateTest.php :: home

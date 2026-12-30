@@ -7,6 +7,7 @@ namespace Erpify\Tests\DataFixtures;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 
 /**
  * Fixture factory for {@see User}. Unlike `Bank::create`, `User::register` takes a {@see HashedPassword}
@@ -23,9 +24,10 @@ use Erpify\Iam\Identity\Domain\HashedPassword;
  * ({@see \Erpify\Tests\Functional\Iam\Identity\SeededCredentialCostFunctionalTest}).
  *
  * `$status` seeds the lifecycle state: `INVITED` and `REVOKED` are built credential-less (the seed hash is
- * unused), the second by withdrawing the first; `DEACTIVATED` is built as an active identity then transitioned, so it
- * holds a credential that the admission wall refuses before verifying it. What a person may do, and whether an
- * organization suspended them, are seeded with their membership ({@see MembershipFixtureFactory}).
+ * unused), as a deployment that once created an identity with each invitation may hold them; `DEACTIVATED` is built as
+ * an active identity then transitioned, so it holds a credential that the admission wall refuses before verifying it.
+ * What a person may do, and whether an organization suspended them, are seeded with their membership
+ * ({@see MembershipFixtureFactory}).
  */
 final class UserFixtureFactory
 {
@@ -55,11 +57,12 @@ final class UserFixtureFactory
     ): User {
         $identityStatus = IdentityStatus::from($status);
 
-        // Both matches are exhaustive on purpose. An `if` chain here fails OPEN: a status it does not name
+        // The match is exhaustive on purpose. An `if` chain here fails OPEN: a status it does not name
         // falls through to a credentialed `ACTIVE` identity, so a scenario seeding the new state would silently
         // assert against the wrong subject and pass. A `match` with no default turns that into a failed build.
         $user = match ($identityStatus) {
-            IdentityStatus::INVITED, IdentityStatus::REVOKED => User::invite($id, $email),
+            IdentityStatus::INVITED => UserMother::invited($id, $email),
+            IdentityStatus::REVOKED => UserMother::revoked($id, $email),
             IdentityStatus::ACTIVE,
             IdentityStatus::DEACTIVATED => User::register(
                 $id,
@@ -68,11 +71,9 @@ final class UserFixtureFactory
             ),
         };
 
-        match ($identityStatus) {
-            IdentityStatus::REVOKED => $user->revokeInvitation(),
-            IdentityStatus::DEACTIVATED => $user->deactivate(),
-            IdentityStatus::ACTIVE, IdentityStatus::INVITED => null,
-        };
+        if (IdentityStatus::DEACTIVATED === $identityStatus) {
+            $user->deactivate();
+        }
 
         return $user;
     }

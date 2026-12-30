@@ -46,7 +46,7 @@ vi.mock("@/app/backoffice/BackOfficeLayoutClient", () => ({
 
 import AcceptInvitationPage from "@/app/(auth)/accept-invitation/page";
 import ForgotPasswordPage from "@/app/(auth)/forgot-password/page";
-import LoginPage from "@/app/(auth)/login/page";
+import { LoginForm } from "@/app/(auth)/_components/LoginForm";
 import RecoveryPage from "@/app/(auth)/recovery/page";
 import ResetPasswordPage from "@/app/(auth)/reset-password/page";
 import BackOfficeLayout from "@/app/backoffice/layout";
@@ -136,7 +136,7 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
 
 describe("the sign-in screen in a Spanish document", () => {
   it("speaks Spanish down to the shared pieces inside it", async () => {
-    renderInSpanish(<LoginPage />);
+    renderInSpanish(<LoginForm />);
 
     expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("es");
     expect(languageOf(screen.getByTestId("login-form__submit"))).toBe("es");
@@ -153,7 +153,7 @@ describe("the sign-in screen in a Spanish document", () => {
 
   it("asks for the second step in Spanish, refusals included", async () => {
     outcome = { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
-    renderInSpanish(<LoginPage />);
+    renderInSpanish(<LoginForm />);
     signIn();
 
     const code = await screen.findByTestId("login-form__code");
@@ -175,7 +175,7 @@ describe("the sign-in screen in a Spanish document", () => {
     ["login-form__second-step-error", LoginOutcomeKind.REQUEST_FAILED],
   ] as const)("shows the second step's %s notice in Spanish", async (testId, kind) => {
     outcome = { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
-    renderInSpanish(<LoginPage />);
+    renderInSpanish(<LoginForm />);
     signIn();
 
     fireEvent.change(await screen.findByTestId("login-form__code"), {
@@ -189,7 +189,7 @@ describe("the sign-in screen in a Spanish document", () => {
 
   it("shows the access wall in Spanish, and its way back returns to the form", async () => {
     outcome = { kind: LoginOutcomeKind.SUSPENDED };
-    renderInSpanish(<LoginPage />);
+    renderInSpanish(<LoginForm />);
     signIn();
 
     expect(languageOf(await screen.findByTestId("access-wall--suspended"))).toBe("es");

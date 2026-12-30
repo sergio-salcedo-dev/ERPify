@@ -273,11 +273,11 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
 
         try {
             $owner->executeStatement(
-                "DELETE FROM doctrine_migration_versions WHERE version LIKE '%Version20261229120000'",
+                "DELETE FROM doctrine_migration_versions WHERE version LIKE '%Version20261230090000'",
             );
 
             $this->assertSame(
-                ['The database has not run the migration Version20261229120000.'],
+                ['The database has not run the migration Version20261230090000.'],
                 $this->registries->debts($owner, $this->connection)->outstanding(),
             );
         } finally {

@@ -58,7 +58,10 @@ interface EventStoreSubjectAnonymiser
      * because the two members are indistinguishable by shape, and a swapped pair rewrites nothing while
      * reporting success.
      *
+     * @param string|null $organizationId the one organization whose events are rewritten, or `null` for every
+     *                                    organization's and those of none
+     *
      * @return int rows the erasure rewrote
      */
-    public function anonymise(SubjectPseudonymisation $pseudonymisation): int;
+    public function anonymise(SubjectPseudonymisation $pseudonymisation, ?string $organizationId = null): int;
 }

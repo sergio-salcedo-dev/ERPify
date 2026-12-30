@@ -30,6 +30,9 @@ use SplFileInfo;
  * passwords are public. It, and whatever else seeds or empties the database, starts with the guard that refuses any
  * stack but a development one.
  *
+ * What seeds organizations under `api/tests`, its fixtures included, is not read, however many it writes: no image
+ * holds those files, the suites run over a database of their own, and loading the fixtures is behind that same guard.
+ *
  * **What a green does not prove:** that the guard refuses, which is measured by running it; a target that reaches the
  * database by a command none of {@see REWRITES_THE_DATABASE} names; a statement assembled at runtime; a row
  * written by hand on the server; or a rename: the aggregate has none, and

@@ -292,6 +292,12 @@ final class SecondStepCredentialFlowsFunctionalTest extends WebTestCase
             [],
             Role::ADMIN->value,
         ];
+        yield 'backoffice_user_remove' => [
+            Request::METHOD_POST,
+            '/api/v1/backoffice/users/' . $absent . '/remove',
+            [],
+            Role::ADMIN->value,
+        ];
         yield 'documents_erase' => [
             Request::METHOD_POST,
             '/api/v1/documents/' . $absent . '/erase',

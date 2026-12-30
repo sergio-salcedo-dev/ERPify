@@ -174,7 +174,7 @@ Dos caras del mismo núcleo compartido:
 - **Implementado** ([`adr/identity-invitation-lifecycle.md`](adr/identity-invitation-lifecycle.md)
   D1–D2): ⬢ `Organization` (solo `name`, única en la instalación; varias por instalación, `organization:provision`)
   · `Membership(userId, organizationId, roles, status)` — pertenencia, roles y estado
-  (`ACTIVE`/`SUSPENDED`) de la persona en esa organización, `user_id` único.
+  (`ACTIVE`/`SUSPENDED`) de la persona en esa organización, única por persona y organización.
   La identidad (`User`), la invitación, la sesión y las preferencias de la persona
   (`UserPreferences`, el tema y el idioma) viven en `Iam/` (`Identity`, `Invitation`,
   `Session`, `Preferences`); el rol (`Shared/Access` `Role`) y la suspensión son de la
@@ -188,12 +188,12 @@ Dos caras del mismo núcleo compartido:
   `Iam\Identity\Application\Directory\IdentitySummaries` — sin JOIN entre
   contextos y sin importar la entidad `User`. Sin escritura: el agregado no tiene
   atributo editable, y altas, bajas y suspensiones se hacen en el registro de
-  usuarios. Revocar una invitación sin aceptar elimina también la membership que
-  concedió: quien nunca entró no es miembro.
+  usuarios. Una invitación no concede membership: la crea quien la acepta, y
+  retirarla no toca a ninguna persona.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
-  instalación; un usuario pertenece como máximo a una organización:
-  a una mientras está pendiente o en servicio, a ninguna si se revocó su invitación.
+  instalación; una persona pertenece una sola vez a cada organización, y puede
+  pertenecer a varias; una sola invitación pendiente por dirección y organización.
 - **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
   `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias

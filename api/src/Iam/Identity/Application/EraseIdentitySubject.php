@@ -83,11 +83,17 @@ final readonly class EraseIdentitySubject
     ) {
     }
 
-    public function execute(string $userId): IdentityErasureResult
+    /**
+     * @param string|null $organizationId the organization that acts, whose own owed alerts are counted apart
+     */
+    public function execute(string $userId, ?string $organizationId = null): IdentityErasureResult
     {
         Uuid::ensure($userId);
 
-        return $this->transactionManager->transactional(function () use ($userId): IdentityErasureResult {
+        return $this->transactionManager->transactional(function () use (
+            $userId,
+            $organizationId,
+        ): IdentityErasureResult {
             // The identity row is taken before the tokens, and the order is the whole point rather than a
             // reading preference. Both reset paths acquire the same pair this way round, and neither is free
             // to stop: for the forgot path the user row lock IS the supersede mutex, so two concurrent
@@ -130,7 +136,10 @@ final readonly class EraseIdentitySubject
             [$totpFactorsDeleted, $erasedScope] = $this->eraseTotpFactor($userId);
             // The alerts the other administrators were still owed about this person go with them: an alert that
             // names nobody tells nothing, and the row would otherwise keep the id until a delivery found it gone.
-            $owedAlertsDeleted = $this->owedAdministratorAlerts->deleteAllForUser($userId);
+            $owedAlertsDeleted = ErasedRows::countedBy(
+                fn (?string $of): int => $this->owedAdministratorAlerts->deleteAllForUser($userId, $of),
+                $organizationId,
+            );
 
             return new IdentityErasureResult(
                 $userId,

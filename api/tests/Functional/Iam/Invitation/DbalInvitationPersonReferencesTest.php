@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Invitation;
 
-use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DbalInvitationPersonReferences;
-use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -72,6 +70,21 @@ final class DbalInvitationPersonReferencesTest extends KernelTestCase
         });
     }
 
+    /** Its id is one the register shows, and nobody has it: reported, it would read as a person not erased. */
+    public function testAPendingInvitationNamesNobody(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $pending = InvitationMother::pending(Uuid::generate());
+            $this->entityManager->persist($pending);
+            $this->entityManager->flush();
+
+            $this->assertNotContains(
+                $pending->invitedUserId(),
+                (new DbalInvitationPersonReferences($this->connection))->retainedPersonIds(),
+            );
+        });
+    }
+
     public function testItPagesThroughTheColumnOneIdAtATime(): void
     {
         $this->inRolledBackTransaction(function (): void {
@@ -92,15 +105,8 @@ final class DbalInvitationPersonReferencesTest extends KernelTestCase
 
     private function seedInvitation(string $invitedUserId): void
     {
-        $this->entityManager->persist(Invitation::create(
-            Uuid::generate(),
-            FixedTenantContext::ORGANIZATION_ID,
-            $invitedUserId,
-            SingleUseToken::fromHash(
-                \hash('sha256', Uuid::generate()),
-                new DateTimeImmutable('2030-01-01T00:00:00+00:00'),
-            ),
-        ));
+        $invitation = InvitationMother::acceptedBy($invitedUserId, Uuid::generate());
+        $this->entityManager->persist($invitation);
         $this->entityManager->flush();
     }
 

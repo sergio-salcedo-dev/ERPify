@@ -23,8 +23,8 @@ final class InvitationAcceptThrottleTest extends TestCase
             new InMemoryStorage(),
         ));
 
-        $this->assertTrue($throttle->allowAccept('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b60'));
-        $this->assertFalse($throttle->allowAccept('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b60'));
-        $this->assertTrue($throttle->allowAccept('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b61'));
+        $this->assertTrue($throttle->spend('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b60')->accepted);
+        $this->assertFalse($throttle->spend('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b60')->accepted);
+        $this->assertTrue($throttle->spend('0190b1c2-d3e4-7f5a-8b6c-1d2e3f4a5b61')->accepted);
     }
 }
