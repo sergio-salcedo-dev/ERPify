@@ -27,8 +27,6 @@ Found on the way, all on `main`:
 - **Anybody could lock a known account out without spending its throttle.** Symfony refuses an identifier over 4 096
   characters before the throttle is asked; the failure handler then read the address from the body, and trimming named the
   account. Ten requests with `alice@erpify.test` and 4 100 spaces locked her. Only the limit per IP was spent.
-- The API's redaction did not redact a cursor key with a very long run of brackets: the pattern exhausted the engine's
-  stack, and "no answer" was read as "not sensitive". The value reached the logs in clear.
 
 ## Decisions
 
@@ -58,9 +56,7 @@ Found on the way, all on `main`:
 7. **No answer is exit 2 and "NO VERDICT"**, after three attempts of 90 seconds at most. npm exits 1 for both, so the JSON
    is read; the exit code only says that a client failed and named nothing, which is no verdict either. A day without an
    answer comments on the open issue and leaves its body, so it cannot hide a finding.
-8. **The API's cursor-key pattern is anchored after the key's name**: same language as before over 400 000 random keys. A key
-   the engine cannot answer for is redacted. The PWA's copy of the pattern, and the other Sonar findings, are in #1495.
-9. **The failed-attempt counter counts the identifier the throttle was charged for**, which the throttle leaves on the
+8. **The failed-attempt counter counts the identifier the throttle was charged for**, which the throttle leaves on the
    request, and not one read again from the body. Discarded: a length bound in `Email::from()`. It repeats the framework's
    number in a second place, and leaves open whatever else may fail before the throttle.
 
@@ -75,7 +71,6 @@ Found on the way, all on `main`:
 | An address stored with a character refused today is still erased | `EraseSubjectInvitationsTest`, `EmailTest` |
 | Two spellings of one mailbox cannot have two budgets | `RecoveryBudgetKeyTest` |
 | An attempt the throttle never saw counts nothing; an over-long password counts one | `ProblemDetailsAuthenticationFailureHandlerTest`, `login.feature` |
-| A cursor under 200 000 or 2 000 000 brackets is redacted | `RequestUriRedactionTest` |
 | What the audit concludes from each answer, a hanging client and a hostile title included | `DependencyAuditGateTest` |
 | The audit is red on the locks of `main`, green on these, and neither without network | run by hand, below |
 
@@ -89,12 +84,14 @@ Found on the way, all on `main`:
 | `make php.unit` (9 667 tests, 21 skipped) | 0 |
 | `make php.behat` (804 scenarios) | 0 |
 | `make -k php.quality.dry-run` | 2: only `composer.check.missing-deps`, which needs `apcu`, absent in this image |
-| `npx vitest run` (@@VT@@ passed, 1 skipped) | 0 |
+| `npx vitest run` (4 470 passed, 1 skipped) | 0 |
 | `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` | 0 each |
 | `make shell.lint`, `make secrets.scan.diff` | 0 each |
 
+The whole suites ran on the tree before the last merge of `main`, which brought only #1495; after it, PHPStan, PHP CS, `lint`, `typecheck`, `format` and the tests #1495 changed were run again: 0 each.
+
 Red first. In the first round 16 unit cases and two scenarios failed before the change, the login one with a 204. In the
-review's fixes, 10 of the 26 cases of `DependencyAuditGateTest` failed on the script as it was, and six unit cases and one
+review's fixes, 10 of the 26 cases of `DependencyAuditGateTest` failed on the script as it was, and five unit cases and one
 scenario on the application.  The issue-writing step was run against a stub of `gh`: it creates, stays silent, edits with a
 comment, and only comments on a day without an answer. It has not run on GitHub.
 
@@ -102,4 +99,5 @@ comment, and only comments on a day without an answer. It has not run on GitHub.
 
 Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on the pull request at `8a4fb1e9`. They returned one GRAVE (a
 package on Composer's malware list passed the audit), two MAJOR (the lockout above; an exact pin with an npm fix passed) and
-minor ones. All were applied in the same pull request.
+minor ones. All were applied in the same pull
+request, except the two on the redaction of bracketed cursor keys: #1495 replaced that pattern on `main` first, in both halves.

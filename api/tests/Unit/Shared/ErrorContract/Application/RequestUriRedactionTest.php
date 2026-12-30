@@ -80,11 +80,6 @@ final class RequestUriRedactionTest extends TestCase
             '/api/v1/backoffice/users?after[]=REDACTED&before%5B0%5D=REDACTED&after[a][b]=REDACTED',
         ];
 
-        yield 'an array suffix is whole or it is another parameter' => [
-            '/api/v1/backoffice/users?after[a]b=kept&after[=kept&[]after=kept&after[[a]=b3BhcXVl',
-            '/api/v1/backoffice/users?after[a]b=kept&after[=kept&[]after=kept&after[[a]=REDACTED',
-        ];
-
         yield 'a keyset cursor inside the session-expiry redirect' => [
             '/login?next=%2Fbackoffice%2Fusers%3Fafter%3Db3BhcXVl',
             '/login?next=' . \rawurlencode('/backoffice/users?after=REDACTED'),
@@ -99,22 +94,6 @@ final class RequestUriRedactionTest extends TestCase
             '/api/v1/backoffice/users?holder_email=someone@example.test',
             '/api/v1/backoffice/users?holder_email=REDACTED',
         ];
-    }
-
-    /**
-     * The first length is past what a backtracking search for the suffix can answer, the second past what the engine
-     * reads at all: a question it cannot answer is answered as sensitive.
-     */
-    public function testACursorUnderManySubKeysIsRedacted(): void
-    {
-        foreach ([200_000, 2_000_000] as $subKeys) {
-            $uri = '/api/v1/backoffice/users?after' . \str_repeat('[a]', $subKeys);
-
-            // Compared here because a failure would print both strings.
-            $redacted = $uri . '=REDACTED' === RequestUriRedaction::redact($uri . '=b3BhcXVl');
-
-            $this->assertTrue($redacted, $subKeys . ' sub-keys');
-        }
     }
 
     /**
@@ -332,6 +311,15 @@ final class RequestUriRedactionTest extends TestCase
         // A nested URI whose query is empty reaches "nothing to redact" through an empty string rather
         // than through the rules declining a pair, so the caller's bytes have to survive that path too.
         yield 'a nested URI with an empty query' => ['/login?next=%2Fbackoffice%2Fbanks%3F'];
+    }
+
+    /** A suffix pattern gives up on a key like this, and a match that fails must not read as "not a cursor". */
+    #[Test]
+    public function itRedactsACursorKeyHoweverManyArraySuffixesItCarries(): void
+    {
+        $key = 'after' . \str_repeat('[]', 50_000);
+
+        $this->assertSame('/users?' . $key . '=REDACTED', RequestUriRedaction::redact('/users?' . $key . '=b3BhcXVl'));
     }
 
     /**

@@ -95,13 +95,6 @@ enum RequestUriRedaction
         = '~(?:^|//[^/]*)(?:/index\.php)?/api/v1/documents/uploads/[^/]+/content/?$~i';
 
     /**
-     * Nothing but bracketed sub-keys, from the first byte to the last: ``, `[]`, `[0]`, `[a][b]`. Asked of what
-     * follows a cursor's name rather than searched for in the whole key: the key is a stranger's, and a search for a
-     * run that closes it starts again at every `[`, which takes time quadratic in a key of brackets.
-     */
-    private const string ARRAY_SUFFIX = '/\A(?:\[[^\]]*+\])*+\z/';
-
-    /**
      * The value axis of the positional search grammar. The index is permissive — empty, negative, any
      * width — and so is the array suffix, which the wire spells `[]`, `[0]`, `[12]` depending on whether
      * the caller used `http_build_query`, axios or jQuery. A log is the one place where over-matching is
@@ -347,18 +340,37 @@ enum RequestUriRedaction
     private static function namesASensitiveAxis(string $key): bool
     {
         return \in_array($key, self::IDENTITY_KEYS, true)
-            || \array_any(
-                self::CURSOR_KEYS,
-                static fn (string $cursorKey): bool => \str_starts_with($key, $cursorKey)
-                    // False is a key too long for the engine to answer, and what cannot be told is withheld.
-                    && 0 !== \preg_match(self::ARRAY_SUFFIX, \substr($key, \strlen($cursorKey))),
-            )
+            || \in_array(self::withoutArraySuffix($key), self::CURSOR_KEYS, true)
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))
             || \array_any(
                 RedactionDenylist::KEYS,
                 static fn (string $deniedKey): bool => \str_contains($key, $deniedKey),
             );
+    }
+
+    /**
+     * The key before the bracketed sub-keys that close it: `[]`, `[0]`, `[a][b]`. Read from the end rather
+     * than matched: a suffix pattern exhausts PCRE's JIT stack on a long enough key, and a match that fails
+     * must not read as "not a cursor". Mirrored by the PWA.
+     */
+    private static function withoutArraySuffix(string $key): string
+    {
+        $end = \strlen($key);
+
+        while ($end > 1 && ']' === $key[$end - 1]) {
+            // A `]` further left, at or before `end - 2`, bounds how far back its `[` may be.
+            $previousClose = \strrpos($key, ']', $end - 2 - \strlen($key));
+            $open = \strpos($key, '[', false === $previousClose ? 0 : $previousClose + 1);
+
+            if (false === $open || $open >= $end - 1) {
+                break;
+            }
+
+            $end = $open;
+        }
+
+        return \substr($key, 0, $end);
     }
 
     /**

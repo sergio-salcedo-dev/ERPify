@@ -184,7 +184,21 @@ const CURSOR_KEY_NAMES: readonly string[] = CURSOR_KEYS;
  * fails the API's mapping, and a failed request is the one whose URL is reported. Mirrors
  * `RequestUriRedaction::ARRAY_SUFFIX`.
  */
-const ARRAY_SUFFIX = /(?:\[[^\]]*\])+$/;
+function withoutArraySuffix(key: string): string {
+  let end = key.length;
+
+  // Read group by group from the end: an unanchored pattern retries at every `[`, quadratic on a hostile key.
+  while (key[end - 1] === "]") {
+    const previousClose = key.lastIndexOf("]", end - 2);
+    const open = key.indexOf("[", previousClose + 1);
+
+    if (open === -1 || open >= end - 1) break;
+
+    end = open;
+  }
+
+  return key.slice(0, end);
+}
 
 /**
  * The path of the evidence PUT, on which the whole query is withheld rather than matched pair by pair: a
@@ -239,7 +253,7 @@ export function isIdentityAxisKey(key: string): boolean {
 
   return (
     IDENTITY_AXIS_KEYS.includes(reduced) ||
-    CURSOR_KEY_NAMES.includes(reduced.replace(ARRAY_SUFFIX, "")) ||
+    CURSOR_KEY_NAMES.includes(withoutArraySuffix(reduced)) ||
     SEARCH_VALUE_KEY.test(reduced) ||
     QUERY_KEY_FRAGMENTS.some((fragment: string) => reduced.includes(fragment))
   );

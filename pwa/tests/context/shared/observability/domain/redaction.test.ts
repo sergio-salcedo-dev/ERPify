@@ -74,8 +74,21 @@ describe("identity axes", () => {
     expect(isIdentityAxisKey("before[0]")).toBe(true);
     expect(isIdentityAxisKey("after[a][b]")).toBe(true);
     expect(isIdentityAxisKey("afterwards[]")).toBe(false);
+    expect(isIdentityAxisKey("after]")).toBe(false);
+    expect(isIdentityAxisKey("after[a]]")).toBe(false);
+    expect(isIdentityAxisKey("after[a]b]")).toBe(false);
+    expect(isIdentityAxisKey("after[[x]")).toBe(true);
     expect(isIdentityAxisKey("createdAfter")).toBe(false);
     expect(isIdentityAxisKey("beforeTax")).toBe(false);
+  });
+
+  it("reads a hostile bracketed key in linear time", () => {
+    const started = performance.now();
+
+    isIdentityAxisKey(`${"[]".repeat(50_000)}x`);
+
+    // A pattern retried at every `[` needs about five seconds here; the linear read needs milliseconds.
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("leaves the non-identity axes of the same grammar alone", () => {
