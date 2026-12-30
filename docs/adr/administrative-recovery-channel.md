@@ -98,7 +98,7 @@ proxy for reproducibility.
 
 The quantifier is load-bearing: *at no point in its life*. Material unreadable today but printed to the
 vendor's terminal when minted fails I-2 — which is exactly the invitation CLI above, and exactly what
-`CreateInitialAdministratorCommand` already protects against for passwords by hashing in Infrastructure,
+`CreateAdministratorCommand` already protects against for passwords by hashing in Infrastructure,
 never printing or logging, and preferring the hidden prompt (`:64-68,102-114`).
 
 **I-2 grants no delivery exemption, and that is a design constraint, not an oversight.** `MAILER_DSN` is

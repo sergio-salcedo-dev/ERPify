@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Gate;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\TablePolicies;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\Database\TablePolicies;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;

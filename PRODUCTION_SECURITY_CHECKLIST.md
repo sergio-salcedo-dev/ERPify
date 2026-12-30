@@ -1024,8 +1024,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       layer, and one cap of 2560 characters is held by the request mapping and by the codec: the old cap
       applied on decode only, so a boundary value past about 215 characters produced a `next` link answering
       422. Gate: `KeysetCursorConfidentialityGateTest`; decision: `docs/adr/keyset-pagination.md` → Cursor
-      confidentiality. **Residuals, none gated — each accepted by the director under the owner's delegation,
-      2026-12-24:**
+      confidentiality. **Residuals, none gated. The director judged each tolerable, 2026-12-24.
+      Accepted by: nobody yet; they are the owner's to accept:**
       - **The cursor is a bearer token for a position.** It is bound to the query (fingerprint) and to nothing
         else — not to a session, a user or a time — so a copied link is replayable for as long as `APP_SECRET`
         stands. It grants nothing the route's own authorization does not: the follow-up request is
@@ -1055,8 +1055,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       to be set and `make prod.env.check` refused an empty or `CHANGE_ME` value, and nothing looked at its
       strength. The container entrypoint now refuses, in `prod`, an `APP_SECRET` that is unset, shorter than
       32 characters or equal to a value committed beside the application, and `make prod.env.check` holds the
-      same floor. Gate: `ApplicationSecretGuardGateTest`. **Residuals (director under the owner's delegation,
-      2026-12-24):** the floor is a length, not an entropy estimate — 32 repeated characters pass; a container
+      same floor. Gate: `ApplicationSecretGuardGateTest`. **Residuals (the director judged them tolerable,
+      2026-12-24. Accepted by: nobody yet; they are the owner's to accept):** the floor is a length, not an entropy estimate — 32 repeated characters pass; a container
       started with another `--entrypoint`, or an image built from another script, is not covered; and the
       guard could not be exercised in a built production image here (the image cannot be built in the
       session that wrote it), only by running the script's guard region under `sh`. **Reopen if** a deployment
@@ -1796,7 +1796,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Which invocations reach that CRITICAL path is narrower than "a failing command", and the first
       version of this entry got it wrong.** An adversarial pass measured that every `#[AsCommand]` here
       taking person data catches `Throwable` and returns `Command::FAILURE` — `EraseIdentitySubjectCommand`,
-      `CreateInitialAdministratorCommand` and `CreateInvitationCommand` all do — so none of them raises a
+      `CreateAdministratorCommand` and `CreateInvitationCommand` all do — so none of them raises a
       `ConsoleErrorEvent`, and their own failures reach only `:67` at DEBUG, which buffers without activating
       and is DISCARDED by `FingersCrossedHandler::flushBuffer()` when no `passthru_level` is configured (this
       deployment configures none). The live producer of `:46` is an invocation the console cannot BIND — an
@@ -1810,7 +1810,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:remove` and
+      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:remove` and
       `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
@@ -1913,7 +1913,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       and a unique violation carries `DETAIL: Key (email)=(someone@example.test) already exists`. A duplicate
       registration is enough to produce it. Not verified against a running stack (this was found by reading);
       recorded here rather than left for the next reader to rediscover.
-- [ ] **A person's id still reaches the access log through the URL _path_, and it is accepted.** Caddy's
+- [ ] **A person's id still reaches the access log through the URL _path_, and nobody has accepted it yet.** Caddy's
       access-log filter strips the query string and keeps the path, so a path segment is untouched by
       construction — and the application log's `request_uri` leaves the path alone by the same decision, so
       the residual is one residual across both logs rather than a difference between them. The producer is
@@ -1930,7 +1930,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       deleted. The application log's `request_uri` lands in the container json-file sink instead, which still has no
       TTL (the entry above). Closing it is not a wider `replace` but a different mechanism —
       a log-level rewrite of `uri`, a retention the erasure path can act on, or no
-      access log for `/api/*` at all. **Accepted for now:** there is no production deployment, and the
+      access log for `/api/*` at all. **Left open for now (recorded 2026-08-07). Accepted by: nobody yet; it is the
+      owner's to accept.** The reasons for leaving it: there is no production deployment, and the
       query-side leak that _was_ closed is the one with volume — it fired on every keystroke of a filter,
       against one entry per user record opened here.
       **In the application log the same id is spelled twice in one record, and both spellings are this one
@@ -1940,8 +1941,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `route_parameters.id = 01a01aff-87d3-7902-a5f3-c986d20d7feb` and a `request_uri` whose path ends in the
       same bytes. `PersonDataRedactionProcessor` therefore leaves `route_parameters` alone: redacting one
       spelling while the other stands in the same record removes nothing and costs an operator the route
-      parameters. **This spelling is not covered by the acceptance above**, which was written about the path
-      and Caddy's query filter; it needs its own sign-off. The declination is bounded rather than absolute,
+      parameters. **This spelling needs the owner's own sign-off too**: the entry above was written about the path
+      and Caddy's query filter. The declination is bounded rather than absolute,
       and the bound is prose: the two coincide for the deployed route table, whose every placeholder is a
       uuid, and `route_parameters` carries the DECODED value where `request_uri` stays encoded — so a route
       that comes to carry a person-valued placeholder with a percent-encodable byte makes `route_parameters`
@@ -3009,7 +3010,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       after a concurrent `destroy()` commits, so bytes of an erased document can still reach the caller who was
       reading when the erasure committed (the abort comes on the next key use or when pass 2 re-checks nothing
       has changed, and no read is serialised with erasure); reads that start after the tombstone get `gone`.
-      Whether to serialise readers with erasure is the erasure story's decision. Two neighbours, both accepted by construction:
+      Whether to serialise readers with erasure is the erasure story's decision. Two neighbours, both left open
+      by construction (recorded 2026-11-05). **Accepted by: nobody yet; they are the owner's to accept:**
       the plaintext chunk buffers are ordinary PHP strings that are not wiped (of the key material, the DEK and
       the stream state are wiped with `sodium_memzero()` on a best-effort basis, since the copy libsodium returns
       from `init_push()`/`init_pull()` may remain in memory until PHP frees it), and the per-document keys are
@@ -3033,8 +3035,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       clamd could exfiltrate what it is sent; narrowing that means a signature mirror reachable from the
       backend network and a scanner with no egress, which is not built; **(5) a signature reload pauses
       scanning** (`ConcurrentDatabaseReload no`, chosen so the container's 2 GiB suffices) and documents wait
-      `Received` for those seconds, deliberately. **Open — accepted while no deployment is live; closing (1)
-      is a host configuration check before the first customer, (3) and (4) are design work with no owner.**
+      `Received` for those seconds, deliberately. **Open while no deployment is live. That `freshclam` keeps
+      its egress (4) and that a reload pauses scanning (5) are the owner's decisions (2026-11-11); what remains is
+      accepted by: nobody yet; it is the owner's to accept. Closing (1) is a host configuration check before the first customer, (3) and (4) are design work with no owner.**
 - [ ] **The Documents scan has five operational blind spots, narrowed and not closed.**
       **(1) Outage detection:** an outage is reported about five minutes after the first failed probe while a
       document waits, then hourly, and its end is said (`WatchScanner`, ADR `documents-custody-log.md` D8). Left: a
@@ -3065,8 +3068,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       Documents erasure story; it does not go live before that reconciler exists.**
 - [ ] **A code rollback past the `dek_keystore.destroy_reason` migration breaks `destroy()`.** The migration's
       `down()` is not run by a code rollback, and the previous release's `destroy()` then violates
-      `dek_keystore_destroy_reason_check` and fails. **Accepted — basis: no deployment is live, so there is no
-      release to roll back to; revisit with the first production deploy.**
+      `dek_keystore_destroy_reason_check` and fails. **Judged tolerable because no deployment is live, so there
+      is no release to roll back to. Accepted by: nobody yet; it is the owner's to accept. Revisit with the first production deploy.**
 - [ ] **The Documents custody log is no longer absolutely append-only, and nothing but a source gate says
       so.** A person's erasure rewrites `document_custody.actor_id` (and `document.uploader_id`, and nulls the
       idempotency hash) to the nil UUID with one sanctioned `UPDATE`; `make php.lint.document-custody` holds
@@ -3296,17 +3299,17 @@ mitigated state. Accepting one means recording who accepted it and against which
       source — the audit trail among them, which names every document an administrator opened to any holder of
       `auditTrail.read`. Four things remain.
       (i) **A manager learns that its own version was erased.** Replaying its declare under the same idempotency key
-      answers the state of the version it filed, `erased` included. **Accepted — director under the owner's
-      delegation, 2026-12-24 (no deployment yet); reopen if** an erasure must stay unknown to the uploader.
+      answers the state of the version it filed, `erased` included. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** an erasure must stay unknown to the uploader.
       (ii) **The permission and the reach are read at the declare only.** The PUT asks `document.write` and
       authorises the intent's own actor, so an actor demoted to EDITOR after declaring still commits that version
       until the intent expires, 24 h at most (`UploadLimits::DECLARED_TTL_SECONDS`), and an ADMIN demoted to MANAGER
       still commits a version of a document it no longer reaches; a demotion to VIEWER is refused at the PUT. The
-      EDITOR and VIEWER cases are pinned by `DeclareVersionReachFunctionalTest`. **Accepted — director under the owner's delegation, 2026-12-24 (no
-      deployment yet); reopen if** a demotion must take effect on uploads already declared.
+      EDITOR and VIEWER cases are pinned by `DeclareVersionReachFunctionalTest`. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** a demotion must take effect on uploads already declared.
       (iii) **The declare budget is the only bound on a caller probing its own ids**: 30 declares per 10 minutes per
-      actor. The cap of ten live intents bounds nothing here, since a refusal creates no intent. **Accepted —
-      director under the owner's delegation, 2026-12-24 (no deployment yet); reopen if** the state of a document
+      actor. The cap of ten live intents bounds nothing here, since a refusal creates no intent. **Judged tolerable by the director, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** the state of a document
       must be hidden from the actor who uploaded it.
       (iv) **An administrator is told by one mail, and by nothing else.** Every active administrator of the
       organization is mailed when a version is filed (ADR D12). Left: no screen shows a series or marks a new
@@ -3643,13 +3646,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       Once copied, a value sits in the operating system's clipboard and its history, synced clipboards and clipboard
       managers included, out of the application's reach and for as long as the person leaves it there; nothing in a
       browser can clear it reliably. Withholding the copy control would push people to retype a 32-character key or
-      ten codes by hand, or to screenshot them, which is worse. **Accepted — director, 2026-12-01, under the owner's
-      delegation (mfa-6 review).**
+      ten codes by hand, or to screenshot them, which is worse. **The director judged it tolerable, 2026-12-01
+      (mfa-6 review). Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The one-time-code field is not masked.** `<OneTimeCodeInput>` shows what is typed, so a recovery code typed into
       the second step, a re-proof or the disable can be read over the shoulder before it is spent. A code is spent on
       acceptance and is read off another screen while it is typed; masking it would trade a typo-free entry for a
       shoulder-surfing window that closes on the first accepted use. The text-assist attributes are off, so no cloud
-      spell checker receives it. **Accepted — director, 2026-12-01, under the owner's delegation (mfa-6 review).**
+      spell checker receives it. **The director judged it tolerable, 2026-12-01 (mfa-6 review). Accepted by: nobody
+      yet; it is the owner's to accept.**
 - [ ] **A sign-in whose code was accepted just before a reset still mints its session after it.** The second step
       commits in its own unit before the mint; a reset landing between the two revokes the sessions that exist, and
       the mint then opens one more. That sign-in held the password and a valid code, so it gains nothing the
@@ -3657,7 +3661,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`second_factor_code_per_identity`, an attenuator reset on deploy) is not cleared by a reset either, so a
       re-enrolment right after one may meet a spent bucket for at most one window. Refusing an accepted statement
       at mint time when no factor exists any more was weighed and declined: it adds a read to every second-step
-      sign-in and closes nothing the password does not already open. **Accepted — by design (mfa-4 review).**
+      sign-in and closes nothing the password does not already open. **Left open by design (mfa-4 review).
+      Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The command-line reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
       `system`, asks for no secret (the operator holds root) and writes `SECOND_FACTOR_RESET` with no actor id, so the
       trail says the installation's operator acted, never which person. It is governance, not continuity (ADR
@@ -3675,8 +3680,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       still reported, and the identity erasure keeps labelling its tombstone `erasure`, reconciled against
       `GDPR_SUBJECT_ERASED`. A second-factor key mislabelled `credential-retired` would still escape it for ever, the
       caution `aborted-upload` carries; `CredentialRetiredDestroyReasonGateTest` pins the files that may write the
-      label (the disable and the administrative reset). **Accepted — by design (ADR `two-step-verification.md`
-      D8).**
+      label (the disable and the administrative reset). **Left open by design (ADR `two-step-verification.md`
+      D8). Accepted by: nobody yet; it is the owner's to accept.**
 - [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
@@ -3737,8 +3742,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       That loss is the intended trade, so that a revoked session never stays looking signed in: past the window
       the "session expired" curtain replaces the back-office subtree, the codes screen unmounts and its
       `beforeunload` guard goes with it. Whether the browser's leave prompt still appears first was not measured
-      in a real browser. **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet);
-      reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
+      in a real browser. **The director judged it tolerable, 2026-12-24 (no deployment yet). Accepted by: nobody
+      yet; it is the owner's to accept. Reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
       under the curtain.
 - [ ] **A theme write admitted before its person's erasure commits can leave a preferences row behind for about
       five minutes.** `PUT /api/v1/me/preferences` takes no lock on the identity, so a request already past the
@@ -3748,8 +3753,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       `identity:gdpr:reconcile-subject-references` lists it meanwhile. A row written after that hour would stay
       until the reconciler is read; reaching it needs a request held open for an hour. Closing the window needs a
       lock on the `identity_user` row per theme write (a port lifted into `Shared/Privacy`, or SQL naming another
-      module's table), declined for a colour theme. **Accepted — director under the owner's delegation,
-      2026-12-24 (no deployment yet); reopen if** this aggregate comes to hold anything more sensitive than a
+      module's table), declined for a colour theme. **The director judged it tolerable,
+      2026-12-24 (no deployment yet). Accepted by: nobody yet; it is the owner's to accept. Reopen if** this aggregate comes to hold anything more sensitive than a
       theme.
       Extended to the language, 2026-12-25 (decision by director under the owner's delegation): the same route now
       stores one, the exposed datum is the same `user_id` for the same five minutes, and the row still holds
@@ -3799,8 +3804,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **An older file still points into the trail.** It carries no entry id and no identifier for an axis already
       erased, but the instant (to the microsecond) and the action join most rows of a file made BEFORE an erasure to
       the same rows afterwards, so whoever holds both can put the old identifier beside the pseudonym. Coarser
-      instants would close it and cost the file its order and its use as evidence. **Open — owner: told; accepted
-      until they decide otherwise.**
+      instants would close it and cost the file its order and its use as evidence. **Open — the owner
+      was told and has not decided. Accepted by: nobody yet.**
       **What reopens it:** a request to make exports expire or be registered individually, or a decision to coarsen
       the instant.
 
@@ -3834,8 +3839,48 @@ mitigated state. Accepting one means recording who accepted it and against which
       bounds it is indirect: a bank holds one logo and a person one avatar, a replaced one is released, each upload is
       re-encoded under a maximum size, and a person has a write budget per route and minute. Whoever may create banks
       can therefore fill the volume, for every organization of the installation. No cap was set because its size, and
-      what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
-      delegation, pending the owner.** **What reopens it:** the second organization, or an image a holder keeps many of.
+      what a customer over it is told, are a price and not a defence. **Accepted by:** nobody yet; the owner would be
+      accepting that one organization can fill the volume of all. **What reopens it:** the first customer who shares the
+      installation, or an image a holder keeps many of.
+- [ ] **What the companies that share one installation still share (mt-11).** The software allows a second organization since
+      2026-12-30: nothing is owed its isolation. This is everything known that sharing leaves open, in one place, **to be put to the
+      owner before a second real organization is created.** No way is known for one company to read or change the business data of
+      another. The items after this one hold the detail.
+      **The machine is one:**
+      - One company can fill the disk, and then nobody can upload anything: no company has a limit of its own.
+      - One company working hard can make the application slow for the others, or make them wait for an upload, an export or a preview.
+      - One damaged record of one company stops the counts of all of them until somebody repairs it by hand in the database
+        (`docs/deployment-guide.md`, "Repairing an event nobody can read"). Everything else goes on.
+      - Going back to a backup because of one company takes all of them back to the same moment.
+      - A single company can be neither restored, nor exported, nor deleted as a whole.
+      - Once there are two companies, going back to an older version can mix or lose their data, and only one of the ways it can is stopped by the software.
+
+      **Whoever runs the server can do everything:**
+      - One encryption key protects the sealed data of every company, so whoever gets it can open all of it, and losing it loses all of it. The detail is in
+        the two items on `AUDIT_KEK`: the Documents keys and the second-factor secrets.
+      - Whoever creates a company can mistype its administrator's address, and the stranger who accepts sees and does everything in that company until the operator
+        takes it away. At a terminal the command shows the address again and asks; when it is piped in, nobody asks.
+      - Nothing warns that a new company's administrator never answered. The guide has the query that says so.
+      - Whoever has access to the server can read the data of every company.
+      - When a company is created, the application does not record which person did it.
+      - Data is kept apart by the program and, for almost all of it, also by the database; people's accounts are kept apart by the program alone.
+      - The check that lets a new company in trusts our own lists of what is kept apart, so a mistake in those lists would pass it.
+      - A flaw that let somebody run their own commands in the database would reach every company.
+
+      **A person may work for several companies:**
+      - An administrator can find out that a person of theirs also works for some other company, though not which: when an act on the account is refused, and after removing them, by what the record says and how long it took.
+      - An administrator can guess, from when somebody was registered, whether they had an account before being invited, or tried to join another company.
+      - Whoever steals the open session of a person who works for several companies enters all of them.
+      - Ten wrong passwords typed by anybody leave a person out of every company they work for, for 15 minutes.
+      - When a company erases a person, an invitation another company sent to that address stays, with the address, for up to 33 days.
+      - The record of one company can hold the code number of a person of another, without saying who it is.
+      - Whoever leaves or is suspended can go on receiving notices of changes for up to 15 minutes, if they kept part of their session on purpose.
+
+      Shared limits today: 4 uploads at once (3 each), 2 exports of the trail (1 each), 2 page previews, the realtime streams of the hub, and the
+      database's connections, the workers, the queues and the mail server with no division at all. The size of a limit of storage is a price, and the owner's.
+      What the database stops of an older version, and what is only a rule: [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
+      **What reopens it:** anything new that the companies share.
+      **Accepted by:** nobody yet; it is the owner's to accept.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
       `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log`, `event_store` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:
@@ -3872,11 +3917,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
-      **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
+      **Every other table** is held by the code alone, and stays so: it is of the installation or of a person, or a key that
+      only its owner's row leads to. `api/.tenancy-table-policy` says which, and why.
       **What reopens it:** a new holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
-      **Accepted by:** the director, under the owner's delegation, 2026-12-28; **pending the owner**, who has not accepted it.
+      **Accepted by:** nobody yet; it is the owner's to accept. **What the owner would be accepting:** that whoever holds the
+      host reads every organization, that these policies stop a forgotten predicate and not an injection of SQL, and that
+      the workers hold a password that reads and writes every organization's rows.
 - [ ] **What the isolation of people, sessions and invitations does not hold (mt-8).**
       **One proven id shows its rows whoever is in context.** A session, an invitation and a membership are each looked for
       before the organization is known, so a policy for reads alone shows the rows of the session, the invitation or the
@@ -3888,7 +3936,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       The console's routes over people are held by the code, which asks for the members of the organization in context
       before it reads anybody, and by the harness that sends each one another organization's person.
       **What reopens it:** a new caller of a read by a proven key.
-      **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
+      **Accepted by:** nobody yet; it is the owner's to accept.
 - [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
       **The refusal of an act on somebody's whole account tells one bit.** An
       administrator who tries to deactivate, unlock, reset or erase them is answered 409 `account-not-manageable`: the
@@ -3935,7 +3983,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **A suspended person's password can be reset and their attempts are counted.** The password is theirs and the
       suspension is not, so the reset succeeds and opens no session, and enough attempts lock the account and mail its owner.
       The answer to that reset says that the access is suspended, to somebody who has just proven the mailbox.
-      **What reopens it:** a second organization; a new act on the whole account that does not ask `AccountActPolicy`.
+      **When it is decided:** together with *What the companies that share one installation still share*, before the second
+      real organization. **What reopens it:** a new act on the whole account that does not ask `AccountActPolicy`.
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
       the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.

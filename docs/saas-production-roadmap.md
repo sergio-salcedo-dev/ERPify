@@ -92,8 +92,9 @@ These gate the later phases — answers change the implementation:
    commit-SHA tags for every build is assumed below.
 5. **Tenancy model (answered)** — ERPify is a multi-company SaaS. The tenant aggregate
    exists (`Organization`, with `Membership` as the user↔organization link),
-   but only the identity plane carries its id (`membership`, `iam_invitation`,
-   `iam_session`); **among the business tables only `bank` has a tenant discriminator**.
+   and every business table carries its id: banks, accounts, documents and images,
+   as do memberships, sessions, invitations and the audit trail. A person's account
+   carries none, because it can belong to several.
    Decided on 2026-12-28 ([`adr/tenancy-model.md`](adr/tenancy-model.md)): one
    shared application and schema, an `organization_id` column on every business
    row, named by every query and backed by row-level security. Phase H is planned
@@ -249,7 +250,7 @@ from the same image built once.
 
 ## Phase H — Multi-tenant foundation (`organization_id`)
 
-**Status:** in progress — `Backoffice/Bank` is isolated in the code (rows, totals, events, cursors, notices) and in the database, where row-level security holds the application's role to one organization; accounts, documents, images, the identity plane, `audit_log` and realtime are pending (`_bmad-output/specs/spec-multi-tenancy/`).
+**Status:** in progress — banks, accounts, documents, images, memberships, sessions, invitations, `audit_log`, the event log and realtime are isolated in the code, and their tables in the database, where row-level security holds the application's role to one organization. The accounts of people (`identity_user`) are isolated by the code alone. `organization:provision` creates further organizations and refuses while anything is owed, which nothing is. A person may belong to several. The screen of the platform operator is not built (`_bmad-output/specs/spec-multi-tenancy/`).
 
 **Goal:** every tenant-owned row is scoped to an organization, enforced at the
 query level, so two customers can never see each other's data.

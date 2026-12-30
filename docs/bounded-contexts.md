@@ -172,7 +172,7 @@ Dos caras del mismo núcleo compartido:
   nunca una `Organization`. Un término, un concepto: `Company` no nombra el
   tenant. Upstream de todos.
 - **Implementado** ([`adr/identity-invitation-lifecycle.md`](adr/identity-invitation-lifecycle.md)
-  D1–D2): ⬢ `Organization` (solo `name`; una por instalación, `organization:provision`)
+  D1–D2): ⬢ `Organization` (solo `name`, única en la instalación; varias por instalación, `organization:provision`)
   · `Membership(userId, organizationId, roles, status)` — pertenencia, roles y estado
   (`ACTIVE`/`SUSPENDED`) de la persona en esa organización, única por persona y organización.
   La identidad (`User`), la invitación, la sesión y las preferencias de la persona

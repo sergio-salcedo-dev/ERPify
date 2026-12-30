@@ -9,11 +9,9 @@ use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * The tenant aggregate: an installation's single organization, owner of the identities and memberships
- * created against it. Multi-tenant-ready by design (every membership carries this `organizationId`), but
- * tenancy is not yet operated — there is exactly one organization per installation today, bootstrapped by
- * CLI. The "one organization per installation" rule is enforced by the application service that provisions
- * it, not by a schema constraint, so the day tenancy opens the invariant relaxes without a migration.
+ * The tenant aggregate: a company that uses this installation. Its id is what every row that belongs to it carries.
+ *
+ * One use case creates it and keeps its name apart from every other one's.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'organization')]
@@ -21,12 +19,16 @@ final class Organization extends AggregateRoot
 {
     private const int MAX_NAME_LENGTH = 255;
 
+    /** One character somebody can see: no space, control, format or filler, nor the blank braille pattern. */
+    private const string VISIBLE = '/[^\s\p{Z}\p{C}\p{DI}\x{2800}]/u';
+
     private function __construct(
         string $id,
         #[ORM\Column]
         #[Assert\NotBlank]
         #[Assert\Length(max: self::MAX_NAME_LENGTH)]
-        private string $name,
+        #[Assert\Regex(pattern: self::VISIBLE, message: 'The name has nothing in it that can be seen.')]
+        private readonly string $name,
     ) {
         parent::__construct();
 

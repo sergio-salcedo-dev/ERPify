@@ -463,6 +463,22 @@ restarts the writers only when that succeeds (see gate 3).
 list, so a key or a function that a later release added is not in the way; the one-off php container then migrates the
 restored database to the release that is checked out. The limit is the `image` table (*A dump older than…*, above).
 
+**A dump holds every organization, and so does its restore.** Restoring for one customer takes all of them back to the
+moment of the dump; there is no restore of one. A dump taken while there was **one** organization, restored over an
+installation that has **two**, loses the second one whole: its row, the memberships, sessions and invitations of its people,
+its banks and accounts, the rows and the keys of its documents, its trail and its events. So are the accounts of its
+people that were created since. Nothing reports it as missing. Three things outlive it:
+
+- **The sealed documents** in `document_storage`, which this script neither restores nor empties. Without the keys nobody can read
+  them, and no row leads to them, so no erasure and no sweep of the application deletes them. List them against the restored rows before removing any.
+- **The erasure ledger**, which says no organization. The replay finds no row for what the second one had erased, writes the key down as
+  destroyed and deletes the object. That is the intended end.
+- **The people**, who were told nothing. The organization has to be created again, under a new id.
+
+Before restoring, compare what is about to be lost: `SELECT id, name, created_at FROM organization` in the live database
+against the moment of the stamp. If an organization is younger than the stamp, restore the dump on a scratch host and
+bring back what is needed from there.
+
 **Two more cases keep the writers stopped.** Writers that were *already* stopped when the run began are not started
 by a run that fails: an earlier restore may be holding them over a database with no ledger replayed, and a rollback
 returns to that same database. And a run interrupted inside `pg_restore`, or whose connection to

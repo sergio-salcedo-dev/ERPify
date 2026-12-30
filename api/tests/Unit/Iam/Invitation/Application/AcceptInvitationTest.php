@@ -35,7 +35,6 @@ use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Domain\Entity\Mother\InvitationMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -443,7 +442,7 @@ final class AcceptInvitationTest extends TestCase
             $invitations,
             new JoinOrganization(
                 $users,
-                new GrantMembership($this->memberships, new InMemoryOrganizationRepository()),
+                new GrantMembership($this->memberships),
                 new RecordingAuditLogger(),
                 new InlineTransactionManager(),
                 new FixedTenantContext(self::ORG_ID),

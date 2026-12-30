@@ -36,15 +36,38 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
     }
 
     #[Override]
-    public function findTheOne(): ?Organization
+    public function findTheOnlyOne(): ?Organization
     {
-        return $this->entityManager->getRepository(Organization::class)->findOneBy([]);
+        $found = $this->entityManager->getRepository(Organization::class)->findBy([], limit: 2);
+
+        if (\count($found) > 1) {
+            throw new LogicException('The installation holds several organizations, so none of them is the only one.');
+        }
+
+        return $found[0] ?? null;
     }
 
     #[Override]
     public function count(): int
     {
         return $this->entityManager->getRepository(Organization::class)->count();
+    }
+
+    #[Override]
+    public function holdNames(): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "SELECT pg_advisory_xact_lock(hashtextextended('organization-names', 0))",
+        );
+    }
+
+    #[Override]
+    public function names(): array
+    {
+        return \array_map(
+            static fn (Organization $organization): string => $organization->name(),
+            $this->entityManager->getRepository(Organization::class)->findAll(),
+        );
     }
 
     /**

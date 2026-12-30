@@ -68,19 +68,16 @@ src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccou
 # an equality lookup instead of a keyset search — so it joins the same Bank entity for the same reason (see #426).
 src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccountIbanLookupRepository.php => Erpify\Backoffice\Bank\Domain\Entity\Bank
 
-# Membership → Organization single-org resolution. GrantMembership (Membership/Application) reads the
-# installation's organization through the published OrganizationRepository port to resolve the org a new
-# member belongs to — same intra-`Organization/` cross-module seam family as Bank ↔ BankAccount above.
-src/Organization/Membership/Application/GrantMembership.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
-# OrganizationAdministrators holds that organization's row through the same port: one lock for every act that can take an
-# administrator away.
+# OrganizationAdministrators (Membership/Application) holds the organization's row through the published
+# OrganizationRepository port: one lock for every act that can take an administrator away. Same intra-`Organization/`
+# cross-module seam family as Bank ↔ BankAccount above.
 src/Organization/Membership/Application/OrganizationAdministrators.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
 
-# Iam bootstrap → Organization membership service. CreateInitialAdministratorCommand (Iam/Identity
+# Iam bootstrap → Organization membership service. CreateAdministratorCommand (Iam/Identity
 # Infrastructure) creates the first admin identity and, atomically, its membership via the published
 # GrantMembership use case — the single cross-context seam the bootstrap needs (password hashing and user
 # creation stay local to Iam). The same recurring Iam → Organization direction invitation will reuse.
-src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
+src/Iam/Identity/Infrastructure/Cli/CreateAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
 src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\GrantMembership
 src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\OrganizationMembers
 src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
@@ -181,7 +178,7 @@ src/Iam/Invitation/Application/SendInvitationEmailBestEffort.php => Erpify\Organ
 src/Iam/Identity/Infrastructure/Http/InvalidCurrentPasswordAuditListener.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
 src/Iam/Identity/Infrastructure/Security/SecurityActorContextFactory.php => Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes
 src/Iam/Identity/Application/EraseSubjectByAddress.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
-src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
+src/Iam/Identity/Infrastructure/Cli/CreateAdministratorCommand.php => Erpify\Iam\Invitation\Application\PurgeUserInvitations
 
 # Password reset → revoke every session. RevokeSessionsBestEffort (Iam/Identity Application) consumes the
 # published RevokeAllSessions use case (Iam/Session) to invalidate all of the user's sessions after a credential
@@ -318,6 +315,11 @@ src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministrator
 # The inspection of what the sign-in tolerates silently covers the stored roles, which are the membership's.
 src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRoles
 src/Iam/Identity/Application/InspectStoredIdentity.php => Erpify\Organization\Membership\Application\StoredMembershipRolesUnreadable
+
+# Creating an organization invites its first administrator in the same transaction, and accounts are Iam's: Organization
+# publishes the port and this adapter answers it with the ordinary invitation.
+src/Iam/Invitation/Infrastructure/InvitedFirstAdministrator.php => Erpify\Organization\Organization\Application\FirstAdministrator
+src/Iam/Invitation/Infrastructure/InvitedFirstAdministrator.php => Erpify\Organization\Organization\Application\FirstAdministratorInvitation
 
 # The switch of organization, the tag that keeps a page of one session out of another, and what `/me` says of both:
 # the session is this person's sign-in, and which organizations they may work in is the membership's.

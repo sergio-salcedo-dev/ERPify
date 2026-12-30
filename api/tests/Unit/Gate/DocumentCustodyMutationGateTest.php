@@ -61,7 +61,7 @@ use ReflectionClass;
  * - DDL (`DROP`, `ALTER TABLE`), which is schema and belongs to migrations;
  * - SQL outside `api/src`: migrations and tests are not swept on purpose (the test suites truncate the log
  *   between cases), nor are operator scripts or a psql session;
- * - database-side writers: **no role separation, `GRANT`, `REVOKE` or trigger exists in the tree**, so a
+ * - database-side writers: **no `GRANT`, `REVOKE` or trigger is about this table**, so a
  *   second writer to the database is not stopped by anything — adding a restricted role or a `BEFORE
  *   UPDATE/DELETE` trigger is a separate decision, and custody is not claimed cryptographically immutable;
  * - whether the sanctioned statement is reached, or runs in the transaction the erasure requires.

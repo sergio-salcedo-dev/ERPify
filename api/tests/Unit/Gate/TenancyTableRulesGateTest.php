@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenancyTableFacts;
 use Erpify\Tests\Support\TenancyTableRules;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -249,7 +250,7 @@ final class TenancyTableRulesGateTest extends TestCase
 
         $this->assertSame(
             ['thing: owed to mt-99, which is not a story.'],
-            TenancyRegistry::owedToNobody([$table => $declaration], ['mt-8']),
+            TenancyRegistryRules::owedToNobody([$table => $declaration], ['mt-8']),
         );
     }
 

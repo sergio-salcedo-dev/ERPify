@@ -47,9 +47,9 @@ Feature: Revoke a pending invitation from the console
     ]
     """
     # The wrapped write's query budget (auth/admission lookups are excluded from the counter): the invitation read under
-    # its row lock and updated, its event appended and projected inside the request, and the audit row. Measured, not
+    # its row lock and updated, its event appended inside the request, and the audit row. Measured, not
     # derived: a drop here means one of those stopped happening.
-    And 15 requests got executed only for doctrine connection "default"
+    And 9 requests got executed only for doctrine connection "default"
 
   Scenario: The delivered token stops working the moment the invitation is revoked
     Given I am logged in as an administrator

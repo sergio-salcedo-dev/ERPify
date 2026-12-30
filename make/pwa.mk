@@ -18,7 +18,7 @@
         pwa.production.build pwa.production.start \
         pwa.quality.dry-run pwa.quality pwa.contract pwa.contract.dry-run \
         pwa.lint.dry-run pwa.lint pwa.lint.graph pwa.format.dry-run pwa.format pwa.typecheck \
-        pwa.test pwa.test.unit pwa.test.unit.coverage pwa.test.unit.watch pwa.test.e2e pwa.test.e2e.reports npm.dev.e2e \
+        pwa.test pwa.test.unit pwa.test.unit.coverage pwa.test.unit.watch pwa.test.e2e pwa.test.e2e.seed pwa.test.e2e.reports npm.dev.e2e \
         pwa.util.extract.testids pwa.chown.next pwa.clean.soft pwa.clean.all pwa.clean.sudo
 
 ## —— PWA install / dev / build ——
@@ -121,13 +121,16 @@ pwa.test.unit.watch: pwa.install.if-missing ## Run unit tests (Vitest) watch mod
 ## —— E2E Tests (Playwright) ——
 
 # E2E fixture user — seeded into the running stack before the Playwright run so the `setup` project can log in
-# against the default-deny /api (there is no login UI yet). The org is provisioned first, then the user is
-# created as the installation administrator (ADMIN identity + organization membership) via the CLI bootstrap
-# path — there is no generic user-create command. Idempotent: a second provision / duplicate email just fails
-# the CLI, swallowed.
+# against the default-deny /api (there is no login UI yet). It is created as an administrator (ADMIN identity +
+# organization membership) of an organization of the suite's own, via the CLI bootstrap path — there is no generic
+# user-create command. An account that is already there is left as it is; one that cannot be created stops the run.
 # Keep the values in sync with E2E_USER_* in pwa/tests/e2e/constants.ts.
 E2E_USER_EMAIL ?= e2e@erpify.test
 E2E_USER_PASSWORD ?= e2ePassword123
+# The organization is written by SQL with an id of its own, whatever other organizations the stack holds: the command
+# that provisions one only creates a further one with an administrator who comes in by mail. `DevStackUploadRows`
+# names the same one.
+E2E_ORG_ID ?= 0190e2e5-5050-7050-8050-0000000000e2
 E2E_ORG_NAME ?= E2E-Test-Organization
 
 # Suspend/deactivate needs an ACTIVE NON-admin target the admin can transition — the admin itself is the only
@@ -146,7 +149,7 @@ E2E_SUSPENDABLE_ID ?= 0190e2e5-5050-7050-8050-000000000001
 # revoke the per-worker sessions `authenticatedTest` mints for that admin under every sibling spec. Seeded through
 # the same CLI bootstrap as the admin (password hashed by the configured hasher, ADMIN identity + membership in one
 # transaction) because it must sign in with a password, which neither SQL nor an invitation can give it without a
-# precomputed hash or reading a mail. Idempotent the same way: a duplicate email fails the CLI, swallowed.
+# precomputed hash or reading a mail.
 # Keep the values in sync with E2E_RECOVERY_USER_* in pwa/tests/e2e/constants.ts.
 E2E_RECOVERY_EMAIL ?= e2e-recovery@erpify.test
 E2E_RECOVERY_PASSWORD ?= e2eRecoveryPassword123
@@ -177,13 +180,13 @@ E2E_LANGUAGE_PASSWORD ?= e2eLanguagePassword123
 # An administrator reaches only the people of their organization, so the seeded member needs a membership too. The check
 # divides by the number of memberships, because an insert that selected nobody succeeds.
 E2E_SUSPENDABLE_IDENTITY_SQL = INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', updated_at = NOW()
-E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, (SELECT id FROM organization WHERE id <> '$(E2E_SECOND_ORG_ID)'), json_build_array('VIEWER'), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
-E2E_SUSPENDABLE_CHECK_SQL = SELECT 1 / COUNT(*) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = '$(E2E_SUSPENDABLE_EMAIL)'
+E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, '$(E2E_ORG_ID)', json_build_array('VIEWER'), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
+E2E_ORGANIZATION_SQL = INSERT INTO organization (id, name, created_at, updated_at) VALUES ('$(E2E_ORG_ID)', '$(E2E_ORG_NAME)', NOW(), NOW()) ON CONFLICT (id) DO NOTHING
+# $(1) = email. The account exists, and it is a member of the suite's organization.
+e2e_member_sql = SELECT 1 / COUNT(*) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = '$(1)' AND m.organization_id = '$(E2E_ORG_ID)'
 
-# One statement on the connection no row-level security policy holds, because the application's own writes no membership
-# with nobody in context. Each may be repeated, so a failure is a real one: it stops the run and shows what was said.
-# Somebody may belong to several organizations and the CLI provisions one, so the second is seeded by SQL, after every
-# account the CLI creates: it creates an administrator only while there is one organization to put them in.
+# Two people of two organizations. The accounts are made by the command, as administrators of the suite's organization,
+# and the second organization with their place in it by SQL.
 # $(E2E_TWO_ORGS_EMAIL) is an ADMIN of the first and a VIEWER of the second, and a retired session in the first says where
 # they worked last, so a sign-in asks them nothing. $(E2E_CHOOSER_EMAIL) is an ADMIN of both and left no session, so
 # their first sign-in of a run is asked where to work; a later one is not. Keep the values in sync with
@@ -197,48 +200,48 @@ E2E_CHOOSER_PASSWORD ?= e2eChooserPassword123
 E2E_SECOND_ORG_SQL = INSERT INTO organization (id, name, created_at, updated_at) VALUES ('$(E2E_SECOND_ORG_ID)', '$(E2E_SECOND_ORG_NAME)', NOW(), NOW()) ON CONFLICT (id) DO NOTHING
 E2E_SECOND_MEMBERSHIPS_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, '$(E2E_SECOND_ORG_ID)', json_build_array(CASE email WHEN '$(E2E_CHOOSER_EMAIL)' THEN 'ADMIN' ELSE 'VIEWER' END), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)') ON CONFLICT (user_id, organization_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
 E2E_FORGET_SESSIONS_SQL = DELETE FROM iam_session WHERE user_id IN (SELECT id FROM identity_user WHERE email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)'))
-E2E_LAST_USED_SQL = INSERT INTO iam_session (id, user_id, organization_id, status, expires_at, revoked_at, device, created_at, updated_at) SELECT gen_random_uuid(), user_id, organization_id, 'REVOKED', NOW(), NOW(), 'e2e seed', NOW(), NOW() FROM membership JOIN identity_user u ON u.id = user_id WHERE u.email = '$(E2E_TWO_ORGS_EMAIL)' AND organization_id <> '$(E2E_SECOND_ORG_ID)'
+E2E_LAST_USED_SQL = INSERT INTO iam_session (id, user_id, organization_id, status, expires_at, revoked_at, device, created_at, updated_at) SELECT gen_random_uuid(), user_id, organization_id, 'REVOKED', NOW(), NOW(), 'e2e seed', NOW(), NOW() FROM membership JOIN identity_user u ON u.id = user_id WHERE u.email = '$(E2E_TWO_ORGS_EMAIL)' AND organization_id = '$(E2E_ORG_ID)'
 E2E_SECOND_CHECK_SQL = SELECT 1 / (CASE WHEN COUNT(*) = 4 THEN 1 ELSE 0 END) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email IN ('$(E2E_TWO_ORGS_EMAIL)', '$(E2E_CHOOSER_EMAIL)')
+
+# One statement on the connection no row-level security policy holds, because the application's own writes no membership
+# with nobody in context. Each may be repeated, so a failure is a real one: it stops the run and shows what was said.
+# $(1) = the statement, $(2) = what it seeds.
 define e2e_seed
-said=$$($(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(1)\"" 2>&1) || { echo "$$said"; echo "[e2e] the rows above could not be seeded."; exit 1; }
+said=$$($(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(1)\"" 2>&1) || { echo "$$said"; echo "[e2e] $(2) could not be seeded. A stack whose e2e accounts belong to another organization needs: make db.reset"; exit 1; }
 endef
 
-pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI_SHARD=N CI_TOTAL_SHARDS=M for sharded runs; pass c='…' for extra args
-	@echo "[e2e] seeding org + admin $(E2E_USER_EMAIL) (idempotent; non-zero is expected when already seeded)…"
-	@$(MAKE) --no-print-directory sf c='organization:provision $(E2E_ORG_NAME)' >/dev/null 2>&1 || true
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_USER_EMAIL) $(E2E_USER_PASSWORD)' >/dev/null 2>&1 \
-		&& echo "[e2e] org + admin seeded." \
-		|| echo "[e2e] seed non-zero: fine if already seeded; if login then fails, provision/admin-create genuinely failed (check the stack)."
-	@echo "[e2e] seeding recovery-redemption identity $(E2E_RECOVERY_EMAIL) (idempotent; non-zero is expected when already seeded)…"
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_RECOVERY_EMAIL) $(E2E_RECOVERY_PASSWORD)' >/dev/null 2>&1 \
-		&& echo "[e2e] recovery-redemption identity seeded." \
-		|| echo "[e2e] recovery seed non-zero: fine if already seeded; if the recovery-redeemed-notice spec then fails to log in, admin-create genuinely failed (check the stack)."
-	@echo "[e2e] seeding avatar identity $(E2E_AVATAR_EMAIL) (idempotent; non-zero is expected when already seeded)…"
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_AVATAR_EMAIL) $(E2E_AVATAR_PASSWORD)' >/dev/null 2>&1 \
-		&& echo "[e2e] avatar identity seeded." \
-		|| echo "[e2e] avatar seed non-zero: fine if already seeded; if the users-avatar spec then fails to log in, admin-create genuinely failed (check the stack)."
-	@echo "[e2e] seeding second-factor identity $(E2E_TOTP_EMAIL) (idempotent; non-zero is expected when already seeded)…"
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_TOTP_EMAIL) $(E2E_TOTP_PASSWORD)' >/dev/null 2>&1 \
-		&& echo "[e2e] second-factor identity seeded." \
-		|| echo "[e2e] second-factor seed non-zero: fine if already seeded; if the second-factor spec then fails to log in, admin-create genuinely failed (check the stack)."
-	@echo "[e2e] seeding language identity $(E2E_LANGUAGE_EMAIL) (idempotent; non-zero is expected when already seeded)…"
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_LANGUAGE_EMAIL) $(E2E_LANGUAGE_PASSWORD)' >/dev/null 2>&1 \
-		&& echo "[e2e] language identity seeded." \
-		|| echo "[e2e] language seed non-zero: fine if already seeded; if the language-real-api spec then fails to log in, admin-create genuinely failed (check the stack)."
+# $(1) = email, $(2) = password. An administrator of the suite's organization, created unless it is there.
+define e2e_administrator
+if ! $(MAKE) --no-print-directory sf c="dbal:run-sql --connection=sweep \"$(call e2e_member_sql,$(1))\"" >/dev/null 2>&1; then \
+	said=$$($(MAKE) --no-print-directory sf c="organization:administrator:create $(1) $(2) --organization=$(E2E_ORG_ID)" 2>&1) \
+		|| { echo "$$said"; echo "[e2e] $(1) could not be created. If it already exists in another organization: make db.reset"; exit 1; }; \
+fi; \
+echo "[e2e] administrator $(1) seeded."
+endef
+
+pwa.test.e2e.seed:
+	$(call guard_dev_database,pwa.test.e2e.seed)
+	@$(call e2e_seed,$(E2E_ORGANIZATION_SQL),the organization)
+	@$(call e2e_administrator,$(E2E_USER_EMAIL),$(E2E_USER_PASSWORD))
+	@$(call e2e_administrator,$(E2E_RECOVERY_EMAIL),$(E2E_RECOVERY_PASSWORD))
+	@$(call e2e_administrator,$(E2E_AVATAR_EMAIL),$(E2E_AVATAR_PASSWORD))
+	@$(call e2e_administrator,$(E2E_TOTP_EMAIL),$(E2E_TOTP_PASSWORD))
+	@$(call e2e_administrator,$(E2E_LANGUAGE_EMAIL),$(E2E_LANGUAGE_PASSWORD))
 	@echo "[e2e] seeding ACTIVE non-admin $(E2E_SUSPENDABLE_EMAIL) (re-activated each run for the suspend spec)…"
-	@$(call e2e_seed,$(E2E_SUSPENDABLE_IDENTITY_SQL))
-	@$(call e2e_seed,$(E2E_SUSPENDABLE_MEMBERSHIP_SQL))
-	@$(call e2e_seed,$(E2E_SUSPENDABLE_CHECK_SQL))
+	@$(call e2e_seed,$(E2E_SUSPENDABLE_IDENTITY_SQL),the suspendable member)
+	@$(call e2e_seed,$(E2E_SUSPENDABLE_MEMBERSHIP_SQL),the suspendable member)
+	@$(call e2e_seed,$(call e2e_member_sql,$(E2E_SUSPENDABLE_EMAIL)),the membership of the suspendable member)
 	@echo "[e2e] suspendable member seeded (ACTIVE, VIEWER, of the organization)."
-	@echo "[e2e] seeding two people of two organizations, $(E2E_TWO_ORGS_EMAIL) and $(E2E_CHOOSER_EMAIL)…"
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_TWO_ORGS_EMAIL) $(E2E_TWO_ORGS_PASSWORD)' >/dev/null 2>&1 || true
-	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_CHOOSER_EMAIL) $(E2E_CHOOSER_PASSWORD)' >/dev/null 2>&1 || true
-	@$(call e2e_seed,$(E2E_SECOND_ORG_SQL))
-	@$(call e2e_seed,$(E2E_SECOND_MEMBERSHIPS_SQL))
-	@$(call e2e_seed,$(E2E_FORGET_SESSIONS_SQL))
-	@$(call e2e_seed,$(E2E_LAST_USED_SQL))
-	@$(call e2e_seed,$(E2E_SECOND_CHECK_SQL))
+	@$(call e2e_administrator,$(E2E_TWO_ORGS_EMAIL),$(E2E_TWO_ORGS_PASSWORD))
+	@$(call e2e_administrator,$(E2E_CHOOSER_EMAIL),$(E2E_CHOOSER_PASSWORD))
+	@$(call e2e_seed,$(E2E_SECOND_ORG_SQL),the second organization)
+	@$(call e2e_seed,$(E2E_SECOND_MEMBERSHIPS_SQL),the memberships of the second organization)
+	@$(call e2e_seed,$(E2E_FORGET_SESSIONS_SQL),the people of two organizations)
+	@$(call e2e_seed,$(E2E_LAST_USED_SQL),the session that says where one of them worked last)
+	@$(call e2e_seed,$(E2E_SECOND_CHECK_SQL),the memberships of the people of two organizations)
 	@echo "[e2e] people of two organizations seeded."
+
+pwa.test.e2e: pwa.install.if-missing pwa.test.e2e.seed ## Run end-to-end tests with Playwright; CI_SHARD=N CI_TOTAL_SHARDS=M for sharded runs; pass c='…' for extra args
 	@if [ -n "$(CI_SHARD)" ] && [ -n "$(CI_TOTAL_SHARDS)" ]; then \
 		$(call pwa_cmd,npm run test:e2e:shard -- $(CI_SHARD)/$(CI_TOTAL_SHARDS) $(c)); \
 	else \

@@ -2,7 +2,7 @@
 title: 'mt-2: Two-organization isolation harness over the route manifest'
 type: 'feature'
 created: '2026-12-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: '01202125'
 route: 'dispatch'
 context:

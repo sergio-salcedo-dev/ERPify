@@ -87,7 +87,7 @@ Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository::
 Erpify\Iam\Identity\Domain\Repository\UserRepository::findByEmailForUpdate($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserRepository::findByEmailForUpdate($email) => sensitive
 Erpify\Iam\Identity\Application\RequestPasswordReset::request($email) => sensitive
-Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand::createAndReport($email) => sensitive
+Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand::createAndReport($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::dryRun($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::resetAndReport($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand::identityIdOf($email) => sensitive
@@ -110,6 +110,8 @@ Erpify\Iam\Identity\Application\JoinOrganization::asNewcomer($address) => sensit
 Erpify\Iam\Identity\Application\OrganizationPeople::includesAddress($address) => sensitive
 Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineOrganizationPeople::includesAddress($address) => sensitive
 Erpify\Iam\Invitation\Application\AcceptInvitation::admit($address) => sensitive
+Erpify\Iam\Invitation\Application\SendInvitation::issue($address) => sensitive
+Erpify\Iam\Invitation\Application\SendInvitation::write($email) => sensitive
 Erpify\Iam\Invitation\Application\SendInvitation::ensureNotOneOfTheOrganizations($address) => sensitive
 Erpify\Iam\Invitation\Application\SendInvitation::invite($email) => sensitive
 Erpify\Iam\Invitation\Application\SendInvitation::addressFrom($email) => sensitive

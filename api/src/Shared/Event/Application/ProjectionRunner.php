@@ -4,29 +4,26 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Event\Application;
 
+use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use InvalidArgumentException;
+use Throwable;
 
 /**
- * Drives projection catch-up over the event log by `sequence`, governed by a checkpoint. The same
- * mechanism serves both live (a reactor fires {@see catchUpAll()} after each delivered event) and
- * rebuild (CLI: {@see rebuild()} resets the read model and the checkpoint to 0 and replays).
+ * Drives projection catch-up over the event log by `sequence`, governed by a checkpoint. The same mechanism serves the
+ * live trigger ({@see catchUpSubscribersOf()} after each delivered event), the tick ({@see catchUpWhatIsFree()}) and
+ * the rebuild (CLI: {@see rebuild()} resets the read model and the checkpoint to 0 and replays).
  *
- * Each run is one transaction, owned at the orchestration boundary through the {@see TransactionManager}
- * port like the write-side use cases: the checkpoint row is locked `FOR UPDATE`, the read-model writes and
- * the checkpoint advance commit together, so a `sequence` is never applied twice nor out of order.
+ * Each run is one transaction per projector, owned at the orchestration boundary through the {@see TransactionManager}
+ * port like the write-side use cases: the checkpoint row is locked `FOR UPDATE`, the read-model writes and the
+ * checkpoint advance commit together, so a `sequence` is never applied twice nor out of order, and a failure part-way
+ * leaves the projectors that already advanced advanced.
  *
- * **One transaction per projector, not one around the fan-out.** {@see catchUpAll()} delegates to
- * {@see catchUp()}, so each projector owns its own checkpoint boundary: a failure part-way leaves the
- * projectors that already advanced advanced, and the next run resumes from each checkpoint rather than
- * replaying the batch. Collapsing them into a single boundary would trade that resumability for an
- * all-or-nothing batch.
- *
- * **That resumability holds only when this runner is the outermost boundary** — the worker consuming the
- * transport. Reached synchronously instead, from a use case that published an event no transport routes,
- * every boundary here is a savepoint inside the caller's transaction: DBAL releases rather than commits, so
- * a rollback in the caller takes every checkpoint advanced under it back with it. Nothing detects that; it
- * is a property of where the runner was called from, not of what it does.
+ * **That holds only when this runner is the outermost boundary** — the worker consuming a transport. Reached inside the
+ * transaction of a use case, every boundary here is a savepoint of the caller's: the checkpoint stays locked until the
+ * caller ends, and a record no projector can read aborts what the caller was doing. That is why a projector may only
+ * subscribe to an event that is routed to a transport.
  */
 final readonly class ProjectionRunner
 {
@@ -59,22 +56,22 @@ final readonly class ProjectionRunner
     }
 
     /**
-     * Catch up every registered projector, each in its own checkpoint transaction. The live trigger
-     * calls this per delivered event regardless of subscription — an O(N) fan-out whose dominant cost
-     * is the N checkpoint locks, not the (already `subscribedTo()`-filtered) stream scans. Kept
-     * deliberately for its reconciliation guarantee; the subscription-filtered alternative is deferred
-     * to decision D11 / trigger (k) in docs/adr/event-store-and-projections.md.
+     * The projectors that consume the event, each in its own checkpoint transaction. Which they are is known before any
+     * checkpoint is touched, so an event nobody projects costs nothing, waits for nobody and fails for nobody's record.
+     * What a projector is still owed from other events is brought forward by {@see catchUpWhatIsFree()}.
      */
-    public function catchUpAll(): void
+    public function catchUpSubscribersOf(string $eventName): void
     {
         foreach ($this->projectors as $projector) {
-            $this->catchUp($projector->name());
+            if (\in_array($eventName, $projector->subscribedTo(), true)) {
+                $this->catchUp($projector->name());
+            }
         }
     }
 
     /**
-     * The same for a caller that has no event of its own to project and must not wait: a projection some transaction
-     * holds is left for the next call. That transaction may be the one of a use case, which keeps it to its end.
+     * Every projector, for a caller that has no event of its own to project and must not wait: a projection some
+     * transaction holds is left for the next call.
      */
     public function catchUpWhatIsFree(): void
     {
@@ -118,7 +115,7 @@ final readonly class ProjectionRunner
             $applied = 0;
 
             foreach ($this->eventStore->stream($cursor, $projector->subscribedTo(), self::BATCH) as $storedEvent) {
-                $projector->project($this->deserializer->deserialize($storedEvent));
+                $projector->project($this->read($storedEvent));
                 $cursor = $storedEvent->sequence;
                 ++$applied;
             }
@@ -127,6 +124,20 @@ final readonly class ProjectionRunner
                 $this->checkpointStore->advance($name, $cursor);
             }
         } while (self::BATCH === $applied);
+    }
+
+    private function read(StoredEvent $storedEvent): DomainEvent
+    {
+        try {
+            return $this->deserializer->deserialize($storedEvent);
+        } catch (Throwable $throwable) {
+            throw CorruptEventStoreRow::unreadable(
+                $storedEvent->eventName,
+                $storedEvent->eventVersion,
+                $storedEvent->sequence,
+                $throwable,
+            );
+        }
     }
 
     private function projector(string $name): Projector

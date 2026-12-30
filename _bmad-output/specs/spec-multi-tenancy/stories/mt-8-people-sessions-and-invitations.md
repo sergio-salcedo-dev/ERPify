@@ -2,7 +2,7 @@
 title: 'mt-8: People, sessions and invitations of one organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd845c0b7'
 route: 'dispatch'
 context:
@@ -57,7 +57,7 @@ All are (decision by director under the owner's delegation), in the memlog, with
 | `identity:membership:grant` | application | `--organization`, always named | the same |
 | `identity:gdpr:reconcile-subject-references` | sweep | all, one statement for each table | the same |
 | `iam:invitation:create`, `resend`, `revoke` | application | `--organization` | `CreateInvitationCommandTest`, `TenantEntryPointGateTest` |
-| `organization:administrator:create` | application | the organization it seats the person in | `CreateInitialAdministratorCommandTest`, `BootstrapCommandsTest` |
+| `organization:administrator:create` | application | the organization it seats the person in | `CreateAdministratorCommandTest`, `BootstrapCommandsTest` |
 | projections | none reads or writes them | | |
 | fixtures, dumps, restore | owner | | `make db.load.fixtures` |
 | the probes through the running stack | owner | | they left their session behind, and passed; now they fail if they find none |

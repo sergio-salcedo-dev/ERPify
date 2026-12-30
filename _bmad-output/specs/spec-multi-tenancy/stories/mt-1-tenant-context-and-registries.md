@@ -2,7 +2,7 @@
 title: 'mt-1: Tenancy ADR, tenant context, entry-point and table registries'
 type: 'feature'
 created: '2026-12-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd38199fb'
 route: 'dispatch'
 context:

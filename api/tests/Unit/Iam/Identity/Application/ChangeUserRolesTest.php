@@ -196,6 +196,20 @@ final class ChangeUserRolesTest extends TestCase
         $this->useCase()->run(UserMother::DEFAULT_ID, Role::EDITOR);
     }
 
+    public function testTakingTheAdministrationAwayLeavesARoleGivenBeforeTheLockedRead(): void
+    {
+        $membership = $this->member(Role::ADMIN);
+        $this->users->onFindByIdForUpdate = static function () use ($membership): void {
+            $membership->changeRoles(Role::ADMIN, Role::AUDIT_READER);
+            $membership->pullDomainEvents();
+        };
+        $this->directory = new InMemoryActiveAdministratorDirectory(self::ONE_OF_TWO_ADMINISTRATORS);
+
+        $this->assertSame([Role::AUDIT_READER], $this->useCase()->demote(UserMother::DEFAULT_ID));
+        $this->assertSame([Role::AUDIT_READER], $membership->standing()->roles);
+        $this->assertOnlyTheSessionsHeldHereEnded();
+    }
+
     public function testDemotingAnAdministratorWhileOthersRemainIsAllowed(): void
     {
         $membership = $this->member(Role::ADMIN);

@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\CreateUser;
+use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Validation\Application\Validator;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -21,15 +26,35 @@ final class CreateUserTest extends TestCase
     public function testRegistersAndPersistsTheUser(): void
     {
         $users = new InMemoryUserRepository();
-        $creator = new CreateUser($users, $this->passingValidator());
+        $creator = new CreateUser($users, $this->passingValidator(), new RecordingAuditLogger());
 
-        $user = $creator->create(
-            'Alice@Erpify.Test',
-            HashedPassword::fromHash('a-precomputed-hash'),
-        );
+        $user = $creator->create('Alice@Erpify.Test', HashedPassword::fromHash('a-precomputed-hash'), Role::VIEWER);
 
         $this->assertSame([$user], $users->saved);
         $this->assertSame('alice@erpify.test', $user->email());
+    }
+
+    public function testRecordsTheRolesItGaveAgainstThePerson(): void
+    {
+        $auditLogger = new RecordingAuditLogger();
+        $creator = new CreateUser(new InMemoryUserRepository(), $this->passingValidator(), $auditLogger);
+
+        $user = $creator->create(
+            'carol@erpify.test',
+            HashedPassword::fromHash('a-hash'),
+            Role::EDITOR,
+            Role::ADMIN,
+            Role::EDITOR,
+        );
+
+        $this->assertCount(1, $auditLogger->records);
+        $record = $auditLogger->records[0];
+        $this->assertSame('USER_ROLES_GRANTED', $record['action']);
+        $this->assertSame(AuditLevel::SECURITY, $record['level']);
+        $this->assertInstanceOf(AuditResource::class, $record['resource']);
+        $this->assertSame(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $record['resource']->type);
+        $this->assertSame($user->getId(), $record['resource']->id);
+        $this->assertSame(['previous_roles' => [], 'new_roles' => ['ADMIN', 'EDITOR']], $record['metadata']);
     }
 
     private function passingValidator(): Validator

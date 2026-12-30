@@ -198,6 +198,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 - A transaction that appended and stays open is reported, and the guide says how to end it and how to repair what was lost before.
 - A scheduled catch-up is part of it, so an event held back is projected without waiting for the next one, with its transport
   consumed in both stacks.
+- The trigger `projection_checkpoint_of_this_release` (mt-11) refuses a release older than mt-18 the advance of `last_sequence` over several organizations.
+  If the checkpoint moves by another column, the trigger follows it, with its test `OlderReleaseOverTwoOrganizationsFunctionalTest`.
 - Test: two transactions that commit in the opposite order of their `sequence`, with a catch-up between them; the total is right with
   no rebuild. Red on the code before it.
 

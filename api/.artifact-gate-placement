@@ -130,6 +130,7 @@ tests/Unit/Gate/RestoreProdRecoveryModeGateTest.php :: home
 tests/Unit/Gate/SentryReleaseWiringGateTest.php :: home
 tests/Unit/Gate/DatabaseRoleBootGateTest.php :: home
 tests/Unit/Gate/DatabaseRoleHoldersGateTest.php :: home
+tests/Unit/Gate/TenancyRegistriesShipGateTest.php :: home
 tests/Unit/Gate/TenancyTableRulesGateTest.php :: home
 tests/Unit/Gate/TenantContextOwnershipGateTest.php :: home
 tests/Unit/Gate/RealtimeOwnershipGateTest.php :: home

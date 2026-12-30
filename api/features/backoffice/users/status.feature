@@ -61,8 +61,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     # Belonging costs a read of its own: whether the target is a person of the caller's organization.
     # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
     # of them has an account in service. The row in the trail is +1.
-    # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
-    And 39 requests got executed for doctrine connection "default"
+    And 27 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator
@@ -336,7 +335,7 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
-    And I execute the SQL query "SELECT id FROM membership WHERE status = 'ACTIVE' AND roles::jsonb @> jsonb_build_array('ADMIN') AND user_id IN (SELECT id FROM identity_user WHERE status = 'ACTIVE')"
+    And I execute the SQL query "SELECT m.id FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE m.organization_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50' AND m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.roles::jsonb @> jsonb_build_array('ADMIN')"
     And there should have 1 records in SQL result
     When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e/status" with body:
     """

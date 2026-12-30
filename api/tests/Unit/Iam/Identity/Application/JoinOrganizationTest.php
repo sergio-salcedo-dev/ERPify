@@ -19,7 +19,6 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -194,7 +193,7 @@ final class JoinOrganizationTest extends TestCase
     {
         return new JoinOrganization(
             $users,
-            new GrantMembership($this->memberships, new InMemoryOrganizationRepository()),
+            new GrantMembership($this->memberships),
             $this->audit,
             new InlineTransactionManager(),
             new FixedTenantContext(),

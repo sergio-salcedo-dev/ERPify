@@ -76,24 +76,48 @@ final class ProjectionRunnerTest extends TestCase
     }
 
     #[Test]
-    public function catchUpAllCatchesUpEveryRegisteredProjector(): void
+    public function onlyTheProjectorsThatConsumeTheEventAreBroughtForward(): void
     {
+        $checkpointStore = $this->createMock(ProjectionCheckpointStore::class);
+        $checkpointStore->expects($this->exactly(2))
+            ->method('lockAndRead')
+            ->willReturnMap([['first', 0], ['third', 0]])
+        ;
         $transactions = new ImmediateTransactionManager();
 
         $this->runner(
             $this->eventStoreStub(),
             $this->createStub(DomainEventDeserializer::class),
-            $this->checkpointStoreStub(),
+            $checkpointStore,
             $transactions,
-            [$this->projectorStub('first'), $this->projectorStub('second')],
-        )->catchUpAll();
+            [
+                $this->projectorStub('first', 'bank.created'),
+                $this->projectorStub('second', 'bank.updated'),
+                $this->projectorStub('third', 'bank.updated', 'bank.created'),
+            ],
+        )->catchUpSubscribersOf('bank.created');
 
-        // The count is the guarantee, not an implementation detail: one boundary per projector means a
-        // failure part-way leaves the earlier checkpoints committed and the next run resumes from them.
-        // A single boundary around the fan-out would still catch both projectors up and still pass every
-        // other assertion here, while turning the run into an all-or-nothing batch.
+        // One boundary each: a failure part-way leaves the earlier checkpoints committed.
         $this->assertSame(2, $transactions->opened);
         $this->assertSame(2, $transactions->committed);
+    }
+
+    #[Test]
+    public function anEventNobodyProjectsOpensNothing(): void
+    {
+        $checkpointStore = $this->createMock(ProjectionCheckpointStore::class);
+        $checkpointStore->expects($this->never())->method($this->anything());
+        $transactions = new ImmediateTransactionManager();
+
+        $this->runner(
+            $this->eventStoreStub(),
+            $this->createStub(DomainEventDeserializer::class),
+            $checkpointStore,
+            $transactions,
+            [$this->projectorStub('first', 'bank.created')],
+        )->catchUpSubscribersOf('session.started');
+
+        $this->assertSame(0, $transactions->opened);
     }
 
     #[Test]
@@ -213,11 +237,11 @@ final class ProjectionRunnerTest extends TestCase
         return $checkpointStore;
     }
 
-    private function projectorStub(string $name): Projector
+    private function projectorStub(string $name, string ...$subscribedTo): Projector
     {
         $projector = $this->createStub(Projector::class);
         $projector->method('name')->willReturn($name);
-        $projector->method('subscribedTo')->willReturn([]);
+        $projector->method('subscribedTo')->willReturn(\array_values($subscribedTo));
 
         return $projector;
     }

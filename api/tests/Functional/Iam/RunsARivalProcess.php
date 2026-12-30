@@ -24,12 +24,21 @@ trait RunsARivalProcess
      */
     private function rival(string $act, ?string $organizationId, string $subject, ?string $actorId = null): Process
     {
+        return $this->rivalRunning(
+            [__DIR__ . '/Fixtures/act-for-organization.php', $act],
+            ['organization' => $organizationId, 'subject' => $subject, 'actor' => $actorId],
+        );
+    }
+
+    /**
+     * @param non-empty-list<string> $script and its arguments
+     * @param array<string, ?string> $told   on standard input
+     */
+    private function rivalRunning(array $script, array $told): Process
+    {
         $process = new Process(
-            [PHP_BINARY, __DIR__ . '/Fixtures/act-for-organization.php', $act],
-            input: \json_encode(
-                ['organization' => $organizationId, 'subject' => $subject, 'actor' => $actorId],
-                JSON_THROW_ON_ERROR,
-            ),
+            [PHP_BINARY, ...$script],
+            input: \json_encode($told, JSON_THROW_ON_ERROR),
             timeout: self::RIVAL_DEADLINE_SECONDS,
         );
         $process->start();

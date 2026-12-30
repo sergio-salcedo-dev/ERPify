@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+
 /**
  * The rules of `api/.tenant-entry-points` over entry points handed in, so each direction can be driven red
  * without planting anything in `api/src`.
@@ -32,7 +34,7 @@ final class TenantEntryPointRules
      */
     public static function violations(array $declarations, array $entryPoints): array
     {
-        $violations = TenancyRegistry::mismatches($declarations, \array_keys($entryPoints));
+        $violations = TenancyRegistryRules::mismatches($declarations, \array_keys($entryPoints));
 
         foreach ($entryPoints as $key => $entryPoint) {
             $declaration = $declarations[$key] ?? null;

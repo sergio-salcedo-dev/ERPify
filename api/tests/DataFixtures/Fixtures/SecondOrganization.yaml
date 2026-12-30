@@ -1,0 +1,88 @@
+# dev/test seed only. A second company in the same installation, so that a query that forgets its organization shows
+# somebody else's rows on the first page that runs it. What it holds is chosen to collide: a bank with the name and the
+# short code of one of the first company's, and an account with the same IBAN.
+#
+# Everything a test asserts about the first company is asserted by id, by address or through a session, never by
+# position: the order the two companies come back in is nobody's promise.
+Erpify\Organization\Organization\Domain\Entity\Organization:
+    second_organization:
+        __factory:
+            'Erpify\Organization\Organization\Domain\Entity\Organization::provision':
+                - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab0'
+                - 'Nordwind'
+Erpify\Iam\Identity\Domain\Entity\User:
+    user_olga:
+        # Its administrator: olga@erpify.test / olga-password.
+        __factory:
+            'Erpify\Tests\DataFixtures\UserFixtureFactory::createWithPasswordHash':
+                - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab1'
+                - 'olga@erpify.test'
+                - '<seedPasswordHash("olga-password")>'
+    user_oscar:
+        # Somebody who only reads there.
+        __factory:
+            'Erpify\Tests\DataFixtures\UserFixtureFactory::createWithPasswordHash':
+                - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab2'
+                - 'oscar@erpify.test'
+                - '<seedPasswordHash("oscar-password")>'
+Erpify\Organization\Membership\Domain\Entity\Membership:
+    membership_olga:
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_olga'
+                - '@second_organization'
+                - ['ADMIN']
+    membership_oscar:
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_oscar'
+                - '@second_organization'
+                - ['VIEWER']
+Erpify\Backoffice\Bank\Domain\Entity\Bank:
+    second_bank_jpmorgan_chase:
+        # The same bank as `bank_jpmorgan_chase`, kept by the other company: names and codes are unique in each.
+        __factory:
+            Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
+                - '11111111-1111-7000-8000-0000000000b1'
+                - '@second_organization->getId()'
+                - 'JPMorgan Chase'
+                - 'JPM'
+    second_bank_nordea:
+        __factory:
+            Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
+                - '11111111-1111-7000-8000-0000000000b2'
+                - '@second_organization->getId()'
+                - 'Nordea'
+                - 'NDEA'
+    second_bank_danske:
+        __factory:
+            Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
+                - '11111111-1111-7000-8000-0000000000b3'
+                - '@second_organization->getId()'
+                - 'Danske Bank'
+                - 'DABA'
+Erpify\Backoffice\BankAccount\Domain\BankAccountDetails:
+    second_details_globex_corporation:
+        # The IBAN of `details_globex_corporation`: both companies pay the same supplier.
+        __construct:
+            - 'Globex Corporation'
+            - 'DE89370400440532013000'
+    second_details_nordwind_payroll:
+        __construct:
+            - 'Nordwind Payroll'
+            - 'NO9386011117947'
+Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount:
+    second_bank_account_globex_corporation:
+        __factory:
+            Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
+                - '33333333-3333-7000-8000-0000000000b1'
+                - '@second_organization->getId()'
+                - '@second_bank_jpmorgan_chase->id'
+                - '@second_details_globex_corporation'
+    second_bank_account_nordwind_payroll:
+        __factory:
+            Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
+                - '33333333-3333-7000-8000-0000000000b2'
+                - '@second_organization->getId()'
+                - '@second_bank_nordea->id'
+                - '@second_details_nordwind_payroll'

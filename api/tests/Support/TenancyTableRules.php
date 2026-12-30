@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyPolicyClauses;
+
 /**
  * The rules of `api/.tenancy-table-policy` over facts handed in, so each direction can be driven red without a
  * database or a dirty line in the committed registry.
@@ -38,7 +41,7 @@ final class TenancyTableRules
      */
     public static function violations(array $declarations, array $tables): array
     {
-        $violations = TenancyRegistry::mismatches($declarations, \array_keys($tables));
+        $violations = TenancyRegistryRules::mismatches($declarations, \array_keys($tables));
 
         foreach ($tables as $table => $facts) {
             $declaration = $declarations[$table] ?? null;

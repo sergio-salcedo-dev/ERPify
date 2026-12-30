@@ -176,6 +176,7 @@ PHPUNIT_MEMORY_LIMIT ?= 512M
 # IN_CONTAINER=false → run on host in $(API_ROOT) (needs PHP + composer on PATH)
 ifeq ($(IN_CONTAINER),false)
   PHP_CONT  := cd $(API_ROOT) &&
+  PHP_ENVIRONMENT := printenv APP_ENV || echo dev
   PHP_TEST  := cd $(API_ROOT) && APP_ENV=test
   PHP_PROD  := cd $(API_ROOT) && APP_ENV=prod APP_DEBUG=0
   PHP_PROD_CAPTURE := cd $(API_ROOT) && APP_ENV=prod APP_DEBUG=0
@@ -185,6 +186,7 @@ ifeq ($(IN_CONTAINER),false)
   PHP_BEHAT_COVERAGE := cd $(API_ROOT) && APP_ENV=test XDEBUG_MODE=coverage MINK_BASE_URL=$(MINK_BASE_URL)
 else
   PHP_CONT  := $(DOCKER_COMPOSE_EXEC) $(PHP_SERVICE)
+  PHP_ENVIRONMENT := $(DOCKER_COMPOSE_EXEC) -T $(PHP_SERVICE) printenv APP_ENV
   PHP_TEST  := $(DOCKER_COMPOSE_EXEC) -e APP_ENV=test $(PHP_SERVICE)
   # The dev image serves prod-env console runs too: only the container that gets
   # compiled differs, which is the whole point of the prod-container gate.
@@ -267,6 +269,20 @@ endef
 define guard_var_writable
 	@if [ "$(ENV)" = "prod" ] || [ "$(ENV)" = "staging" ]; then \
 		echo "✗ refusing to run '$(1)' with ENV=$(ENV). Dev/test only."; \
+		exit 1; \
+	fi
+endef
+
+# Refuse to seed or reset a database outside a development stack. Usage, as the first line of the recipe:
+#   $(call guard_dev_database,target.name)
+# ENV says what whoever types the command believes, and it is `dev` when nothing is said: on a production host a bare
+# `make` target runs in the production container, because that stack has the same project name. So the container is
+# asked too, before any SQL, and one that answers neither `dev` nor `test`, or does not answer, is refused.
+define guard_dev_database
+	$(call guard_var_writable,$(1))
+	@runs=$$( { $(PHP_ENVIRONMENT); } 2>/dev/null | tr -d '\r'); \
+	if [ "$$runs" != "dev" ] && [ "$$runs" != "test" ]; then \
+		echo "✗ refusing to run '$(1)': the php service answers APP_ENV='$$runs'. Dev/test only."; \
 		exit 1; \
 	fi
 endef

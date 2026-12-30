@@ -2,7 +2,7 @@
 title: 'mt-9: Tenant-scoped audit trail'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd845c0b7'
 route: 'dispatch'
 context:

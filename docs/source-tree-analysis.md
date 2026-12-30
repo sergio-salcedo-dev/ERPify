@@ -30,7 +30,7 @@ ERPify/
 │   │   │   ├── Session/            # reserved skeleton — identity/invitation epic
 │   │   │   └── Preferences/        # UserPreferences aggregate (theme, language) + own-user /me/preferences routes — adr/user-preferences.md
 │   │   ├── Organization/           # tenancy — multi-tenant-ready, operation deferred (adr/identity-invitation-lifecycle.md D2)
-│   │   │   ├── Organization/       # tenant aggregate — one org per installation, CLI bootstrap (organization:provision / :administrator:create); profile read route
+│   │   │   ├── Organization/       # tenant aggregate — several per installation, created from the CLI (organization:provision / :administrator:create); profile read route
 │   │   │   └── Membership/         # authoritative user↔org link (belonging, the roles held in the organization and whether the person may work there); references User/Organization by id; member-list read route
 │   │   └── Shared/                 # minimal Kernel + capability modules — see docs/adr/shared-module-organization.md
 │   │       ├── Kernel/             # DDD building blocks — [Domain] Aggregate, Entity (Identifiable/Timestamped), Enum (Currency), ValueObject (NormalizedText); [Application] Result

@@ -9,9 +9,9 @@ Authorization is `Permission = (resource, action)` resolved by a static policy o
 by string literal in `#[IsGranted('bank.read')]`; no context imports the core's types. Model and mechanism are
 recorded in [`rbac-authorization-model.md`](rbac-authorization-model.md).
 
-A person may belong to several organizations, once in each and with other roles in each, and a session is in exactly
-one of them ([`tenancy-model.md`](./tenancy-model.md) D21). The intended direction is multi-tenant SaaS:
-several organizations, billing, ownership transfer, and a support console
+An installation may hold several organizations. A person may belong to several, once in each and with other roles in
+each, and a session is in exactly one of them ([`tenancy-model.md`](./tenancy-model.md) D21). The intended direction is
+multi-tenant SaaS: several organizations, billing, ownership transfer, and a support console
 operated by people who are not members of any customer organization.
 
 That direction produces recurring pressure to answer each new question by adding a role — `SUPER_ADMIN` for
@@ -98,7 +98,7 @@ recorded here because an *undocumented* default is the audit finding, not the ac
 grant would not produce separation of duties: `users.invite` and `users.changeRoles` are themselves ADMIN-only,
 so the administrator still decides who becomes the auditor. What it *would* produce is a standing operating
 cost — at least one live `AUDIT_READER` per organization — and a bootstrap window in which nobody can read the
-trail at all, because `CreateInitialAdministratorCommand` seeds exactly one identity holding exactly one role.
+trail at all, because `CreateAdministratorCommand` seeds exactly one identity holding exactly one role.
 That window is incident response, which is when the trail matters most.
 
 **What bounds the risk, stated as it exists.** The grant reaches three read-only routes

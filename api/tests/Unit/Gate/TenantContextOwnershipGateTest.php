@@ -64,8 +64,8 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Identity/Application/ResweepErasedSubjects.php' => 'the scheduled re-sweep of somebody who left it',
-        'Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php' => 'the membership it has just granted',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
+        'Organization/Organization/Application/ProvisionOrganization.php' => 'the organization it has just created',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];

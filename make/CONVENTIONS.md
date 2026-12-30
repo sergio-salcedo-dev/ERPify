@@ -264,6 +264,7 @@ Any target that deletes data, drops volumes, or resets state MUST:
 
 - End with `(destructive)` in its `##` description.
 - Not be invoked transitively by a non-destructive target. `db.reset` is called by the human, never by `app.test` or `ci`.
+- If it empties or seeds the database of the running stack, start with `$(call guard_dev_database,<target>)`, which refuses production by `ENV` and by asking the container (gate: `SecondOrganizationGateTest`).
 - Not be the default recipe for anything. `.DEFAULT_GOAL := help`, full stop.
 
 Current destructive targets (representative):

@@ -9,9 +9,9 @@ use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\TenancyRegistry;
 use Psr\Container\ContainerInterface;
 use RuntimeException;
 

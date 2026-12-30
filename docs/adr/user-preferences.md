@@ -93,11 +93,11 @@ vocabulary owned by `Shared/Audit`, which would have to know every holder. *Disc
 summed `int` (the Documents part could no longer be verified on its own); injecting
 `PurgeUserPreferences` into the identity erasure beside the session and invitation purges.
 
-**D11 — The erase/write race is accepted.** A `PUT` admitted before an erasure commits can insert a row
+**D11 — The erase/write race is left open by design; its residual is not accepted yet.** A `PUT` admitted before an erasure commits can insert a row
 afterwards. The re-sweep (every five minutes for one hour) deletes it and the reconciler lists it
 meanwhile. *Discarded:* locking the `identity_user` row on every theme write — a port lifted into
 `Shared/Privacy` or SQL naming another module's table, for a colour theme. Recorded in
-`PRODUCTION_SECURITY_CHECKLIST.md` §7; reopen if this aggregate holds anything more sensitive than a
+`PRODUCTION_SECURITY_CHECKLIST.md` §7, where accepting it is the owner's and nobody has; reopen if this aggregate holds anything more sensitive than a
 theme. Extended to the language, 2026-12-25 (decision by director under the owner's delegation): the same
 `user_id` for the same five minutes, in a row that still holds only display choices.
 

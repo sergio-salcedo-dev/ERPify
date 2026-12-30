@@ -131,8 +131,8 @@ spend that selector's redemption budget and hold the channel shut in silence —
 aggregate names the USER, following the reset convention rather than the invitation divergence
 [`administrative-recovery-channel.md`](../adr/administrative-recovery-channel.md) D1 records.
 
-Being unrouted means the handlers run inside the caller, so `RunProjectionsOnDomainEvent` joins the write
-transaction — the shape every unrouted event in the app already has. The notification is deliberately **not**
+Being unrouted means the handlers run inside the caller, in the write transaction — the shape every unrouted event
+in the app already has. `RunProjectionsOnDomainEvent` is one and touches nothing, because no projector consumes it. The notification is deliberately **not**
 one of those handlers: `CompletePasswordReset` sends it itself, after the commit and after the session
 revocation, best-effort. A blocking mailer must be able neither to roll the reset back nor to delay the
 teardown this flow exists to perform.
@@ -313,8 +313,10 @@ replay ([ADR D6](../adr/event-store-and-projections.md)).
 Catch-up is driven by `ProjectionRunner` under a per-projection checkpoint (`SELECT … FOR UPDATE` →
 exactly-once, ordered) — the same mechanism live and on rebuild. Live, it is fired by
 [`RunProjectionsOnDomainEvent`](../../api/src/Shared/Event/Infrastructure/Messenger/RunProjectionsOnDomainEvent.php),
-which handles **every** `DomainEvent` and calls `catchUpAll()` from the permanent log (never the
-delivered message — so a missed or duplicated delivery cannot corrupt a read model). Each page stops below any
+which handles **every** `DomainEvent` and brings forward only the projectors that consume the delivered one, from the
+permanent log (never the delivered message — so a missed or duplicated delivery cannot corrupt a read model). A projector
+may consume only events routed to a transport, because an unrouted one is handled inside its publisher's transaction
+([ADR D11](../adr/event-store-and-projections.md)). Each page stops below any
 event another open transaction may still commit, and a tick every minute projects what was held back
 ([ADR D6](../adr/event-store-and-projections.md)).
 
@@ -327,20 +329,20 @@ event another open transaction may still commit, and a tick every minute project
 | `RefreshRealtimeOnBankChanged` | reactor | ● | ● | ● | Mercure publish (live only) |
 | `SendEmailOnBankChanged` | reactor | ● | ● | | Notification email to each active administrator of the event's organization; one `(eventId, handler)` claim for them all |
 | `BankCountProjector` | projector | ● | | ● | `bank_count` read model `±1` |
-| `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | Fires projector catch-up for any event |
+| `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | Brings `BankCountProjector` forward; nothing consumes an update |
 
 ### BankAccount
 
 | Consumer | Kind | created | updated | status_changed | deleted | Effect |
 |----------|------|:---:|:---:|:---:|:---:|--------|
 | `RefreshRealtimeOnBankAccountChanged` | reactor | ● | ● | ● | ● | Mercure publish (live only) |
-| `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | ● | Fires projector catch-up for any event (no BankAccount projector today) |
+| `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | ● | No BankAccount projector today, so it touches nothing |
 
 ### Iam.Identity
 
 | Consumer | Kind | password-reset-completed | password-changed | Effect |
 |----------|------|:---:|:---:|--------|
-| `RunProjectionsOnDomainEvent` | trigger | ● | ● | Fires projector catch-up for any event (no Identity projector today) |
+| `RunProjectionsOnDomainEvent` | trigger | ● | ● | No Identity projector, so it touches nothing |
 
 The password-changed notification has **no** consumer row: it is not a reactor. Both producers send it
 directly, post-commit and best-effort. Without a persisted transport there is no at-least-once redelivery,
@@ -413,7 +415,8 @@ To keep this catalog true:
    `RequireTransactionalPublishMiddleware` refuses any other sender at the first publication, and
    `make php.lint.persistent-transport` refuses a routing key or an `#[AsMessage]` naming one at build time.
 4. **Wire consumers** — reactors as `<Effect>On<Event>` (`#[AsMessageHandler]`); projectors implementing
-   `Projector` with their `subscribedTo()` and a read model. An unrouted event gets no at-least-once
+   `Projector` with their `subscribedTo()` and a read model, over routed events only
+   (`ProjectedEventsAreRoutedGateTest`). An unrouted event gets no at-least-once
    redelivery, so a reactor on one needs no dedup claim — and a blocking or failing effect on one belongs in
    the use case post-commit, not in a handler that would run inside the transaction.
 5. **Evolve a payload** — bump `eventVersion`, and add the matching `Upcaster` unless what changed is the

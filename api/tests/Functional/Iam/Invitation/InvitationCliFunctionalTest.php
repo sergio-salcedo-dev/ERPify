@@ -13,7 +13,9 @@ use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
 use Erpify\Iam\Invitation\Infrastructure\Cli\ResendInvitationCommand;
 use Erpify\Iam\Invitation\Infrastructure\Cli\RevokeInvitationCommand;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -36,9 +38,11 @@ use Symfony\Component\Console\Tester\CommandTester;
 #[CoversClass(CreateInvitationCommand::class)]
 #[CoversClass(RevokeInvitationCommand::class)]
 #[CoversClass(ResendInvitationCommand::class)]
+#[CoversClass(LostConnection::class)]
 #[CoversClass(\Erpify\Iam\Invitation\Infrastructure\Mail\SymfonyInvitationEmailSender::class)]
 final class InvitationCliFunctionalTest extends KernelTestCase
 {
+    use LosesTheConnectionAtCommit;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
@@ -122,6 +126,38 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $secondToken = $this->printedToken($tester);
         $this->assertStringStartsWith($invitationId . '.', $secondToken);
         $this->assertNotSame($firstToken, $secondToken);
+    }
+
+    /** Whether it was written is not known, so it is not said that it was not. */
+    public function testAConnectionLostWhileItCommitsIsNotSaidToHaveWrittenNothing(): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $invitationId = $this->tokenSelector($this->printedToken($this->create('to-resend@erpify.test')));
+        $resend = new CommandTester($this->application->find('iam:invitation:resend'));
+
+        $exit = $this->losingTheConnectionAtTheCommitOf(
+            $owner,
+            'UPDATE ON iam_invitation',
+            static fn (): int => $resend->execute(['invitationId' => $invitationId]),
+        );
+
+        $this->assertSame(Command::FAILURE, $exit);
+        $this->assertStringContainsString('the previous link may be dead', $this->said($resend));
+
+        $this->connection->close();
+        $create = $this->losingTheConnectionAtTheCommitOf(
+            $owner,
+            'INSERT ON iam_invitation',
+            fn (): CommandTester => $this->create('another@erpify.test'),
+        );
+
+        $this->assertSame(Command::FAILURE, $create->getStatusCode());
+        $this->assertStringContainsString('the invitation may exist', $this->said($create));
+    }
+
+    private function said(CommandTester $tester): string
+    {
+        return (string) \preg_replace('/\s+/', ' ', $tester->getDisplay());
     }
 
     public function testCreateRejectsAnUnknownRole(): void

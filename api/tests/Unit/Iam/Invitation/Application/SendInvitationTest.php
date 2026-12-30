@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\RecordInvitationAudit;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Application\WrittenInvitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationCreated;
 use Erpify\Iam\Invitation\Domain\Event\InvitationSent;
@@ -39,6 +40,7 @@ use Symfony\Component\Validator\Validation;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
+#[CoversClass(WrittenInvitation::class)]
 #[CoversClass(SendInvitation::class)]
 #[CoversClass(RecordInvitationAudit::class)]
 final class SendInvitationTest extends TestCase

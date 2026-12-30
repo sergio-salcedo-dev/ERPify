@@ -127,8 +127,8 @@ final class EventStoreLateCommitFunctionalTest extends KernelTestCase
     }
 
     /**
-     * A use case that publishes an event no transport routes projects inside its own transaction and keeps the
-     * checkpoint to its end. Whether the row was there before or is its own, the tick goes on without it.
+     * A transaction that projects keeps the checkpoint to its end. Whether the row was there before or is its own, the
+     * tick goes on without it.
      */
     #[DataProvider('provideTheTickNeverWaitsForATransactionThatHoldsAProjectionCases')]
     #[Test]
@@ -160,7 +160,7 @@ final class EventStoreLateCommitFunctionalTest extends KernelTestCase
         }
 
         $this->late->commit();
-        $this->service(ProjectionRunner::class)->catchUpAll();
+        $this->service(ProjectionRunner::class)->catchUp(self::PROJECTION);
         $this->assertSame(1, $this->total());
     }
 
@@ -171,6 +171,54 @@ final class EventStoreLateCommitFunctionalTest extends KernelTestCase
     {
         yield 'whose checkpoint was there' => [true];
         yield 'whose checkpoint it created' => [false];
+    }
+
+    /** Another run may create the row, and a third take it, between looking for it and creating it. */
+    #[Test]
+    public function theTickNeverWaitsForARowThatAppearedMeanwhile(): void
+    {
+        $application = $this->service(Connection::class);
+        $settings = [$application->getParams(), $application->getDriver(), $application->getConfiguration()];
+        $tick = new class (...$settings) extends Connection {
+            public ?Closure $meanwhile = null;
+
+            #[Override]
+            public function fetchOne(string $query, array $params = [], array $types = []): mixed
+            {
+                if (\str_contains($query, 'pg_try_advisory')) {
+                    $this->meanwhile?->__invoke();
+                }
+
+                return parent::fetchOne($query, $params, $types);
+            }
+        };
+        $tick->meanwhile = function (): void {
+            (new DbalProjectionCheckpointStore($this->late))->reset(self::PROJECTION);
+            $this->late->beginTransaction();
+            (new DbalProjectionCheckpointStore($this->late))->lockAndRead(self::PROJECTION);
+        };
+        $tick->executeStatement("SET lock_timeout = '2s'");
+
+        try {
+            $this->assertNull($tick->transactional(
+                static fn (): ?int => (new DbalProjectionCheckpointStore($tick))->lockAndReadIfFree(self::PROJECTION),
+            ));
+        } finally {
+            $this->late->rollBack();
+            $tick->close();
+        }
+    }
+
+    /** A projector that ships over a log already written has no event of its own to start it. */
+    #[Test]
+    public function theTickStartsAProjectionNoRunHasStarted(): void
+    {
+        $this->bankCreatedOn($this->service(Connection::class));
+        $this->assertSame(0, $this->owner->fetchOne('SELECT COUNT(*) FROM projection_checkpoint'));
+
+        $this->service(CatchUpProjectionsHandler::class)();
+
+        $this->assertSame(1, $this->total());
     }
 
     /** What the transaction in course appended it sees, so its own projections do not wait for it. */

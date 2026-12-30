@@ -21,7 +21,7 @@ make db.load.fixtures                 # Hautelook Alice fixtures + projection re
 
 ### Logging in (dev)
 
-`make db.load.fixtures` seeds the single organization (`ERPify`), users, and their memberships, so **dev has a working login out of the box** — you do *not* run the bootstrap commands below. Sign in with a seeded account; the fullest is Alice (`ACTIVE`, roles `MANAGER` + `AUDIT_READER`, so both the bank routes and the audit trail are reachable):
+`make db.load.fixtures` seeds two organizations, `ERPify` and `Nordwind`, with their people and their memberships, so **dev has a working login out of the box** — you do *not* run the bootstrap commands below. Sign in with a seeded account; the fullest is Alice (`ACTIVE`, roles `MANAGER` + `AUDIT_READER`, so both the bank routes and the audit trail are reachable):
 
 ```
 email:    alice@erpify.test
@@ -30,29 +30,33 @@ password: alice-password
 
 Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `trent` MANAGER, `mallory` role-less, plus `INVITED`/`SUSPENDED`/`DEACTIVATED`/locked cases) — see `api/tests/DataFixtures/Fixtures/User.yaml`. Credentials are seeded for dev/test only and never enter a migration.
 
-Because the fixtures already provision the organization, `make sf c='organization:provision …'` in dev fails with `This installation already has an organization`. That is **by design** — one organization per installation, a rule that lives in application code (not the schema) so it relaxes without a migration when tenancy opens; see [`adr/identity-invitation-lifecycle.md`](./adr/identity-invitation-lifecycle.md) D2 — not an error to work around.
+**The second company is there to be seen by mistake.** `Nordwind` (administrator `olga@erpify.test` / `olga-password`, viewer `oscar@erpify.test` / `oscar-password`) keeps a bank with the name and the short code of one of `ERPify`'s and an account with the same IBAN, so a query that forgot its organization shows a repeated row on the first page that runs it. Never read "the organization of the seed" by position: name it by id, or take it from the session.
+
+**A command that acts for one organization asks which**, because there are two: `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50` is `ERPify`, `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab0` is `Nordwind`. `make pwa.test.e2e` adds a third of its own, and its accounts belong to that one.
+
+`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` holds an owed line ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
 
 ### Bootstrap the first administrator (fresh install — staging/prod, or dev without fixtures)
 
 A fresh install has no login until an organization and its first admin exist. Run once, **in order** (the admin-create fails if no organization is provisioned yet):
 
 ```bash
-make sf c='organization:provision <name>'                        # the installation's single organization (rejects a second run)
-make sf c='organization:administrator:create <email> [password]' # ADMIN identity + organization membership (hidden prompt if password omitted)
+make sf c='organization:provision <name>'                        # an organization and the invitation of its first administrator (asks for the email; --without-administrator, the first only)
+make sf c='organization:administrator:create'                    # ADMIN identity + organization membership (asks for the email and, hidden, for the password; --organization=<id> once there are several)
 make sf c='identity:second-factor:reset <email>'                 # reset a lost second factor when no other administrator can (asks; --force, --dry-run, --confirm-locked)
 ```
 
-Prefer omitting the password so it is read from a hidden prompt — passing it as an argument leaves it visible in the process list.
+Both can be arguments, `<email> <password>`, which leaves them visible in the process list.
 
 There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which emails an accept link and creates nobody until it is accepted:
 
 ```bash
-make sf c='iam:invitation:create <email> [ROLE ...]'             # default role: VIEWER
+make sf c='iam:invitation:create --role=EDITOR'                  # asks for the email, or --email-from-stdin; default role: VIEWER
 make sf c='iam:invitation:create <email> --show-token'          # also print the raw accept link
 ```
 
-The accept link is printed only under `--show-token`, or unconditionally when the mailer refused the send (with
-a warning saying so). Locally the link also lands in Mailpit, which is usually the easier place to read it.
+The accept link is printed only under `--show-token`, or unconditionally when the mailer refused the send, which
+exits 3 (under `--quiet` it says so without the link). Locally the link also lands in Mailpit, which is usually the easier place to read it.
 
 Two retention sweeps are reachable by hand. Both are idempotent, both touch only rows already dead, and a
 missed run only defers the cleanup:

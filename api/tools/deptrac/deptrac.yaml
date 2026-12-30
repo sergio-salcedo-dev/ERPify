@@ -652,14 +652,12 @@ deptrac:
             - Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
         Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard:
             - Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
-        Erpify\Organization\Membership\Application\GrantMembership:
-            - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
         Erpify\Organization\Membership\Application\OrganizationMemberSearcher:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
             - Erpify\Iam\Identity\Application\Directory\IdentitySummary
         Erpify\Organization\Membership\Infrastructure\MembershipAdministratorMailboxes:
             - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
-        Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
+        Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Iam\Identity\Application\GiveAccountToOrganization:
@@ -716,6 +714,9 @@ deptrac:
         Erpify\Iam\Identity\Application\JoinOrganization:
             - Erpify\Organization\Membership\Application\GrantMembership
             - Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
+        Erpify\Iam\Invitation\Infrastructure\InvitedFirstAdministrator:
+            - Erpify\Organization\Organization\Application\FirstAdministrator
+            - Erpify\Organization\Organization\Application\FirstAdministratorInvitation
         Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController:
             - Erpify\Iam\Identity\Application\ProveActorPassword
             - Erpify\Iam\Identity\Application\SecondStep

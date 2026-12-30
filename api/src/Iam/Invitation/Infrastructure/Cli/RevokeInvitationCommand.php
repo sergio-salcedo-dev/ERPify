@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Infrastructure\Cli;
 
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
@@ -47,7 +48,7 @@ final class RevokeInvitationCommand extends Command
         $invitationId = $input->getArgument('invitationId');
 
         if (!\is_string($invitationId)) {
-            $io->error('The invitation id argument is required.');
+            FailureReport::say($io, 'The invitation id argument is required.');
 
             return Command::INVALID;
         }
@@ -55,7 +56,7 @@ final class RevokeInvitationCommand extends Command
         try {
             $this->revokeInvitation->revoke($invitationId);
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('Could not revoke the invitation: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say($io, \sprintf('Could not revoke the invitation: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }

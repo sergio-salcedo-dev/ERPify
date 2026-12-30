@@ -30,8 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * The image that knows nothing of the policies of `event_store` reads the events a projection has pending with a
  * statement that names nobody, here as it wrote it. Over one organization it passes none: it sees them all, or, with
- * nobody in context, sees none and leaves the checkpoint where it is. Over two it would, which is why the deployment
- * guide forbids it there.
+ * nobody in context, sees none and leaves the checkpoint where it is. Over two it would, which is why the
+ * database refuses it that step. Its statements run here on a connection of this release, which is let through.
  *
  * @internal
  *

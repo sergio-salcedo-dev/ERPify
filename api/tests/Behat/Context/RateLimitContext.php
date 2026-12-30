@@ -10,9 +10,9 @@ use Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationCreateThrottle;
 use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
-use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use LogicException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\RateLimiter\LimiterInterface;
@@ -56,7 +56,6 @@ final class RateLimitContext extends AbstractContext implements Context
         private readonly InvitationResendThrottle $invitationResendThrottle,
         private readonly InvitationCreateThrottle $invitationCreateThrottle,
         private readonly InvitationRepository $invitations,
-        private readonly OrganizationRepository $organizations,
     ) {
     }
 
@@ -111,7 +110,7 @@ final class RateLimitContext extends AbstractContext implements Context
         $this->exhaust(
             $this->perInviteeLimiter->create(
                 $this->invitationResendThrottle->keyOf(
-                    $this->theOnlyOrganization(),
+                    FixedTenantContext::ORGANIZATION_ID,
                     $this->addressInvitedBy($userId),
                 ),
             ),
@@ -129,7 +128,7 @@ final class RateLimitContext extends AbstractContext implements Context
         $this->exhaust(
             $this->perActorInviteeLimiter->create(
                 $this->invitationResendThrottle->actorKeyOf(
-                    $this->theOnlyOrganization(),
+                    FixedTenantContext::ORGANIZATION_ID,
                     ActorContext::forUser($actorId),
                     $this->addressInvitedBy($userId),
                 ),
@@ -143,7 +142,7 @@ final class RateLimitContext extends AbstractContext implements Context
     {
         $this->exhaust(
             $this->perInvitedAddressLimiter->create(
-                $this->invitationCreateThrottle->keyOf($this->theOnlyOrganization(), $email),
+                $this->invitationCreateThrottle->keyOf(FixedTenantContext::ORGANIZATION_ID, $email),
             ),
             'invitation_create_per_address',
         );
@@ -153,13 +152,6 @@ final class RateLimitContext extends AbstractContext implements Context
     {
         return $this->invitations->pendingAddressShownAnywhereBy($userId)
             ?? throw new LogicException('No pending invitation is shown by that id.');
-    }
-
-    /** A step runs with no organization in context; the request it primes for acts for the one the fixtures hold. */
-    private function theOnlyOrganization(): string
-    {
-        return $this->organizations->findTheOne()?->getId()
-            ?? throw new LogicException('The fixtures provision one organization.');
     }
 
     /**

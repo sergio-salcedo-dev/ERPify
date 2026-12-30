@@ -30,6 +30,7 @@ db.validate: ## Validate ORM mapping against the database
 # log is seeded and every projection still reads its pre-seed value. That is the exact shape of the bug
 # this replaces: a banks list header reading "0 banks total" above 31 seeded rows.
 db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay projections over the seeded event log
+	$(call guard_dev_database,db.load.fixtures)
 	@$(SYMFONY_DB_OWNER) hautelook:fixtures:load --no-interaction --purge-with-truncate
 	@$(SYMFONY) event:projection:rebuild --all
 
@@ -40,7 +41,8 @@ DROP_FUNCTIONS_SQL := DO 'DECLARE found record; BEGIN FOR found IN SELECT p.oid:
 # A view goes first: the schema tool drops no table that one reads.
 DROP_VIEWS_SQL := DO 'DECLARE found record; BEGIN FOR found IN SELECT c.oid::regclass AS name FROM pg_class c WHERE c.relkind = ''v'' AND c.relnamespace = ''public''::regnamespace AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = ''pg_class''::regclass AND d.objid = c.oid AND d.deptype = ''e'') LOOP EXECUTE format(''DROP VIEW IF EXISTS %s CASCADE'', found.name); END LOOP; END'
 
-db.drop: ## Drop every view, table, sequence and function (destructive)
+db.drop: ## Drop every view, table, sequence and function, dev/test only (destructive)
+	$(call guard_dev_database,db.drop)
 	@$(SYMFONY_DB_OWNER) dbal:run-sql "$(DROP_VIEWS_SQL)"
 	@$(SYMFONY_DB_OWNER) doctrine:schema:drop --force --full-database --no-interaction
 	@$(SYMFONY_DB_OWNER) dbal:run-sql "$(DROP_FUNCTIONS_SQL)"

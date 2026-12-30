@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use RuntimeException;
 
 /**

@@ -148,7 +148,8 @@ Feature: Erase an identity (GDPR right to erasure)
     # stands where the invitations' lock and delete were.
     # The address is +3: the subject's is read, held, and the invitation this organization has pending to it deleted.
     # The Documents references are +3: uploads, documents and custody rows are rewritten organization by
-    # organization, in that order, and each of the three asks which organizations there are.
+    # organization, in that order, and each of the three asks which organizations there are. The seed holds two
+    # organizations, so each of the three rewrites is one statement more (+3).
     # The administrator role is the membership's, so the locked reading is two round trips: the identity's row is held and
     # then the memberships are read. And +3: whether the person is this organization's and nobody else's, asked before
     # anything that would say more about them, and again the second half once their row is held.
@@ -157,7 +158,7 @@ Feature: Erase an identity (GDPR right to erasure)
     # delete run whether or not it invited the subject), +3 for the Documents rewrites, +2 for the two resource types of
     # the trail, +2 for the sessions, and +1 for each of the owed alerts, the actor's rows and the events. The memberships
     # cost the same, one delete and one reading of which organizations are left.
-    And 60 requests got executed for doctrine connection "default"
+    And 63 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

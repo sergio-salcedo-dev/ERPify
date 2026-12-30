@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Cli;
 
+use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
@@ -24,7 +27,8 @@ use Throwable;
  * **The raw accept token is printed only when it is needed or asked for**, on the same reasoning as
  * {@see CreateInvitationCommand}: stdout keeps the whole credential in scrollback, shell history and the logs
  * of whatever ran the command. A failed send prints it regardless — a resend whose email did not get out
- * leaves out-of-band hand-over as the only remaining route, and the previous link is already dead.
+ * leaves out-of-band hand-over as the only remaining route, and the previous link is already dead. Under
+ * `--quiet` it is not printed even then, as there.
  */
 #[AsCommand(
     name: 'iam:invitation:resend',
@@ -32,6 +36,9 @@ use Throwable;
 )]
 final class ResendInvitationCommand extends Command
 {
+    /** The previous link is dead and the new one reached nobody. */
+    public const int MAIL_NOT_SENT = 3;
+
     public function __construct(private readonly ResendInvitation $resendInvitation)
     {
         parent::__construct();
@@ -60,7 +67,7 @@ final class ResendInvitationCommand extends Command
         $invitationId = $input->getArgument('invitationId');
 
         if (!\is_string($invitationId)) {
-            $io->error('The invitation id argument is required.');
+            FailureReport::say($io, 'The invitation id argument is required.');
 
             return Command::INVALID;
         }
@@ -68,24 +75,40 @@ final class ResendInvitationCommand extends Command
         try {
             $issued = $this->resendInvitation->resend($invitationId);
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('Could not resend the invitation: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say($io, LostConnection::leftTheOutcomeUnknown($throwable)
+                ? 'The connection to the database was lost: the previous link may be dead, and no email was sent. Run '
+                . 'it again.'
+                : \sprintf('Could not resend the invitation: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }
 
-        $io->success(\sprintf('Invitation %s re-tokenised.', $invitationId));
+        return $this->report($input, $io, $issued, $invitationId);
+    }
 
-        if (!$issued->mailerAccepted) {
-            $io->warning(
-                'The invitation email could not be sent, and the previous link is already dead. Hand the '
-                . 'accept token below over out of band.',
-            );
+    private function report(
+        InputInterface $input,
+        SymfonyStyle $io,
+        IssuedInvitation $issued,
+        string $invitationId,
+    ): int {
+        if ($issued->mailerAccepted) {
+            $io->success(\sprintf('Invitation %s re-tokenised.', $invitationId));
+
+            if (true === $input->getOption('show-token')) {
+                $io->writeln($issued->acceptToken);
+            }
+
+            return Command::SUCCESS;
         }
 
-        if (!$issued->mailerAccepted || true === $input->getOption('show-token')) {
-            $io->writeln($issued->acceptToken);
-        }
+        FailureReport::say(
+            $io,
+            'The invitation email could not be sent, and the previous link is already dead. Run it again once mail '
+            . "works; until then, without --quiet, it prints the new link's token to hand over.",
+        );
+        $io->writeln($issued->acceptToken);
 
-        return Command::SUCCESS;
+        return self::MAIL_NOT_SENT;
     }
 }

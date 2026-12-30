@@ -6,11 +6,12 @@ namespace Erpify\Tests\Functional\Gate;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\TablePolicies;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\Database\TablePolicies;
-use Erpify\Tests\Support\TenancyDeclaration;
-use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenancyTableFacts;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
@@ -148,7 +149,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
     #[Test]
     public function everyOwedLineNamesAStory(): void
     {
-        $this->assertSame([], TenancyRegistry::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
+        $this->assertSame([], TenancyRegistryRules::owedToNobody($this->registry(), TenancyRegistryRules::storyIds()));
     }
 
     #[Test]

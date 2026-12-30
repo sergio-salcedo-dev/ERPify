@@ -48,7 +48,7 @@
 database:roles:provision                   => platform :: the roles every organization's rows are read through
 database:roles:assert                      => platform :: asks the server what the application connects as
 organization:provision                     => platform :: creates the organization
-organization:administrator:create          => tenant-bound :: unscoped until mt-11
+organization:administrator:create          => tenant-bound :: --organization
 iam:invitation:create                      => tenant-bound :: --organization
 iam:invitation:resend                      => tenant-bound :: --organization
 iam:invitation:revoke                      => tenant-bound :: --organization
@@ -58,6 +58,7 @@ identity:gdpr:reconcile-subject-references => platform :: compares every referen
 identity:second-factor:reset               => platform :: acts on the account of a person, from the host
 identity:membership:missing                => platform :: lists the accounts no organization has
 identity:membership:grant                  => tenant-bound :: --organization
+identity:membership:demote                 => tenant-bound :: --organization
 identity:membership:remove                 => tenant-bound :: --organization
 identity:integrity:inspect                 => platform :: reports stored identities the application could not have written
 identity:password-reset-tokens:prune       => platform :: retention over the accounts' own tokens
@@ -148,3 +149,5 @@ Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklog
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogMessage => platform :: a gauge over the failure queue
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldHandler => platform :: a gauge over the transactions open in the database
 Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldMessage => platform :: a gauge over the transactions open in the database
+
+# end

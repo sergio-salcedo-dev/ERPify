@@ -15,13 +15,19 @@ use Erpify\Iam\Identity\Infrastructure\Security\PasswordPolicyCheck;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
+use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
-use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Application\TenantNotInContext;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -29,11 +35,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Bootstraps the installation's first administrator: creates the identity and, in the same
- * transaction, its membership, carrying ADMIN, in the already-provisioned organization — so nobody comes into service
- * without a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start. There
- * is no public sign-up; subsequent members arrive by invitation. The plaintext password is hashed here in
- * Infrastructure and never printed or logged; prefer the hidden prompt over the visible argument.
+ * Gives an organization an administrator who can sign in at once, from the host: the identity, its membership carrying
+ * ADMIN in the organization the command acts for and the row of that organization's trail, in one transaction.
+ *
+ * It is how an installation that cannot send a mail gets its first administrator, and how an organization that lost
+ * every one of its own gets another. The plaintext password is hashed here in Infrastructure and never printed or
+ * logged; prefer the hidden prompt over the visible argument.
  *
  * It holds the address, as everybody who puts somebody in an organization does, and ends the invitation the
  * organization may have pending for it: whoever is a member already has nothing left to accept.
@@ -48,9 +55,9 @@ use Throwable;
  */
 #[AsCommand(
     name: 'organization:administrator:create',
-    description: "Create the installation's first administrator (ADMIN identity + organization membership)",
+    description: 'Create an administrator of an organization (ADMIN identity + organization membership)',
 )]
-final class CreateInitialAdministratorCommand extends Command
+final class CreateAdministratorCommand extends Command
 {
     public function __construct(
         private readonly CreateUser $createUser,
@@ -58,8 +65,8 @@ final class CreateInitialAdministratorCommand extends Command
         private readonly PasswordHasher $passwordHasher,
         private readonly EntityManagerInterface $entityManager,
         private readonly PasswordPolicyCheck $passwordPolicyCheck,
+        private readonly TenantContext $tenant,
         private readonly IdentityAddressLock $addressLock,
-        private readonly OrganizationScope $scope,
         private readonly PurgeUserInvitations $invitations,
     ) {
         parent::__construct();
@@ -68,8 +75,13 @@ final class CreateInitialAdministratorCommand extends Command
     #[Override]
     protected function configure(): void
     {
+        $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
-            ->addArgument('email', InputArgument::REQUIRED, 'The administrator email (identifier)')
+            ->addArgument(
+                'email',
+                InputArgument::OPTIONAL,
+                'The email; prefer omitting it (it is asked for) — an argument is visible in the process list',
+            )
             ->addArgument(
                 'password',
                 InputArgument::OPTIONAL,
@@ -83,10 +95,10 @@ final class CreateInitialAdministratorCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        $email = $input->getArgument('email');
-
-        if (!\is_string($email)) {
-            $io->error('The email argument is required.');
+        try {
+            $email = $this->address($input, $io);
+        } catch (InvalidArgumentException $misuse) {
+            FailureReport::say($io, ThrowableSummary::of($misuse));
 
             return Command::INVALID;
         }
@@ -99,12 +111,25 @@ final class CreateInitialAdministratorCommand extends Command
         $violations = $this->passwordPolicyCheck->violationsFor($plainPassword);
 
         if ([] !== $violations) {
-            $io->error($violations);
+            FailureReport::say($io, ...$violations);
 
             return Command::INVALID;
         }
 
         return $this->createAndReport($io, $email, $plainPassword);
+    }
+
+    private function address(InputInterface $input, SymfonyStyle $io): string
+    {
+        $given = $input->getArgument('email');
+
+        return (\is_string($given) ? $given : OperatorAddress::typed(
+            $input,
+            $io,
+            "The administrator's email",
+            'becomes the administrator of the organization.',
+            'Run it at one, or give the email as an argument.',
+        )) ?? throw new InvalidArgumentException('No email was given.');
     }
 
     private function resolvePassword(InputInterface $input, SymfonyStyle $io): string
@@ -144,20 +169,28 @@ final class CreateInitialAdministratorCommand extends Command
                 $address,
                 $hashedPassword,
             ): int {
+                $organizationId = $this->tenant->organizationId();
                 $this->addressLock->hold($address);
 
-                $user = $this->createUser->create($email, $hashedPassword);
+                $user = $this->createUser->create($email, $hashedPassword, Role::ADMIN);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $organizationId = $this->grantMembership->grant($userId, Role::ADMIN)->organizationId();
+                $this->grantMembership->grantIn($organizationId, $userId, Role::ADMIN);
 
-                return $this->scope->within(
-                    $organizationId,
-                    fn (): int => $this->invitations->purgePendingTo($address->toString()),
-                );
+                return $this->invitations->purgePendingTo($address->toString());
             });
+        } catch (TenantNotInContext) {
+            FailureReport::say(
+                $io,
+                'There is no organization to administer yet. Create it with organization:provision.',
+            );
+
+            return Command::FAILURE;
         } catch (Throwable $throwable) {
-            $io->error(\sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say($io, LostConnection::leftTheOutcomeUnknown($throwable)
+                ? 'The connection to the database was lost and the administrator may exist. Run it again: if '
+                . 'it is refused because the address has an account, that is the one, with the password you gave.'
+                : \sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }

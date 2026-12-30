@@ -6,7 +6,6 @@ namespace Erpify\Shared\Console\Infrastructure;
 
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
@@ -79,16 +78,9 @@ abstract class ConfirmedErasureCommand extends Command
         };
     }
 
-    /** Why the act was not done is said under `--quiet` too, on the error output; only `--silent` hides it. */
     final protected function fail(SymfonyStyle $io, string ...$reasons): void
     {
-        if ($io->isQuiet()) {
-            $io->getErrorStyle()->writeln($reasons, OutputInterface::VERBOSITY_QUIET);
-
-            return;
-        }
-
-        $io->error($reasons);
+        FailureReport::say($io, ...$reasons);
     }
 
     private function reportDryRun(SymfonyStyle $io): int

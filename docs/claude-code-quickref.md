@@ -49,11 +49,12 @@ make sf.routes.manifest             # Regenerate api/.route-manifest.json from t
 make sf.openapi                     # Regenerate api/openapi.json (prod routes + request/resource DTOs); gate: php.lint.openapi.
 make pwa.contract                   # Regenerate the PWA's API transport types from api/openapi.json; gate: pwa.contract.dry-run.
 make sf.config.reference            # Regenerate api/config/reference.php from this vendor tree.
-make sf c='organization:provision <name>'              # Bootstrap the installation's single organization (one per install; rejects a 2nd).
-make sf c='organization:administrator:create <email>'  # Bootstrap the first administrator (ADMIN identity + organization membership); hidden password prompt if omitted.
+make sf c='organization:provision <name>'              # Create an organization and invite its first administrator (asks for the email, or --administrator-from-stdin; --without-administrator, the first only). Exit 1 refused, nothing written unless the connection was lost / 2 command line to fix / 3 created, the mail did not leave.
+make sf c='organization:administrator:create'          # An administrator with a password (ADMIN identity + organization membership); asks for the email and, hidden, for the password. --organization=<id> once there are several.
 make sf c='identity:second-factor:reset <email>'         # Last-administrator reset of a lost second factor: deletes the factor and its key, ends every session, mails the owner, as `system`. --dry-run / --force / --confirm-locked (a locked factor); exit 0 reset or nothing to reset / 1 a read or the reset failed / 2 command line to fix.
 make sf c='identity:membership:missing'                # Accounts that belong to no organization, by status: nobody can see or manage them. Exit 0 none / 1 some / 2 the read failed.
 make sf c='identity:membership:grant <userId> --organization=<id>'  # Gives one of those accounts to an organization, named by hand always.
+make sf c='identity:membership:demote <userId> --organization=<id>'  # Takes ADMIN away there and ends their sessions there; keeps the other roles, or leaves VIEWER. Exit 0 done / 1 failed, nothing changed / 2 refused (nobody to demote, or the only administrator).
 make sf c='identity:membership:remove <userId> --organization=<id>'  # Ends that person's membership, sessions and invitations there and takes their id out of its rows; erases the account when no other organization has it. No time limit. --dry-run / --force; exit 0 removed / 1 failed and undone / 2 refused, nothing done.
 make sf c='identity:integrity:inspect'                 # Report identity rows the auth path tolerates silently: role values no Role case backs, credentials HashedPassword refuses. SUCCESS clean / FAILURE finding / INVALID the read failed. Counts, never ids.
 make profiler.open                  # Open the Symfony Profiler UI (/_profiler/latest) in the browser (dev).
@@ -75,7 +76,7 @@ make db.diff                        # Generate migration from entity/schema diff
 make db.status                      # Migration status.
 make db.validate                    # Validate ORM mapping against the database.
 make db.load.fixtures               # Load Hautelook Alice fixtures, then replay every projection.
-make db.reset                       # Drop → migrate → fixtures (destructive).
+make db.reset                       # Drop → migrate → fixtures (destructive). This, db.drop, db.load.fixtures and the e2e seed refuse a stack that is not dev or test.
 make db.test.prepare                # Create + migrate the APP_ENV=test database (<dbname>_test); idempotent, a prerequisite of php.unit.
 make db.test.reset                  # Drop every <dbname>_test* database, recreate the PHPUnit one (destructive; test DBs only).
 make db.test.shell                  # Interactive psql on the test database (db.shell opens the runtime one).

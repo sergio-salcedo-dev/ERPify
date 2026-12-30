@@ -77,16 +77,18 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (existen `Organization` y `Membership`, y están
-  entregados la organización en contexto, los registros de tablas, rutas y puntos de
-  entrada y el banco de pruebas con dos organizaciones; la base de datos separa por
-  organización los bancos, sus cuentas, los documentos, las imágenes, las personas, la
-  auditoría y el registro de eventos, del que ninguna proyección pierde un evento
-  confirmado tarde, y se puede restaurar una copia anterior al esquema actual; quien
+- **A medias:** multi-tenant (los bancos, sus cuentas, los documentos, las imágenes, los
+  miembros, las sesiones, las invitaciones, la auditoría, los eventos y el tiempo real de
+  cada organización están aislados en el código, y sus tablas también en la base de datos
+  con seguridad a nivel de fila; las cuentas de las personas, solo en el código; ninguna
+  proyección pierde un evento confirmado tarde y se puede restaurar una copia anterior al
+  esquema actual; una instalación da de alta más organizaciones con
+  `organization:provision`, desde la consola del servidor, y se niega si queda algo sin
+  aislar; antes de la segunda organización real, lo que comparten las organizaciones de una
+  instalación espera la decisión del responsable del producto; quien
   pertenece a varias organizaciones cambia de una a otra en el backoffice; quien
   administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda
-  en ninguna otra; dar de
-  alta una segunda organización está pendiente; el perfil de la organización
+  en ninguna otra; falta la pantalla del operador para dar de alta organizaciones; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias

@@ -94,6 +94,38 @@ final readonly class ChangeUserRoles
      */
     public function run(string $userId, Role ...$roles): void
     {
+        $this->replace($userId, static fn (): array => \array_values($roles));
+    }
+
+    /**
+     * Takes ADMIN away and leaves whatever else the person holds, read behind the locks so that a role given meanwhile
+     * is not lost. A member always holds one, so whoever was an administrator and nothing more is left the least there
+     * is, which is also what an invitation gives when it names none.
+     *
+     * @throws AdministrationNoLongerHeld       as {@see run()}
+     * @throws SelfRoleChangeForbidden          as {@see run()}
+     * @throws LastActiveAdministratorProtected as {@see run()}
+     * @throws NotAMember                       as {@see run()}
+     * @throws UserNotFound                     as {@see run()}
+     *
+     * @return list<Role>|null what the person holds now; `null` when they were no administrator and nothing was changed
+     */
+    public function demote(string $userId): ?array
+    {
+        return $this->replace($userId, static function (Role ...$held): array {
+            $others = \array_values(\array_filter($held, static fn (Role $role): bool => Role::ADMIN !== $role));
+
+            return [] === $others && [] !== $held ? [Role::VIEWER] : $others;
+        });
+    }
+
+    /**
+     * @param callable(Role...): list<Role> $chosen what the person is to hold, told what they hold
+     *
+     * @return list<Role>|null what they hold now; `null` when it was that already
+     */
+    private function replace(string $userId, callable $chosen): ?array
+    {
         Uuid::ensure($userId);
 
         if ($this->actorContext->current()->isUser($userId)) {
@@ -101,17 +133,18 @@ final readonly class ChangeUserRoles
         }
 
         $replaced = $this->transactionManager->transactional(
-            function () use ($userId, $roles): bool {
+            function () use ($userId, $chosen): ?array {
                 $this->administrationLock->take();
 
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $standing = $this->changeMembership->standingForUpdate($userId) ?? throw new NotAMember($userId);
 
+                $roles = $chosen(...$standing->roles);
                 $held = $this->canonical($standing->roles);
                 $assigned = $this->canonical($roles);
 
                 if ($held === $assigned) {
-                    return false;
+                    return null;
                 }
 
                 if (
@@ -126,13 +159,15 @@ final readonly class ChangeUserRoles
                 $this->changeMembership->assignRoles($userId, ...$roles);
                 $this->auditRoleChange($userId, $held, $assigned);
 
-                return true;
+                return $roles;
             },
         );
 
-        if ($replaced) {
+        if (null !== $replaced) {
             $this->revokeSessions->revokeInOrganization($userId);
         }
+
+        return $replaced;
     }
 
     /**

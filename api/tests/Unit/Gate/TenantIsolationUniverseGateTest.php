@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Support\OpenApi\CommittedDocument;
-use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRoutes;
 use Erpify\Tests\Support\TenantRouteSourceMaps;
 use PHPUnit\Framework\Attributes\CoversNothing;

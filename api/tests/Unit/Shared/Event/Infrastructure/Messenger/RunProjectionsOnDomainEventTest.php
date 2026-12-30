@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Event\Infrastructure\Messenger;
 
+use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
+use Erpify\Iam\Session\Domain\Event\SessionStarted;
 use Erpify\Shared\Event\Application\DomainEventDeserializer;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\ProjectionCheckpointStore;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Event\Application\Projector;
 use Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -22,7 +25,7 @@ use PHPUnit\Framework\TestCase;
 final class RunProjectionsOnDomainEventTest extends TestCase
 {
     #[Test]
-    public function itCatchesUpEveryProjectionWhenInvoked(): void
+    public function itBringsForwardWhatConsumesTheDeliveredEventAndNothingElse(): void
     {
         $transactions = new ImmediateTransactionManager();
 
@@ -34,7 +37,7 @@ final class RunProjectionsOnDomainEventTest extends TestCase
 
         $projector = $this->createStub(Projector::class);
         $projector->method('name')->willReturn('bank_count');
-        $projector->method('subscribedTo')->willReturn([]);
+        $projector->method('subscribedTo')->willReturn([BankDeletedDomainEvent::eventName()]);
 
         $runner = new ProjectionRunner(
             $eventStore,
@@ -44,10 +47,12 @@ final class RunProjectionsOnDomainEventTest extends TestCase
             [$projector],
         );
 
-        (new RunProjectionsOnDomainEvent($runner))();
+        $trigger = new RunProjectionsOnDomainEvent($runner);
 
-        // The reactor is fired once per delivered event, so one boundary per invocation is the whole
-        // cost model: a second one here would double the checkpoint locks under live traffic.
+        $trigger(new SessionStarted(Uuid::generate(), Uuid::generate()));
+        $this->assertSame(0, $transactions->committed);
+
+        $trigger(new BankDeletedDomainEvent(Uuid::generate()));
         $this->assertSame(1, $transactions->committed);
     }
 }

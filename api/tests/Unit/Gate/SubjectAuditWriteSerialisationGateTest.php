@@ -16,15 +16,17 @@ use PHPUnit\Framework\TestCase;
 /**
  * Every audit row the identity module writes naming its subject — `AuditResource::of(FulfilIdentityErasure::
  * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit}, which writes that row
- * for its caller, under `Iam/Identity/Application` — is serialised with that subject's
- * `identity_user` row, so it cannot commit after an erasure's pass over the trail has run. A row that does is
- * residue nothing clears: the erasure redacts only what is committed when it passes.
+ * for its caller, under `Iam/Identity/Application` — is serialised with that subject's `identity_user` row, so it
+ * cannot commit after an erasure's pass over the trail has run. A row that does is residue nothing clears: the erasure
+ * redacts only what is committed when it passes.
  *
  * A site is serialised in one of two ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
  *  - `row-lock` — the site, or a private method every call of which, sits inside the closure handed to
  *    {@see IdentityRowLock::whileHeld()} or {@see IdentityRowLock::whileHeldByEmail()};
  *  - `locking-read` — the site, or every call of the method holding it, sits inside a `->transactional(` closure, after
  *    a `->…ForUpdate(` read in that same closure;
+ *  - `creates-subject` — it, or every call of it, follows a `User::register(` in the same method, so the audited
+ *    identity is created in the transaction that writes the row and no erasure can hold or reach it first;
  *  - `erasure-pass` — not a write: the resource is the target of an anonymising pass over the trail
  *    (`->beginForSubject(`), the use {@see FulfilIdentityErasure} makes of it, and reaches no `->log(`.
  *
@@ -55,6 +57,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'ChangeUserRoles.php' => 'locking-read',
         'ChangeUserStatus.php' => 'locking-read',
         'ConfirmTotpFactor.php' => 'locking-read',
+        'CreateUser.php' => 'creates-subject',
         'DisableTotpFactor.php' => 'locking-read',
         'EnrolTotpFactor.php' => 'locking-read',
         'EraseSubjectReferences.php' => 'erasure-pass',
@@ -75,7 +78,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 19;
+    private const int SITES = 20;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void
@@ -120,7 +123,14 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         foreach (ApiSourceFiles::phpFiles(ApiSourceFiles::root()) as $file) {
             $path = $file->getPathname();
 
-            if (\str_contains((string) \file_get_contents($path), 'RecordIdentityAudit')) {
+            $code = (string) \file_get_contents($path);
+
+            if (
+                \array_any(
+                    SubjectAuditWriteMechanisms::RECORDERS,
+                    static fn (string $recorder): bool => \str_contains($code, $recorder),
+                )
+            ) {
                 $callers[] = \str_contains($path, self::SCOPE) ? self::SCOPE : $path;
             }
         }
@@ -282,6 +292,24 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
             final class A {
                 public function record(string $id): void {
                     $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $id));
+                }
+            }
+            PHP));
+    }
+
+    #[Test]
+    public function aWriteForAnIdentityRegisteredInTheSameMethodIsSerialised(): void
+    {
+        $this->assertSame(['creates-subject'], $this->mechanismsOf(<<<'PHP'
+            <?php
+            final class A {
+                public function create(string $e): User {
+                    $user = User::register(Uuid::generate(), $e);
+                    $this->grant($user);
+                    return $user;
+                }
+                private function grant(User $u): void {
+                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $u->id));
                 }
             }
             PHP));

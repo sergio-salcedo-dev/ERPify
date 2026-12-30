@@ -37,8 +37,8 @@ use Erpify\Tests\Support\Database\OwnerConnection;
  * rewritten, and {@see forgetTheOrganizationMember} takes it away again — a functional test may not leave a
  * live credential behind, which is the convention every sibling in this suite already follows.
  *
- * The organization is the exception and is never deleted: it is the installation singleton other suites
- * provision and depend on, so this reuses whichever one is already there.
+ * The organization is the exception and is never deleted: it is the one every functional session is admitted under,
+ * named by its id whatever others the database holds.
  */
 trait SeedsAnOrganizationMember
 {
@@ -51,14 +51,9 @@ trait SeedsAnOrganizationMember
         $organizations = $container->get(OrganizationRepository::class);
         self::assertInstanceOf(OrganizationRepository::class, $organizations);
 
-        if (!$organizations->findTheOne() instanceof Organization) {
+        if (!$organizations->findById(FixedTenantContext::ORGANIZATION_ID) instanceof Organization) {
             $organizations->save(Organization::provision(FixedTenantContext::ORGANIZATION_ID, 'Functional Member'));
         }
-
-        $organization = $organizations->findTheOne();
-        self::assertInstanceOf(Organization::class, $organization);
-        $organizationId = $organization->getId();
-        self::assertIsString($organizationId);
 
         $users = $container->get(UserRepository::class);
         self::assertInstanceOf(UserRepository::class, $users);
@@ -71,7 +66,9 @@ trait SeedsAnOrganizationMember
 
         $memberships = $container->get(MembershipRepository::class);
         self::assertInstanceOf(MembershipRepository::class, $memberships);
-        $memberships->save(Membership::grant(Uuid::generate(), $userId, $organizationId, ...$roles));
+        $memberships->save(
+            Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID, ...$roles),
+        );
 
         $entityManager->flush();
         $entityManager->clear();

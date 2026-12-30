@@ -30,8 +30,8 @@ use RuntimeException;
  *     in every environment, as a literal, so the line read here is the line production writes. It says
  *     nothing about `{$CADDY_GLOBAL_OPTIONS}` or `{$CADDY_EXTRA_CONFIG}`, which can still add a logger of their
  *     own from a deployment's environment, nor about `{$CADDY_SERVER_EXTRA_DIRECTIVES}`, which possibly can.
- *   - It says nothing about the URL PATH. `/api/v1/backoffice/users/<uuid>` carries a person's id and is a
- *     separately recorded, separately accepted residual.
+ *   - It says nothing about the URL PATH. `/api/v1/backoffice/users/<uuid>` carries a person's id and is
+ *     recorded separately.
  *   - It says nothing about any other sink, and those sinks are NOT equally covered — a reader must not take
  *     this green as "no log holds it". The application log answers a **name list**
  *     (`RequestUriRedaction::IDENTITY_KEYS`), so the very spelling case 8 probes here,

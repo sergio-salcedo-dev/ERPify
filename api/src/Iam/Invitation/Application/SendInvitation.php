@@ -77,38 +77,66 @@ final readonly class SendInvitation
      */
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): IssuedInvitation
     {
+        // Weighed before the transaction, so what is no address never opens one.
         $address = $this->addressFrom($email);
+        $written = $this->transactionManager->transactional(
+            fn (): WrittenInvitation => $this->issue($address, ...$roles),
+        );
+
+        return new IssuedInvitation($written->acceptToken, $this->mail($written));
+    }
+
+    /**
+     * Everything but the mail, for a caller whose own transaction creates more than the invitation. MUST run inside
+     * one; {@see mail()} follows its commit.
+     *
+     * @throws AdministrationNoLongerHeld as {@see invite()}
+     */
+    public function write(#[SensitiveParameter] string $email, Role ...$roles): WrittenInvitation
+    {
+        return $this->issue($this->addressFrom($email), ...$roles);
+    }
+
+    /**
+     * @return bool whether the mailer took it
+     */
+    public function mail(WrittenInvitation $written): bool
+    {
+        return $this->emailSender->send($written->address, $written->acceptToken);
+    }
+
+    /** The address, then the organization, then the rows: the order of everybody who takes them. */
+    private function issue(#[SensitiveParameter] Email $address, Role ...$roles): WrittenInvitation
+    {
         $invitationId = Uuid::generate();
         $generated = SingleUseToken::mint($this->clock->now()->add(new DateInterval(Invitation::TTL_SPEC)));
 
-        $this->transactionManager->transactional(
-            function () use ($invitationId, $address, $generated, $roles): void {
-                $this->addressLock->hold($address);
+        $this->addressLock->hold($address);
 
-                if (\in_array(Role::ADMIN, $roles, true)) {
-                    $this->administrationLock->take();
-                }
+        if (\in_array(Role::ADMIN, $roles, true)) {
+            $this->administrationLock->take();
+        }
 
-                $this->ensureNotOneOfTheOrganizations($address);
+        $this->ensureNotOneOfTheOrganizations($address);
 
-                $invitation = Invitation::create(
-                    $invitationId,
-                    $this->tenant->organizationId(),
-                    $address->toString(),
-                    $generated->token,
-                    ...$roles,
-                );
-                $invitation->markSent();
-
-                $this->invitations->save($invitation);
-                $this->audit->created($invitation);
-                $this->eventBus->publish(...$invitation->pullDomainEvents());
-            },
+        $invitation = Invitation::create(
+            $invitationId,
+            $this->tenant->organizationId(),
+            $address->toString(),
+            $generated->token,
+            ...$roles,
         );
+        $invitation->markSent();
 
-        $acceptToken = $invitationId . '.' . $generated->plaintext();
+        $this->invitations->save($invitation);
+        $this->audit->created($invitation);
+        $this->eventBus->publish(...$invitation->pullDomainEvents());
 
-        return new IssuedInvitation($acceptToken, $this->emailSender->send($address->toString(), $acceptToken));
+        return new WrittenInvitation(
+            $invitationId,
+            $address->toString(),
+            $invitationId . '.' . $generated->plaintext(),
+        );
     }
 
     private function addressFrom(#[SensitiveParameter] string $email): Email

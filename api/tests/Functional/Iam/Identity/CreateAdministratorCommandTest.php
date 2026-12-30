@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
-use Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand;
+use Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand;
 use Erpify\Shared\Validation\Infrastructure\PasswordPolicy;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -27,8 +28,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * @internal
  */
-#[CoversClass(CreateInitialAdministratorCommand::class)]
-final class CreateInitialAdministratorCommandTest extends KernelTestCase
+#[CoversClass(CreateAdministratorCommand::class)]
+final class CreateAdministratorCommandTest extends KernelTestCase
 {
     private const string EMAIL = 'bootstrap@erpify.test';
 
@@ -72,6 +73,20 @@ final class CreateInitialAdministratorCommandTest extends KernelTestCase
         yield 'astral characters below the floor' => [\str_repeat("\u{1F600}", 5), 'at least 8'];
     }
 
+    public function testUnderQuietWhyItRefusedIsSaidOnTheErrorOutput(): void
+    {
+        $commandTester = $this->commandTester();
+
+        $exitCode = $commandTester->execute(['email' => self::EMAIL, 'password' => 'x'], [
+            'verbosity' => OutputInterface::VERBOSITY_QUIET,
+            'capture_stderr_separately' => true,
+        ]);
+
+        $this->assertSame(Command::INVALID, $exitCode);
+        $this->assertSame('', $commandTester->getDisplay());
+        $this->assertStringContainsString('at least 8', $commandTester->getErrorOutput());
+    }
+
     /**
      * The floor is a floor, not a ban: the boundary value passes. Without this the refusals above would still
      * hold if the command rejected everything.
@@ -86,6 +101,34 @@ final class CreateInitialAdministratorCommandTest extends KernelTestCase
         ]);
 
         $this->assertNotSame(Command::INVALID, $exitCode);
+    }
+
+    public function testTheAddressIsAskedForAndShownAgainWhenItIsNoArgument(): void
+    {
+        $commandTester = $this->commandTester();
+        $commandTester->setInputs([self::EMAIL, 'no']);
+
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => true]));
+        $this->assertStringContainsString('becomes the administrator', $commandTester->getDisplay());
+        $this->assertSame(0, $this->identityCount());
+
+        $commandTester->setInputs([self::EMAIL]);
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => false]));
+        $this->assertSame(0, $this->identityCount());
+
+        $commandTester->setInputs([self::EMAIL, 'yes', 'x']);
+        $commandTester->execute([], ['interactive' => true]);
+        $this->assertStringContainsString('at least 8', $commandTester->getDisplay(), 'the password is asked for next');
+    }
+
+    public function testATerminalThatClosesAtThePasswordCreatesNobody(): void
+    {
+        $commandTester = $this->commandTester();
+        $commandTester->setInputs([self::EMAIL, 'yes']);
+
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => true]));
+        $this->assertStringContainsString('must not be empty', $commandTester->getDisplay());
+        $this->assertSame(0, $this->identityCount());
     }
 
     private function commandTester(): CommandTester

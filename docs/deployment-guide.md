@@ -505,9 +505,7 @@ image's own append, read and erasure statements, as `erpify_app`:
 | read the events a projection has pending | those of the organization in context alone, none with nobody in context | all |
 | erase a person, or re-sweep one | refused (42501), nothing rewritten | works |
 
-**Never run an image older than this release over two organizations.** Without `down()` it moves the checkpoint of a
-projection past the other one's events (the second row), and with `down()` nothing of the log is held to anybody. Over one it passes
-none. If it ever ran so, repair the counts after going forward again with `ENV=prod make sf c='event:projection:rebuild --all'`.
+**Over more than one organization no older image runs, with or without `down()`** (§ Rollback).
 
 **Restoring** a dump taken before this release, or before any release of this section: `restore.prod` drops the live schema
 whole, loads the dump with the schema it had, and migrates it. A migration that would have refused that data at a deploy
@@ -550,7 +548,7 @@ Further back, this `down()` goes right after the one of `Version20261229130000`,
 `Version20261229130000` replaces the unique on `membership.user_id` with one on the person and the organization, and
 adds `iam_session.choice_owed`, whose default is what the previous image writes: a session that owes no choice. The
 previous image works over it while everybody belongs to one organization, so the image can be rolled back alone until
-somebody belongs to two. From then on that image answers 500 to every sign-in of that person, and to nobody else's.
+somebody belongs to two, which takes a second organization, and then § Rollback decides.
 
 This `down()` drops the column, and with it the questions nobody has answered. It refuses while somebody belongs to several, and says how many. It goes before that of
 `Version20261229110000`:
@@ -627,6 +625,16 @@ refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overd
 scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
 `Version20261229170702`.
 
+### The release from which an installation may hold several organizations
+
+`Version20261230090000` puts a trigger on `projection_checkpoint` and changes no row. Over one organization the previous image
+works with it; from the second on, § Rollback decides. Its `down()` refuses with more than one
+organization, and goes before that of `Version20261229224500`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230090000" --down --no-interaction'
+```
+
 ### The release that waits for a late commit
 
 It has no migration. Until it, an event whose transaction committed after a later one had been projected was never projected, so a
@@ -638,16 +646,14 @@ ENV=prod make sf c='event:projection:rebuild --all'
 ```
 
 It replays the log into the read models in one transaction each, and can be run again. Do the same after rolling back and forward.
-Sign-ins, and every other request that projects its own event, wait while it runs: 11 to 15 seconds for 21,000 bank events on a
-development machine.
+The counts wait while it runs: 11 to 15 seconds for 21,000 bank events on a development machine. With one worker, so does whatever is
+behind a bank event in `async`, mails included: its delivery waits for the count and the worker takes one message at a time.
 
-**When the counts stop moving**, a transaction that appended an event is still open, and it shows in one of two ways:
-
-- its event was for the worker: the projections stop, and no write waits;
-- its event was projected inside it (a sign-in, a change of roles, an invitation): sign-ins and the other requests that project their
-  own events wait for it too.
-
-The `observability` stream says `The projections wait for a transaction that appended to the event log.` at `error`, first between
+**When the counts stop moving** it is one of two things. **An event nobody can read**: `scheduler_worker` says `Error thrown while
+handling message …CatchUpProjectionsMessage` at `critical` every minute, with `The stored "<event>" (v<version>) of row <row> cannot be read`.
+The counts of every organization stop until that row can be read (§ Repairing an event nobody can read), because the log is read in
+order; everything else goes on, sign-ins included. **A transaction that
+appended an event is still open**: no write waits for it, and the `observability` stream says `The projections wait for a transaction that appended to the event log.` at `error`, first between
 five and ten minutes after that transaction began and then every five, with its `databaseProcess` and `openForSeconds`, the age of the
 transaction and not of the wait. Look at it as the owner (`ENV=prod make db.shell`):
 
@@ -665,6 +671,43 @@ SELECT pg_terminate_backend(<pid>);
 
 No timeout ends such a transaction by itself. One opened by hand as the owner is not reported, because PostgreSQL does not tell the
 application how old another role's transactions are.
+
+### Repairing an event nobody can read
+
+Only the owner of the database can: the application has no command for it and its role may not write there. Whoever runs the
+installation decides the value, and one of the organization confirms it when it is a fact of theirs. Take a backup first.
+
+1. **Look at the row** the log names (`ENV=prod make db.shell`). Without the log, this is the first one still to be counted, which is
+   where to start looking; the damaged one may come after it:
+
+   ```sql
+   SELECT e.sequence, e.event_name, e.event_version, e.occurred_on, e.tenant_id, e.payload
+   FROM event_store e JOIN projection_checkpoint c ON e.sequence > c.last_sequence
+   WHERE c.name = 'bank_count'
+     AND e.event_name IN ('erpify.backoffice.bank.created', 'erpify.backoffice.bank.deleted')
+   ORDER BY e.sequence LIMIT 1;
+   ```
+
+2. **Compare it with another row of the same event.** If its version is one that only a newer release writes, nothing is damaged: this
+   image is too old. Deploy that release and change nothing.
+3. **Correct that one member and no more**, by its row, and commit only if it says `UPDATE 1`. Never delete the row nor move the
+   checkpoint past it: the count would be wrong and nothing would say so.
+
+   ```sql
+   BEGIN;
+   UPDATE event_store SET payload = jsonb_set(payload, '{<member>}', '"<value>"') WHERE sequence = <row>;
+   COMMIT;
+   ```
+
+   A wrong version is `SET event_version = <version>` instead. Write down the row, what it said, what it says and why, because nothing
+   else records it.
+4. **The counts catch up within a minute**, and the line stops. If it names another row, repeat.
+5. **Send the deliveries that ended in `failed` meanwhile.** `messenger:failed:status` counts them and `messenger:failed:show` lists
+   them; retry those of the banks one by one, within the 30 days they are kept:
+
+   ```bash
+   ENV=prod make sf c='messenger:failed:retry <id> --force'
+   ```
 
 ### Several `php` replicas starting at once
 
@@ -784,9 +827,20 @@ Migrations create the schema and nothing else: there is no public sign-up, so un
 installation has no organization and nobody who can sign in.
 
 ```bash
-ENV=prod make sf c='organization:provision "<organization display name>"'
-ENV=prod make sf c='organization:administrator:create <email>'   # hidden prompt — see below
+ENV=prod make sf c='organization:provision "<organization display name>"'   # asks for the first administrator's email
 ```
+
+Give the address and the administrator receives an invitation and chooses their own password: nobody else ever holds it. It
+needs a working mailer. Without one, say that nobody is invited, which only the first organization may, and create the
+administrator with a password:
+
+```bash
+ENV=prod make sf c='organization:provision "<organization display name>" --without-administrator'
+ENV=prod make sf c='organization:administrator:create'   # asks for the email and, hidden, for the password
+```
+
+With no terminal and neither that option nor `--administrator-from-stdin`, the command refuses and creates nothing.
+**The name is permanent**: no command changes it.
 
 **Omit the password argument.** It is optional precisely so the command can prompt for it hidden; passed
 as an argument it is visible in the host's process list and lands in shell history. The plaintext is
@@ -802,14 +856,14 @@ out of band, replaced on first sign-in.
 administrator (*Users ▸ invite*, role `ADMIN`) or by CLI:
 
 ```bash
-ENV=prod make sf c='iam:invitation:create <second-email> ADMIN'
+ENV=prod make sf c='iam:invitation:create --role=ADMIN'   # asks for the email
 ```
 
 The invitee sets their own password when accepting, so no operator ever holds their credential. The command
 prints nothing but a confirmation when the invitation email got out; add `--show-token` only if you intend to
 deliver the link out of band, because the printed value is the whole credential and stdout survives in
 scrollback, shell history and the logs of whatever ran the command. A send the mailer refused prints the token
-regardless, with a warning saying why — that is the case where out-of-band hand-over is the invitee's only
+regardless, saying why, and exits 3; under `--quiet` it does not print it — that is the case where out-of-band hand-over is the invitee's only
 remaining route.
 
 Why it is worth doing, stated exactly, because the reasons that sound obvious are not the ones that hold:
@@ -849,6 +903,109 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
 **It is a recommendation and the software does not enforce it** — deliberately. The enforced floor is *at
 least one* active administrator. Raising it to two would make erasing an administrator require a **third**,
 by the same demotion chain above, which is strictly worse than the gap it would be trying to close.
+
+### Provisioning another organization
+
+The same command, and the address is not optional. It is asked for once the name and the installation have passed. Without a
+terminal, pipe it in; it is never an argument, because the process list shows those:
+
+```bash
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  exec php php bin/console organization:provision "<name>"
+printf '%s\n' "$ADDRESS" | docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  exec -T php php bin/console organization:provision "<name>" --administrator-from-stdin
+```
+
+`ENV=prod make sf c='organization:provision "<name>"'` does the same, but `make` ends with 2 whenever the command fails: the
+exit of this table is then the number in its last line, `Error 1` or `Error 3`.
+
+At the terminal the address is shown again and has to be confirmed: read it. Piped in, nobody asks.
+
+| Exit | What happened | What to do |
+| --- | --- | --- |
+| 0 | created; the mailer took the invitation | note the organization's id, which every command that acts for one organization now asks for (`--organization=<id>`), and the `iam:invitation:resend …` line, which is printed under `--quiet` too |
+| 1 | nothing was created, unless the connection was lost at the very end | read the reason: the name is taken, the address is missing or is not one, or **this installation cannot hold another organization yet**, with what it owes. If it is a lost connection, the organization may exist: run the query below before trying again |
+| 2 | nothing was created: no name, no address on standard input, both options at once, or neither with no terminal | write the command again |
+| 3 | created, and the mail did not leave | run the `iam:invitation:resend …` it prints |
+
+**Killed, disconnected or without its output**, ask which organizations have nobody and what sends their invitation again
+(`ENV=prod make db.shell`):
+
+```sql
+SELECT o.name, o.id AS organization,
+       'iam:invitation:resend ' || i.id || ' --organization=' || o.id AS send_again
+FROM organization o
+LEFT JOIN iam_invitation i ON i.organization_id = o.id AND i.status = 'SENT' AND i.roles::jsonb ? 'ADMIN'
+WHERE NOT EXISTS (
+    SELECT 1 FROM membership m
+    WHERE m.organization_id = o.id AND m.status = 'ACTIVE' AND m.roles::jsonb ? 'ADMIN'
+)
+ORDER BY o.created_at DESC;
+```
+
+An organization with an empty `send_again` has no invitation of an administrator pending: give it one as below.
+
+A refusal that lists what is owed is not overridden: it says which table, route or command of this release, or which policy
+of this database, would mix two companies. This release owes nothing.
+
+**Until the invitation is accepted the organization has nobody.** Whether the address has an account is not said: whoever has one joins with it.
+
+| When | How it gets its administrator |
+| --- | --- |
+| in the first 3 days | the link in the mail |
+| after that, for 30 days | `iam:invitation:resend <invitation id> --organization=<id>`, which mails a new link of 3 days and starts the count again |
+| later | the invitation has ended by itself and its address is gone, so the resend answers `Cannot transition an invitation from EXPIRED to SENT.`: `iam:invitation:create --role=ADMIN --organization=<id>`, which asks for the address |
+| once the person asked to be erased | the invitation went with the address, so the resend answers `No invitation was found for the given id.`: invite somebody else, the same way |
+| the link always answers that it is not valid, also after a resend | the address may have an account that was deactivated, which cannot accept. Neither the mail nor the command says so. Withdraw it (`iam:invitation:revoke <invitation id> --organization=<id>`) and invite another address |
+| at any time, with no mail | `organization:administrator:create --organization=<id>`, which asks for the address, with the invited address or another. It ends the pending invitation to that address. It refuses an address that has an account, which can only be invited |
+
+Nothing warns that nobody has answered, and no screen or command lists the organizations: run the query above a few days later.
+
+These two commands take the address as an argument too, which the process list shows: leave it out and they ask, showing it again to be
+confirmed. Without a terminal `iam:invitation:create --email-from-stdin` reads it from standard input. It exits 3 when the invitation is
+live and its mail did not leave, as `iam:invitation:resend` does, and the previous link is dead then.
+
+**A mistyped address** has been sent a link that makes its reader the administrator.
+
+- **Nobody has accepted yet:** withdraw it at once with `iam:invitation:revoke <invitation id> --organization=<id>`, whose two ids are those of
+  the resend line, and invite the right person with `iam:invitation:create --role=ADMIN --organization=<id>`.
+- **It was accepted**, so the revocation is refused: a stranger is the only administrator. Run these two one after another:
+
+  ```bash
+  organization:administrator:create --organization=<id>            # another address, with a password you hand over
+  identity:membership:demote <stranger's id> --organization=<id>   # refused while they are the only one
+  ```
+
+  The id: `SELECT user_id, roles, created_at FROM membership WHERE organization_id = '<id>';`. Until the second one the stranger can still
+  act, and may demote, suspend or remove the administrator you have just made. The second one is then refused again: start over with another
+  address.
+
+  **Before you remove them**, read what they did, because the removal takes their id out of the trail:
+
+  ```sql
+  SELECT occurred_on, action, resource_type, resource_id, metadata FROM audit_log
+  WHERE organization_id = '<id>' AND actor_id = '<account id>' ORDER BY id;
+  ```
+
+  Withdraw each invitation they sent (`INVITATION_CREATED` and `INVITATION_RESENT`, whose `resource_id` is the invitation) with
+  `iam:invitation:revoke <resource_id> --organization=<id>`. One that is refused was accepted: that person is a member too, and the
+  query of the ids above shows them. Demote and remove them in the same way. Then, the stranger:
+
+  ```bash
+  identity:membership:remove <stranger's id> --organization=<id>
+  ```
+
+  If the connection is lost at the demotion, the command says so: run it again. A session of theirs may be left open, with no more than
+  a member may do, and the removal ends it.
+
+**What changes for the installation with the second organization.** Read it before creating one:
+
+- **No older image may run any more**, not by a rollback nor as a leftover worker (§ Rollback).
+- **Backup and restore are the installation's.** Going back for one customer takes every other back to the same moment
+  ([`vps-deployment.md`](./vps-deployment.md) § Restore). There is no restore, export or removal of one organization.
+- **There is one erasure ledger**, replayed whole after a restore, and **one encryption key** for the sealed data of every company.
+- **What the companies of one installation still share** is listed, for the owner to accept before a second real one, in
+  [`PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md) §7. The software does not wait for that; whoever runs the command has to.
 
 ### The recovery secret — mint it before it is needed, or it cannot help
 
@@ -922,6 +1079,12 @@ process, never the operator.
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) asks for the person's memberships — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it. `Version20261229110000` drops `identity_user.roles` with the same effect, on purpose (§ *The release that puts roles and suspension on the membership*).
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
   - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
+- **With more than one organization, no older image runs: go forward with a fix, or restore.** Older is any image from before `Version20261230090000`, the release that allows a second one. What each would do differs: from before `Version20261229110000` it reads the roles from a column that is gone and serves nobody; from before `Version20261229130000` it answers 500 to whoever belongs to two; from before `Version20261229075429` it also sees part of the event log and would move a projection's checkpoint past the rest, which is then lost to every total with no error.
+  - **What the database stops** is that last step and no other. `Version20261230090000` puts a trigger on `projection_checkpoint`: over more than one organization, a session that never named the events it projects cannot advance it. Measured with the release before both over three organizations: without the trigger its worker moved the checkpoint, with it the message failed with `SQLSTATE[55000] … this release may not run over more than one organization` and the checkpoint stayed.
+  - **What people see is the intent**: whatever has an event to project fails, a message by going to retry and then to the dead letter, a request that projects in its own transaction with a 500 and nothing written. Signing in already answered 500 there. Deploy the current release again: messages still waiting are handled, those in `failed` are retried, and no total is wrong.
+  - **It guards against an accident and is not a boundary**: any session can set `app.projected_events`. It costs a release that sets it a comparison, and an older one over a single organization under 0.05 ms for each advance.
+  - **What it does not stop is a rule of this guide and nothing enforces it.** The trigger stops neither what an older image reads, nor anything it writes elsewhere, nor its start. No script refuses the rollback either: a rollback runs the older checkout, which holds none of this. This migration's `down()` refuses with more than one organization, so `migrate prev` stops there; `migrations:execute` of an earlier one alone does not, and leaves a table of two companies with nothing between them.
+  - Before any rollback, count them: `ENV=prod make db.shell`, then `SELECT COUNT(*) FROM organization`. More than one means going **forward** with a fix.
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
 
   ```sql
@@ -966,6 +1129,32 @@ process, never the operator.
 - **The release that puts the organization in the realtime topics needs open pages reloaded to be live again.** A page loaded before it listens on topics nobody publishes any more. It still refetches when its stream reopens (every 10 minutes at most), unless it reconnects with no valid cookie, which the hub now refuses: then not until it is reloaded. Reading, writing and navigating work. Reasoned from the previous client's code, not run.
 - A recovery point is one stamp: the Postgres dump and the archive of the stored images it names. `STAMP=<stamp> make restore.prod` restores both (runbook: [`vps-deployment.md`](./vps-deployment.md) § Backups).
 
+## An upgrade refused for want of an organization
+
+The migrations that give the banks, the audit trail, the bank accounts and the documents to an organization refuse to run over rows and no
+organization, and the containers restart on it. **What they print no longer holds.** They say to run `organization:provision` past the
+entrypoint, but it writes to the audit trail in the shape of its own release, which that database does not have yet: it creates
+nothing and says that the database is behind the release. A merged migration's text cannot be corrected.
+
+Create the organization as the owner of the database, with the image restarting or stopped:
+
+```bash
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml exec -T database \
+  sh -c 'psql -v ON_ERROR_STOP=1 -v name="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' sh "<name>" <<'SQL'
+INSERT INTO organization (id, name, created_at, updated_at)
+SELECT uuidv7(), trim(:'name'), now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+WHERE NOT EXISTS (SELECT 1 FROM organization)
+RETURNING id, name;
+SQL
+```
+
+It answers with one row, or with none when there is an organization already. **The name is permanent.** Then start the image again,
+which migrates, and if nobody can sign in create the administrator: `ENV=prod make sf c='organization:administrator:create'`. This
+organization has no `ORGANIZATION_PROVISIONED` entry in its trail.
+
+Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), `Version20261229014252` (audit trail) and
+`Version20261229040000` (documents), each with one row to give and no organization: the three then migrate to the end.
+
 ## Operational notes
 
 - `make docker.down.clean-volumes` drops volumes and is **destructive** — never on prod without explicit confirmation. On prod that includes `database_data` (all application state) and `caddy_data` (ACME account key and issued certificates).
@@ -984,8 +1173,8 @@ process, never the operator.
                        OR (resource_type = 'User' AND resource_id IN (SELECT user_id FROM membership))) AS rows_to_give;
     ```
 
-    One organization, or no rows to give: go on. No organization and rows to give: the way out is that of the release that
-    gives banks one, below, with the image restarting or not. Two organizations: this release cannot say whose the rows are.
+    One organization, or no rows to give: go on. No organization and rows to give:
+    [An upgrade refused for want of an organization](#an-upgrade-refused-for-want-of-an-organization). Two organizations: this release cannot say whose the rows are.
   - **It locks `audit_log` until it commits**, and every audited request waits for it. Measured over 1.5 million rows
     (950 MB with its indexes): 14 to 17 s up, 10 to 13 s down.
   - An entry about nobody known (a refused sign-in for an unknown address, an anonymous request, a task of the installation)
@@ -1008,13 +1197,8 @@ process, never the operator.
 
     One organization, or neither banks nor bank events: go on. No organization: provision it on the **old** release
     (`ENV=prod make sf c='organization:provision "<name>"'`) and ask again.
-  - If the new image is already restarting on that refusal, provision past the entrypoint, with this deployment's own
-    compose files, and start again:
-
-    ```bash
-    docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
-      run --rm --entrypoint php php bin/console organization:provision "<name>"
-    ```
+  - If the new image is already restarting on that refusal:
+    [An upgrade refused for want of an organization](#an-upgrade-refused-for-want-of-an-organization).
   - Before it, drain `async` and settle the bank messages in `failed` on the old release. A bank event that names no
     organization is refused before it is logged or handled, and kept in `failed`; no replay makes it succeed.
   - Open pages holding a list cursor get `invalid-cursor` once and restart from the first page.
@@ -1037,7 +1221,7 @@ process, never the operator.
     the organizations first (`SELECT COUNT(*) FROM organization`).
 - **The release that gives bank accounts an organization** (migration `Version20261229020000`):
   - **Check before starting the new image**, as for banks above: with accounts, or account events, and not exactly one
-    organization, the migration refuses and the containers restart for ever.
+    organization, the migration refuses and the containers restart for ever. The way out is the same.
 
     ```sql
     SELECT (SELECT COUNT(*) FROM organization) AS organizations,
@@ -1090,8 +1274,8 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: the organization of a re-sweep
-    (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
+    Coming back from a later release, the order is newest first: the guard of the projections' checkpoint
+    (`Version20261230090000`), the organization of a re-sweep (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
     (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
     event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.

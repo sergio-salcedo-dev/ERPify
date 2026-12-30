@@ -51,6 +51,7 @@
 # Documents
 'The size field is required.': 'El tamaño es obligatorio.'
 'The size must be at least one byte and at most 100 MiB.': 'El tamaño debe ser de al menos un byte y como máximo de 100 MiB.'
+'The name has nothing in it that can be seen.': 'El nombre no contiene nada que se pueda ver.'
 'The sha256 must be 64 hexadecimal characters.': 'El sha256 debe tener 64 caracteres hexadecimales.'
 'The sha256 field is required when an idempotency key is supplied.': 'El sha256 es obligatorio cuando se indica una clave de idempotencia.'
 'The idempotencyKey must not exceed {{ limit }} characters.': 'La clave de idempotencia no puede superar los {{ limit }} caracteres.'
