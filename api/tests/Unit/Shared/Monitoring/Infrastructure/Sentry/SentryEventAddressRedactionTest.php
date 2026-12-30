@@ -25,22 +25,6 @@ use Sentry\ExceptionDataBag;
 #[CoversClass(SentryEventScrubber::class)]
 final class SentryEventAddressRedactionTest extends TestCase
 {
-    /**
-     * `Full command` is the field the console listener sets to the whole argv line, and the identifier is in
-     * its VALUE — so the key denylist cannot reach it. Dropping the field would take the command name with it.
-     */
-    public function testRedactsAnAddressCarriedInAnExtraValueWhileKeepingTheCommand(): void
-    {
-        $event = Event::createEvent();
-        $event->setExtra(['Full command' => "mailer:test 'alice@example.test'"]);
-
-        $scrubbed = (new SentryEventScrubber())($event)->getExtra();
-
-        // The quotes go with it: an apostrophe is an address byte to the pattern, so the shell quoting around
-        // the argument is consumed with the value rather than left framing an empty pair.
-        $this->assertSame(['Full command' => 'mailer:test REDACTED'], $scrubbed);
-    }
-
     /** Keying on the field name would repeat the mistake: the next field carrying an address is invisible. */
     public function testRedactsAnAddressUnderAnyExtraKeyAndAtAnyDepth(): void
     {

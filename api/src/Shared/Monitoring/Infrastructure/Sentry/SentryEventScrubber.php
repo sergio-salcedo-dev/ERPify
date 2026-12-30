@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Monitoring\Infrastructure\Sentry;
 
+use Erpify\Shared\ErrorContract\Application\CommandLineRedaction;
 use Erpify\Shared\ErrorContract\Application\EmailAddressRedaction;
 use Erpify\Shared\ErrorContract\Application\RedactionDenylist;
 use Erpify\Shared\ErrorContract\Application\RequestUriRedaction;
@@ -15,7 +16,7 @@ use Sentry\Event;
  *
  * Pairs with `send_default_pii: false` (which already keeps request headers,
  * cookies, IP and the authenticated user off the event by default). This is the
- * belt to those braces, in two vocabularies for two shapes:
+ * belt to those braces, one vocabulary per shape:
  *
  *  - **Key names** — the {@see RedactionDenylist} keys (password/token/secret/
  *    authorization/cookie/ssn/iban) stripped **recursively, at every depth** from
@@ -26,6 +27,9 @@ use Sentry\Event;
  *    `request.query_string`, which arrive as raw strings a key-based rule cannot
  *    read, and which carry the identity axes (`actorId`, `resourceId`,
  *    `correlationId`) and the positional `filters[N][value]` search grammar.
+ *  - **The command line** — {@see CommandLineRedaction} over the argv the SDK puts in `extra`: a password or a
+ *    person's id passed as an argument has no shape an address pattern sees. The command name is kept, being the
+ *    only thing that says which control failed.
  *  - **Addresses in free text** — {@see EmailAddressRedaction} over every string
  *    in `extra`, over the event's own message, and over
  *    `exception.values[].value`, which is the exception MESSAGE and the field the
@@ -71,14 +75,15 @@ final class SentryEventScrubber
      */
     private const array REQUEST_KEYS = ['headers', 'cookies', 'data', 'env'];
 
+    /**
+     * The `extra` the SDK's `ConsoleListener` sets to the whole argv of every console command. It stays on the scope,
+     * so every event sent while the command runs carries it, transactions included.
+     */
+    private const string COMMAND_LINE = 'Full command';
+
     public function __invoke(Event $event): Event
     {
-        /** @var array<string, mixed> $extra Recursive scrub preserves the string keys it keeps. */
-        $extra = $this->scrub($event->getExtra());
-        /** @var array<string, mixed> $extra */
-        $extra = $this->redactAddressesIn($extra);
-
-        $event->setExtra($extra);
+        $this->scrubExtraOf($event);
 
         $request = $event->getRequest();
 
@@ -95,10 +100,12 @@ final class SentryEventScrubber
     /**
      * The transaction hook's half: a transaction event carries the request URI in three places the error path
      * does not use — `request`, the trace context's data and each span's data — and none of them passes through
-     * {@see __invoke()}, which is wired to `before_send` only.
+     * {@see __invoke()}, which is wired to `before_send` only. It carries the scope's `extra` as an error does.
      */
     public function scrubTransaction(Event $event): Event
     {
+        $this->scrubExtraOf($event);
+
         $request = $event->getRequest();
 
         if ([] !== $request) {
@@ -120,6 +127,23 @@ final class SentryEventScrubber
         }
 
         return $event;
+    }
+
+    private function scrubExtraOf(Event $event): void
+    {
+        $extra = $event->getExtra();
+
+        if (\array_key_exists(self::COMMAND_LINE, $extra)) {
+            $commandLine = $extra[self::COMMAND_LINE];
+            $extra[self::COMMAND_LINE] = \is_string($commandLine)
+                ? CommandLineRedaction::apply($commandLine)
+                : CommandLineRedaction::SENTINEL;
+        }
+
+        /** @var array<string, mixed> $scrubbed Both passes preserve the string keys they keep. */
+        $scrubbed = $this->redactAddressesIn($this->scrub($extra));
+
+        $event->setExtra($scrubbed);
     }
 
     /**
@@ -229,17 +253,9 @@ final class SentryEventScrubber
     }
 
     /**
-     * A denylist is a rule about KEY names, and `extra` holds one field where the identifier is in the VALUE:
-     * `sentry/sentry-symfony`'s `ConsoleListener` sets `Full command` to the whole argv line on every console
-     * command, and captures it on `ConsoleErrorEvent`. `bin/console mailer:test <address>` and
-     * `iam:invitation:create <address>` therefore carry a person's address into a third-party sink with
-     * retention of its own, which no erasure path reaches — the same reason `Referer` is redacted above rather
-     * than trusted. Dropping the field by key would take the command name with it, and the command name is the
-     * only thing that says which control failed.
-     *
-     * Applied to every string in the sub-tree rather than to that one key, because keying on `Full command`
-     * would repeat the mistake this method exists to correct: the next field carrying an address in its value
-     * is invisible to a rule that names fields. Over-redacting a diagnostic extra fails in the safe direction.
+     * A denylist is a rule about KEY names, and an address in `extra` is in the VALUE. Applied to every string in the
+     * sub-tree and not to named fields, because the next field carrying one is invisible to a rule that names them.
+     * Over-redacting a diagnostic extra fails in the safe direction.
      *
      * @param array<array-key, mixed> $values
      *

@@ -2160,8 +2160,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       not hold there**: `sentry/sentry-symfony`'s `ConsoleListener` sets `extra['Full command']` to the whole
       argv line and captures it on `ConsoleErrorEvent`, so the address reached a third-party tracker with
       retention of its own and no erasure path. `RedactionDenylist` could not help — it is a rule about KEY
-      names and the key is `Full command`. That half is **closed, not accepted**: `SentryEventScrubber` redacts
-      addresses in `extra` VALUES, at any depth, the way it already did for `query_string`, `url` and `Referer`.
+      names and the key is `Full command`. An address pattern over the value could not either, for a password or a
+      subject's id: `organization:administrator:create` sent both arguments in clear, on errors and on
+      transactions, until 2026-12-30. That half is **closed, not accepted**: `SentryEventScrubber` keeps the
+      command name and drops the rest (`CommandLineRedaction`, the rule the Monolog processor applies), on errors
+      and transactions, and redacts addresses in every other `extra` value at any depth. **Whatever a deployed
+      instance sent before that is still in Sentry**, under the vendor's retention. The bundle's own filter needs
+      `data_collection`, which is not set: it changes what every other category sends, and it reads argument
+      names, so it would pass a UUID.
       What remains is the Monolog line, and closing that means not naming a person on a command line.
       **Residual two — a message built OUTSIDE `api/src` reaches no boundary, and `mailer:test` is the live
       instance.** `MailerTestCommand` builds its own `Email` and calls `to()` on the operator's argument, which

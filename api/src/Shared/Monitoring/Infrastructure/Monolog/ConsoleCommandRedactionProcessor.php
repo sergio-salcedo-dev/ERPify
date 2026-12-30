@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Monitoring\Infrastructure\Monolog;
 
+use Erpify\Shared\ErrorContract\Application\CommandLineRedaction;
 use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use Override;
@@ -79,48 +80,16 @@ use Stringable;
  * a password passed positionally is disclosed to every local process regardless of this class. That residual
  * is recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7 and is why
  * `organization:administrator:create` keeps its hidden prompt and says so in its own argument description.
- * And the one spelling {@see COMMAND_NAME} still admits: a value glued to the command name using only the
- * characters a command name may contain.
+ * And the one spelling {@see CommandLineRedaction} still admits: a value glued to the command name using only
+ * the characters a command name may contain.
  */
 final readonly class ConsoleCommandRedactionProcessor implements ProcessorInterface
 {
-    /**
-     * Spelled here rather than imported from a sibling, which is the convention
-     * {@see \Erpify\Shared\ErrorContract\Application\EmailAddressRedaction::SENTINEL} states: each sink names
-     * its own token, so the sinks agree on what an operator reads without one depending on another's constant.
-     *
-     * Sentinel and not strip, for a reason specific to this field: an argv reduced to its command name is
-     * indistinguishable from a command that genuinely took no arguments, and those are different facts. The
-     * token is what keeps "arguments were here" readable.
-     */
-    public const string SENTINEL = 'REDACTED';
-
     /**
      * The key Symfony's console `ErrorListener` writes on both of its paths. Anything else adopting the
      * convention is covered by having done so.
      */
     private const string FIELD = 'command';
-
-    /**
-     * Unicode-aware, and the `u` modifier is the whole point. `\s` on its own is the BYTE class
-     * `[ \t\n\r\f\v]`, so an argv separated by a non-breaking space (U+00A0), a figure space (U+2007) or an
-     * ideographic space (U+3000) parsed as ONE token and was returned verbatim — measured, with a person's id
-     * riding in it. `\p{Z}` is the separator category those three belong to.
-     */
-    private const string SEPARATOR = '/[\s\p{Z}]+/u';
-
-    /**
-     * What a Symfony command name may look like here: lowercase colon-separated segments, hyphens and
-     * underscores inside a segment. Anything else is operator input wearing the first token's position.
-     *
-     * **Its residual is declared rather than papered over.** A value glued to the name using only characters
-     * this pattern admits — a bare uuid after a `-` or a `:` — is indistinguishable from a longer command
-     * name by shape alone, and survives. It cannot carry an address (`@` and `.` are refused) or a password
-     * with any symbol in it. Closing that last spelling means matching against the REGISTERED command names
-     * rather than a shape, which couples this processor to the console registry; recorded as follow-up
-     * rather than done blind.
-     */
-    private const string COMMAND_NAME = '/^[a-z][a-z0-9_-]*(?::[a-z0-9][a-z0-9_-]*)*$/';
 
     #[Override]
     public function __invoke(LogRecord $record): LogRecord
@@ -142,7 +111,7 @@ final readonly class ConsoleCommandRedactionProcessor implements ProcessorInterf
             return $record;
         }
 
-        $redacted = \is_string($command) ? $this->redact($command) : self::SENTINEL;
+        $redacted = \is_string($command) ? CommandLineRedaction::apply($command) : CommandLineRedaction::SENTINEL;
 
         // A value the rule leaves as it is — a bare command name — keeps the record it arrived in, unrebuilt.
         if ($redacted === $command) {
@@ -155,50 +124,5 @@ final readonly class ConsoleCommandRedactionProcessor implements ProcessorInterf
         $context[self::FIELD] = $redacted;
 
         return $record->with(context: $context);
-    }
-
-    /**
-     * Splitting on whitespace is safe DESPITE `ArgvInput::__toString()` quoting a token that holds a space
-     * (`escapeToken` wraps anything outside `[\w-]` in single quotes): a mis-split can only ever produce MORE
-     * fragments after the name, and every one of them is discarded. The split is used to find the boundary,
-     * never to interpret what is past it.
-     */
-    private function redact(string $command): string
-    {
-        $tokens = \preg_split(self::SEPARATOR, \trim($command), -1, PREG_SPLIT_NO_EMPTY);
-
-        if (!$this->leadsWithCommandName($tokens)) {
-            return self::SENTINEL;
-        }
-
-        // Nothing followed the name, so there is nothing to stand in for. Appending the sentinel here would
-        // assert that arguments were hidden when none were passed.
-        return 1 === \count($tokens) ? $tokens[0] : $tokens[0] . ' ' . self::SENTINEL;
-    }
-
-    /**
-     * Whether the first token is a command name this rule can vouch for — the one thing it keeps. Every way
-     * of answering no is redacted whole, which is the direction that fails safe:
-     *
-     *   - `false` is invalid UTF-8 under the `u` modifier, a value nothing here can read — the same verdict
-     *     as any other unreadable carrier.
-     *   - A leading option (`--env prod …`, `-vvv …`) means the name cannot be located without the command's
-     *     input definition — see the class docblock. {@see COMMAND_NAME} refuses it by its first character,
-     *     so it needs no clause of its own; that is the degradation the class declares, not a gap.
-     *   - A single token that merely starts like a name: `identity:gdpr:erase-subject=<uuid>` and
-     *     `organization:administrator:create:alice@example.test` are each ONE token — the shape an operator
-     *     produces by typing the separator wrong, and the shape `Application::run()` hands to
-     *     `ConsoleErrorEvent` on `CommandNotFoundException`, where no command bound and the whole token is
-     *     operator input. The shape check is what keeps either from being returned verbatim at CRITICAL.
-     *
-     * @param false|list<string> $tokens
-     *
-     * @phpstan-assert-if-true non-empty-list<string> $tokens
-     */
-    private function leadsWithCommandName(array|false $tokens): bool
-    {
-        return false !== $tokens
-            && [] !== $tokens
-            && 1 === \preg_match(self::COMMAND_NAME, $tokens[0]);
     }
 }
