@@ -66,7 +66,7 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 | `docker build --target prod` of `pwa/`, then `GET /login` in it | 0; 200 |
 | `make php.unit` (9 544 tests, 21 skipped) | 0 |
 | `make php.behat` (799 scenarios) | 0 |
-| `make php.lint.config-reference`, on the commit | @@C@@ |
+| `make php.lint.config-reference`, on the commit | 0 |
 | `make -k php.quality.dry-run` | 2: `composer.check.missing-deps`, which needs `apcu`, absent in this image, and `php.lint.config-reference`, which reads the commit and ran before it |
 
 ## Where the review layers ran
