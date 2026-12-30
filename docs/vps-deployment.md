@@ -635,41 +635,25 @@ In this order, which leaves what cannot be undone for last. Each command is
 `<id>` is a person, `<org>` an organization, both as the list has them.
 
 **If the list begins with THIS RESTORE GOES FORWARD**, or the database replaced had itself come from an older backup, whoever is "in the backup
-and not in the replaced database" may only have joined in between. Steps 1 to 4 hold. In 5 to 7 act on what somebody confirms, and never on the list.
+and not in the replaced database" may only have joined in between. Steps 1 to 3 and 6 hold. In 4, 5 and 7 act on what somebody confirms, and never on the list.
 
 1. **Tell the administrators of every organization the moment restored to**, and ask what they did after it: erasures, removals,
-   suspensions, roles, invitations. Under "gone now" are the people and organizations they have to add again: an
-   organization with `organization:provision`, a person by an invitation from their administrator.
+   suspensions, roles, invitations. **Ask them to invite nobody until you say so** (step 6). Under "gone now" are the people and
+   organizations to add again. An organization is made with `organization:provision` and has **a new id**: it is that one, and not the
+   list's, which every command below needs.
 2. **An organization none of whose administrators should be one** (each `ACTIVE, ADMIN` it has now was removed, demoted or suspended since) has nobody to
-   do the rest. Make another first, with an address that has no account here, and a password you hand over:
+   do the rest. Make another, with an address that has no account here, and a password you hand over:
 
    ```bash
    organization:administrator:create --organization=<org>      # asks for both
    ```
 
-   They then give each person the roles of the list back, from the Users page: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an
-   administrator and is not now.
-3. **Whoever works in another organization since.** The backup has them only where they were removed, and removing them there erases
-   the account of somebody no other organization has. In the list they have a line under "In the backup…" for one organization and one under "gone now"
-   for another. Invite them to the later one with the roles they had there, and **wait until they accept** before step 6:
-
-   ```sql
-   SELECT email FROM identity_user WHERE id = '<id>';
-   SELECT id, address, expires_at FROM iam_invitation WHERE organization_id = '<org>' AND status = 'SENT';
-   ```
-
-   ```bash
-   iam:invitation:create --organization=<later org> --role=EDITOR --role=AUDIT_READER   # asks for the address
-   iam:invitation:resend <invitation id> --organization=<later org>                     # when it has one pending: the first exits 1, `already in use`
-   ```
-
-   They accept with the password they had at the backup. Until then an administrator of the first one suspends them (step 4). It is done when
-   this names the later one: `SELECT organization_id, status, roles FROM membership WHERE user_id = '<id>';`.
-   `identity:membership:grant` does not serve: it refuses an account that another organization has.
-4. **Suspensions and roles**, by an administrator of each organization, from its Users page: no command does either, except taking `ADMIN` away
-   (step 6). The list has both values. An account whose own state differs needs nothing by itself: what shuts somebody out of an organization is the
-   suspension of their membership there, so a person shown as `DEACTIVATED -> ACTIVE` is suspended in each one they are in.
-5. **Withdraw the invitations** that say `open until` now and were withdrawn, accepted or deleted since. Before any erasure, which deletes the
+   If that address is of somebody to erase in step 5, it has an account and is refused: use another.
+3. **Suspensions and roles**, by an administrator of each organization, from its Users page: no command does either, except taking `ADMIN` away.
+   The list has both values: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an administrator and is not now. **Suspend here whoever waits for
+   a later step**, too. What shuts somebody out of an organization is the suspension of their membership there, and nothing in an account does:
+   `account … INVITED -> ACTIVE` and the like need nothing by themselves.
+4. **Withdraw the invitations** that say `open until` now and were withdrawn, accepted or deleted since. Before any erasure, which deletes the
    invitations of that person: the command then answers that there is none, and exits 1.
 
    ```bash
@@ -678,20 +662,58 @@ and not in the replaced database" may only have joined in between. Steps 1 to 4 
 
    One that was accepted since is of somebody who has no membership now. The list says what theirs was, and nothing else will: `SUSPENDED` or `absent`, withdraw it; `ACTIVE`,
    leave it, and its first link serves again. One open in both was sent again since: `iam:invitation:resend` replaces the link that came back.
-6. **Take away the administration, then remove or erase.** Check each person against the off-host log or with the administrator of
-   that organization first: the list cannot tell somebody erased from somebody a loss of data took, and none of this can be undone.
+5. **Repeat the erasures of whole accounts**: those of the off-host log, and those an administrator says they made. **Before anybody is
+   invited again**, because somebody erased may have come back since with the same address, and then has a new id. The list shows two people, one back and one
+   gone, and nothing in it says that they are the same: only the address does. Inviting that address first would give the old account the new
+   place, and this erasure would take both. For each one:
+
+   ```sql
+   SELECT email, status FROM identity_user WHERE id = '<id>';
+   SELECT organization_id, status, roles FROM membership WHERE user_id = '<id>';
+   SELECT id, organization_id, expires_at FROM iam_invitation WHERE status = 'SENT'
+     AND address = (SELECT email FROM identity_user WHERE id = '<id>');
+   ```
+
+   The list and the log hold no address: this is the last moment it can be read. **If they are in, or have an invitation to, an organization other than those the erasure
+   was asked in, stop and ask its administrator**: this command takes the person out of every organization and ends every invitation to their
+   address, and as an operator nothing refuses it. Otherwise:
 
    ```bash
-   identity:membership:demote <id> --organization=<org>            # first, for whoever is ADMIN: the next two refuse one
-   identity:membership:remove <id> --organization=<org> --force    # removed from that organization; says whether the account stayed
+   identity:membership:demote <id> --organization=<org>            # first, for whoever is ADMIN: the erasure refuses one
    identity:gdpr:erase-subject <id> --force                        # erased whole, from every organization
    ```
 
    The demotion of the only administrator is refused: step 2 comes first. When a stranger is that administrator, follow
    **A mistyped address** in [`deployment-guide.md`](./deployment-guide.md).
-7. **What no list has, from the off-host log** (gate 3, below): `bank-account:gdpr:erase-subject <id> --organization=<org> --force` and
+6. **Now invite again**, and tell the administrators that they can: everybody under "gone now", and **whoever works in another organization since**. The backup
+   has the second ones only where they were removed, and removing them there erases the account of somebody no other organization has. In
+   the list they have a line under "In the backup…" for one organization and one under "gone now" for another, with the same id; with two ids, if they were
+   erased in between. The administrator of the later one knows the address; whether it has an account here is `SELECT id FROM identity_user WHERE email = lower('<address>');`,
+   and if that is somebody of step 5, step 5 is not done. Invite them with the roles they had there, and **wait until they accept** before step 7:
+
+   ```sql
+   SELECT id, address, expires_at FROM iam_invitation WHERE organization_id = '<later org>' AND status = 'SENT';
+   ```
+
+   ```bash
+   iam:invitation:create --organization=<later org> --role=EDITOR --role=AUDIT_READER   # asks for the address
+   iam:invitation:resend <invitation id> --organization=<later org>                     # when it has one pending: the first exits 1, `already in use`
+   ```
+
+   Somebody who has an account accepts with the password they had at the backup. It is done when
+   this names the later one: `SELECT organization_id, status, roles FROM membership WHERE user_id = '<id>';`.
+   `identity:membership:grant` does not serve: it refuses an account that another organization has.
+7. **Repeat the removals from one organization.** Check each against the off-host log or with the administrator of
+   that organization first: the list cannot tell somebody removed from somebody a loss of data took, and this cannot be undone.
+
+   ```bash
+   identity:membership:demote <id> --organization=<org>            # first, for whoever is ADMIN: the removal refuses one
+   identity:membership:remove <id> --organization=<org> --force    # says whether the account stayed
+   ```
+
+8. **What no list has, from the off-host log** (gate 3, below): `bank-account:gdpr:erase-subject <id> --organization=<org> --force` and
    `audit:gdpr:erase <id> --force`.
-8. **Delete the list** (`undone-<stamp>.txt`), when each line of it is done or was confirmed to need nothing.
+9. **Delete the list** (`undone-<stamp>.txt`), when each line of it is done or was confirmed to need nothing.
 
 **An `undone-unlisted-<date>.txt`** is what a restore read and never listed: the `account`, `membership` and `invitation` lines of the database it replaced, tab-separated, or `unread`
 when there was nothing to read. Whoever is in this and not in the file came back; then the same steps:
@@ -817,8 +839,9 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
      (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run, after its own list of
      what differs (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is. It
-     starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
-     window must stay closed.
+     starts the writers as soon as the Documents ledger replay succeeds, and *After a restore* needs them running: its commands run in the `php`
+     container, and suspensions and roles are made from the screen. Stopping them again closes the window and stops that work too (open in
+     `PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
 Declared objectives, to be accepted rather than assumed: **RPO 24 hours** on the nights the heartbeat
 arrived (nightly dump), RTO unknown until gate 1. A shorter RPO needs WAL archiving, whose base backup is a

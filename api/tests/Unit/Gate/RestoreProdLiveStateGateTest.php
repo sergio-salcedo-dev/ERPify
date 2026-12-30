@@ -40,6 +40,13 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertStringNotContainsString(self::PERSON, $result['output']);
         $this->assertFileDoesNotExist($this->listPath());
         $this->assertFileDoesNotExist($this->statePath());
+
+        // Nobody listed it, and it may be of an installation that lost all of its organizations.
+        if ([] === $live) {
+            $this->assertSame([], \glob($this->directory . '/backups/undone-*'));
+        } else {
+            $this->assertStringContainsString(self::OTHER, (string) \file_get_contents($this->unlisted()));
+        }
     }
 
     /**
@@ -181,6 +188,31 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertNotSame(0, $result['exit']);
         $this->assertStringContainsString('can only be live_unreadable', $result['output']);
         $this->assertNotContains('stop php messenger_worker scheduler_worker', $this->calls());
+    }
+
+    /** Or what is stale would be compared as if it were what is live. */
+    #[Test]
+    public function whatAnEarlierRunSavedStopsTheRunWhenItCannotBeSetAside(): void
+    {
+        $this->assertNotSame(0, $this->restoreWithAnErasedAccount(['FAKE_REPLAY_EXIT' => '1'])['exit']);
+        \unlink($this->directory . '/stopped');
+        \unlink($this->directory . '/restored');
+        \file_put_contents(
+            $this->directory . '/bin/mv',
+            <<<'SH'
+                #!/bin/sh
+                case "$*" in *undone-unlisted*) exit 1 ;; esac
+                PATH=/usr/bin:/bin exec mv "$@"
+                SH,
+        );
+        \chmod($this->directory . '/bin/mv', 0o755);
+
+        $result = $this->restore([]);
+
+        $this->assertSame(1, $result['exit'], $result['output']);
+        $this->assertStringContainsString('Nothing was changed', $result['output']);
+        $this->assertFileDoesNotExist($this->directory . '/restored');
+        $this->assertFileExists($this->statePath());
     }
 
     /** A full disk is not a dead database, and nobody is told to accept the loss of the list for it. */

@@ -26,8 +26,8 @@ ACCESS_LATEST='SELECT $$latest$$ || chr(9) || coalesce(to_char(greatest(
   (SELECT max(recorded_on) FROM event_store), (SELECT max(occurred_on) FROM audit_log)
 ) AT TIME ZONE $$UTC$$, $$YYYY-MM-DD HH24:MI:SS.US$$), $$$$);'
 
-# The status of an account is read through its row as JSON, so that a release with no such column reads as one where
-# nobody's status changed. Every other column has to be there: a database of another shape is an error, never a
+# The status of an account is read through its row as JSON, so that a release with no such column answers with none, and
+# nothing is said of a status only one of the two databases has. Every other column has to be there: a database of another shape is an error, never a
 # shorter list. An empty one, on a new host, holds no organization and compares with nothing.
 # shellcheck disable=SC2016
 ACCESS_STATE='SELECT to_regclass($$public.identity_user$$) IS NULL AS blank \gset
@@ -89,6 +89,7 @@ access_differences() {
       for (i = 1; i <= count; i++) {
         key = keys[i]; before = value(1, key); now = value(2, key)
         if (before == now) continue
+        if (key ~ /^account/ && (before == "" || now == "")) continue
         split(key, part, SUBSEP)
         subject = part[1] " " part[2] (part[3] == "-" ? "" : " in " part[3] " (" name[part[3]] ")") ": "
         if (part[1] == "invitation") {

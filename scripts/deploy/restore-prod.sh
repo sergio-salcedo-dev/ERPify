@@ -71,6 +71,8 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(prod_project_name "$ENV_F
 STAMP="${1:-${STAMP:-}}"
 
 source "$REPO_ROOT/scripts/deploy/lib/common.sh"
+# shellcheck source=scripts/deploy/lib/terminal.sh
+source "$REPO_ROOT/scripts/deploy/lib/terminal.sh"
 # shellcheck source=scripts/deploy/lib/images.sh
 source "$REPO_ROOT/scripts/deploy/lib/images.sh"
 # shellcheck source=scripts/deploy/lib/database.sh
@@ -160,7 +162,7 @@ database_replaced=0
 set_live_state_aside() {
   local aside
   aside="$BACKUP_DIR/undone-unlisted-$(date '+%Y-%m-%d_%H%M%S').txt"
-  mv "$live_state" "$aside" || return 0
+  mv "$live_state" "$aside" || { log_error "$live_state could not be renamed."; return 1; }
   log_warn "A restore ended without the list of who is back. What it knew of the database before it is in"
   log_warn "$aside, to be read by hand (docs/vps-deployment.md § After a restore)."
 }
@@ -171,6 +173,14 @@ restart_writers() {
     log_warn "Clear the cause and re-run the restore (it is repeatable); the ledger's override is in docs/runbooks/documents-erasure-ledger.md."
     return 0
   fi
+  # Before a word is said, because saying it can fail or wait for ever.
+  local said
+  if said="$(compose start "${writers[@]}" 2>&1)"; then
+    log_info "Writers restarted (${writers[*]})."
+  else
+    log_error "$said"
+    log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
+  fi
   # Once the application runs, what was live before says nothing of today.
   if [[ -f "$live_state" ]]; then
     if [[ "$database_replaced" == "1" ]]; then
@@ -179,12 +189,11 @@ restart_writers() {
       rm -f "$live_state"
     fi
   fi
-  log_info "Restarting writers (${writers[*]}) …"
-  compose start "${writers[@]}" \
-    || log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
 }
 on_exit() {
+  set +e
   trap '' INT TERM
+  survive_the_terminal
   restart_writers
   if [[ "$images_staged" == "1" ]]; then
     images_recover || log_error "could not tidy the image volume (.images-restoring, .images-replaced): the next backup or restore does it."
@@ -359,8 +368,9 @@ fi
 hold_reason="$inherited_hold"
 
 log_info "Stopping writers (${writers[*]}) …"
+survive_the_terminal
 writers_stopped=1
-compose stop "${writers[@]}"
+aloud compose stop "${writers[@]}"
 
 # —— Who may enter, before nobody can say it ———————————————————————————————————
 # Kept outside the work directory until the list is made: a run that ends in recovery mode is run again, and by then
@@ -381,8 +391,9 @@ started="$(writers_started)" || started=""
 if [[ -f "$live_state" ]]; then
   if [[ -n "$inherited_hold" && -n "$started" && "$(head -n 1 "$live_state")" == "writers"$'\t'"$started" ]]; then
     log_info "The restored database will be compared with what an earlier run saved on $(date -r "$live_state" '+%F %T %Z')."
-  else
-    set_live_state_aside
+  elif ! set_live_state_aside; then
+    log_error "What it holds is of an earlier moment, and this run would take it for what is live. Nothing was changed."
+    exit 1
   fi
 fi
 if [[ ! -f "$live_state" ]]; then
@@ -407,7 +418,7 @@ fi
 log_info "Restoring database from $db_file …"
 hold_reason="the outcome of pg_restore is unknown"
 status=0
-compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
+aloud compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
   [[ "$live_state_is_new" == "0" ]] || rm -f "$live_state"
@@ -427,7 +438,7 @@ backup_latest="$(access_ask "$ACCESS_LATEST")" || backup_latest=""
 # A preview's row promises bytes no archive holds, and it is a copy the original can always produce again.
 log_info "Dropping the page previews of the restored database (rendered again on their next view) …"
 # shellcheck disable=SC2016
-compose exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -c "DELETE FROM image WHERE origin_id IS NOT NULL"' < /dev/null
+aloud compose exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -c "DELETE FROM image WHERE origin_id IS NOT NULL"' < /dev/null
 # What the archive lacks may still be intact in the live store: it is asked before that store goes.
 : > "$work_dir/lost"
 if [[ -s "$work_dir/missing" ]]; then
@@ -447,7 +458,7 @@ fi
 # was never read would start the writers over a database they cannot use.
 hold_reason="the schema or the database roles were refused"
 log_info "Migrating the restored database and provisioning its roles …"
-if ! compose run --rm --no-deps -T php php bin/console database:roles:assert --no-interaction; then
+if ! aloud compose run --rm --no-deps -T php php bin/console database:roles:assert --no-interaction; then
   log_error "RECOVERY MODE: the php container did not get as far as a migrated database with its roles (the reason is above)."
   log_error "The stack stays stopped. Correct it and re-run this restore: it is repeatable (docs/deployment-guide.md § Database roles)."
   exit 1
@@ -462,7 +473,7 @@ hold_reason="the erasure ledger was not replayed over this database"
 # readable in full (`restic check --read-data`, and no skipped snapshot) or when
 # a scope it names is still not erased afterwards.
 log_info "Replaying the erasure ledger over the restored database (writers and sweeps stay stopped) …"
-if compose run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger; then
+if aloud compose run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger; then
   hold_reason=""
   log_success "Erasure ledger replayed."
 elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
@@ -486,7 +497,7 @@ elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
   elif [[ "${RESTORE_YES:-}" != "1" ]]; then
     confirm_tty "$COMPOSE_PROJECT_NAME" "Type the project name ($COMPOSE_PROJECT_NAME) to override the ledger: "
   fi
-  compose run --rm --no-deps -T php php bin/console documents:erasure:set-override "$ERASURE_LEDGER_OVERRIDE" \
+  aloud compose run --rm --no-deps -T php php bin/console documents:erasure:set-override "$ERASURE_LEDGER_OVERRIDE" \
     || { log_error "the override could not be recorded — the stack stays in recovery mode."; exit 1; }
   hold_reason=""
   log_warn "Override recorded. Write the reference above, your identity and today's date in the off-host operator log."
@@ -498,8 +509,9 @@ else
 fi
 
 # —— Who is back ————————————————————————————————————————————————————————————————
-# Read, printed and only then written, before the writers start: neither a full disk nor a start that fails may hide it,
+# Written and printed before the writers start: neither a full disk, a lost terminal nor a start that fails may hide it,
 # and no failure here is a reason to keep them stopped.
+set +e
 # `compared`: 0, yes; 3, there was nothing to compare with; 1, it failed.
 undone_file="$BACKUP_DIR/undone-$STAMP.txt"
 mapfile -t owed < <(find "$BACKUP_DIR" -maxdepth 1 -name 'undone-*.txt' | sort)
@@ -543,8 +555,10 @@ log_warn "  - a bank account erased since is back; an avatar or logo removed or 
 log_warn "Tell the administrators of each organization that moment: only they know what they did from the screen."
 if [[ -n "$undone" ]]; then
   list="$(list_of_differences)"
+  printf '%s\n\n' "$list" 2>/dev/null >> "$undone_file"
+  kept=$?
   printf '%s\n' "$list"
-  if printf '%s\n\n' "$list" 2>/dev/null >> "$undone_file"; then
+  if (( kept == 0 )); then
     log_warn "It is kept in $undone_file. Delete that file when nothing in it is owed."
   else
     log_error "the list above could not be written to $undone_file (is it full?): copy it from here."
@@ -557,13 +571,14 @@ elif (( compared == 1 )); then
 elif (( ${#owed[@]} == 0 )); then
   log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
 else
-  log_warn "Nothing differs from the database this one replaced, which an earlier restore had made."
+  log_warn "Nothing differs from the database this one replaced, which says nothing of the restores before it."
 fi
 if (( ${#owed[@]} > 0 )); then
   log_warn "Earlier restores left lists that nobody has deleted, so what they say is still owed:"
   printf '    %s\n' "${owed[@]}"
 fi
-if (( compared == 1 )); then
+# With no organization in common nobody was listed either, and it may be this installation's after it lost all of them.
+if (( compared == 1 )) || { (( compared == 3 )) && grep -q '^organization' "$live_state"; }; then
   set_live_state_aside
 else
   rm -f "$live_state"
@@ -575,7 +590,7 @@ log_warn "  each with --organization=<organization id>; identity:gdpr:erase-subj
 log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same document, gate 3)."
 
 log_info "Starting writers (${writers[*]}) …"
-compose start "${writers[@]}"
+aloud compose start "${writers[@]}" || exit 1
 writers_stopped=0
 
 log_success "Restore of $STAMP complete."

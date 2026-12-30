@@ -53,7 +53,8 @@ The checks are in the pull request, with exit codes. On a development stack, wit
 
 - **Three organizations restored to a backup, after eleven acts** (joined another and removed from the first; demoted and erased; an invitation
   withdrawn, one sent again, one accepted and then suspended; an administrator replaced; an organization created): exit 0, every act in the list.
-- **The procedure of `docs/vps-deployment.md` § After a restore**, every step of it but the one that has no command, over that list:
+- **The procedure of `docs/vps-deployment.md` § After a restore**, every step of it but the one that has no command, over that list. The numbers are
+  those of its first order; whole-account erasures now come before any invitation, which the next entry covers:
 
   | Step | Command | Exit |
   | --- | --- | --- |
@@ -70,6 +71,19 @@ The checks are in the pull request, with exit codes. On a development stack, wit
   | 7 | `audit:gdpr:erase` | 0 |
   | 7 | `bank-account:gdpr:erase-subject` with an id that is of no account there | 2 |
 
+- **Somebody erased who came back with the same address**: one account (X) erased whole, the address invited to another organization and accepted, as a
+  new account (Y); then the restore, whose output went to a reader that quit while it migrated. The list has X back and Y gone, and nothing links them.
+  In the order of the runbook:
+
+  | Step | Command | Exit |
+  | --- | --- | --- |
+  | - | `restore-prod.sh`, its reader gone; the writers run and the list is in its file | 0 |
+  | 5 | the three queries: the address; one membership, in the organization of the erasure; no invitation | 0 |
+  | 5 | `identity:gdpr:erase-subject` of X; the address then has no account | 0 |
+  | 6 | `iam:invitation:create` to the other organization, and its acceptance | 0; 204 |
+  | 6 | the new account has one membership, in the other organization with its role | 0 |
+
+  The order before this one (invite, accept, erase) was read in the code and not run: the erasure by an operator does not ask for a sole organization.
 - **Forward**, the older backup and then the newer one: exit 0, and the list begins with `THIS RESTORE GOES FORWARD`.
 - **Accepted with an unreadable database and a replay that fails**, exit 1 in recovery mode; **the next run**, plain: exit 0, "could not be compared".
 - `LIVE_STATE_OVERRIDE=nope`: refused before anything stops.
@@ -87,3 +101,13 @@ this branch. No GRAVE. They found, and the same pull request applies:
 - `identity:gdpr:erase-subject` and `audit:gdpr:erase` had gone from the closing reminder; the list was printed after the start of the writers, so a start that
   failed hid it; a full disk was called a dead database; an unknown override was taken for none.
 - The help of `audit:gdpr:erase` and the residual (d) of `PRODUCTION_SECURITY_CHECKLIST.md` did not say all they should.
+
+Over `7f116ecd`, the changes made for that review: a fresh reader, run by the director outside this branch. No GRAVE, two MAJOR, and the same pull
+request applies them all:
+
+- The runbook invited people again before it repeated the erasures. Somebody erased who had come back with the same address would have accepted with the
+  old account, and lost the new place with it.
+- A terminal lost after the writers stopped ended the script before it started them. `deploy.sh` had the same shape with the workers, and has the same
+  repair; `backup-prod.sh` stops nothing.
+- A saved state that could not be renamed was compared as if it were current; one with no organization in common with the backup was deleted; a status
+  that only one of the two databases has was said to have changed; and four sentences claimed more than the evidence or contradicted a step.

@@ -85,6 +85,12 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
             $both,
             ['account ' . self::PERSON . ': DEACTIVATED -> ACTIVE'],
         ];
+        yield 'an account of a database that kept no status, beside a difference' => [
+            [$account, $membership . 'SUSPENDED,_VIEWER'],
+            [$account . 'ACTIVE', $membership . 'ACTIVE,_VIEWER'],
+            $both,
+            [$member . 'SUSPENDED, VIEWER -> ACTIVE, VIEWER'],
+        ];
         yield 'an organization the backup has not' => [
             ['organization ' . self::OTHER . ' - Third'],
             [],
@@ -268,6 +274,7 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $result['exit']);
         $this->assertStringNotContainsString('Nobody came back', $result['output']);
         $this->assertStringContainsString('still owed', $result['output']);
+        $this->assertStringContainsString('says nothing of the restores before it', $result['output']);
         $this->assertStringContainsString($this->listPath(), $result['output']);
     }
 

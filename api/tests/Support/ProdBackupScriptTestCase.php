@@ -28,6 +28,19 @@ abstract class ProdBackupScriptTestCase extends TestCase
     private const string FAKE_DOCKER = <<<'SH'
         #!/usr/bin/env bash
         # Records `<sub-command> <arguments>` of every `docker compose` call and answers from FAKE_* variables.
+        #
+        # The script itself, whatever subshell of it called: the outermost process of its name.
+        script_pid() {
+          local pid="$PPID" up
+          while up="$(awk '{ print $4 }' "/proc/$pid/stat")" && grep -qa scripts/deploy/ "/proc/$up/cmdline"; do
+            pid="$up"
+          done
+          echo "$pid"
+        }
+        if [[ -n "${FAKE_READER_LOST_AT:-}" && "$*" == *"$FAKE_READER_LOST_AT"* ]]; then
+          kill "$(cat "$FAKE_READER")" 2> /dev/null
+          while kill -0 "$(cat "$FAKE_READER")" 2> /dev/null; do sleep 0.05; done
+        fi
         if [[ "$1" == inspect ]]; then cat "$FAKE_STARTED"; exit 0; fi
         shift
         while [[ "$1" == -* ]]; do
@@ -58,7 +71,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
             elif [[ -e "$FAKE_STOPPED" ]]; then echo True
             else echo False; fi
             ;;
-          stop) echo "$PPID" > "$FAKE_STOPPED" ;;
+          stop) script_pid > "$FAKE_STOPPED" ;;
           start)
             [[ -z "${FAKE_START_EXIT:-}" ]] || exit "$FAKE_START_EXIT"
             rm -f "$FAKE_STOPPED"
@@ -68,7 +81,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
           exec)
             case "$*" in
               *"DROP SCHEMA"*)
-                FAKE_SCRIPT_PID=$PPID bash -c "${*: -1}" || exit $?
+                FAKE_SCRIPT_PID="$(script_pid)" bash -c "${*: -1}" || exit $?
                 cp "$FAKE_ACCESS/of-the-dump" "$FAKE_ACCESS/live"
                 ;;
               *"pg_restore -f - "*) cat ;;
@@ -176,16 +189,22 @@ abstract class ProdBackupScriptTestCase extends TestCase
     /**
      * @param list<string>          $arguments
      * @param array<string, string> $environment
+     * @param string|null           $through     what runs the script instead of bash alone, with its path as `$1`
      *
      * @return array{exit: int, output: string}
      */
-    protected function runScript(string $script, array $arguments, array $environment): array
+    protected function runScript(string $script, array $arguments, array $environment, ?string $through = null): array
     {
         $root = RepositoryRoot::path();
         $this->assertNotNull($root, 'The repository root is unreachable (/app/repo bind mount).');
 
         $process = new Process(
-            ['bash', $root . '/scripts/deploy/' . $script, ...$arguments],
+            [
+                'bash',
+                ...(null === $through ? [] : ['-c', $through, 'bash']),
+                $root . '/scripts/deploy/' . $script,
+                ...$arguments,
+            ],
             null,
             $environment + [
                 'PATH' => $this->directory . '/bin:' . (\getenv('PATH') ?: '/usr/bin:/bin'),
@@ -201,6 +220,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
                 'FAKE_CONTAINER_TMP' => $this->directory . '/container-tmp',
                 'FAKE_STARTED' => $this->directory . '/started',
                 'FAKE_STOPPED' => $this->directory . '/stopped',
+                'FAKE_READER' => $this->directory . '/reader',
                 'FAKE_RESTORED' => $this->directory . '/restored',
                 'FAKE_SQL' => $this->directory . '/sql',
                 'FAKE_VOLUME' => $this->directory . '/volume',
