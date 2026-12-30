@@ -99,17 +99,22 @@ const PROBE = "src/probe.tsx";
 // no config file, and a config without this plugin empties `shippedRules` and reds below.
 const resolved = await new ESLint().calculateConfigForFile(PROBE);
 
+// ESLint answers `undefined` for a file no config matches.
+if (resolved === undefined) throw new Error(`No ESLint config applies to ${PROBE}.`);
+
+const { plugins, rules, settings } = resolved;
+
 // The plugin object arrives on the resolved config, so the inventory below is compared against
 // what the run actually loaded rather than against a separate import — which would also have
 // meant a `@types/…` dependency this change has no other reason to add.
 const shippedRules = Object.keys(
-  (resolved.plugins?.["jsx-a11y"] as { rules?: Record<string, unknown> } | undefined)?.rules ?? {},
+  (plugins?.["jsx-a11y"] as { rules?: Record<string, unknown> } | undefined)?.rules ?? {},
 );
 
 const SEVERITY_NAME: Readonly<Record<number, Severity>> = { 0: "off", 1: "warn", 2: "error" };
 
 function severityOf(rule: string): Severity {
-  const entry = resolved.rules?.[`jsx-a11y/${rule}`];
+  const entry = rules?.[`jsx-a11y/${rule}`];
   if (entry === undefined) return "absent";
   return SEVERITY_NAME[Array.isArray(entry) ? Number(entry[0]) : Number(entry)] ?? "absent";
 }
@@ -142,7 +147,7 @@ describe("jsx-a11y rule set", () => {
   });
 
   it("tells the plugin which components stand in for intrinsic elements", () => {
-    expect(resolved.settings?.["jsx-a11y"]?.components).toEqual(MAPPED_COMPONENTS);
+    expect(settings?.["jsx-a11y"]).toHaveProperty("components", MAPPED_COMPONENTS);
   });
 
   it("is live — the config actually produces an a11y finding", () => {

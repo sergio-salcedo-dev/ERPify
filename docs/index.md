@@ -6,7 +6,7 @@
 
 - **Type:** Monorepo (multi-part: `api/` + `pwa/`)
 - **Purpose:** Construction-industry SaaS ERP/CRM.
-- **Primary languages:** PHP 8.5 (API), TypeScript 6 (PWA)
+- **Primary languages:** PHP 8.5 (API), TypeScript 7 (PWA)
 - **Architecture:** DDD + Hexagonal / Clean across both parts.
 
 ### `api/` — Symfony API (backend)
@@ -18,7 +18,7 @@
 
 ### `pwa/` — Next.js PWA (web)
 
-- **Tech stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 6, Tailwind 4, Shadcn, Inversify 8, Vitest 5, Playwright 1 — exact versions in [`project-context.md`](project-context.md).
+- **Tech stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript 7, Tailwind 4, Shadcn, Inversify 8, Vitest 5, Playwright 1 — exact versions in [`project-context.md`](project-context.md).
 - **Root:** `pwa/`
 - **Entry point:** `pwa/src/app/layout.tsx` + `pwa/src/app/page.tsx`
 - **Bounded contexts:** `backoffice/{health}`, `frontoffice/{health}`, `shared/{domain, infrastructure}`

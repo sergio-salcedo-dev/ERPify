@@ -1346,8 +1346,13 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         traces_sample_rate?: float|Param, // The sampling factor to apply to transactions. A value of 0 will deny sending any transaction, and a value of 1 will send all transactions. A value of null disables tracing unless "traces_sampler" is set.
  *         traces_sampler?: scalar|Param|null,
  *         profiles_sample_rate?: float|Param, // The sampling factor to apply to profiles. A value of 0 will deny sending any profiles, and a value of 1 will send all profiles. Profiles are sampled in relation to traces_sample_rate
+ *         profiles_sampler?: scalar|Param|null,
+ *         profile_session_sample_rate?: float|Param, // The sampling factor to apply to continuous profiling sessions. A value of 0 disables continuous profiling, and a value of 1 profiles every session.
+ *         profile_lifecycle?: "manual"|"trace"|Param, // Whether the continuous profiler is started and stopped manually ("manual") or runs while a sampled transaction is active ("trace").
+ *         profiler_factory?: scalar|Param|null,
  *         enable_logs?: bool|Param,
  *         log_flush_threshold?: mixed, // Default: null
+ *         metric_flush_threshold?: mixed, // Default: null
  *         enable_metrics?: bool|Param, // Default: true
  *         attach_stacktrace?: bool|Param,
  *         attach_metric_code_locations?: bool|Param,
@@ -1373,6 +1378,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         tags?: array<scalar|Param|null>,
  *         error_types?: scalar|Param|null,
  *         max_breadcrumbs?: int|Param,
+ *         max_breadth?: mixed,
+ *         send_client_reports?: bool|Param,
  *         before_breadcrumb?: mixed,
  *         in_app_exclude?: list<scalar|Param|null>,
  *         in_app_include?: list<scalar|Param|null>,
@@ -1420,7 +1427,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         http_connect_timeout?: float|Param, // The maximum number of seconds to wait while trying to connect to a server. It works only when using the default transport.
  *         http_timeout?: float|Param, // The maximum execution time for the request+response as a whole. It works only when using the default transport.
  *         http_ssl_verify_peer?: bool|Param,
+ *         http_ssl_native_ca?: bool|Param,
  *         http_compression?: bool|Param,
+ *         http_enable_curl_share_handle?: bool|Param,
  *         capture_silenced_errors?: bool|Param,
  *         max_request_body_size?: "none"|"never"|"small"|"medium"|"always"|Param,
  *         class_serializers?: array<scalar|Param|null>,
@@ -1431,8 +1440,12 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         isolate_breadcrumbs_by_message?: bool|Param, // Default: false
  *         isolate_context_by_message?: bool|Param, // Default: false
  *     },
+ *     scheduler?: bool|array{ // Sends cron check-ins for every recurring message of the Symfony Scheduler.
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         excluded_messages?: list<scalar|Param|null>,
+ *     },
  *     tracing?: bool|array{
- *         enabled?: bool|Param, // Resolved at compile time // Default: true
+ *         enabled?: bool|Param, // Default: true
  *         dbal?: bool|array{
  *             enabled?: bool|Param, // Resolved at compile time // Default: true
  *             ignore_prepare_spans?: bool|Param, // Default: false

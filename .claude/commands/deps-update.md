@@ -297,6 +297,12 @@ release), and expect peers to move packages nobody asked for — `react-dom@19.2
 peers on `react: ^19.2.8`, so `react` bumps even though its own range never changed.
 Document both in the PR.
 
+**Dependabot skips an npm alias**, so no PR ever names the two TypeScript ones
+(`typescript` → `@typescript/typescript6`, `@typescript/native` → `typescript`). Read them off
+`cd pwa && npm outdated`, and move them here once past the cooldown.
+`pwa/tests/typescript-versions.test.ts` goes red on the typescript-eslint bump that lets the
+pair be one package again.
+
 **`npm install` moves nothing whose locked version already satisfies its range**,
 so a bump needing no manifest edit is one this step drops in silence. `@types/react`
 and `@types/react-dom` are pinned `^19`, which `19.2.17` and `19.2.18` both satisfy:
