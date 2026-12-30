@@ -453,10 +453,11 @@ describe("<RecoverySecretPanel> — the instants that bound the secret's life", 
     await screen.findByTestId("recovery-secret__value");
 
     act(() => noteSessionGone());
+    const show = await screen.findByRole("button", { name: "Show" });
     expect(document.body).not.toHaveTextContent("sel.ver");
     expect(screen.queryByTestId("recovery-secret__copy")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    fireEvent.click(show);
     expect(screen.getByTestId("recovery-secret__value")).toHaveTextContent("sel.ver");
     await copies("recovery-secret__copy", "sel.ver");
     act(() => endHeldMove());

@@ -208,7 +208,7 @@ describe("a page whose session ended in another tab", () => {
 
     await anotherTabReplacesTheSession();
 
-    expect(isSessionGone()).toBe(true);
+    await waitFor(() => expect(isSessionGone()).toBe(true));
     expect(isMoveHeld()).toBe(false);
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
   });
@@ -240,7 +240,7 @@ describe("a page whose session ended in another tab", () => {
 
     await anotherTabReplacesTheSession();
 
-    expect(screen.queryByLabelText("Name")).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
     expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?/));
   });
 });
