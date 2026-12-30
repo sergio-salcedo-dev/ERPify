@@ -67,7 +67,7 @@ final readonly class SuspendedMemberLoginRefusalListener
 
         if ([] === $standings) {
             $this->logger->warning(
-                'A password login was refused: no organization has the account. identity:membership:missing lists them.',
+                'Password login refused: no organization has the account. identity:membership:missing lists them.',
             );
         }
 
