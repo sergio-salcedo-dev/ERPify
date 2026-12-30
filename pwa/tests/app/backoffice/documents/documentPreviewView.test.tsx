@@ -68,7 +68,7 @@ describe("DocumentPreviewView", () => {
 
     const notice = screen.getByTestId("document-preview__unavailable");
     expect(notice).toHaveTextContent("This preview is not available right now.");
-    expect(notice).toHaveAttribute("role", "status");
+    expect(notice.tagName).toBe("OUTPUT");
     expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("document-preview__retry"));

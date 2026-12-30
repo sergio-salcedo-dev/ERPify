@@ -81,12 +81,11 @@ export function DocumentPreviewView() {
       </header>
 
       {unavailable ? (
-        <div
-          role="status"
+        <output
           className="border-border bg-muted/40 flex flex-col items-start gap-3 rounded-lg border p-4"
           data-testid="document-preview__unavailable"
         >
-          <p className="text-foreground text-sm">{t("preview.unavailable")}</p>
+          <span className="text-foreground text-sm">{t("preview.unavailable")}</span>
           <Button
             type="button"
             variant="outline"
@@ -97,7 +96,7 @@ export function DocumentPreviewView() {
             <RefreshCw className="size-3.5" aria-hidden="true" />
             {t("preview.retry")}
           </Button>
-        </div>
+        </output>
       ) : null}
 
       <ImageDisplay
