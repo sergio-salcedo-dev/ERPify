@@ -55,6 +55,14 @@ final class UserMother
         return self::withoutCredential($id, $email, IdentityStatus::REVOKED);
     }
 
+    /**
+     * What no transition does to an identity that was `ACTIVE`: for the guards that ask again whether it still is.
+     */
+    public static function putOutOfService(User $user): void
+    {
+        (new ReflectionProperty(User::class, 'status'))->setValue($user, IdentityStatus::REVOKED);
+    }
+
     private static function withoutCredential(string $id, string $email, IdentityStatus $status): User
     {
         $user = self::create($id, $email);

@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -178,6 +179,25 @@ final class UnlockUserAccountTest extends TestCase
             $this->fail('Expected AccountNotManageable.');
         } catch (AccountNotManageable) {
             $this->assertSame([UserMother::DEFAULT_ID], $repository->forUpdateCalls, 'decided under the row lock');
+            $this->assertSame([], $repository->saved);
+            $this->assertSame([], $audit->records);
+        }
+    }
+
+    public function testWhoeverStoppedAdministeringUnlocksNobody(): void
+    {
+        $user = UserMother::create();
+        $this->lockOut($user);
+        $repository = new InMemoryUserRepository($user);
+        $audit = new RecordingAuditLogger();
+
+        try {
+            $this->makeUseCase($repository, $audit, accountActs: AccountActs::byWhoeverStoppedAdministering())
+                ->run(UserMother::DEFAULT_ID)
+            ;
+            $this->fail('Expected AdministrationNoLongerHeld.');
+        } catch (AdministrationNoLongerHeld) {
+            $this->assertSame([], $repository->forUpdateCalls, 'the organization is held before the person');
             $this->assertSame([], $repository->saved);
             $this->assertSame([], $audit->records);
         }

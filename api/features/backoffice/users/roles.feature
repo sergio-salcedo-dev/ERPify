@@ -316,7 +316,7 @@ Feature: Assign an identity's roles
   # It closes the account the other scenarios log in as.
   Scenario: An administrator who stopped being one demotes nobody
     Given I execute the SQL query "UPDATE membership SET roles = jsonb_build_array('ADMIN')::json WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e'"
-    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'REVOKED' WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And I am logged in as an administrator
     And the stored events are cleared
     And I execute the SQL query "SELECT m.id FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE m.organization_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50' AND m.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.roles::jsonb @> jsonb_build_array('ADMIN')"

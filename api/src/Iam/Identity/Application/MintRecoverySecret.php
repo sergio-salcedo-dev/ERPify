@@ -7,8 +7,8 @@ namespace Erpify\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\GeneratedRecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\RecoverySecretAlreadyExists;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -81,7 +81,7 @@ final readonly class MintRecoverySecret
      * @param string|null                   $code          the code from the identity's second factor, required
      *                                                     when it holds an enabled one
      *
-     * @throws AccountDeactivated          when the identity is DEACTIVATED or still INVITED (403)
+     * @throws InvalidIdentityTransition   when the identity never had a credential (409)
      * @throws InvalidCurrentPassword      when the submitted current password does not match the stored one (403)
      * @throws InvalidSecondFactorCode     when the identity holds an enabled factor and the code is missing or
      *                                     refused (403)

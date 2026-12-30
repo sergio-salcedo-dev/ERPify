@@ -4,7 +4,6 @@
 # occurrence: identifiers, counts and limits travel as extension members. No entry takes an argument.
 # Voice and terms: `docs/rules/spanish-glossary.md`. Gate: `make php.lint.translation-coverage`.
 aborted-upload: 'La subida se ha interrumpido. Inicia una nueva.'
-account-deactivated: 'Tu cuenta no está activa.'
 account-not-manageable: 'No puedes gestionar esta cuenta.'
 account-suspended: 'Tu cuenta está suspendida. Contacta con tu administrador para recuperar el acceso.'
 active-membership-changed: 'Esta página es de una sesión anterior. Recárgala e inténtalo de nuevo.'

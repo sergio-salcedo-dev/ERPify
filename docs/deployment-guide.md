@@ -517,7 +517,7 @@ release or a later one: the ones before ran `pg_restore --clean`, which fails ov
 
 `Version20261229110000` copies the roles and the suspension of each person to their membership and drops
 `identity_user.roles`. Its output counts the accounts that belong to no organization: they have nowhere to keep a role, so
-they lose it, and a suspended one becomes deactivated. None of them could sign in. Both directions stop before touching
+they lose it, and a suspended one becomes deactivated, until *The release in which no organization retires an account*. None of them could sign in. Both directions stop before touching
 anything if the role that runs them is held by the row policies, and before dropping anything if a copy differs.
 `identity:membership:missing` lists them and `identity:membership:grant <userId> --organization=<id> --role=<ROLE>` gives one
 its roles again.
@@ -624,6 +624,31 @@ over. Start the workers of this release, wait and ask again. A sweep that fails 
 refuses for good: `identity:gdpr:reconcile-subject-references` lists it as overdue after two hours, and the log of the
 scheduler says why. Fix that; do not delete the row, which is the only record of whose rows are still owed. It goes before the one of
 `Version20261229170702`.
+
+### The release in which no organization retires an account
+
+`Version20261230051300` suspends the membership of everybody whose account was `DEACTIVATED`, puts the account back in service
+and adds a CHECK that refuses the value. **Nobody is let in by it**: where they were shut out they are suspended, and one who
+belongs to nothing cannot sign in. From then on an administrator can lift the suspension, or remove the person. Before
+deploying, as the owner (`ENV=prod make db.shell`), who they are:
+
+```sql
+SELECT u.id, m.organization_id, m.status FROM identity_user u LEFT JOIN membership m ON m.user_id = u.id
+WHERE u.status = 'DEACTIVATED';
+```
+
+It refuses to run under a role the row policies filter. On the migrated schema the previous image works, except that
+deactivating somebody answers 500 and changes nothing: suspend them instead.
+
+**Rolling back**, the image alone needs nothing. `down()` takes the CHECK away and leaves everybody as they are, because
+which suspensions came from here is written nowhere: nobody is retired again. It goes after that of
+`Version20261230090000` and before that of `Version20261229224500`:
+
+```bash
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230051300" --down --no-interaction'
+```
+
+A page that was open during the deployment still offers to deactivate, and is answered 422.
 
 ### The release from which an installation may hold several organizations
 
@@ -956,7 +981,6 @@ of this database, would mix two companies. This release owes nothing.
 | after that, for 30 days | `iam:invitation:resend <invitation id> --organization=<id>`, which mails a new link of 3 days and starts the count again |
 | later | the invitation has ended by itself and its address is gone, so the resend answers `Cannot transition an invitation from EXPIRED to SENT.`: `iam:invitation:create --role=ADMIN --organization=<id>`, which asks for the address |
 | once the person asked to be erased | the invitation went with the address, so the resend answers `No invitation was found for the given id.`: invite somebody else, the same way |
-| the link always answers that it is not valid, also after a resend | the address may have an account that was deactivated, which cannot accept. Neither the mail nor the command says so. Withdraw it (`iam:invitation:revoke <invitation id> --organization=<id>`) and invite another address |
 | at any time, with no mail | `organization:administrator:create --organization=<id>`, which asks for the address, with the invited address or another. It ends the pending invitation to that address. It refuses an address that has an account, which can only be invited |
 
 Nothing warns that nobody has answered, and no screen or command lists the organizations: run the query above a few days later.

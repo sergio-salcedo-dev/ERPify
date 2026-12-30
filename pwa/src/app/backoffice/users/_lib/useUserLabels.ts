@@ -38,7 +38,6 @@ export function useUserLabels(): Readonly<{
     [UserStatus.INVITED]: t("status.invited"),
     [UserStatus.ACTIVE]: t("status.active"),
     [UserStatus.SUSPENDED]: t("status.suspended"),
-    [UserStatus.DEACTIVATED]: t("status.deactivated"),
     [UserStatus.REVOKED]: t("status.revoked"),
   };
   return {

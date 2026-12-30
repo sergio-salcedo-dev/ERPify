@@ -45,7 +45,7 @@ administrator_locked:
     fact: 'Una cuenta de administrador de ERPify se ha bloqueado temporalmente tras varios intentos fallidos de inicio de sesión. Un bloqueo no significa que alguien haya iniciado sesión, y se levanta solo al cabo de poco tiempo.'
     occurrences: '{lockouts, plural, one {Este aviso corresponde a un bloqueo, del {latest} UTC.} other {Este aviso corresponde a # bloqueos, el más reciente del {latest} UTC.}}'
     occurrences_undated: '{lockouts, plural, one {Este aviso corresponde a un bloqueo.} other {Este aviso corresponde a # bloqueos.}}'
-    contact: 'Si no conoces el motivo, busca el bloqueo en los Registros de auditoría. Si no aparece ahí, contacta con {contact}.'
+    contact: 'Si no conoces el motivo, busca este aviso en los Registros de auditoría, que indican de qué cuenta se trata. Contacta con {contact} si necesitas ayuda.'
 
 second_factor_enabled:
     subject: 'La verificación en dos pasos está activada en tu cuenta de ERPify'
@@ -65,7 +65,7 @@ second_step:
     administrator_locked:
         subject: 'La verificación en dos pasos se ha bloqueado en una cuenta de administrador de ERPify'
         fact: 'La verificación en dos pasos de una cuenta de administrador de ERPify se ha bloqueado tras varios códigos incorrectos.'
-        contact: 'Quien los introdujo conocía la contraseña de ese administrador. Busca el bloqueo en los Registros de auditoría: la página de esa cuenta en Usuarios indica si sigue bloqueada. Si no aparece ahí, contacta con {contact}.'
+        contact: 'Quien los introdujo conocía la contraseña de ese administrador. Busca este aviso en los Registros de auditoría, que indican de qué cuenta se trata: su página en Usuarios dice si el segundo paso sigue bloqueado. Contacta con {contact} si necesitas ayuda.'
     cleared:
         subject: 'Se han introducido códigos de verificación incorrectos en tu cuenta de ERPify'
         fact: 'Se han introducido varios códigos de verificación incorrectos en tu cuenta de ERPify antes de uno correcto.'

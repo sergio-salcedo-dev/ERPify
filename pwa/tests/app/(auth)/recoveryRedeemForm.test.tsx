@@ -258,15 +258,12 @@ describe("RecoveryRedeemForm — refusals", () => {
     expect(screen.getByTestId("recovery-redeem-form")).toBeInTheDocument();
   });
 
-  it.each([
-    [RedeemRecoverySecretOutcomeKind.SUSPENDED, "access-wall--suspended"],
-    [RedeemRecoverySecretOutcomeKind.DEACTIVATED, "access-wall--deactivated"],
-  ])("replaces the form with the %s wall, which invites no retry", async (kind, wall) => {
-    outcome = { kind } as RedeemRecoverySecretOutcome;
+  it("replaces the form with the suspended wall, which invites no retry", async () => {
+    outcome = { kind: RedeemRecoverySecretOutcomeKind.SUSPENDED };
     renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
-    expect(await screen.findByTestId(wall)).toBeInTheDocument();
+    expect(await screen.findByTestId("access-wall--suspended")).toBeInTheDocument();
     expect(screen.queryByTestId("recovery-redeem-form")).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();

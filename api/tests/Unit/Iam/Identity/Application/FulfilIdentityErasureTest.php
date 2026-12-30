@@ -9,7 +9,9 @@ use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
@@ -51,6 +53,8 @@ use RuntimeException;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per link of the chain and per refusal
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same tests
  */
 #[CoversClass(FulfilIdentityErasure::class)]
 #[CoversClass(FulfilIdentityErasureResult::class)]
@@ -270,6 +274,33 @@ final class FulfilIdentityErasureTest extends TestCase
             $this->assertSame([], $anonymiser->anonymisedActorIds);
             $this->assertSame([], $sessions->deleteAllCalls);
             $this->assertSame([], $memberships->deleteAllForUserCalls);
+            $this->assertSame([], $audit->records);
+        }
+    }
+
+    /** Whether the id is of somebody here is not told to somebody who no longer administers. */
+    #[TestWith([null])]
+    #[TestWith([new ListedOrganizationPeople()])]
+    public function testWhoeverStoppedAdministeringErasesNobodyAndIsToldOnlyThat(?OrganizationPeople $people): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $sessions = new InMemorySessionRepository();
+        $audit = new RecordingAuditLogger();
+
+        try {
+            $this->useCase(
+                $users,
+                new InMemoryPasswordResetTokenRepository(),
+                $audit,
+                new RecordingAuditActorAnonymiser(matchCount: 3),
+                $sessions,
+                new InMemoryActiveAdministratorDirectory([]),
+                accountActs: AccountActs::byWhoeverStoppedAdministering($people),
+            )->execute(UserMother::DEFAULT_ID);
+            $this->fail('Expected AdministrationNoLongerHeld.');
+        } catch (AdministrationNoLongerHeld) {
+            $this->assertFalse($users->removeCalled);
+            $this->assertSame([], $sessions->deleteAllCalls);
             $this->assertSame([], $audit->records);
         }
     }

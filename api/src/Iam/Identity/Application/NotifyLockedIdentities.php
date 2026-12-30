@@ -149,8 +149,8 @@ final readonly class NotifyLockedIdentities
     }
 
     /**
-     * Read again under the row's lock, because the mail takes as long as the mail server does: a deactivation or
-     * another lockout committed meanwhile is what the outcome is written onto, never the state read before the send.
+     * Read again under the row's lock, because the mail takes as long as the mail server does: another
+     * lockout committed meanwhile is what the outcome is written onto, never the state read before the send.
      *
      * @param Closure(User): void $outcome
      */

@@ -30,7 +30,7 @@ use SensitiveParameter;
  * identity's row and then the factor's under `FOR UPDATE`, the erasure's lock order. An identity gone by then is
  * {@see SecondStepVerdict::Unavailable}; so is one holding an enabled factor and no longer `ACTIVE` when the step
  * opens a session ({@see self::verifyActive()}). Without a factor the status is left to the flow's own wall (the
- * mint answers `account-suspended` / `account-deactivated`), and a re-proof never walls it, because the revocation
+ * mint answers `account-suspended`), and a re-proof never walls it, because the revocation
  * of a recovery secret is open to an identity in any status. The caller's own unit takes the identity's row
  * again afterwards; the two never overlap, so they cannot wait on each other. Because the count commits here, a
  * refused code is counted however the request ends, and an accepted code stays spent even if the operation it guards

@@ -72,10 +72,8 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
      * {@see \Erpify\Iam\Identity\Application\ChangeMyPassword}) swallow a failed session revoke on the stated
      * grounds that a credential change de-authenticates the old sessions natively — this comparison IS that
      * native de-authentication, so dropping it would silently degrade their containment to whatever the
-     * best-effort revoke happened to achieve. The STATUS, for the same reason on behalf of
-     * {@see \Erpify\Iam\Identity\Application\ChangeUserStatus}: a deactivation touches no credential, so without this
-     * clause its best-effort revoke would be the only thing standing between a retired identity and its live
-     * sessions, and a revoke failing after the commit would leave it signed in until the session's TTL. The
+     * best-effort revoke happened to achieve. The STATUS, because only an
+     * `ACTIVE` identity is ever admitted and a copy that was must not outlive that, whatever changed the row. The
      * IDENTIFIER is the one the reload was resolved BY, so it cannot differ today; it is kept for a provider that
      * comes to resolve the reload by something else, such as the immutable id. Roles and suspension are not the
      * account's, and {@see ActiveMembershipListener} reads them again on every request.

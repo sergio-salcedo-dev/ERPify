@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
-use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
-use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
@@ -32,15 +30,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Suspending and reinstating are the organization's, on the membership; deactivating is the account's. The first two
- * leave the account and every other organization alone, and only the last asks whether the account is this
- * organization's to act on. What takes an administrator away keeps one behind.
+ * Suspending and reinstating are the organization's, on the membership: they leave the account and every other
+ * organization alone. What takes an administrator away keeps one behind.
  *
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
- * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the three transitions
- * @SuppressWarnings("PHPMD.TooManyMethods") one test per outcome of the three transitions
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the two transitions
+ * @SuppressWarnings("PHPMD.TooManyMethods") one test per outcome of the two transitions
  */
 #[CoversClass(ChangeUserStatus::class)]
 #[CoversClass(ChangeMembership::class)]
@@ -111,61 +108,6 @@ final class ChangeUserStatusTest extends TestCase
     }
 
     /**
-     * Allowed over a suspended membership: the account goes whatever the organization had decided of the person.
-     */
-    #[DataProvider('provideDeactivatingClosesTheAccountAndLeavesTheMembershipAsItWasCases')]
-    public function testDeactivatingClosesTheAccountAndLeavesTheMembershipAsItWas(bool $suspended): void
-    {
-        $membership = $suspended ? $this->suspendedMember() : $this->member();
-
-        $this->useCase()->deactivate(UserMother::DEFAULT_ID);
-
-        $this->assertSame(IdentityStatus::DEACTIVATED, $this->user->status());
-        $this->assertSame($suspended, !$membership->standing()->isActive());
-        $this->assertSame([$this->user], $this->users->saved);
-        $this->assertCount(1, $this->eventBus->publishedEvents);
-        $this->assertSame([UserMother::DEFAULT_ID], $this->sessions->revokeAllCalls);
-    }
-
-    /**
-     * @return iterable<string, array{bool}>
-     */
-    public static function provideDeactivatingClosesTheAccountAndLeavesTheMembershipAsItWasCases(): iterable
-    {
-        yield 'an active member' => [false];
-        yield 'a suspended one' => [true];
-    }
-
-    /**
-     * The one of the three the account decides: a person of another organization too keeps their account.
-     */
-    public function testDeactivatingAnAccountOfAnotherOrganizationTooIsRefused(): void
-    {
-        $this->member();
-
-        try {
-            $this->useCase(accountActs: AccountActs::onAPersonOfAnotherOrganizationToo(UserMother::DEFAULT_ID))
-                ->deactivate(UserMother::DEFAULT_ID)
-            ;
-            $this->fail('Expected AccountNotManageable.');
-        } catch (AccountNotManageable) {
-            $this->assertSame([UserMother::DEFAULT_ID], $this->users->forUpdateCalls, 'decided under the row lock');
-            $this->assertNothingHappened();
-        }
-    }
-
-    public function testSuspendingAPersonOfAnotherOrganizationTooIsAllowed(): void
-    {
-        $membership = $this->member();
-
-        $this->useCase(accountActs: AccountActs::onAPersonOfAnotherOrganizationToo(UserMother::DEFAULT_ID))
-            ->suspend(UserMother::DEFAULT_ID)
-        ;
-
-        $this->assertFalse($membership->standing()->isActive());
-    }
-
-    /**
      * @param Closure(ChangeUserStatus, string): void $transition
      * @param array<string, bool>                     $administrators
      */
@@ -195,9 +137,7 @@ final class ChangeUserStatusTest extends TestCase
         $besideAGhost = [UserMother::DEFAULT_ID => true, self::GHOST_ADMIN_ID => false];
 
         yield 'suspended, alone' => [self::suspend(), $alone];
-        yield 'deactivated, alone' => [self::deactivate(), $alone];
         yield 'suspended, beside a ghost' => [self::suspend(), $besideAGhost];
-        yield 'deactivated, beside a ghost' => [self::deactivate(), $besideAGhost];
     }
 
     public function testSuspendingSomebodyOutsideTheActiveAdminSetIsNotRefusedAsTheLastAdministrator(): void
@@ -217,9 +157,7 @@ final class ChangeUserStatusTest extends TestCase
     }
 
     /**
-     * The caller aimed at an account it read as `ACTIVE`; a rival deactivates it before the locked re-read resolves. It
-     * must be judged by the committed state, or an event records a transition that never legally occurred, onto a log
-     * that cannot be rewritten.
+     * The account is judged by the row that is held and never by one read before.
      *
      * @param Closure(ChangeUserStatus, string): void $transition
      */
@@ -229,8 +167,7 @@ final class ChangeUserStatusTest extends TestCase
         $this->member();
         $user = $this->user;
         $this->users->onFindByIdForUpdate = static function () use ($user): void {
-            $user->deactivate();
-            $user->pullDomainEvents();
+            UserMother::putOutOfService($user);
         };
 
         $this->expectException(InvalidIdentityTransition::class);
@@ -252,7 +189,6 @@ final class ChangeUserStatusTest extends TestCase
     {
         yield 'suspend' => [self::suspend()];
         yield 'reinstate' => [self::reinstate()];
-        yield 'deactivate' => [self::deactivate()];
     }
 
     public function testSuspendingSomebodyAlreadySuspendedIsAConflict(): void
@@ -372,14 +308,6 @@ final class ChangeUserStatusTest extends TestCase
         return static fn (ChangeUserStatus $useCase, string $userId) => $useCase->reinstate($userId);
     }
 
-    /**
-     * @return Closure(ChangeUserStatus, string): void
-     */
-    private static function deactivate(): Closure
-    {
-        return static fn (ChangeUserStatus $useCase, string $userId) => $useCase->deactivate($userId);
-    }
-
     private function member(): Membership
     {
         return $this->memberships->join(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID, Role::ADMIN);
@@ -405,15 +333,13 @@ final class ChangeUserStatusTest extends TestCase
         $this->assertSame([], $this->sessions->revokeAllCalls);
     }
 
-    private function useCase(?ActorContext $actor = null, ?AccountActPolicy $accountActs = null): ChangeUserStatus
+    private function useCase(?ActorContext $actor = null): ChangeUserStatus
     {
         return new ChangeUserStatus(
             $this->users,
             new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
             $this->directory,
-            $accountActs ?? AccountActs::onAPersonOfNoOtherOrganization(),
             SessionRevocations::bestEffort($this->sessions),
-            $this->eventBus,
             $this->audit,
             new InlineTransactionManager(),
             new FixedActorContextFactory($actor ?? ActorContext::system()),

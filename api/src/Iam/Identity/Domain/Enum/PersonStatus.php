@@ -17,7 +17,5 @@ enum PersonStatus: string
 
     case SUSPENDED = 'SUSPENDED';
 
-    case DEACTIVATED = 'DEACTIVATED';
-
     case REVOKED = 'REVOKED';
 }

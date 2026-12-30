@@ -10,8 +10,7 @@ use Override;
 
 /**
  * Records that an identity provisioned by invitation was withdrawn before it ever activated
- * (`INVITED → REVOKED`) — the terminal wall of the invitation machine, distinct from {@see UserDeactivated},
- * which retires an identity that did come into service. The subject is the aggregate id alone, so the payload
+ * (`INVITED → REVOKED`) . The subject is the aggregate id alone, so the payload
  * is empty and carries no PII.
  *
  * Nothing records it any more, since an invitation creates no identity to withdraw. The class stays because the event

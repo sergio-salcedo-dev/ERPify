@@ -62,10 +62,7 @@ final class UserResetPasswordTest extends TestCase
      */
     public static function provideRejectsResettingANonActiveIdentityCases(): iterable
     {
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-
         yield 'invited' => [UserMother::invited()];
-        yield 'deactivated' => [$deactivated];
+        yield 'revoked' => [UserMother::revoked()];
     }
 }

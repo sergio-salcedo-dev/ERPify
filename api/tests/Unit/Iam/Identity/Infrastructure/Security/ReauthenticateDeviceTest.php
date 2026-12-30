@@ -7,7 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
@@ -52,30 +52,16 @@ final class ReauthenticateDeviceTest extends TestCase
         $this->device(UserMother::create(), $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
     }
 
-    public function testItRefusesToMintForAnIdentityDeactivatedWhileTheRequestWasInFlight(): void
-    {
-        $user = UserMother::create();
-        $user->deactivate();
-
-        $security = $this->createMock(Security::class);
-        $security->expects($this->never())->method('login');
-
-        $this->expectException(AccountDeactivated::class);
-
-        $this->device($user, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
-    }
-
     /**
      * An identity that never completed its invitation holds no credential, so a flow arriving here with one
-     * is an orchestration fault. The wall refuses it in the same breath as the other two rather than trusting
-     * the caller to have checked.
+     * is an orchestration fault. The wall refuses it rather than trusting the caller to have checked.
      */
     public function testItRefusesToMintForAnIdentityThatNeverActivated(): void
     {
         $security = $this->createMock(Security::class);
         $security->expects($this->never())->method('login');
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         $this->device(UserMother::invited(), $security)
             ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())

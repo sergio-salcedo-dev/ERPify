@@ -21,7 +21,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Proves the guard adapter against REAL Postgres — the `json`→`jsonb` role containment the in-memory double
  * can only approximate. An active administrator is a row whose status is `ACTIVE` and whose `roles` contain
  * `ADMIN`; the query excludes the passed id, so the last active admin never rescues itself, and a SUSPENDED,
- * DEACTIVATED or INVITED admin or an active non-admin never counts. Carrying the role is the second, weaker
+ * REVOKED or INVITED admin or an active non-admin never counts. Carrying the role is the second, weaker
  * question — same containment, no status predicate — so the two must not be proven by one fixture.
  *
  * Each test runs inside a rolled-back transaction over a truncated `identity_user`, so the shared dev DB is
@@ -48,7 +48,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
 
     private const string SUSPENDED_ADMIN = '0190f100-0000-7000-8000-0000000000a3';
 
-    private const string DEACTIVATED_ADMIN = '0190f100-0000-7000-8000-0000000000a4';
+    private const string REVOKED_ADMIN = '0190f100-0000-7000-8000-0000000000a4';
 
     private const string INVITED_ADMIN = '0190f100-0000-7000-8000-0000000000a6';
 
@@ -115,9 +115,9 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
             $this->seed(self::SUSPENDED_ADMIN, 'suspended-admin@erpify.test', [Role::ADMIN->value], 'SUSPENDED');
-            $this->seed(self::DEACTIVATED_ADMIN, 'deactivated-admin@erpify.test', [Role::ADMIN->value], 'DEACTIVATED');
+            $this->seed(self::REVOKED_ADMIN, 'revoked-admin@erpify.test', [Role::ADMIN->value], 'REVOKED');
             // An INVITED admin holds the role but has never activated, so it must not rescue the last ACTIVE
-            // admin any more than a SUSPENDED or DEACTIVATED one does — the guard filters on `status = ACTIVE`.
+            // admin any more than a SUSPENDED or REVOKED one does — the guard filters on `status = ACTIVE`.
             $this->seed(self::INVITED_ADMIN, 'invited-admin@erpify.test', [Role::ADMIN->value], 'INVITED');
 
             $this->assertFalse($this->directory->survivesRemovalOf(self::ADMIN_A));
@@ -139,7 +139,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seed(self::ADMIN_A, 'admin-a@erpify.test', [Role::ADMIN->value]);
             $this->seed(self::SUSPENDED_ADMIN, 'suspended-admin@erpify.test', [Role::ADMIN->value], 'SUSPENDED');
-            $this->seed(self::DEACTIVATED_ADMIN, 'deactivated-admin@erpify.test', [Role::ADMIN->value], 'DEACTIVATED');
+            $this->seed(self::REVOKED_ADMIN, 'revoked-admin@erpify.test', [Role::ADMIN->value], 'REVOKED');
             $this->seed(self::ACTIVE_VIEWER, 'viewer@erpify.test', [Role::VIEWER->value]);
             $this->seed(
                 self::ADMIN_B,
@@ -153,7 +153,7 @@ final class DoctrineActiveAdministratorDirectoryTest extends KernelTestCase
 
             $others = [
                 self::SUSPENDED_ADMIN,
-                self::DEACTIVATED_ADMIN,
+                self::REVOKED_ADMIN,
                 self::ACTIVE_VIEWER,
                 self::ADMIN_B,
                 self::UNKNOWN_ID,

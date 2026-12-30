@@ -31,10 +31,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The pre-identity login failures — a wrong password, an email no identity carries, an `INVITED` identity that
- * never set a credential, and the CORRECT password of a `SUSPENDED`, a `DEACTIVATED` or a locked identity — must
- * be ONE answer on the wire, because the whole point of the uniform 401 is that a caller cannot tell which of them
- * happened. The last three are why the walls run before verification: answered apart, the right password is the
+ * The pre-identity login failures — a wrong password, an email no identity carries, an `INVITED` identity that never
+ * set a credential, and the CORRECT password of a `SUSPENDED` person, of an identity out of service or of a locked one
+ * — must be ONE answer on the wire, because the whole point of the uniform 401 is that a caller cannot tell which of
+ * them happened. The last three are why the walls run before verification: answered apart, the right password is the
  * one response that differs, and those identities count no failed attempt to bound the guessing.
  *
  * Each of them is already asserted apart, on the members someone thought to name (`status`, `type`,
@@ -88,7 +88,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
     private const string SUSPENDED_CASE = 'the correct password of somebody their organization suspended';
 
-    private const string DEACTIVATED_CASE = 'the correct password of a DEACTIVATED identity';
+    private const string NOT_IN_SERVICE_CASE = 'the correct password of an identity out of service';
 
     private const string LOCKED_CASE = 'the correct password of a locked identity';
 
@@ -105,7 +105,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
     private string $suspendedEmail = '';
 
-    private string $deactivatedEmail = '';
+    private string $notInServiceEmail = '';
 
     private string $lockedEmail = '';
 
@@ -137,16 +137,19 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         $users->save($suspended);
         $this->seatMember($suspendedId, status: 'SUSPENDED');
 
-        $deactivatedId = Uuid::generate();
-        $this->deactivatedEmail = \sprintf('opacity-deactivated-%s@erpify.test', \str_replace('-', '', $deactivatedId));
-        $deactivated = User::register(
-            $deactivatedId,
-            $this->deactivatedEmail,
+        $notInServiceId = Uuid::generate();
+        $this->notInServiceEmail = \sprintf(
+            'opacity-not-in-service-%s@erpify.test',
+            \str_replace('-', '', $notInServiceId),
+        );
+        $notInService = User::register(
+            $notInServiceId,
+            $this->notInServiceEmail,
             HashedPassword::fromHash($hash),
         );
-        $deactivated->deactivate();
+        UserMother::putOutOfService($notInService);
 
-        $users->save($deactivated);
+        $users->save($notInService);
 
         $lockedId = Uuid::generate();
         $this->lockedEmail = \sprintf('opacity-locked-%s@erpify.test', \str_replace('-', '', $lockedId));
@@ -158,7 +161,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
 
         $users->save($locked);
 
-        $this->seededUserIds = [$activeId, $invitedId, $suspendedId, $deactivatedId, $lockedId];
+        $this->seededUserIds = [$activeId, $invitedId, $suspendedId, $notInServiceId, $lockedId];
     }
 
     protected function tearDown(): void
@@ -205,7 +208,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         $this->assertArrayHasKey(self::UNKNOWN_EMAIL_CASE, $answers);
         $this->assertArrayHasKey(self::INVITED_CASE, $answers);
         $this->assertArrayHasKey(self::SUSPENDED_CASE, $answers);
-        $this->assertArrayHasKey(self::DEACTIVATED_CASE, $answers);
+        $this->assertArrayHasKey(self::NOT_IN_SERVICE_CASE, $answers);
         $this->assertArrayHasKey(self::LOCKED_CASE, $answers);
 
         $reference = $answers[self::WRONG_PASSWORD_CASE];
@@ -224,7 +227,7 @@ final class LoginPreIdentityOpacityFunctionalTest extends WebTestCase
         yield self::UNKNOWN_EMAIL_CASE => ['nobody-' . Uuid::generate() . '@erpify.test', self::WRONG_PASSWORD];
         yield self::INVITED_CASE => [$this->invitedEmail, self::REGISTERED_PASSWORD];
         yield self::SUSPENDED_CASE => [$this->suspendedEmail, self::REGISTERED_PASSWORD];
-        yield self::DEACTIVATED_CASE => [$this->deactivatedEmail, self::REGISTERED_PASSWORD];
+        yield self::NOT_IN_SERVICE_CASE => [$this->notInServiceEmail, self::REGISTERED_PASSWORD];
         yield self::LOCKED_CASE => [$this->lockedEmail, self::REGISTERED_PASSWORD];
     }
 

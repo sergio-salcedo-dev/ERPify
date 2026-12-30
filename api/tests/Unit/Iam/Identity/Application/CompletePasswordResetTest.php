@@ -10,7 +10,7 @@ use Erpify\Iam\Identity\Application\CompletePasswordReset;
 use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
@@ -101,14 +101,17 @@ final class CompletePasswordResetTest extends TestCase
         );
     }
 
-    public function testDeactivatedIdentityIsWalledWithoutConsumingTheToken(): void
+    public function testAnIdentityThatNeverHadACredentialIsWalledWithoutConsumingTheToken(): void
     {
-        $user = UserMother::create();
-        $user->deactivate();
-        $user->pullDomainEvents();
+        $user = UserMother::revoked();
         [$token, $secret] = $this->mintToken(UserMother::DEFAULT_ID);
 
-        $this->assertRejectedWithoutMutating(AccountDeactivated::class, self::TOKEN_ID . '.' . $secret, $user, $token);
+        $this->assertRejectedWithoutMutating(
+            InvalidIdentityTransition::class,
+            self::TOKEN_ID . '.' . $secret,
+            $user,
+            $token,
+        );
     }
 
     public function testTheCompletionRunsUnderTheUserRowLock(): void
@@ -126,16 +129,13 @@ final class CompletePasswordResetTest extends TestCase
         $this->assertSame([UserMother::DEFAULT_ID], $users->forUpdateCalls);
     }
 
-    public function testADeactivationCommittedAtTheLockMomentWallsTheResetWithoutConsuming(): void
+    public function testTheStatusReadUnderTheLockWallsTheResetWithoutConsuming(): void
     {
-        // The sequential shape of the TOCTOU guard: the status is re-sampled from the locked row, so an
-        // admin write landing between the unlocked load and the transaction walls the reset. The real
-        // concurrent race is covered by the lock's serialisation, not exercisable in this harness.
         $user = UserMother::create();
         [$token, $secret] = $this->mintToken(UserMother::DEFAULT_ID);
         $users = new InMemoryUserRepository($user);
         $users->onFindByIdForUpdate = static function () use ($user): void {
-            $user->deactivate();
+            UserMother::putOutOfService($user);
             $user->pullDomainEvents();
         };
         $tokens = new InMemoryPasswordResetTokenRepository($token);
@@ -146,9 +146,9 @@ final class CompletePasswordResetTest extends TestCase
             $this->useCase($users, $tokens, new InMemorySessionRepository(), $eventBus, $emails)
                 ->complete(self::TOKEN_ID . '.' . $secret, $this->precomputedHash())
             ;
-            $this->fail('Expected ' . AccountDeactivated::class);
+            $this->fail('Expected ' . InvalidIdentityTransition::class);
         } catch (Throwable $throwable) {
-            $this->assertInstanceOf(AccountDeactivated::class, $throwable);
+            $this->assertInstanceOf(InvalidIdentityTransition::class, $throwable);
         }
 
         // The wall does NOT consume: the token is left as it was, to lapse on its own.

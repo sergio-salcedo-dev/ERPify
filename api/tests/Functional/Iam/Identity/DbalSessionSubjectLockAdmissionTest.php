@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSessionSubjectLock;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
@@ -163,8 +163,8 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
     {
         try {
             $user->ensureActive();
-        } catch (AccountDeactivated) {
-            return SubjectAdmission::Deactivated;
+        } catch (InvalidIdentityTransition) {
+            return SubjectAdmission::Gone;
         } catch (Throwable $unexpected) {
             $this->fail('ensureActive() raised something no admission maps: ' . $unexpected::class);
         }

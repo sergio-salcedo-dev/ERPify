@@ -128,7 +128,7 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
     /** The trail of the organization that tried keeps that it tried and not on whom. */
     #[Test]
     #[DataProvider('provideAnActOnTheirWholeAccountIsRefusedAndRecordedCases')]
-    public function anActOnTheirWholeAccountIsRefusedAndRecorded(string $method, string $path, string $status): void
+    public function anActOnTheirWholeAccountIsRefusedAndRecorded(string $act): void
     {
         $this->connection->executeStatement(
             "UPDATE identity_user SET failed_attempts = 10, locked_until = TIMESTAMP '2100-01-01' "
@@ -136,7 +136,7 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
             [$this->person],
         );
 
-        $this->send($method, \sprintf($path, $this->person), \array_filter(['status' => $status]));
+        $this->send(Request::METHOD_POST, \sprintf('/api/v1/backoffice/users/%s/%s', $this->person, $act), []);
 
         self::assertResponseStatusCodeSame(409);
         $this->assertStringContainsString(
@@ -159,15 +159,12 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
         $this->assertStringNotContainsString($this->person, $rows[0]['metadata']);
     }
 
-    /** @return iterable<string, array{string, string, string}> */
+    /** @return iterable<string, array{string}> */
     public static function provideAnActOnTheirWholeAccountIsRefusedAndRecordedCases(): iterable
     {
-        $user = '/api/v1/backoffice/users/%s';
-
-        yield 'deactivate' => [Request::METHOD_PATCH, $user . '/status', 'DEACTIVATED'];
-        yield 'unlock' => [Request::METHOD_POST, $user . '/unlock', ''];
-        yield 'erase' => [Request::METHOD_POST, $user . '/erase', ''];
-        yield 'reset the second factor' => [Request::METHOD_POST, $user . '/second-factor/reset', ''];
+        yield 'unlock' => ['unlock'];
+        yield 'erase' => ['erase'];
+        yield 'reset the second factor' => ['second-factor/reset'];
     }
 
     private function changeStatusTo(string $status): void

@@ -123,10 +123,9 @@ describe("UserStatusControl", () => {
     renderControl(user(UserStatus.ACTIVE));
 
     expect(await screen.findByTestId("user-status__self")).toHaveTextContent(
-      "You cannot suspend or deactivate your own account.",
+      "You cannot suspend your own access.",
     );
     expect(screen.queryByTestId("user-status__save")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("user-status__select")).not.toBeInTheDocument();
   });
 
   it("suspends an active user and hands the transitioned user back", async () => {
@@ -146,20 +145,16 @@ describe("UserStatusControl", () => {
     );
   });
 
-  it("targets DEACTIVATED when picked from the select", async () => {
-    changeRun.mockResolvedValueOnce(user(UserStatus.DEACTIVATED));
+  it("offers a suspension as the only change, and says what it leaves alone", async () => {
     renderControl(user(UserStatus.ACTIVE));
 
-    fireEvent.change(await screen.findByTestId("user-status__select"), {
-      target: { value: UserStatus.DEACTIVATED },
-    });
-    await openAndConfirm();
+    fireEvent.click(await screen.findByRole("button", { name: "Suspend" }));
 
-    await waitFor(() =>
-      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.DEACTIVATED, {
-        currentPassword: PASSWORD,
-      }),
-    );
+    expect(
+      await screen.findByRole("dialog", { name: "Suspend this member" }),
+    ).toHaveAccessibleDescription(/any other organization they belong to, are not affected\.$/);
+    expect(screen.queryByText(/deactivat/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 
   it("surfaces a server problem in the persistent error surface and does not report success", async () => {
@@ -250,16 +245,12 @@ describe("UserStatusControl", () => {
     expect(globalThis.location.href).not.toContain("password");
   });
 
-  it("lifts a suspension: the first thing offered for a suspended member", async () => {
+  it("lifts a suspension: the only thing offered for a suspended member", async () => {
     const onChanged = vi.fn();
     changeRun.mockResolvedValueOnce(user(UserStatus.ACTIVE));
     renderControl(user(UserStatus.SUSPENDED), onChanged);
 
-    const select = await screen.findByTestId("user-status__select");
-    expect([...select.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
-      "Reinstate",
-      "Deactivate",
-    ]);
+    expect(await screen.findByTestId("user-status__save")).toHaveAccessibleName("Reinstate");
     await openAndConfirm();
 
     await waitFor(() =>
@@ -270,31 +261,25 @@ describe("UserStatusControl", () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: UserStatus.ACTIVE }));
   });
 
-  it("drops a choice the status it moved to does not admit", async () => {
-    changeRun.mockResolvedValue(user(UserStatus.SUSPENDED));
+  it("offers the way back once the status has moved", async () => {
     const { rerender } = renderControl(user(UserStatus.ACTIVE));
 
-    fireEvent.change(await screen.findByTestId("user-status__select"), {
-      target: { value: UserStatus.SUSPENDED },
-    });
+    expect(await screen.findByTestId("user-status__save")).toHaveAccessibleName("Suspend");
     rerender(
       <AuthProvider>
         <UserStatusControl user={user(UserStatus.SUSPENDED)} onChanged={vi.fn()} />
       </AuthProvider>,
     );
 
-    expect(await screen.findByTestId("user-status__select")).toHaveValue(UserStatus.ACTIVE);
+    expect(await screen.findByTestId("user-status__save")).toHaveAccessibleName("Reinstate");
   });
 
-  it.each([UserStatus.DEACTIVATED, UserStatus.INVITED, UserStatus.REVOKED])(
-    "offers nothing for %s",
-    async (status) => {
-      renderControl(user(status));
+  it.each([UserStatus.INVITED, UserStatus.REVOKED])("offers nothing for %s", async (status) => {
+    renderControl(user(status));
 
-      await waitFor(() => expect(me).toHaveBeenCalled());
-      expect(screen.queryByTestId("user-status")).not.toBeInTheDocument();
-    },
-  );
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    expect(screen.queryByTestId("user-status")).not.toBeInTheDocument();
+  });
 
   it("hides the control when the session lacks users.changeStatus", async () => {
     me.mockResolvedValue(VIEWER);

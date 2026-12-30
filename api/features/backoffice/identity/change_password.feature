@@ -170,9 +170,9 @@ Feature: Change my own password from a live session
   # its next request: the firewall compares the identity it reloads with the copy the session carries, lifecycle
   # status included, so nothing reaches the use case. Its own wall for a closed account, raised from behind
   # the row lock, is pinned by ChangeMyPasswordTest.
-  Scenario: An identity deactivated while its session is alive is signed out before any credential work
+  Scenario: An identity put out of service while its session is alive is signed out before any credential work
     Given the stored events are cleared
-    And I execute the SQL query "UPDATE identity_user SET status = 'DEACTIVATED' WHERE email = 'alice@erpify.test'"
+    And I execute the SQL query "UPDATE identity_user SET status = 'REVOKED' WHERE email = 'alice@erpify.test'"
     When I send a POST request to "/me/password" with body:
     """
     { "currentPassword": "alice-password", "newPassword": "brand-new-strong-password" }

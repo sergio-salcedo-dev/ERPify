@@ -263,7 +263,7 @@ final class RemoveFromOrganizationFunctionalTest extends WebTestCase
     {
         $caller = $this->owner()->fetchOne("SELECT user_id FROM membership WHERE roles::jsonb @> '[\"ADMIN\"]'");
         $this->assertIsString($caller);
-        $this->owner()->executeStatement("UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = ?", [$caller]);
+        $this->owner()->executeStatement("UPDATE identity_user SET status = 'REVOKED' WHERE id = ?", [$caller]);
         $this->reseatSessionFromStoredIdentity($this->client, $caller);
 
         $this->remove(Uuid::generate());

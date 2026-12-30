@@ -150,16 +150,16 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
 
             // A rival write lands behind the ORM's back after the aggregate is already managed — the exact
             // TOCTOU window: without the refresh, the locked re-fetch would serve the stale ACTIVE snapshot
-            // from the identity map and the status re-check would miss the deactivation.
+            // from the identity map and the status re-check would miss the change.
             $this->connection->executeStatement(
-                "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = :id",
+                "UPDATE identity_user SET status = 'REVOKED' WHERE id = :id",
                 ['id' => $id],
             );
 
             $reloaded = $this->repository->findByIdForUpdate($id);
 
             $this->assertInstanceOf(User::class, $reloaded);
-            $this->assertSame(IdentityStatus::DEACTIVATED, $reloaded->status());
+            $this->assertSame(IdentityStatus::REVOKED, $reloaded->status());
         });
     }
 
@@ -201,14 +201,14 @@ final class DoctrineUserRepositoryTest extends KernelTestCase
             $this->repository->findByEmail(Email::from('judy@erpify.test'));
 
             $this->connection->executeStatement(
-                "UPDATE identity_user SET status = 'DEACTIVATED' WHERE email = :email",
+                "UPDATE identity_user SET status = 'REVOKED' WHERE email = :email",
                 ['email' => 'judy@erpify.test'],
             );
 
             $reloaded = $this->repository->findByEmailForUpdate(Email::from('judy@erpify.test'));
 
             $this->assertInstanceOf(User::class, $reloaded);
-            $this->assertSame(IdentityStatus::DEACTIVATED, $reloaded->status());
+            $this->assertSame(IdentityStatus::REVOKED, $reloaded->status());
         });
     }
 

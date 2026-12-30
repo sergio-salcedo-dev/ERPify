@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
@@ -221,6 +222,24 @@ final class ResetSecondFactorTest extends TestCase
             $this->fail("Another organization's member must not be reset.");
         } catch (AccountNotManageable) {
             $this->assertSame([LockOrderJournal::IDENTITY_USER], $journal->crossTableOrder());
+            $this->assertSame([], $factors->removed);
+            $this->assertSame(1, $this->activeSessions());
+            $this->assertSame([], $this->audit->records);
+            $this->assertSame([], $this->emails->sent);
+        }
+    }
+
+    #[Test]
+    public function whoeverStoppedAdministeringResetsNobody(): void
+    {
+        $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        try {
+            $this->useCase($factors, accountActs: AccountActs::byWhoeverStoppedAdministering())
+                ->run(UserMother::DEFAULT_ID)
+            ;
+            $this->fail('Somebody who no longer administers reset a factor.');
+        } catch (AdministrationNoLongerHeld) {
             $this->assertSame([], $factors->removed);
             $this->assertSame(1, $this->activeSessions());
             $this->assertSame([], $this->audit->records);

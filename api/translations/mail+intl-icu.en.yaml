@@ -49,7 +49,7 @@ administrator_locked:
     fact: 'An ERPify administrator account was temporarily locked after repeated failed sign-in attempts. A lock does not mean anyone signed in, and it lifts on its own after a short period.'
     occurrences: '{lockouts, plural, one {This alert stands for one lockout, on {latest} UTC.} other {This alert stands for # lockouts, the latest on {latest} UTC.}}'
     occurrences_undated: '{lockouts, plural, one {This alert stands for one lockout.} other {This alert stands for # lockouts.}}'
-    contact: 'If you do not know why, look for the lock in the Audit Logs. If it is not listed there, contact {contact}.'
+    contact: 'If you do not know why, look for this alert in the Audit Logs, which names the account. Contact {contact} if you need help.'
 
 second_factor_enabled:
     subject: 'Two-step verification is now on for your ERPify account'
@@ -71,7 +71,7 @@ second_step:
     administrator_locked:
         subject: 'Two-step verification locked on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account locked after repeated wrong codes.'
-        contact: "Whoever entered them knew that administrator's password. Look for the lock in the Audit Logs: that account's page in Users says whether it is still locked. If it is not listed there, contact {contact}."
+        contact: "Whoever entered them knew that administrator's password. Look for this alert in the Audit Logs, which names the account: its page in Users says whether its second step is still locked. Contact {contact} if you need help."
     cleared:
         subject: 'Wrong verification codes were entered on your ERPify account'
         fact: 'Several wrong verification codes were entered on your ERPify account before a correct one.'

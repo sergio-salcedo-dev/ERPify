@@ -100,7 +100,7 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
 
     /**
      * The other administrators are told what kind of account was locked, how often and when last, and nothing about
-     * which: no address and no link — the audit trail holds the rest for one who signs in to look.
+     * which: no address and no link — the audit trail names the account of the alert, for one who signs in to look.
      */
     public function testTheAdministratorAlertNamesNoAccountAndCarriesNothingExercisable(): void
     {
@@ -120,9 +120,10 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         $this->assertSame('An ERPify administrator account was temporarily locked', $email->getSubject());
         $this->assertSame([self::RECIPIENT], $this->addresses($email->getTo()));
         $this->assertStringContainsString(
-            'look for the lock in the Audit Logs. If it is not listed there, contact ' . self::FROM,
+            'look for this alert in the Audit Logs, which names the account. Contact ' . self::FROM,
             $line,
         );
+        $this->assertStringNotContainsString('not listed', $line);
         $this->assertStringContainsString('stands for 3 lockouts, the latest on 2041-03-08 04:15 UTC.', $line);
         $this->assertStringNotContainsString(self::RECIPIENT, $text);
 

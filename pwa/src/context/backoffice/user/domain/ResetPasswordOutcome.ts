@@ -3,8 +3,8 @@ import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDeta
 /**
  * The `ProblemDetails.type` discriminators the reset-password adapter routes on.
  * A dead token (used, expired, unknown) collapses to the single `invalid-token`
- * type. `account-suspended` and `account-deactivated` are the two specific 403
- * types that each map to an access wall; a generic `forbidden` 403 (an origin or
+ * type. `account-suspended` is the one specific 403
+ * type that maps to an access wall; a generic `forbidden` 403 (an origin or
  * CSRF rejection) is not a reset outcome and is rethrown. The type, never the
  * status alone, decides the outcome — two 403s carry different meaning.
  */
@@ -15,7 +15,6 @@ export const ResetPasswordProblemType = {
   UNAUTHENTICATED: "unauthenticated",
   RATE_LIMITED: "rate-limited",
   ACCOUNT_SUSPENDED: "account-suspended",
-  ACCOUNT_DEACTIVATED: "account-deactivated",
   VALIDATION_FAILED: "validation-failed",
 } as const;
 export type ResetPasswordProblemType =
@@ -34,7 +33,6 @@ export const ResetPasswordOutcomeKind = {
   RATE_LIMITED: "rate-limited",
   INVALID_LINK: "invalid-link",
   SUSPENDED: "suspended",
-  DEACTIVATED: "deactivated",
   VALIDATION_ERROR: "validation-error",
 } as const;
 export type ResetPasswordOutcomeKind =
@@ -50,8 +48,8 @@ export type ResetPasswordOutcomeKind =
  *    session was opened: the person's organization suspended their access.
  *  - `invalid-link` — the token is dead; the screen shows the neutral access
  *    wall. Deliberately indistinguishable across every dead-token reason.
- *  - `suspended` / `deactivated` — 403; the account cannot be recovered this way
- *    and the screen shows the matching access wall.
+ *  - `suspended` — 403; the person cannot get back in this way and the screen shows
+ *    the matching access wall.
  *  - `validation-error` — the password failed the server policy (422); the
  *    per-field violations surface on the form.
  *  - `second-factor-required` — the link and the password were accepted and the
@@ -74,7 +72,6 @@ export type ResetPasswordOutcome =
   | { kind: typeof ResetPasswordOutcomeKind.RATE_LIMITED }
   | { kind: typeof ResetPasswordOutcomeKind.INVALID_LINK }
   | { kind: typeof ResetPasswordOutcomeKind.SUSPENDED }
-  | { kind: typeof ResetPasswordOutcomeKind.DEACTIVATED }
   | {
       kind: typeof ResetPasswordOutcomeKind.VALIDATION_ERROR;
       violations: ProblemViolation[];

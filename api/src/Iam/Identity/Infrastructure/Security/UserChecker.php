@@ -42,7 +42,6 @@ final readonly class UserChecker implements UserCheckerInterface
         $wall = match ($user->status()) {
             IdentityStatus::INVITED => new InvitedAccountException(),
             IdentityStatus::REVOKED => new RevokedAccountException(),
-            IdentityStatus::DEACTIVATED => new DeactivatedAccountException(),
             IdentityStatus::ACTIVE => null,
         };
 

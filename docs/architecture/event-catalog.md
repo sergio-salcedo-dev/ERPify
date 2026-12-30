@@ -117,7 +117,7 @@ attributing that eviction to the recovery channel.
 | `erpify.iam.identity.recovery-secret-revoked` | 1 | `RevokeRecoverySecret` (recorded by `RecoverySecret::revoke()`) | *empty* `{}` |
 | `erpify.iam.identity.locked` | 1 | `LoginAttemptRegistrar` (recorded by `User::recordFailedAttempt()`) | `lockedUntil` |
 | `erpify.iam.identity.suspended` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.suspended` replaces it | *empty* `{}` |
-| `erpify.iam.identity.deactivated` | 1 | `ChangeUserStatus` (recorded by `User::deactivate()`) | *empty* `{}` |
+| `erpify.iam.identity.deactivated` | 1 | *none*: decoded from stored rows only; no act retires an account | *empty* `{}` |
 | `erpify.iam.identity.roles-changed` | 1 | *none*: decoded from stored rows only; `erpify.organization.membership.roles-changed` replaces it | `roles` (the resulting set) |
 | `erpify.iam.identity.invitation-revoked` | 1 | *none*: decoded from stored rows only; withdrawing an invitation touches no identity | *empty* `{}` |
 

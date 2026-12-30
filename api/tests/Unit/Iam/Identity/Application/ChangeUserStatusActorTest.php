@@ -135,11 +135,6 @@ final class ChangeUserStatusActorTest extends TestCase
             'USER_REINSTATED',
             true,
         ];
-        yield 'deactivate' => [
-            static fn (ChangeUserStatus $useCase) => $useCase->deactivate(UserMother::DEFAULT_ID),
-            'USER_DEACTIVATED',
-            false,
-        ];
     }
 
     private function seatThePerson(bool $suspended): void
@@ -169,9 +164,7 @@ final class ChangeUserStatusActorTest extends TestCase
             $this->users,
             new ChangeMembership($this->memberships, $this->eventBus, new FixedTenantContext()),
             $directory,
-            AccountActs::onAPersonOfNoOtherOrganization(),
             SessionRevocations::bestEffort($this->sessions),
-            $this->eventBus,
             $this->audit,
             new InlineTransactionManager(),
             $actor,

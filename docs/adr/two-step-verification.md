@@ -156,9 +156,9 @@ metadata, one per owed alert); reaching nobody counts an attempt and backs off f
 never dropping it; nobody to tell, an identity gone or a non-`ADMIN` lock deletes it unrecorded. A throwing delivery is
 backed off the same way (reported on `observability`); only a row that cannot be put off ends the tick. The identity
 erasure deletes and counts the subject's rows; `DbalOwedAdministratorAlertPersonReferences` reports any it missed.
-*Budget (owner, 2026-12-02).* Every send of the four mail sweeps is checked against a 15-second wall-clock budget
+*Budget (owner, 2026-12-02).* Every send of the three mail sweeps is checked against a 15-second wall-clock budget
 (`MailSweepBudget`): the first refusal ends the sweep, a candidate cut short after reaching someone is discharged, one
-cut short before stays owed. The bound is four × 15 s plus one send's overrun per sweep (`MAILER_SMTP_TIMEOUT`, 3 s,
+cut short before stays owed. The bound is three × 15 s plus one send's overrun per sweep (`MAILER_SMTP_TIMEOUT`, 3 s,
 bounds each SMTP operation, not the conversation). *Order.* The owner's lockout notice serves the lock nearest to
 lapsing first (until D11); the administrators' lockout alert and the second-step notices stamp only on success, so they
 take a fresh random order each tick and one hanging mailbox cannot starve the rest. Residuals in §7. *Discarded:*
@@ -197,6 +197,24 @@ control).
   the retries).
 - *Discarded:* `second_step_lock_notified_seq` in place of `second_step_lock_notified_at` and `lifted_lock_untold_at`.
   Dropping them breaks the image that still serves during a deploy.
+
+**D12 — The administrators' alerts are one organization's each (director under the owner's delegation, 2026-12-30).**
+
+- *Organizations take turns.* A tick served the earliest due of the whole installation, 100 rows and 15 seconds, so one
+  organization that owed many, or whose mail host was slow, put off the alerts of the others for as long as it lasted. Now
+  each has one alert delivered before any has a second (`ROW_NUMBER() OVER (PARTITION BY organization_id)`), in a fresh
+  order each tick, and a turn sends for at most 5 seconds while another organization waits. An alert that names no
+  organization yet is given its own before any mail, so none waits in a queue that is nobody's. An alert its turn cuts
+  short after reaching somebody is discharged, as one the budget cuts short is. *Discarded:* dividing what is left of the
+  budget between those who wait (with fifty of them the share is one send, and every alert reaches one administrator even
+  when the mail works); a budget for each organization (the tick would last as long as there are organizations). The other
+  two sweeps serve people and not organizations, in a fresh order each tick, so nobody goes first in them for good.
+- *An alert sends its reader to what is there.* The lock of a person of several organizations is written in no trail, so
+  "look for the lock in the Audit Logs" sent the administrators of both to look for a row that is not there and, by its
+  absence, told them why. The mail of a lock names the row of the alert itself, which each organization has and which names
+  the account, and the one of a second step also the person's page, which says whether it is still locked. The mail of a reset
+  is unchanged: only the operator resets the factor of a person of several organizations, and whom to ask is then the
+  security contact.
 
 ## Consequences
 

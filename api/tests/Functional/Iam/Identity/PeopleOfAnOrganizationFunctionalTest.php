@@ -127,7 +127,6 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
             'roles' => fn () => $this->service(ChangeUserRoles::class)->run($shown, Role::VIEWER),
             'suspend' => fn () => $this->service(ChangeUserStatus::class)->suspend($shown),
             'reinstate' => fn () => $this->service(ChangeUserStatus::class)->reinstate($shown),
-            'deactivate' => fn () => $this->service(ChangeUserStatus::class)->deactivate($shown),
             'unlock' => fn () => $this->service(UnlockUserAccount::class)->run($shown),
             'reset' => fn () => $this->service(ResetSecondFactor::class)->run($shown),
         ];

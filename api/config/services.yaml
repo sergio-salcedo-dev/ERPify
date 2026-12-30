@@ -367,8 +367,8 @@ services:
         tags: ['monolog.processor']
 
     # PHP's own randomizer, for the mail sweeps that serve their candidates in a fresh order each tick
-    # (`AlertAdministratorsOfLockouts`, `NotifySecondStepNotices`): neither backs off a candidate that keeps
-    # failing, so in a fixed order one of them would keep the rest waiting on every tick. No engine argument —
+    # (`AlertAdministratorsOfLockouts`, `NotifyLockedIdentities`, `NotifySecondStepNotices`,
+    # `DeliverOwedAdministratorAlerts`): in a fixed order the same ones would keep the rest waiting on every tick. No engine argument —
     # the default is the CSPRNG, and nothing outside a test needs the order to be reproducible.
     Random\Randomizer: ~
 

@@ -128,7 +128,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
             Request::METHOD_PATCH,
             self::ENDPOINT . '/' . self::TARGET_ID . '/status',
             server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
-            content: '{"status":"DEACTIVATED","currentPassword":"functional-password"}',
+            content: '{"status":"SUSPENDED","currentPassword":"functional-password"}',
         );
 
         self::assertResponseStatusCodeSame(403);
@@ -272,7 +272,7 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
     private function closeTheActorsAccountBeneathItsSession(string $actorId): void
     {
         $this->entityManager()->getConnection()->executeStatement(
-            "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = CAST(:id AS uuid)",
+            "UPDATE identity_user SET status = 'REVOKED' WHERE id = CAST(:id AS uuid)",
             ['id' => $actorId],
         );
         $this->closedActorId = $actorId;

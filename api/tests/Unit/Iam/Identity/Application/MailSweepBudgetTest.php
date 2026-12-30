@@ -33,6 +33,24 @@ final class MailSweepBudgetTest extends TestCase
         $this->assertTrue($budget->refusedASend());
     }
 
+    public function testATurnEndsItselfAndNotTheSweep(): void
+    {
+        $clock = ManualClock::at('2041-03-07T10:15:20+00:00');
+        $budget = MailSweepBudget::startingNow($clock);
+        $turn = $budget->turnOf('PT5S');
+
+        $clock->advance('PT4S');
+        $this->assertTrue($turn->allowsAnotherSend());
+        $clock->advance('PT1S');
+        $this->assertFalse($turn->allowsAnotherSend());
+        $this->assertTrue($budget->allowsAnotherSend());
+
+        $clock->advance('PT8S');
+        $last = $budget->turnOf('PT5S');
+        $clock->advance('PT2S');
+        $this->assertFalse($last->allowsAnotherSend(), 'a turn outlasted the budget it is part of');
+    }
+
     public function testAPassedDeadlineIsNotARefusalUntilASendAsks(): void
     {
         $clock = ManualClock::at('2041-03-07T10:15:20+00:00');

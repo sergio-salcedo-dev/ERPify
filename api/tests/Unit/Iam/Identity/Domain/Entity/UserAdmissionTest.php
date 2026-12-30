@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -35,12 +35,11 @@ final class UserAdmissionTest extends TestCase
         $user->ensureActive();
     }
 
-    public function testADeactivatedIdentityIsWalledWithItsOwnReason(): void
+    public function testAnIdentityWhoseInvitationWasWithdrawnIsWalled(): void
     {
-        $user = UserMother::create();
-        $user->deactivate();
+        $user = UserMother::revoked();
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         $user->ensureActive();
     }
@@ -51,7 +50,7 @@ final class UserAdmissionTest extends TestCase
         // transition returns to INVITED — but the wall must still refuse it rather than admit by omission.
         $user = UserMother::invited();
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         $user->ensureActive();
     }

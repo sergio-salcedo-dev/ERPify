@@ -22,8 +22,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * from the mail itself.
  *
  * The bodies are PII-free by design — no IP, time, device or name, the administrator alerts included, which do not say
- * whose account locked or was reset, nor who reset it: the audit trail of that account's organization does, for an
- * administrator who signs in to look, and the copy says whom to ask when it is not listed there. The one number any of
+ * whose account locked or was reset, nor who reset it. An administrator who signs in to look finds the row of the alert
+ * itself, which names the account; the lock of a person of several organizations is in no trail, so the copy never
+ * sends anybody to look for that. The one number any of
  * them carries is how many recovery codes were used, which names nobody and opens nothing. Each states what is certain
  * and points at the monitored security mailbox.
  */

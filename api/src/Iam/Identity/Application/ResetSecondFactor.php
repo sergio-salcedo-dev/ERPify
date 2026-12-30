@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
@@ -39,12 +40,13 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * **Never one's own factor**, refused from the trusted actor before the transaction opens, the
  * {@see UnlockUserAccount} pattern: turned on oneself, the reset would be the disable without a code of the factor.
  *
- * **One transaction, in the order every path that takes these rows agrees on**: the identity's row, then the factor's,
- * then the sessions ({@see RevokeAllSessions} takes them under the identity it finds held). Under those locks it reads
- * what the factor's row still owes its owner ({@see UntoldSecondStepFacts}), deletes the row, destroys the key as
- * {@see DestroyReason::CredentialRetired} — nobody was erased, so the subject-erasure reconciler leaves the tombstone
- * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and in each organization where the person
- * holds `ADMIN`, suspended or not, owes every other active administrator an alert of the reset
+ * **One transaction, in the order every path that takes these rows agrees on**: the organization, when one of its
+ * administrators asks, which is where it is asked again whether they still are; then the identity's row, then the
+ * factor's, then the sessions ({@see RevokeAllSessions} takes them under the identity it finds held). Under those locks
+ * it reads what the factor's row still owes its owner ({@see UntoldSecondStepFacts}), deletes the row, destroys the key
+ * as {@see DestroyReason::CredentialRetired} — nobody was erased, so the subject-erasure reconciler leaves the
+ * tombstone out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and in each organization where the
+ * person holds `ADMIN`, suspended or not, owes every other active administrator an alert of the reset
  * ({@see OwedAdministratorAlert}): the obligation commits with the act, so no fault after the commit can lose it, and
  * the maintenance tick delivers it — to the acting administrator too, since a caller whose session was stolen is the
  * one best placed to notice an act they did not make (owner, 2026-11-30). The revocation is inside rather than after
@@ -83,6 +85,7 @@ final readonly class ResetSecondFactor
 
     /**
      * @throws SelfSecondFactorResetForbidden when the acting administrator targets their own identity (409)
+     * @throws AdministrationNoLongerHeld     when the acting person no longer administers the organization (403)
      * @throws AccountNotManageable           when the person is a member of another organization too (409)
      * @throws SecondFactorNotEnrolled        when the identity holds no enabled factor (409)
      * @throws LockedFactorResetUnconfirmed   when the factor is locked and the reset was not confirmed (409)
@@ -96,6 +99,7 @@ final readonly class ResetSecondFactor
         $this->refuseSelfReset($userId);
 
         $outcome = $this->transactionManager->transactional(function () use ($userId, $lockedFactor): array {
+            $this->accountActs->ensureStillAdministering();
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $this->accountActs->ensureSoleOrganization($userId);
             $factor = $this->factors->findByUserIdForUpdate($userId);

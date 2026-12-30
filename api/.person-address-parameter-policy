@@ -126,6 +126,7 @@ Erpify\Iam\Identity\Application\Resource\UserDetailResource::__construct($email)
 Erpify\Iam\Identity\Application\Resource\UserListResource::__construct($email) => sensitive
 Erpify\Iam\Identity\Domain\Projection\UserRow::__construct($email) => sensitive
 Erpify\Iam\Invitation\Application\AcceptedInvitation::__construct($email) => sensitive
+Erpify\Iam\Identity\Application\EraseSubjectInvitations::erase($address) => sensitive
 Erpify\Iam\Identity\Application\EraseSubjectByAddress::execute($address) => sensitive
 Erpify\Iam\Identity\Application\EraseSubjectByAddress::endInvitationsTo($address) => sensitive
 Erpify\Iam\Identity\Application\LeaveOrganization::leave($address) => sensitive

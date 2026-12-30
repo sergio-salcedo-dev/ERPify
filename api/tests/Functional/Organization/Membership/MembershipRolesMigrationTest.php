@@ -11,6 +11,7 @@ use Doctrine\Migrations\AbstractMigration;
 use Doctrine\Migrations\Exception\AbortMigration;
 use DoctrineMigrations\Version20261229110000;
 use DoctrineMigrations\Version20261229170000;
+use DoctrineMigrations\Version20261230051300;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingLogger;
@@ -26,6 +27,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * that is rolled back.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the migration, the later one it runs over and the people it reads
  */
 #[CoversNothing]
 final class MembershipRolesMigrationTest extends KernelTestCase
@@ -39,6 +42,7 @@ final class MembershipRolesMigrationTest extends KernelTestCase
     {
         self::bootKernel();
         require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229170000.php';
+        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261230051300.php';
         $application = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $application);
 
@@ -47,7 +51,9 @@ final class MembershipRolesMigrationTest extends KernelTestCase
         $this->owner->executeStatement('TRUNCATE organization, identity_user CASCADE');
         $this->owner->executeStatement('TRUNCATE membership, iam_invitation, identity_owed_administrator_alert');
         $this->organizationId = $this->organization();
-        // It changes the view this one makes, so it is the first to go back.
+        // It refuses a status this one writes, so it is the first to go back.
+        $this->apply(new Version20261230051300($this->owner, new NullLogger()), 'down');
+        // It changes the view this one makes.
         $this->apply(new Version20261229170000($this->owner, new NullLogger()), 'down');
     }
 

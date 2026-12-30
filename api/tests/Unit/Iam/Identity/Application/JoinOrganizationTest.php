@@ -9,7 +9,6 @@ use Erpify\Iam\Identity\Application\JoinOrganization;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Organization\Membership\Application\GrantMembership;
@@ -85,28 +84,9 @@ final class JoinOrganizationTest extends TestCase
         yield 'withdrawn before setting one' => [UserMother::revoked(), false];
     }
 
-    public function testNobodyIsNoAccountAndADeactivatedOneIsRefused(): void
+    public function testNobodyIsNoAccount(): void
     {
         $this->assertNull($this->join(new InMemoryUserRepository())->accountOf($this->address()));
-
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-        $users = new InMemoryUserRepository($deactivated);
-
-        $acts = [
-            fn (): ?string => $this->join($users)->accountOf($this->address()),
-            fn (): ?string => $this->asNewcomer($users),
-            fn (): string => $this->asAccount($users),
-        ];
-
-        foreach ($acts as $act) {
-            try {
-                $act();
-                $this->fail('a deactivated account joined');
-            } catch (AccountDeactivated) {
-                $this->assertNothingHappened($users);
-            }
-        }
     }
 
     public function testAnAccountIsNoNewcomerAndKeepsItsPassword(): void

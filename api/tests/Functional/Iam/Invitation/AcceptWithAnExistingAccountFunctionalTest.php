@@ -48,7 +48,9 @@ use Symfony\Component\HttpFoundation\Response;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") a whole flow over HTTP, across the three contexts it writes in
+ * @SuppressWarnings("PHPMD.TooManyMethods") one test per answer the page can get, and what they build
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per answer the page can get
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same tests
  */
 #[CoversClass(AcceptInvitation::class)]
 #[CoversClass(AcceptInvitationController::class)]
@@ -149,6 +151,32 @@ final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
             $this->owner->fetchFirstColumn(
                 'SELECT action FROM audit_log WHERE resource_id = ? AND organization_id = ? ORDER BY action',
                 [$this->person, self::INVITED_BY],
+            ),
+        );
+    }
+
+    /** An organization decides who works in it and nothing about the account, so it can stop nobody anywhere else. */
+    #[Test]
+    public function whomOneOrganizationStoppedWorksInTheOneThatInvitesThem(): void
+    {
+        $this->authenticateAs($this->client, 'administrator@erpify.test', [Role::ADMIN->value], self::ELSEWHERE);
+        $this->changeStatusElsewhereTo('DEACTIVATED');
+        $this->assertRefused(Response::HTTP_UNPROCESSABLE_ENTITY, 'validation-failed');
+        $this->changeStatusElsewhereTo('SUSPENDED');
+        $this->assertAnswered(Response::HTTP_OK);
+        $this->client->getCookieJar()->clear();
+
+        $this->accept(['currentPassword' => self::PASSWORD]);
+
+        $this->assertAnswered(Response::HTTP_NO_CONTENT);
+        $this->client->request(Request::METHOD_GET, '/api/v1/me', server: ['HTTP_ACCEPT' => 'application/json']);
+        $this->assertAnswered(Response::HTTP_OK);
+        $this->assertSame(
+            [self::INVITED_BY => 'ACTIVE ["VIEWER"]', self::ELSEWHERE => 'SUSPENDED ["ADMIN"]'],
+            $this->owner->fetchAllKeyValue(
+                "SELECT organization_id, concat_ws(' ', status, roles) FROM membership WHERE user_id = ? "
+                . 'ORDER BY organization_id',
+                [$this->person],
             ),
         );
     }
@@ -440,6 +468,19 @@ final class AcceptWithAnExistingAccountFunctionalTest extends WebTestCase
     private function identity(): array
     {
         return $this->owner->fetchAllNumeric('SELECT * FROM identity_user WHERE id = ?', [$this->person]);
+    }
+
+    private function changeStatusElsewhereTo(string $status): void
+    {
+        $this->client->request(
+            Request::METHOD_PATCH,
+            \sprintf('/api/v1/backoffice/users/%s/status', $this->person),
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost'],
+            content: \json_encode(
+                ['status' => $status, 'currentPassword' => 'functional-password'],
+                JSON_THROW_ON_ERROR,
+            ),
+        );
     }
 
     private function empty(): void

@@ -138,7 +138,7 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
     {
         $where = ' WHERE id = CAST(:id AS uuid)';
 
-        yield 'deactivated' => ["UPDATE identity_user SET status = 'DEACTIVATED'" . $where];
+        yield 'out of service' => ["UPDATE identity_user SET status = 'REVOKED'" . $where];
 
         yield 'another address' => ["UPDATE identity_user SET email = 'moved-' || email" . $where];
 
@@ -151,7 +151,7 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
     {
         $this->signIn();
         $this->connection->executeStatement(
-            "UPDATE identity_user SET status = 'DEACTIVATED' WHERE id = CAST(:id AS uuid)",
+            "UPDATE identity_user SET status = 'REVOKED' WHERE id = CAST(:id AS uuid)",
             ['id' => $this->userId],
         );
         $this->request(Request::METHOD_GET, '/api/v1/health');

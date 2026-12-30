@@ -6,18 +6,15 @@ namespace Erpify\Iam\Identity\Application;
 
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
-use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Organization\Membership\Application\FindMembershipStanding;
-use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
+use Random\Randomizer;
 use SensitiveParameter;
 use Throwable;
 
@@ -28,9 +25,14 @@ use Throwable;
  * recovery code lifting the lock, a disable or a reset deleting the factor, a fault after its commit — can lose it.
  *
  * **Each alert is one organization's**, and everything about it happens acting for that one: who is told, and the row
- * of the trail. **One that names no organization is first given its own** ({@see self::organizationsOf()}): one alert
- * for each organization it concerns, in one transaction. The refusal that locks a second step names none, because it
- * does the same work for every identity and asking there would tell an administrator's from anybody else's.
+ * of the trail. **One that names no organization is first given its own** ({@see self::giveOrganizations()}): one
+ * alert for each organization it concerns, in one transaction and before any mail, so it waits in no other
+ * organization's turn. The refusal that locks a second step names none, because it does the same work for every
+ * identity and asking there would tell an administrator's from anybody else's.
+ *
+ * **Organizations take turns.** One that owes many alerts, or whose mail host answers slowly, delays its own and not
+ * another's: each has one alert delivered before any has a second, in a fresh order each tick, and while another is
+ * waiting a turn sends for at most {@see TURN}, so none spends the budget of the tick alone.
  *
  * **Recipients** are {@see AdministratorAddressBook}'s: every `ACTIVE` administrator of the organization but the person
  * the alert is about, a locked one included, since filtering on `locked_until` would let whoever locks the others out
@@ -47,11 +49,12 @@ use Throwable;
  * row. A discharge whose delete then fails leaves the row due, so the next tick sends it again: at least once, the side
  * every sweep here takes.
  *
- * Rows are served earliest due first, at most {@see BATCH} a tick, so one that keeps failing moves behind the others
- * instead of being retried ahead of them. **Every send is within a {@see MailSweepBudget}**, read before it: a row the
- * budget cut short after reaching someone is discharged, one it cut short before reaching anyone is put off like any
- * delivery that reached nobody, one it refused before its first send is left untouched, and the first refusal ends
- * the tick.
+ * An organization's rows are served earliest due first, at most {@see BATCH} a tick between them all, so one that
+ * keeps failing moves behind the others instead of being retried ahead of them. **Every send is within a
+ * {@see MailSweepBudget}**, read before it: a row its turn or the budget cut short after reaching someone is
+ * discharged, one cut short before reaching anyone is put off like any delivery that reached nobody, and one refused
+ * before its first send is left untouched. The end of a turn passes to the next organization; the end of the budget
+ * ends the tick.
  *
  * **A row whose delivery throws is put off, not allowed to end the tick.** Rows are served in a stable order, so a
  * row that fails the same way on every attempt — an identity that no longer hydrates, a fault reading the address
@@ -70,11 +73,13 @@ final readonly class DeliverOwedAdministratorAlerts
     /** The most rows one tick reads; the rest are due on the next. */
     public const int BATCH = 100;
 
+    /** How long one organization's alert may go on sending while another organization is waiting. */
+    public const string TURN = 'PT5S';
+
     public function __construct(
         private OwedAdministratorAlertRepository $alerts,
-        private UserRepository $users,
+        private AlertedOrganizations $organizations,
         private AdministratorAddressBook $administrators,
-        private FindMembershipStanding $memberships,
         private OrganizationScope $scope,
         private TransactionManager $transactions,
         private SendAccountLockedEmailBestEffort $lockedSender,
@@ -82,34 +87,64 @@ final readonly class DeliverOwedAdministratorAlerts
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
         private LoggerInterface $logger,
+        private Randomizer $randomizer,
     ) {
     }
 
     public function deliver(): void
     {
+        $this->giveOrganizations();
+
         $now = $this->clock->now();
         $budget = MailSweepBudget::startingNow($this->clock);
+        $waiting = $this->waiting($now);
 
-        foreach ($this->alerts->due($now, self::BATCH) as $alert) {
-            try {
-                $owed = $this->owedBy($alert);
-            } catch (Throwable $throwable) {
-                $this->putOff($alert, $now, $throwable);
+        while ([] !== $waiting) {
+            foreach (\array_keys($waiting) as $organizationId) {
+                $alert = \array_shift($waiting[$organizationId]);
 
-                continue;
-            }
+                if ([] === $waiting[$organizationId]) {
+                    unset($waiting[$organizationId]);
+                }
 
-            foreach ($owed as $organizationId => $one) {
-                $this->deliverIn($organizationId, $one, $now, $budget);
+                if (!$alert instanceof OwedAdministratorAlert) {
+                    continue;
+                }
 
-                if ($budget->refusedASend()) {
+                $anotherWaits = [] !== \array_diff_key($waiting, [$organizationId => true]);
+                $turn = $anotherWaits ? $budget->turnOf(self::TURN) : $budget;
+                $this->deliverIn($organizationId, $alert, $now, $turn);
+
+                if ($turn->refusedASend() && !$budget->allowsAnotherSend()) {
                     return;
                 }
             }
         }
     }
 
-    /** A delivery that throws puts off the alert of the organization it was for, and no other one's. */
+    /**
+     * @return array<string, non-empty-list<OwedAdministratorAlert>> each organization's due alerts, earliest due first
+     */
+    private function waiting(DateTimeImmutable $now): array
+    {
+        $byOrganization = [];
+
+        foreach ($this->alerts->due($now, self::BATCH) as $alert) {
+            $byOrganization[(string) $alert->organizationId()][] = $alert;
+        }
+
+        $waiting = [];
+
+        foreach ($this->randomizer->shuffleArray(\array_keys($byOrganization)) as $organizationId) {
+            if (isset($byOrganization[$organizationId])) {
+                $waiting[$organizationId] = $byOrganization[$organizationId];
+            }
+        }
+
+        return $waiting;
+    }
+
+    /** A delivery that throws puts off the alert it was for, and no other one's. */
     private function deliverIn(
         string $organizationId,
         OwedAdministratorAlert $alert,
@@ -117,6 +152,12 @@ final readonly class DeliverOwedAdministratorAlerts
         MailSweepBudget $budget,
     ): void {
         try {
+            if ([] === $this->organizations->of($alert)) {
+                $this->alerts->remove($alert);
+
+                return;
+            }
+
             $this->scope->within($organizationId, fn () => $this->deliverTo(
                 $organizationId,
                 $this->administrators->activeAdministratorsOtherThan($alert->userId()),
@@ -130,73 +171,42 @@ final readonly class DeliverOwedAdministratorAlerts
     }
 
     /**
-     * @return array<string, OwedAdministratorAlert> by organization; none when nobody has to be told any more
+     * Makes each due alert that names no organization one for each it concerns. They commit together, so a fault
+     * between two of them never leaves an organization without its own.
      */
-    private function owedBy(OwedAdministratorAlert $alert): array
+    private function giveOrganizations(): void
     {
-        $standings = $this->users->findById($alert->userId()) instanceof User
-            ? $this->memberships->allOf($alert->userId())
-            : [];
+        $now = $this->clock->now();
 
-        $organizationIds = $this->organizationsOf($alert, $standings);
+        foreach ($this->alerts->dueOfNoOrganization($now, self::BATCH) as $alert) {
+            try {
+                $this->giveTo($this->organizations->of($alert), $alert);
+            } catch (Throwable $throwable) {
+                $this->putOff($alert, $now, $throwable);
+            }
+        }
+    }
 
-        if ([] === $organizationIds) {
+    /**
+     * @param list<string> $organizationIds
+     */
+    private function giveTo(array $organizationIds, OwedAdministratorAlert $alert): void
+    {
+        $first = \array_shift($organizationIds);
+
+        if (null === $first) {
             $this->alerts->remove($alert);
 
-            return [];
+            return;
         }
 
-        return $this->oneForEach($alert, $organizationIds);
-    }
-
-    /**
-     * The organizations whose administrators have to hear of it: the one it names, or every one the person is something
-     * in that makes the alert theirs.
-     *
-     * @param array<string, MembershipStanding> $standings
-     *
-     * @return list<string>
-     */
-    private function organizationsOf(OwedAdministratorAlert $alert, array $standings): array
-    {
-        $named = $alert->organizationId();
-        $concerned = null === $named ? $standings : \array_intersect_key($standings, [$named => true]);
-
-        return \array_keys(\array_filter($concerned, static fn (MembershipStanding $standing): bool => match (true) {
-            AdministratorAlertKind::SecondStepLock === $alert->kind() => $standing->administers(),
-            null === $named => $standing->holdsAdministration(),
-            default => true,
-        }));
-    }
-
-    /**
-     * The same alert as one row for each of the organizations. They commit together, so a fault between two of them
-     * never leaves an organization without its own.
-     *
-     * @param non-empty-list<string> $organizationIds
-     *
-     * @return array<string, OwedAdministratorAlert> by organization
-     */
-    private function oneForEach(OwedAdministratorAlert $alert, array $organizationIds): array
-    {
-        $named = $alert->organizationId();
-
-        if (null !== $named) {
-            return [$named => $alert];
-        }
-
-        return $this->transactions->transactional(function () use ($alert, $organizationIds): array {
-            $first = \array_shift($organizationIds);
+        $this->transactions->transactional(function () use ($alert, $first, $organizationIds): void {
             $alert->oweTo($first);
             $this->alerts->save($alert);
-            $owed = [$first => $alert];
 
-            foreach ($organizationIds as $organizationId) {
-                $owed[$organizationId] = OwedAdministratorAlert::owe($alert->kind(), $alert->userId(), $organizationId);
-                $this->alerts->owe($owed[$organizationId]);
+            foreach ($organizationIds as $other) {
+                $this->alerts->owe(OwedAdministratorAlert::owe($alert->kind(), $alert->userId(), $other));
             }
-
-            return $owed;
         });
     }
 

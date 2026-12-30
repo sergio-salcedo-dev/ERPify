@@ -149,7 +149,7 @@ trait AuthenticatesFunctionalRequests
 
         $user = $users->findByEmail(Email::from($email));
 
-        // A row left DEACTIVATED by a run killed before its tearDown would otherwise be reused for ever, and every
+        // A row left out of service by a run killed before its tearDown would otherwise be reused for ever, and every
         // later test seated on it would start from an identity that is not in the active-admin pool.
         if (null !== $user && !$user->isActive()) {
             $entityManager->remove($user);

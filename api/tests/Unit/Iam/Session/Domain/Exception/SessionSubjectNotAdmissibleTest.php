@@ -44,7 +44,6 @@ final class SessionSubjectNotAdmissibleTest extends TestCase
     public static function provideCarriesItsReasonBehindTheFirewallsUniformFailureCases(): iterable
     {
         yield 'suspended' => [SubjectAdmission::Suspended];
-        yield 'deactivated' => [SubjectAdmission::Deactivated];
         yield 'gone' => [SubjectAdmission::Gone];
     }
 

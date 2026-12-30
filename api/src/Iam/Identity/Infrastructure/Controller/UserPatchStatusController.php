@@ -24,8 +24,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
 /**
- * What an administrator may do to somebody's standing: suspend them in this organization, lift that, or deactivate
- * their account. Two different things behind one word of the register, and {@see ChangeUserStatus} says which is which.
+ * What an administrator may do to somebody's standing: suspend them in this organization, or lift that.
+ * Nobody retires an account from here: it is its person's.
  *
  * The surface is gated by `users.changeStatus` — a resource is governed, not a
  * route, the same string-literal pattern as the read controllers. Mounts under `/api/v1`, resolving to
@@ -35,7 +35,7 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
  * pipeline — never a manual body.
  *
  * **Every transition re-proves the CALLER's current password**, whoever the target is: a stolen administrator
- * session could otherwise suspend or deactivate the real owner, and a suspended owner's next sign-in is
+ * session could otherwise suspend the real owner, and a suspended owner's next sign-in is
  * refused, so evicting the session does not give the access back. It is unconditional for the reason
  * {@see UserPatchRolesController} states, spends the one per-identity budget the credential routes share
  * ({@see CurrentPasswordProofThrottle}), and the password travels in the body. See {@see ProveActorPassword}.
@@ -91,7 +91,6 @@ final readonly class UserPatchStatusController
         match ($request->status) {
             PersonStatus::ACTIVE => $this->changeUserStatus->reinstate($id),
             PersonStatus::SUSPENDED => $this->changeUserStatus->suspend($id),
-            PersonStatus::DEACTIVATED => $this->changeUserStatus->deactivate($id),
             // The request's #[Assert\Choice] already refused the others with a 422, so this arm is unreachable from a
             // validated payload; it turns a validation regression into a clear failure rather than a silent one.
             default => throw new LogicException('No such change of status.'),

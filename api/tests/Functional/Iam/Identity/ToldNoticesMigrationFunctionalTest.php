@@ -6,8 +6,10 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
 use Doctrine\ORM\EntityManagerInterface;
 use DoctrineMigrations\Version20261229170702;
+use DoctrineMigrations\Version20261230051300;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -34,10 +36,13 @@ final class ToldNoticesMigrationFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229170702.php';
+        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261230051300.php';
 
         self::bootKernel();
         $this->owner = OwnerConnection::beside($this->service(EntityManagerInterface::class)->getConnection());
         $this->owner->beginTransaction();
+        // It refuses a status this one has to read, so it is the first to go back.
+        $this->apply(new Version20261230051300($this->owner, new NullLogger()), 'down');
         $this->migrate('down');
     }
 
@@ -125,7 +130,11 @@ final class ToldNoticesMigrationFunctionalTest extends KernelTestCase
 
     private function migrate(string $direction): void
     {
-        $migration = new Version20261229170702($this->owner, new NullLogger());
+        $this->apply(new Version20261229170702($this->owner, new NullLogger()), $direction);
+    }
+
+    private function apply(AbstractMigration $migration, string $direction): void
+    {
         'down' === $direction ? $migration->down(new Schema()) : $migration->up(new Schema());
 
         foreach ($migration->getSql() as $query) {

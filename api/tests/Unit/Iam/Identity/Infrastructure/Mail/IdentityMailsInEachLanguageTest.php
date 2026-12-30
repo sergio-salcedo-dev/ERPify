@@ -338,10 +338,13 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             self::notice(
                 static fn (SymfonySecondStepNoticeEmailSender $s, MailRecipient $to) => $s->sendAdministratorAlert($to),
             ),
-            ['Two-step verification locked on an ERPify administrator account', 'Look for the lock in the Audit Logs'],
+            [
+                'Two-step verification locked on an ERPify administrator account',
+                'Look for this alert in the Audit Logs',
+            ],
             [
                 'La verificación en dos pasos se ha bloqueado en una cuenta de administrador de ERPify',
-                'Busca el bloqueo en los Registros de auditoría',
+                'Busca este aviso en los Registros de auditoría',
             ],
         ];
 

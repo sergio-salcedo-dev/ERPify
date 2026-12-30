@@ -23,7 +23,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\InvalidInput;
  * change the other.
  *
  * What is deliberately NOT folded in here is a valid secret over a non-`ACTIVE` identity. That case answers
- * 403 from `ensureActive()` and is IDENTIFIED, not opaque — the presenter has already proven possession of the
+ * 409 from `ensureActive()` and is IDENTIFIED, not opaque — the presenter has already proven possession of the
  * secret, so telling them why the account will not admit them reveals nothing they could not obtain by
  * redeeming a working one.
  */
