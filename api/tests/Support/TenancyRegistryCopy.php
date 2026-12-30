@@ -56,13 +56,16 @@ final readonly class TenancyRegistryCopy
         return $copy;
     }
 
-    public function debts(Connection $connection, ?Connection $session = null): RegistryIsolationDebts
-    {
+    public function debts(
+        Connection $connection,
+        ?Connection $session = null,
+        ?string $migrations = null,
+    ): RegistryIsolationDebts {
         return new RegistryIsolationDebts(
             $this->directory,
             $connection,
             new RuntimeRoleInspector($session ?? $connection),
-            new PendingMigrations(self::apiRoot() . '/migrations', $connection),
+            new PendingMigrations($migrations ?? self::apiRoot() . '/migrations', $connection),
         );
     }
 

@@ -58,6 +58,7 @@ identity:gdpr:reconcile-subject-references => platform :: compares every referen
 identity:second-factor:reset               => platform :: acts on the account of a person, from the host
 identity:membership:missing                => platform :: lists the accounts no organization has
 identity:membership:grant                  => tenant-bound :: --organization
+identity:membership:demote                 => tenant-bound :: --organization
 identity:membership:remove                 => tenant-bound :: --organization
 identity:integrity:inspect                 => platform :: reports stored identities the application could not have written
 identity:password-reset-tokens:prune       => platform :: retention over the accounts' own tokens

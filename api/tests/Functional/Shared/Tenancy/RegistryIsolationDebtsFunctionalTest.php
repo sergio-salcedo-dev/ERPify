@@ -221,6 +221,28 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
         yield 'not forced on the owner' => ['bank', 'ALTER TABLE bank NO FORCE ROW LEVEL SECURITY'];
         yield 'a log that names an organization' => ['audit_log', 'ALTER TABLE audit_log DISABLE ROW LEVEL SECURITY'];
         yield 'the event log' => ['event_store', 'ALTER TABLE event_store DISABLE ROW LEVEL SECURITY'];
+        yield 'one that shows everything' => ['bank', 'ALTER POLICY bank_organization ON bank USING (true)'];
+        yield 'one that takes any write' => ['bank', 'ALTER POLICY bank_organization ON bank WITH CHECK (true)'];
+        yield 'one that names another column' => [
+            'bank', 'ALTER POLICY bank_organization ON bank USING (id = (SELECT current_organization()))',
+        ];
+        yield 'one for reads alone' => ['bank', <<<'SQL'
+            DO $$ BEGIN
+                DROP POLICY bank_organization ON bank;
+                CREATE POLICY bank_organization ON bank FOR SELECT
+                    USING (organization_id = (SELECT current_organization()));
+            END $$
+            SQL];
+        yield 'another beside it that shows everything' => [
+            'bank', 'CREATE POLICY bank_wide ON bank FOR SELECT USING (true)',
+        ];
+        yield 'a trail that shows everything' => [
+            'audit_log', 'ALTER POLICY audit_log_organization ON audit_log USING (true)',
+        ];
+        yield 'an event log that shows everything' => [
+            'event_store', 'ALTER POLICY event_store_read ON event_store USING (true)',
+        ];
+        yield 'an image that shows everything' => ['image', 'ALTER POLICY image_organization ON image USING (true)'];
         yield 'no policy at all' => ['bank', <<<'SQL'
             DO $$ DECLARE held name; BEGIN
                 FOR held IN SELECT polname FROM pg_policy WHERE polrelid = CAST('bank' AS regclass) LOOP
@@ -283,6 +305,26 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
         } finally {
             $owner->rollBack();
         }
+    }
+
+    /** An image that lost them would have every migration run, whatever the database. */
+    #[Test]
+    #[DataProvider('provideAnImageWithoutItsMigrationsIsADebtCases')]
+    public function anImageWithoutItsMigrationsIsADebt(string $directory): void
+    {
+        $this->assertSame(
+            ['This image does not hold its migrations, so nobody can say which of them the database lacks.'],
+            $this->registries->debts($this->connection, migrations: $directory)->outstanding(),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAnImageWithoutItsMigrationsIsADebtCases(): iterable
+    {
+        yield 'a directory with none' => [__DIR__];
+        yield 'no directory' => [__DIR__ . '/nothing'];
     }
 
     #[Test]

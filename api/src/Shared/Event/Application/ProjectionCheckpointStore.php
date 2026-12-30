@@ -18,7 +18,7 @@ interface ProjectionCheckpointStore
     public function lockAndRead(string $name): int;
 
     /**
-     * The same without waiting: null while another transaction holds the row, and while no run has created it.
+     * The same without waiting: null while another transaction holds the row or is creating it.
      */
     public function lockAndReadIfFree(string $name): ?int;
 

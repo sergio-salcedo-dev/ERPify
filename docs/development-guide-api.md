@@ -42,21 +42,21 @@ A fresh install has no login until an organization and its first admin exist. Ru
 
 ```bash
 make sf c='organization:provision <name>'                        # an organization and the invitation of its first administrator (asks for the email; --without-administrator, the first only)
-make sf c='organization:administrator:create <email> [password]' # ADMIN identity + organization membership (hidden prompt if password omitted; --organization=<id> once there are several)
+make sf c='organization:administrator:create'                    # ADMIN identity + organization membership (asks for the email and, hidden, for the password; --organization=<id> once there are several)
 make sf c='identity:second-factor:reset <email>'                 # reset a lost second factor when no other administrator can (asks; --force, --dry-run, --confirm-locked)
 ```
 
-Prefer omitting the password so it is read from a hidden prompt — passing it as an argument leaves it visible in the process list.
+Both can be arguments, `<email> <password>`, which leaves them visible in the process list.
 
 There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which emails an accept link and creates nobody until it is accepted:
 
 ```bash
-make sf c='iam:invitation:create <email> [ROLE ...]'             # default role: VIEWER
+make sf c='iam:invitation:create --role=EDITOR'                  # asks for the email, or --email-from-stdin; default role: VIEWER
 make sf c='iam:invitation:create <email> --show-token'          # also print the raw accept link
 ```
 
-The accept link is printed only under `--show-token`, or unconditionally when the mailer refused the send (with
-a warning saying so). Locally the link also lands in Mailpit, which is usually the easier place to read it.
+The accept link is printed only under `--show-token`, or unconditionally when the mailer refused the send, which
+exits 3 (under `--quiet` it says so without the link). Locally the link also lands in Mailpit, which is usually the easier place to read it.
 
 Two retention sweeps are reachable by hand. Both are idempotent, both touch only rows already dead, and a
 missed run only defers the cleanup:

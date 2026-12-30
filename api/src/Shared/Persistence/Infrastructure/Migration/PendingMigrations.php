@@ -26,6 +26,8 @@ final readonly class PendingMigrations
     }
 
     /**
+     * @throws MigrationsNotShipped when this code holds none, which no release does
+     *
      * @return list<string> their class names without the namespace, oldest first
      */
     public function versions(): array
@@ -34,6 +36,11 @@ final readonly class PendingMigrations
             static fn (string $file): string => \basename($file, '.php'),
             \glob($this->directory . '/*/Version*.php') ?: [],
         );
+
+        if ([] === $shipped) {
+            throw new MigrationsNotShipped();
+        }
+
         \sort($shipped);
         $ran = $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions');
 

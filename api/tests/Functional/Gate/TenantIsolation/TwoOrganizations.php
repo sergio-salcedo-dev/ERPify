@@ -78,7 +78,7 @@ final readonly class TwoOrganizations
         $this->rows->empty();
         // A different number of banks each, so that a count of the other one's is not taken for the caller's.
         $organizations = [$this->organization('First', 2), $this->organization('Second', 3)];
-        $this->service(ProjectionRunner::class)->catchUpAll();
+        $this->service(ProjectionRunner::class)->catchUpWhatIsFree();
         $this->service(EntityManagerInterface::class)->clear();
 
         $unowned = $this->unowned();

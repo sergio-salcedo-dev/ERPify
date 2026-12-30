@@ -217,6 +217,7 @@ php.lint.audit-evidence: ## Audit erasure-evidence action classification gate
 # construction rather than by a number somebody has to remember to update.
 php.lint.persistent-transport: php.lint.prod-container ## Persistent-transport policy, publish sender invariant and ImageDeletionRequested publisher tripwire
 	@$(PHP_TEST) bin/phpunit --filter=PersistentTransportPolicyGateTest
+	@$(PHP_TEST) bin/phpunit --filter=ProjectedEventsAreRoutedGateTest
 	@$(PHP_TEST) bin/phpunit --filter=PersistentTransportRoutingShapeGateTest
 	@$(PHP_TEST) bin/phpunit --filter=AsyncTransportBootAssertionGateTest
 	@$(PHP_TEST) bin/phpunit --filter=ImageDeletionRequestedPublisherGateTest

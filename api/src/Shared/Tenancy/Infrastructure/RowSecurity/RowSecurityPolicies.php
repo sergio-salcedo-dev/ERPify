@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Support;
+namespace Erpify\Shared\Tenancy\Infrastructure\RowSecurity;
 
 /**
  * Judges the row-level security policies of one table as the catalog describes them.
@@ -15,8 +15,6 @@ namespace Erpify\Tests\Support;
  *
  * A table some rows of which belong to nobody has both in a shape of their own: the first also accepts a row of nobody
  * from a connection that acts for nobody, and the second shows such a row, and never one of an organization.
- *
- * @internal test support
  */
 final readonly class RowSecurityPolicies
 {

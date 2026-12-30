@@ -329,6 +329,41 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         $this->assertFalse($this->owner->fetchOne('SELECT 1 FROM iam_invitation WHERE invited_user_id = ?', [$person]));
     }
 
+    /** The other way round: the erasure waits for the address, and then the invitation is one of those it ends. */
+    #[Test]
+    #[DataProvider('provideAnErasureThatWaitedForAProvisionEndsItsInvitationCases')]
+    public function anErasureThatWaitedForAProvisionEndsItsInvitation(bool $hasAnAccount): void
+    {
+        $this->seatOrganization();
+
+        if ($hasAnAccount) {
+            $this->seatMember($this->plantAPerson(self::ADDRESS));
+        }
+
+        $this->assertSame('done', $this->whatTheRivalGets(
+            fn (): mixed => $this->provisioning()->provision('Other Corp', self::ADDRESS),
+            fn (): Process => $this->rival('erase-by-address', null, self::ADDRESS),
+        ));
+
+        $this->assertSame([], $this->invited());
+        $this->assertSame([0, 0], [$this->rowsOf('identity_user'), $this->rowsOf('membership')]);
+        $this->assertSame(2, $this->rowsOf('organization'), 'it is there, and waits for another address');
+        $this->assertFalse($this->owner->fetchOne(
+            'SELECT 1 FROM iam_invitation WHERE address = :address UNION ALL '
+            . 'SELECT 1 FROM audit_log WHERE metadata::text LIKE :written',
+            ['address' => self::ADDRESS, 'written' => '%' . self::ADDRESS . '%'],
+        ));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideAnErasureThatWaitedForAProvisionEndsItsInvitationCases(): iterable
+    {
+        yield 'of somebody with an account' => [true];
+        yield 'of somebody with none' => [false];
+    }
+
     /**
      * @param callable(): mixed   $act
      * @param callable(): Process $rival started while the act is written and not committed

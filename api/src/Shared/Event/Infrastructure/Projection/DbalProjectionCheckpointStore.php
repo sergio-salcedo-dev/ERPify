@@ -17,6 +17,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(ProjectionCheckpointStore::class)]
 final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpointStore
 {
+    /** Held while a row is created: an insert that meets another's waits for it, and the tick may not wait. */
+    private const string CREATION = 'projection-checkpoint-creation:';
+
+    private const string THERE = 'SELECT 1 FROM projection_checkpoint WHERE name = :name';
+
     public function __construct(private Connection $connection)
     {
     }
@@ -24,32 +29,34 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
     #[Override]
     public function lockAndRead(string $name): int
     {
-        // Ensure the row exists (idempotent), then take a row lock that serialises concurrent runs of
-        // the same projection until the surrounding transaction commits.
-        $this->connection->executeStatement(
-            'INSERT INTO projection_checkpoint (name, last_sequence, updated_at) VALUES (:name, 0, now()) '
-            . 'ON CONFLICT (name) DO NOTHING',
-            ['name' => $name],
-        );
+        $last = $this->heldRow($name);
 
-        $lastSequence = $this->connection->fetchOne(
-            'SELECT last_sequence FROM projection_checkpoint WHERE name = :name FOR UPDATE',
-            ['name' => $name],
-        );
+        if (null === $last) {
+            $this->connection->executeStatement(
+                'SELECT pg_advisory_xact_lock(hashtextextended(:creation, 0))',
+                ['creation' => self::CREATION . $name],
+            );
+            $last = $this->created($name);
+        }
 
-        return \is_numeric($lastSequence) ? (int) $lastSequence : 0;
+        return $last;
     }
 
     #[Override]
     public function lockAndReadIfFree(string $name): ?int
     {
-        // Without the insert of the other, which waits for whoever is creating the row.
-        $lastSequence = $this->connection->fetchOne(
-            'SELECT last_sequence FROM projection_checkpoint WHERE name = :name FOR UPDATE SKIP LOCKED',
-            ['name' => $name],
+        $last = $this->heldRow($name, ' SKIP LOCKED');
+
+        if (null !== $last || false !== $this->connection->fetchOne(self::THERE, ['name' => $name])) {
+            return $last;
+        }
+
+        $mine = $this->connection->fetchOne(
+            'SELECT pg_try_advisory_xact_lock(hashtextextended(:creation, 0))',
+            ['creation' => self::CREATION . $name],
         );
 
-        return \is_numeric($lastSequence) ? (int) $lastSequence : null;
+        return true === $mine ? $this->created($name) : null;
     }
 
     #[Override]
@@ -65,10 +72,31 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
     #[Override]
     public function reset(string $name): void
     {
+        $this->lockAndRead($name);
         $this->connection->executeStatement(
-            'INSERT INTO projection_checkpoint (name, last_sequence, updated_at) VALUES (:name, 0, now()) '
-            . 'ON CONFLICT (name) DO UPDATE SET last_sequence = 0, updated_at = now()',
+            'UPDATE projection_checkpoint SET last_sequence = 0, updated_at = now() WHERE name = :name',
             ['name' => $name],
         );
+    }
+
+    private function created(string $name): int
+    {
+        $this->connection->executeStatement(
+            'INSERT INTO projection_checkpoint (name, last_sequence, updated_at) VALUES (:name, 0, now()) '
+            . 'ON CONFLICT (name) DO NOTHING',
+            ['name' => $name],
+        );
+
+        return $this->heldRow($name) ?? 0;
+    }
+
+    private function heldRow(string $name, string $otherwise = ''): ?int
+    {
+        $last = $this->connection->fetchOne(
+            'SELECT last_sequence FROM projection_checkpoint WHERE name = :name FOR UPDATE' . $otherwise,
+            ['name' => $name],
+        );
+
+        return \is_numeric($last) ? (int) $last : null;
     }
 }

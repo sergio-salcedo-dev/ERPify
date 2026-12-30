@@ -30,6 +30,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") a double for each port of a use case that writes in three contexts
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each thing it refuses
  */
 #[CoversClass(ProvisionOrganization::class)]
 #[CoversClass(ProvisionedOrganization::class)]
@@ -182,6 +183,44 @@ final class ProvisionOrganizationTest extends TestCase
         yield 'a Hangul filler' => ["Construcciones \u{3164}Peña"];
         yield 'a soft hyphen' => ["Construc\u{00AD}ciones Peña"];
         yield 'a variation selector' => ["Construcciones Peña\u{FE0F}"];
+    }
+
+    #[Test]
+    #[DataProvider('provideTwoNamesAreToldApartByHowTheyLookCases')]
+    public function twoNamesAreToldApartByHowTheyLook(string $first, string $second, bool $tooClose): void
+    {
+        foreach ([[$first, $second], [$second, $first]] as [$taken, $wanted]) {
+            $this->setUp();
+            $this->provisioner()->provision($taken);
+            $refused = false;
+
+            try {
+                $this->provisioner()->provision($wanted, self::ADDRESS);
+            } catch (OrganizationNameTaken) {
+                $refused = true;
+            }
+
+            $this->assertSame($tooClose, $refused, $wanted . ' beside ' . $taken);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function provideTwoNamesAreToldApartByHowTheyLookCases(): iterable
+    {
+        yield 'a Cyrillic letter in a Latin word' => ['Acme', "A\u{0441}me", true];
+        yield 'a Cyrillic letter and another case' => ['ACME', "a\u{0441}me", true];
+        yield 'Cyrillic capitals that draw a Latin word' => ['Acme', "\u{0410}\u{0421}\u{041C}\u{0415}", true];
+        yield 'a Greek letter in an accented word' => ['Peñón', "Pen\u{03BF}n", true];
+        yield 'full-width letters' => ['Acme', "\u{FF21}\u{FF43}\u{FF4D}\u{FF45}", true];
+        yield 'a ligature spelled out' => ['Æther', 'Aether', true];
+        yield 'a digit for a letter' => ['Olmo', '0lmo', true];
+        yield 'two Chinese names that sound the same' => ['北京', '背景', false];
+        yield 'one name in two scripts' => ['Москва', 'Moskva', false];
+        yield 'two Arabic names' => ['نور', 'نار', false];
+        yield 'one letter more' => ['Acme', 'Acmes', false];
+        yield 'the name with its city' => ['Acme', 'Acme Vigo', false];
     }
 
     /**

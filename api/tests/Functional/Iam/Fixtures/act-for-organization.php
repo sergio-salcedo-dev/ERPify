@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
+use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
@@ -24,6 +25,7 @@ use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -150,6 +152,7 @@ try {
         'reinstate' => $container->service(ChangeUserStatus::class)->reinstate($subject),
         'deactivate' => $container->service(ChangeUserStatus::class)->deactivate($subject),
         'erase' => $container->service(FulfilIdentityErasure::class)->execute($subject),
+        'erase-by-address' => $container->service(EraseSubjectByAddress::class)->execute(Email::from($subject)),
         'unlock' => $container->service(UnlockUserAccount::class)->run($subject),
         'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),

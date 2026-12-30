@@ -8,11 +8,11 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired;
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Organization\Organization\Domain\Exception\OrganizationNameTaken;
+use Erpify\Organization\Organization\Domain\OrganizationNameLikeness;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
-use Erpify\Shared\Kernel\Domain\ValueObject\NormalizedText;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\IsolationDebts;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
@@ -59,7 +59,7 @@ final readonly class ProvisionOrganization
      * address that would be of no use. It holds nothing afterwards, so {@see provision()} asks again.
      *
      * @throws InstallationNotIsolated when it is not the first organization and the installation is not ready
-     * @throws OrganizationNameTaken   when another organization already goes by the name
+     * @throws OrganizationNameTaken   when the name is too close to another organization's
      */
     public function ensureMayBeCreated(string $name): void
     {
@@ -71,7 +71,7 @@ final readonly class ProvisionOrganization
     /**
      * @throws FirstAdministratorRequired when it is not the first organization and nobody is named to administer it
      * @throws InstallationNotIsolated    when it is not the first organization and the installation is not ready
-     * @throws OrganizationNameTaken      when another organization already goes by the name
+     * @throws OrganizationNameTaken      when the name is too close to another organization's
      */
     public function provision(
         string $name,
@@ -142,21 +142,15 @@ final readonly class ProvisionOrganization
             throw new InstallationNotIsolated($debts);
         }
 
-        if (\in_array(self::comparable($organization->name()), \array_map(self::comparable(...), $names), true)) {
+        if (
+            \array_any(
+                $names,
+                static fn (string $name): bool => OrganizationNameLikeness::areTooClose($name, $organization->name()),
+            )
+        ) {
             throw new OrganizationNameTaken();
         }
 
         return false;
-    }
-
-    /**
-     * Two names that read the same are one, and what cannot be seen tells nobody two organizations apart. Spaces go
-     * first, because a line break is a control character too.
-     */
-    private static function comparable(string $name): string
-    {
-        $visible = \preg_replace(['/[\s\p{Z}\x{2800}]+/u', '/[\p{Cc}\p{Cf}\p{DI}]+/u'], [' ', ''], $name);
-
-        return \trim((string) \preg_replace('/ +/', ' ', NormalizedText::normalize((string) $visible)));
     }
 }

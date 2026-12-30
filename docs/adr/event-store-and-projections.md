@@ -171,7 +171,7 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   garantía es del escritor **y** del esquema: un `CHECK (jsonb_typeof(…) = 'object' OR … = '[]'::jsonb)` rechaza
   cualquier otra raíz, y `stream()` trata como fila corrupta (`CorruptEventStoreRow`, un 500) un escalar, un
   `null` o una lista no vacía en lugar de leerlos como cuerpo vacío — los eventos sin payload no inspeccionan
-  el cuerpo y no lo habrían notado. Una fila así detiene el catch-up de su proyector y, como `catchUpAll()` no
+  el cuerpo y no lo habrían notado. Una fila así detiene el catch-up de su proyector y, como el runner no
   aísla por proyector, el de los registrados después; el CHECK impide crearlas y una heredada se resuelve
   reparando la fila. Las filas escritas antes de la coerción guardan `[]` y **se aceptan
   sin backfill**: reescribirlas sería otra mutación sancionada (D12) para corregir una forma que nada lee como
@@ -323,11 +323,10 @@ hasta el siguiente evento o la siguiente lectura (aceptado: es raro y se corrige
 owner's delegation). El tick no espera: una proyección que alguien tiene cogida (`SKIP LOCKED`) queda para el minuto siguiente.
 Esperarla pararía al único worker de los calendarios, y con él la alarma.
 
-**Una transacción que ha anexado y no termina detiene todas las proyecciones.** Si el evento va al worker, ninguna escritura espera. Si
-se proyecta dentro de la propia transacción (sesiones, roles, invitaciones), esta conserva además el checkpoint, y las demás que
-proyectan así esperan por ella, los inicios de sesión incluidos. Cada cinco minutos se registra un `error` si la más antigua lleva
-más de cinco, con su proceso. PostgreSQL enseña esa edad
-solo para las sesiones del mismo rol, así que una del propietario detiene las proyecciones sin aviso. No hay
+**Una transacción que ha anexado y no termina detiene todas las proyecciones**, y ninguna escritura espera por ella: solo se
+proyecta un evento que va al worker (D11), así que nadie que publique dentro de su transacción toma un checkpoint. Cada cinco
+minutos se registra un `error` si la más antigua lleva más de cinco, con su proceso. PostgreSQL enseña esa edad solo para las
+sesiones del mismo rol, así que una del propietario detiene las proyecciones sin aviso. No hay
 `idle_in_transaction_session_timeout`: cortaría también a quien trabaja fuera de la base con una transacción abierta.
 
 Descartado:
@@ -453,46 +452,34 @@ consumer or trim it. Discarded: **thin/delta by default** — breaks replay self
 guarantee (D7). Discarded: a speculative global `changedFields` on every event — YAGNI; it is added to *the one
 event* whose consumer needs the diff, when that consumer exists (trigger (i)).
 
-### D11 — Catch-up live "tonto": `catchUpAll()` por evento, no filtrado por suscripción
+### D11 — Catch-up live de los proyectores suscritos al evento entregado; el resto, el tick
 
-`RunProjectionsOnDomainEvent` dispara `ProjectionRunner::catchUpAll()` tras **cada** evento entregado, y
-`catchUpAll()` recorre **todos** los proyectores registrados abriendo, por proyector, su propia transacción con
-`lockAndRead()` sobre `projection_checkpoint` (`INSERT … ON CONFLICT DO NOTHING` + `SELECT … FOR UPDATE`) —
-aunque el proyector no esté suscrito al evento entregado. El `stream()` interno **ya va filtrado por
-`subscribedTo()`** (barato, casi siempre vacío): el coste del fan-out **no es el barrido**, sino las *N*
-transacciones + *N* locks de checkpoint, serializados en el worker único.
+`RunProjectionsOnDomainEvent` pasa al runner el **nombre** del evento entregado, y `ProjectionRunner::catchUpSubscribersOf()`
+abre transacción y checkpoint solo para los proyectores cuyo `subscribedTo()` lo contiene. Se decide **antes** de tocar ningún
+checkpoint. La corrección (orden, exactly-once) sigue en el checkpoint (D6), no en el disparo, y se relee el `event_store`, no el mensaje.
 
-**Se mantiene el diseño tonto.** El firing es deliberadamente ignorante del evento entregado: la corrección
-(orden, exactly-once) vive en el checkpoint del runner (D6), no en el disparo; y al releer el `event_store`
-**permanente** —no el mensaje— una entrega perdida o duplicada se reconcilia en el siguiente run (auto-sanación).
-Filtrar por suscripción cambiaría el firing de "reconcilia todo" a "reconcilia solo lo entregado".
+*Enmienda (2026-12-30; decision by director under the owner's delegation).* Hasta aquí cada evento disparaba **todos** los
+proyectores, y el filtro esperaba al trigger (k). Lo que lo ha graduado no es el número de proyectores, sigue siendo uno, sino que
+el disparo de un evento sin enrutar corre **dentro de la transacción de quien lo publica**. Reproducido con dos organizaciones: un
+`bank.created` de una que nadie puede leer respondía 500 al inicio de sesión de cualquier persona de la otra, y una transacción
+abierta que tuviera el checkpoint la dejaba esperando.
 
-**Medición que lo respalda (argumento de coste, CLAUDE.md acepta el análisis de complejidad como medición).** Con
-*N* proyectores el coste por evento es *N* transacciones + *N* locks de checkpoint. Hoy **N = 1**
-(`BankCountProjector`, único `Projector` registrado): el fan-out es exactamente **1 transacción + 1 lock**, el
-**suelo irreducible** —avanzar el único proyector con garantía exactly-once exige abrir una transacción y bloquear
-su checkpoint—, luego el sobrecoste sobre el trabajo necesario es `(N−1) = 0`. No se corre un benchmark de runtime
-porque a `N = 1` no hay fan-out que medir, y sintetizar *N* proyectores para medirlo sería infra especulativa
-(YAGNI). El coste escala con el **número de proyectores**, no con el trabajo real del evento — por eso el trigger
-es *cuántos proyectores*, no *cuántos eventos*.
+- **Un proyector solo se suscribe a eventos enrutados a un transporte.** Si no, vuelve el mismo defecto con otro nombre. Lo lee del
+  contenedor compilado `ProjectedEventsAreRoutedGateTest`. Nada de lo que una persona necesita para entrar puede depender de una
+  proyección.
+- **La reconciliación es del tick de cada minuto** (`catchUpWhatIsFree()`), que recorre todos: lo retenido por una transacción
+  abierta, un backlog y un proyector recién añadido, cuyo checkpoint crea él. Lo crea sin esperar a quien lo esté creando: quien
+  inserta la fila tiene antes un lock propio, y el tick lo pide sin bloquear.
+- **Un registro que nadie puede leer detiene la proyección de todas las organizaciones** hasta repararlo: el log es uno y va en orden,
+  y saltárselo dejaría un total equivocado sin aviso. Se ve cada minuto: medido, el tick registra un `critical`, no se reintenta ni
+  llega a `failed`, y el worker sigue con los demás calendarios. Las entregas de ese tipo de evento agotan sus reintentos y acaban en `failed`.
 
-**Alternativa descartada hoy (se gradúa en el trigger (k)):** pasar el `eventName` entregado al runner y filtrar
-los proyectores por `subscribedTo()` **antes** de abrir su transacción de catch-up. Evita la transacción + lock en
-los proyectores no afectados (el coste dominante). Coste: pierde la auto-sanación de un proyector recién añadido o
-con backlog (dejaría de ponerse al día con eventos ajenos), así que exigiría **conservar un catch-up completo
-periódico fuera del hot path** y medir contención real sobre `projection_checkpoint` antes de decidir. Con un solo
-proyector esa maquinaria es puro coste sin beneficio.
+Descartado: **capturar el fallo dentro del disparo**, que confirmaría en silencio un caso de uso cuya proyección no se aplicó y no
+quita la espera. Descartado: **proyectar solo desde el tick**, un minuto de retraso en cada alta por un problema que el filtro resuelve.
 
-**Trigger (l) — aislar el fallo por proyector.** `catchUpAll()` es un `foreach` sin `catch`: una fila que lanza
-detiene el catch-up de su proyector y el de los registrados después, y —sin enrutar el evento— aborta la escritura
-del que publica (D4, «falla ruidosamente»). Con **N = 1** no hay proyector posterior al que proteger y el `CHECK`
-de `event_store_*_is_object` impide crear la fila corrupta que lo disparaba, así que hoy aislar no cambia ningún
-resultado. Se reabre al **registrar el segundo `Projector`**, y entonces la decisión es real: capturar por
-proyector y seguir **con log de error y alarma** —sin ellos una proyección obsoleta nadie la ve— o mantener el
-fallo ruidoso. Dos costes a pesar antes de capturar: el fallo pasa de un 500 visible a lectura obsoleta
-silenciosa, y desde un caso de uso síncrono cada límite del runner es un savepoint dentro de la transacción del
-llamante, de modo que tragar la excepción confirmaría una escritura cuya proyección no se aplicó. Descartado hoy:
-añadir el `catch` ahora, por ser una abstracción para un solo llamante que además degrada el fallo ruidoso.
+**Trigger (l) — aislar el fallo por proyector.** El runner es un `foreach` sin `catch`: una fila que lanza detiene su proyector y los
+registrados después. Con **N = 1** no hay proyector posterior al que proteger. Se reabre al **registrar el segundo `Projector`**, y
+entonces la decisión es real: capturar por proyector y seguir **con log de error y alarma**, o mantener el fallo ruidoso.
 
 ### D12 — `event_store` es append-only **con un conjunto cerrado de mutaciones sancionadas**: el borrado GDPR
 
@@ -580,12 +567,10 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
   ese UNIQUE es inerte mientras esos eventos escriban `tenant_id` `NULL`, y el día que dejen de hacerlo los cubre el
   lock de la enmienda de 2026-12-28.
 - **El radio de explosión de ese «falla ruidosamente», dicho antes de que alguien lo descubra.**
-  `ProjectionRunner::project()` llama al deserializador **sin `catch`**, y `RunProjectionsOnDomainEvent` llama
-  a `catchUpAll()` también sin `catch`, disparado por *todo* `DomainEvent` y —para los eventos de `Iam` sin
-  enrutar— **dentro de la transacción de escritura de quien publica**. Así que el día que un proyector se
-  suscriba a `erpify.iam.invitation.*`, o que un `event:projection:rebuild` reproduzca desde la secuencia 0,
-  cada fila v1 sin migrar aborta esa escritura, no solo el proyector: no hay salto, ni dead-letter, ni
-  upcaster que la repare. **Hoy es inalcanzable y está medido**: `BankCountProjector` es el único `Projector`
+  `ProjectionRunner::project()` llama al deserializador **sin `catch`**. Así que el día que un proyector se
+  suscriba a `erpify.iam.invitation.*`, y un catch-up o un rebuild lea desde la secuencia 0, cada fila v1 sin
+  migrar detiene esa proyección: no hay salto ni upcaster que la repare. D11 exige además enrutar antes esos
+  eventos, y son de una persona. **Hoy es inalcanzable y está medido**: `BankCountProjector` es el único `Projector`
   del árbol y `stream()` filtra por `event_name`, así que esas filas nunca se devuelven. Suscribir un
   proyector a esos nombres exige tratar antes las filas v1.
 
@@ -840,8 +825,5 @@ integration) → that **one** event gains a delta shape or a `changedFields` ent
 field; until then, state snapshots (D10). (j) Event catalog scale/drift → the hand-maintained
 `docs/architecture/event-catalog.md` is generated from the `RegisterDomainEventsPass` registry (plus a drift
 gate) once the events outgrow a hand-kept list, or a first external integrator consumes the contract; until
-then it stays hand-written, pointing at the pass as its source of truth. (k) El número de proyectores crece
-(orientativo ≥ 5) **o** se observa contención sobre `projection_checkpoint` en el worker → pasar el `eventName`
-entregado al runner y filtrar los proyectores por `subscribedTo()` antes de abrir la transacción de catch-up,
-preservando la garantía exactly-once del checkpoint y añadiendo un catch-up completo periódico fuera del hot path
-como vía de reconciliación (D11).
+then it stays hand-written, pointing at the pass as its source of truth. (k) Cumplido el 2026-12-30 por otra causa: el
+disparo filtra por `subscribedTo()` y el tick reconcilia (D11).

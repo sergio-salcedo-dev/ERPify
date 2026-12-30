@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -63,7 +64,7 @@ final class ResendInvitationCommandTest extends TestCase
     {
         [$tester, $emailSender] = $this->resend(mailerFails: true, showToken: false);
 
-        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertSame(ResendInvitationCommand::MAIL_NOT_SENT, $tester->getStatusCode());
         $this->assertStringContainsString($emailSender->capturedToken(), $tester->getDisplay());
         $this->assertStringContainsString('could not be sent', $tester->getDisplay());
     }
@@ -73,16 +74,31 @@ final class ResendInvitationCommandTest extends TestCase
     {
         [$tester, $emailSender] = $this->resend(mailerFails: true, showToken: true);
 
-        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertSame(ResendInvitationCommand::MAIL_NOT_SENT, $tester->getStatusCode());
         $this->assertStringContainsString($emailSender->capturedToken(), $tester->getDisplay());
         $this->assertStringContainsString('could not be sent', $tester->getDisplay());
+    }
+
+    /** The link in the invitee's hands stopped working, and nobody watching a script would know. */
+    #[Test]
+    public function underQuietARefusedSendIsSaidOnTheErrorOutputWithoutTheToken(): void
+    {
+        [$tester, $emailSender] = $this->resend(mailerFails: true, showToken: false, verbosity: OutputInterface::VERBOSITY_QUIET);
+
+        $this->assertSame(ResendInvitationCommand::MAIL_NOT_SENT, $tester->getStatusCode());
+        $this->assertSame('', $tester->getDisplay());
+        $this->assertStringContainsString('previous link', $tester->getErrorOutput());
+        $this->assertStringNotContainsString($emailSender->capturedSecret(), $tester->getErrorOutput());
     }
 
     /**
      * @return array{CommandTester, CapturingInvitationEmailSender}
      */
-    private function resend(bool $mailerFails, bool $showToken): array
-    {
+    private function resend(
+        bool $mailerFails,
+        bool $showToken,
+        int $verbosity = OutputInterface::VERBOSITY_NORMAL,
+    ): array {
         $emailSender = $mailerFails
             ? CapturingInvitationEmailSender::refusing()
             : CapturingInvitationEmailSender::accepting();
@@ -92,7 +108,10 @@ final class ResendInvitationCommandTest extends TestCase
         );
 
         $tester = new CommandTester($command);
-        $tester->execute(['invitationId' => InvitationMother::DEFAULT_ID, '--show-token' => $showToken]);
+        $tester->execute(['invitationId' => InvitationMother::DEFAULT_ID, '--show-token' => $showToken], [
+            'verbosity' => $verbosity,
+            'capture_stderr_separately' => true,
+        ]);
 
         return [$tester, $emailSender];
     }

@@ -16,6 +16,7 @@ use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Tenancy\Application\TenantNotInContext;
@@ -25,6 +26,7 @@ use RuntimeException;
 use SensitiveParameter;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -74,7 +76,11 @@ final class CreateAdministratorCommand extends Command
     {
         $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
-            ->addArgument('email', InputArgument::REQUIRED, 'The administrator email (identifier)')
+            ->addArgument(
+                'email',
+                InputArgument::OPTIONAL,
+                'The email; prefer omitting it (it is asked for) — an argument is visible in the process list',
+            )
             ->addArgument(
                 'password',
                 InputArgument::OPTIONAL,
@@ -88,10 +94,10 @@ final class CreateAdministratorCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        $email = $input->getArgument('email');
-
-        if (!\is_string($email)) {
-            FailureReport::say($io, 'The email argument is required.');
+        try {
+            $email = $this->address($input, $io);
+        } catch (InvalidArgumentException $misuse) {
+            FailureReport::say($io, ThrowableSummary::of($misuse));
 
             return Command::INVALID;
         }
@@ -110,6 +116,19 @@ final class CreateAdministratorCommand extends Command
         }
 
         return $this->createAndReport($io, $email, $plainPassword);
+    }
+
+    private function address(InputInterface $input, SymfonyStyle $io): string
+    {
+        $given = $input->getArgument('email');
+
+        return (\is_string($given) ? $given : OperatorAddress::typed(
+            $input,
+            $io,
+            "The administrator's email",
+            'becomes the administrator of the organization.',
+            'Run it at one, or give the email as an argument.',
+        )) ?? throw new InvalidArgumentException('No email was given.');
     }
 
     private function resolvePassword(InputInterface $input, SymfonyStyle $io): string

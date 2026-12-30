@@ -103,6 +103,24 @@ final class CreateAdministratorCommandTest extends KernelTestCase
         $this->assertNotSame(Command::INVALID, $exitCode);
     }
 
+    public function testTheAddressIsAskedForAndShownAgainWhenItIsNoArgument(): void
+    {
+        $commandTester = $this->commandTester();
+        $commandTester->setInputs([self::EMAIL, 'no']);
+
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => true]));
+        $this->assertStringContainsString('becomes the administrator', $commandTester->getDisplay());
+        $this->assertSame(0, $this->identityCount());
+
+        $commandTester->setInputs([self::EMAIL]);
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => false]));
+        $this->assertSame(0, $this->identityCount());
+
+        $commandTester->setInputs([self::EMAIL, 'yes', 'x']);
+        $commandTester->execute([], ['interactive' => true]);
+        $this->assertStringContainsString('at least 8', $commandTester->getDisplay(), 'the password is asked for next');
+    }
+
     private function commandTester(): CommandTester
     {
         $application = new Application(self::bootKernel());

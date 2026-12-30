@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Persistence\Infrastructure\Migration\MigrationsNotShipped;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Shared\Tenancy\Application\IsolationDebts;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\RowSecurityPolicies;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\TablePolicies;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -18,7 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * The registries say what the code owes, and the gates hold them to it before they ship. They cannot say that the
  * database behind this image is the one they were checked against, so it is asked: whether it has the tables they
- * classify and no other, whether those that hold an organization's rows have a policy in force, whether the
+ * classify and no other, whether those that hold an organization's rows have the policies that keep them apart, whether the
  * connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an older
  * release, which over several organizations would lose events.
  */
@@ -37,12 +40,10 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
     /** The clause of a log whose rows name an organization. */
     private const string NAMES_AN_ORGANIZATION = '/^\w+ nullable$/';
 
-    private const string HELD_TABLES = <<<'SQL'
-        SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity
-               AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
-        FROM pg_class c
-        WHERE c.relnamespace = CAST('public' AS regnamespace) AND c.relkind IN ('r', 'p')
-        ORDER BY c.relname
+    private const string TABLES_THERE = <<<'SQL'
+        SELECT relname FROM pg_class
+        WHERE relnamespace = CAST('public' AS regnamespace) AND relkind IN ('r', 'p')
+        ORDER BY relname
         SQL;
 
     /** What stops an older release from moving a projection past events it cannot see. */
@@ -106,18 +107,19 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
      */
     private function unheld(array $declarations): array
     {
-        /** @var array<string, bool> $held */
-        $held = $this->connection->fetchAllKeyValue(self::HELD_TABLES);
+        /** @var list<string> $there */
+        $there = $this->connection->fetchFirstColumn(self::TABLES_THERE);
+        $policies = TablePolicies::of($this->connection);
         $debts = [];
 
-        foreach (\array_keys(\array_diff_key($held, $declarations)) as $table) {
+        foreach (\array_diff($there, \array_keys($declarations)) as $table) {
             $debts[] = \sprintf('The database has the table %s, which %s does not classify.', $table, self::TABLES);
         }
 
         foreach ($declarations as $table => $declaration) {
-            if (!isset($held[$table])) {
+            if (!\in_array($table, $there, true)) {
                 $debts[] = \sprintf('%s classifies %s, a table the database does not have.', self::TABLES, $table);
-            } elseif (!$held[$table] && self::holdsRowsOfOrganizations($declaration)) {
+            } elseif (!self::areHeld($declaration, $policies[$table] ?? new RowSecurityPolicies(false, []))) {
                 $debts[] = \sprintf('No policy in force holds the rows of %s in the database.', $table);
             }
         }
@@ -125,14 +127,18 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
         return $debts;
     }
 
-    private static function holdsRowsOfOrganizations(TenancyDeclaration $declaration): bool
+    /** Whether the rows an organization has there are its own to read and to write, and what holds them says so. */
+    private static function areHeld(TenancyDeclaration $declaration, RowSecurityPolicies $policies): bool
     {
-        return 'tenant-owned' === $declaration->verdict
-            || ('shared-log' === $declaration->verdict
-                && \array_any(
-                    $declaration->clauses,
-                    static fn (string $clause): bool => 1 === \preg_match(self::NAMES_AN_ORGANIZATION, $clause),
-                ));
+        return match (true) {
+            'tenant-owned' === $declaration->verdict => $policies->holdRowsToOrganization()
+                || null !== $policies->nobodysKeyColumn(),
+            'shared-log' === $declaration->verdict && \array_any(
+                $declaration->clauses,
+                static fn (string $clause): bool => 1 === \preg_match(self::NAMES_AN_ORGANIZATION, $clause),
+            ) => $policies->holdRowsOfALog(),
+            default => true,
+        };
     }
 
     /**
@@ -151,10 +157,14 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
      */
     private function schemaBehind(): array
     {
-        $debts = \array_map(
-            static fn (string $version): string => \sprintf('The database has not run the migration %s.', $version),
-            $this->migrations->versions(),
-        );
+        try {
+            $debts = \array_map(
+                static fn (string $version): string => \sprintf('The database has not run the migration %s.', $version),
+                $this->migrations->versions(),
+            );
+        } catch (MigrationsNotShipped $notShipped) {
+            $debts = [$notShipped->getMessage()];
+        }
 
         if (true !== $this->connection->fetchOne(self::REFUSES_AN_OLDER_RELEASE)) {
             $debts[] = 'The database does not refuse an older release: projection_checkpoint has lost its trigger.';

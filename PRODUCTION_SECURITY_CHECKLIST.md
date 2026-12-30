@@ -1810,7 +1810,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:remove` and
+      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:remove` and
       `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
@@ -3849,11 +3849,17 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The machine is one:**
       - One company can fill the disk, and then nobody can upload anything: no company has a limit of its own.
       - One company working hard can make the application slow for the others, or make them wait for an upload, an export or a preview.
+      - One damaged record of one company stops the counts of all of them until somebody repairs it. Everything else goes on.
       - Going back to a backup because of one company takes all of them back to the same moment.
       - A single company can be neither restored, nor exported, nor deleted as a whole.
       - Once there are two companies, going back to an older version can mix or lose their data, and only one of the ways it can is stopped by the software.
 
       **Whoever runs the server can do everything:**
+      - One encryption key protects the sealed data of every company, so whoever gets it can open all of it, and losing it loses all of it. The detail is in
+        the two items on `AUDIT_KEK`: the Documents keys and the second-factor secrets.
+      - Whoever creates a company can mistype its administrator's address, and the stranger who accepts sees and does everything in that company until the operator
+        takes it away. The command shows the address again and asks.
+      - Nothing warns that a new company's administrator never answered. The guide has the query that says so.
       - Whoever has access to the server can read the data of every company.
       - When a company is created, the application does not record which person did it.
       - Data is kept apart by the program and, for almost all of it, also by the database; people's accounts are kept apart by the program alone.
@@ -3910,7 +3916,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
-      **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
+      **Every other table** is held by the code alone, and stays so: it is of the installation or of a person, or a key that
+      only its owner's row leads to. `api/.tenancy-table-policy` says which, and why.
       **What reopens it:** a new holder of the sweep connection that writes; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another
       organization. Only session pooling is supported.
@@ -3975,7 +3982,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **A suspended person's password can be reset and their attempts are counted.** The password is theirs and the
       suspension is not, so the reset succeeds and opens no session, and enough attempts lock the account and mail its owner.
       The answer to that reset says that the access is suspended, to somebody who has just proven the mailbox.
-      **What reopens it:** a second organization; a new act on the whole account that does not ask `AccountActPolicy`.
+      **When it is decided:** together with *What the companies that share one installation still share*, before the second
+      real organization. **What reopens it:** a new act on the whole account that does not ask `AccountActPolicy`.
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
       the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.

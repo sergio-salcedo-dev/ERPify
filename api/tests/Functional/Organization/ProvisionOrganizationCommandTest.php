@@ -11,8 +11,6 @@ use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Tests\Double\Tenancy\FixedIsolationDebts;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
-use Erpify\Tests\Support\Database\OwnerConnection;
-use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -20,7 +18,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\BufferedOutput;
-use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -36,41 +33,50 @@ use Symfony\Component\Process\Process;
 #[CoversClass(ProvisionOrganizationCommand::class)]
 final class ProvisionOrganizationCommandTest extends KernelTestCase
 {
+    use ProvisionsFromTheConsole;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
-    private const string ADDRESS = 'first-admin@erpify.test';
-
     private const string PROMPT = "The first administrator's email";
-
-    private Connection $owner;
-
-    #[Override]
-    protected function setUp(): void
-    {
-        self::bootKernel();
-        $this->owner = OwnerConnection::beside($this->service(Connection::class));
-        $this->empty();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->empty();
-        parent::tearDown();
-    }
 
     #[Test]
     public function theAddressIsAskedForAtTheTerminal(): void
     {
         $this->seatOrganization();
         $tester = $this->tester();
-        $tester->setInputs([self::ADDRESS]);
+        $tester->setInputs([self::ADDRESS, 'yes']);
 
         $this->assertSame(Command::SUCCESS, $tester->execute(['name' => 'Other Corp']), $tester->getDisplay());
         $this->assertStringContainsString(self::PROMPT, $tester->getDisplay());
         $this->assertSame([self::ADDRESS], $this->invited());
         self::assertEmailCount(1);
         $this->assertStringContainsString($this->resendOfTheInvitation(), $tester->getDisplay());
+    }
+
+    /** Whoever reads a mistyped one becomes the administrator, so it is shown again before anything is written. */
+    #[Test]
+    public function anAddressThatIsNotConfirmedCreatesNothing(): void
+    {
+        $this->seatOrganization();
+        $tester = $this->tester();
+        $tester->setInputs([self::ADDRESS, 'no']);
+
+        $this->assertSame(Command::INVALID, $tester->execute(['name' => 'Other Corp']));
+        $this->assertStringContainsString('becomes the administrator', $tester->getDisplay());
+        $this->assertStringContainsString(self::ADDRESS, $tester->getDisplay());
+        $this->assertCount(1, $this->organizations());
+        $this->assertSame([], $this->invited());
+    }
+
+    /** The first one may have nobody, so an answer that never came must not be taken for that. */
+    #[Test]
+    public function aTerminalThatClosesBeforeTheAddressIsConfirmedCreatesNothing(): void
+    {
+        $tester = $this->tester();
+        $tester->setInputs([self::ADDRESS]);
+
+        $this->assertNotSame(Command::SUCCESS, $tester->execute(['name' => 'First Corp']));
+        $this->assertSame([], $this->organizations());
     }
 
     #[Test]
@@ -138,7 +144,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
         $tester->setInputs([self::ADDRESS]);
 
         $this->assertSame(Command::FAILURE, $tester->execute(['name' => 'corp']));
-        $this->assertStringContainsString('has that name', $tester->getDisplay());
+        $this->assertStringContainsString('too close to', $tester->getDisplay());
         $this->assertStringNotContainsString(self::PROMPT, $tester->getDisplay());
         $this->assertSame([], $this->invited());
     }
@@ -244,7 +250,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
             ),
             $migrations,
         ));
-        $tester->setInputs([self::ADDRESS]);
+        $tester->setInputs([self::ADDRESS, 'yes']);
 
         $this->assertSame(Command::FAILURE, $tester->execute(['name' => 'Corp']));
         $this->assertSame([], $this->organizations());
@@ -261,7 +267,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
     {
         $this->seatOrganization();
         $tester = $this->tester(new AdministratorWhoseMailFails($this->service(FirstAdministrator::class)));
-        $tester->setInputs([self::ADDRESS]);
+        $tester->setInputs([self::ADDRESS, 'yes']);
 
         $this->assertSame(
             ProvisionOrganizationCommand::INVITATION_NOT_SENT,
@@ -280,66 +286,6 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
         self::assertEmailCount(1);
     }
 
-    /** Whoever runs it from a script says `--quiet`, and has to be left with what only this output holds. */
-    #[Test]
-    public function underQuietAMailThatDidNotLeaveIsSaidOnTheErrorOutputWithTheCommand(): void
-    {
-        $this->seatOrganization();
-        $tester = $this->tester(new AdministratorWhoseMailFails($this->service(FirstAdministrator::class)));
-
-        $this->assertSame(ProvisionOrganizationCommand::INVITATION_NOT_SENT, $this->quietly($tester, self::ADDRESS));
-        $this->assertSame('', $tester->getDisplay());
-        $this->assertStringContainsString('could not be sent', $tester->getErrorOutput());
-        $this->assertStringContainsString($this->resendOfTheInvitation(), $tester->getErrorOutput());
-    }
-
-    #[Test]
-    public function underQuietEveryRefusalIsSaidOnTheErrorOutput(): void
-    {
-        $this->seatOrganization();
-        $owing = new CommandTester(new ProvisionOrganizationCommand(
-            SettledProvisioning::over(
-                self::getContainer(),
-                debts: new FixedIsolationDebts('bank is not isolated yet.', 'image is not isolated yet.'),
-            ),
-            $this->service(PendingMigrations::class),
-        ));
-
-        $this->assertSame(Command::FAILURE, $this->quietly($owing, self::ADDRESS));
-        $this->assertSame('', $owing->getDisplay());
-        $this->assertStringContainsString('cannot hold another organization yet', $owing->getErrorOutput());
-        $this->assertStringContainsString("bank is not isolated yet.\nimage is not", $owing->getErrorOutput());
-
-        $silentInput = $this->tester();
-        $this->assertSame(Command::INVALID, $this->quietly($silentInput, '  '));
-        $this->assertStringContainsString('held no email', $silentInput->getErrorOutput());
-
-        $noAddress = $this->tester();
-        $this->assertSame(Command::FAILURE, $this->quietly($noAddress, 'not-an-address'));
-        $this->assertStringContainsString('Could not provision', $noAddress->getErrorOutput());
-    }
-
-    private function quietly(CommandTester $tester, string $address): int
-    {
-        $tester->setInputs([$address]);
-
-        return $tester->execute(['name' => 'Other Corp', '--administrator-from-stdin' => true], [
-            'interactive' => false,
-            'verbosity' => OutputInterface::VERBOSITY_QUIET,
-            'capture_stderr_separately' => true,
-        ]);
-    }
-
-    private function resendOfTheInvitation(): string
-    {
-        $line = $this->owner->fetchOne(
-            "SELECT 'iam:invitation:resend ' || id || ' --organization=' || organization_id FROM iam_invitation",
-        );
-        $this->assertIsString($line);
-
-        return "\n" . $line . "\n";
-    }
-
     private function console(InputStream|string $input, string ...$arguments): Process
     {
         return new Process(
@@ -348,37 +294,6 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
             ['APP_ENV' => 'test'],
             $input,
             60,
-        );
-    }
-
-    private function tester(?FirstAdministrator $firstAdministrator = null): CommandTester
-    {
-        return new CommandTester(new ProvisionOrganizationCommand(
-            SettledProvisioning::over(self::getContainer(), firstAdministrator: $firstAdministrator),
-            $this->service(PendingMigrations::class),
-        ));
-    }
-
-    /**
-     * @return list<mixed>
-     */
-    private function invited(): array
-    {
-        return $this->owner->fetchFirstColumn('SELECT address FROM iam_invitation');
-    }
-
-    /**
-     * @return list<mixed>
-     */
-    private function organizations(): array
-    {
-        return $this->owner->fetchFirstColumn('SELECT name FROM organization');
-    }
-
-    private function empty(): void
-    {
-        $this->owner->executeStatement(
-            'TRUNCATE iam_invitation, membership, organization, identity_user, event_store, audit_log CASCADE',
         );
     }
 }

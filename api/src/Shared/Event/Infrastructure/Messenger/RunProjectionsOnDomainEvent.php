@@ -9,30 +9,23 @@ use Erpify\Shared\Event\Domain\DomainEvent;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Live trigger for projection catch-up: after the worker delivers any domain event, run every
- * projector forward from its checkpoint. The handler is intentionally dumb — correctness (ordering,
- * exactly-once) comes from the checkpoint in {@see ProjectionRunner}, not from this firing. It reads
- * the permanent `event_store`, never the delivered message, so a missed or duplicated delivery cannot
- * corrupt a read model (the next run reconciles).
+ * Live trigger for projection catch-up: after any domain event is delivered, the projectors that consume it run forward
+ * from their checkpoints. Correctness (ordering, exactly-once) comes from the checkpoint in {@see ProjectionRunner}, not
+ * from this firing: it reads the permanent `event_store` and takes no more than the name from the delivered message, so
+ * a duplicated delivery changes nothing and a missed one is made up for by the next, or by the tick of every minute.
  *
- * Firing every projector regardless of the delivered event (an O(N) fan-out of one checkpoint
- * transaction per projector) is a recorded trade-off: it buys the reconciliation above and is
- * negligible at one projector. Filtering by `subscribedTo()` before opening each catch-up transaction
- * is deferred until projectors grow or `projection_checkpoint` contention appears — decision D11 and
- * trigger (k) in docs/adr/event-store-and-projections.md.
- *
- * The handled type is declared via `handles:` (rather than an unused `__invoke(DomainEvent)` parameter
- * a dead-code fixer would strip); Messenger routes every {@see DomainEvent} subclass to it.
+ * An event no transport routes is handled here inside the transaction of whoever published it, a sign-in among them, so
+ * a projection it does not feed must not be touched. Decision D11 in docs/adr/event-store-and-projections.md.
  */
-#[AsMessageHandler(handles: DomainEvent::class)]
+#[AsMessageHandler]
 final readonly class RunProjectionsOnDomainEvent
 {
     public function __construct(private ProjectionRunner $projectionRunner)
     {
     }
 
-    public function __invoke(): void
+    public function __invoke(DomainEvent $event): void
     {
-        $this->projectionRunner->catchUpAll();
+        $this->projectionRunner->catchUpSubscribersOf($event::eventName());
     }
 }

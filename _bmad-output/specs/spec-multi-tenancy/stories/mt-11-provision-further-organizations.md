@@ -173,7 +173,7 @@ instead of failing at the login. The seed stops hiding a failure behind `|| true
 
 ## 5. The life of an organization after its creation
 
-- **Names are unique in the installation**, compared by `NormalizedText` (case, accents and spaces do not tell two apart), under the provisioning lock. A person of two organizations chooses
+- **Names are unique in the installation**, refused when too close to tell apart (`OrganizationNameLikeness`: case, accents, spaces and look-alike letters of another script), under the provisioning lock. A person of two organizations chooses
   between names (mt-13), and a repeated command must not make a second customer. The refusal reaches the operator alone, so no organization learns another's name. Discarded: a unique index,
   which needs a column and a migration to defend a single writer that a gate already pins and a lock already orders; it is owed the day a second writer or a change of name exists.
 - **The same twice:** refused by name, exit 1, nothing written, no mail.
@@ -312,3 +312,14 @@ organization. Every image from mt-18 on sends that setting with the first statem
 Over `f512cbba`, the head of #1483 on 2026-12-29: four reviews run by the director, the three layers among them. No way was found for one organization to see or change another's data. They
 returned fifteen items, four of them major (the way out of a refused upgrade, the test over the committed registries, the invitation's id on success, the seed), and SonarCloud eight more. All were applied in the same pull
 request, after that head.
+
+Over `bd9d6ad6`, the head of 2026-12-30: two independent reviews run by the director. No GRAVE, two MAJOR and eleven MINOR, all applied in the same pull request:
+
+- **MAJOR: one damaged event of one company stopped every sign-in of every company.** Each event drove every projector, and an event no transport takes runs in the transaction
+  of whoever publishes it. Reproduced over two organizations, and so was the wait on a checkpoint an open transaction holds. Now an event drives the projectors that consume it, no
+  projector may consume one that is not routed (`ProjectedEventsAreRoutedGateTest`), and the tick starts a projection no run has started.
+- **MAJOR: a mistyped address that was accepted could not be undone from the host.** `identity:membership:demote`, and the three steps run end to end by
+  `AdministratorInvitedByMistakeFunctionalTest`. Whoever held nothing but `ADMIN` is left `VIEWER`.
+- The isolation of the database is judged by the shape of each policy and no longer by there being one; an image without its migrations is a debt.
+- The address is shown again and confirmed; the invitation commands ask for it too, and exit 3 when the mail did not leave; the resend line is printed under `--quiet`; a connection lost while it
+  commits is not reported as nothing created.

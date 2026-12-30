@@ -39,6 +39,24 @@ final class TenancyRegistriesShipGateTest extends TestCase
         }
     }
 
+    /** Without them every database looks migrated, so what is owed to one would not be seen. */
+    #[Test]
+    public function theMigrationsAreInTheBuildContext(): void
+    {
+        $patterns = $this->patterns((string) \file_get_contents($this->apiRoot() . '/.dockerignore'));
+        $migrations = \glob($this->apiRoot() . '/migrations/*/Version*.php') ?: [];
+        $this->assertNotSame([], $migrations);
+
+        foreach (['migrations', ...\array_map(\basename(...), [...$migrations, ...\array_map(\dirname(...), $migrations)])] as $name) {
+            $this->assertNull($this->excludedBy($name, $patterns), $name . ' would not reach the image');
+        }
+
+        $this->assertSame(
+            [],
+            \array_filter($patterns, static fn (string $pattern): bool => \str_starts_with(\ltrim($pattern, '/'), 'migrations/')),
+        );
+    }
+
     #[Test]
     public function theImageCarriesTheWholeOfTheApi(): void
     {
