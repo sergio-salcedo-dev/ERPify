@@ -43,10 +43,10 @@ Feature: Invite a member from the console
     And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'INVITATION_CREATED' AND resource_id = (SELECT id FROM iam_invitation WHERE address = 'newbie@erpify.test')"
     And there should have 1 records in SQL result
     # The wrapped write's query budget (auth/admission lookups are excluded from the counter): the address held and
-    # looked up among the organization's people, the invitation, its two events appended and projected inside the
+    # looked up among the organization's people, the invitation, its two events appended inside the
     # request, and its two audit rows. An equality, because the address of somebody who has an account elsewhere is
     # asserted below at the same number: one statement more there would be a way to tell the two apart.
-    And 27 requests got executed only for doctrine connection "default"
+    And 15 requests got executed only for doctrine connection "default"
     # The envelope, asserted against the stored row rather than against the emitting code: the subject of an
     # invitation event is whoever is invited, by the id they would be created with, the payload is empty, and the
     # schema version says so. Placed after the query budget above so these reads cannot move it. The empty
@@ -171,7 +171,7 @@ Feature: Invite a member from the console
     """
     Then the response status code should be 201
     And the response should be empty
-    And 27 requests got executed only for doctrine connection "default"
+    And 15 requests got executed only for doctrine connection "default"
     And 1 notification email was sent
     And The notification email subject should be equal to "Your ERPify invitation"
     And I execute the SQL query "SELECT id FROM iam_invitation WHERE address = 'elsewhere@erpify.test' AND invited_user_id <> '0190f200-0000-7000-8000-00000000fb02'"

@@ -101,29 +101,26 @@ Feature: Server-side session registry and admission gate
   # count resets per SCENARIO and not per request: folded into the sign-out scenario above it would still
   # move on a stray query, but it could not say WHICH of that scenario's three requests moved it.
   #
-  # Read what it pins narrowly. Four of the thirteen are the revocation — the ordered locked read of the user's
+  # Read what it pins narrowly. Four of the seven are the revocation — the ordered locked read of the user's
   # active sessions, which is what refuses a session evicted while its request waited, and the bulk UPDATE,
   # each run for every organization the user holds a session of and so preceded by the read of which those are;
-  # the rest is the transaction envelope and the event-store write plus projection catch-up that publishing through the
-  # outbox costs, one of them asking how far the log can be read. No audit row is among them, because the policy
-  # audits GETs and lets writes fall through.
+  # the rest is the transaction envelope and the event-store write that publishing through the outbox costs. No audit
+  # row is among them, because the policy audits GETs and lets writes fall through.
   # So the assertion is not a statement about what a sign-out should cost: it is the absence of ONE more
   # query, the one a controller resolving the admitted session for itself would add.
   #
-  # It will therefore also move for reasons that have nothing to do with that. A second projector adds its
-  # own catch-up, and routing OtherSessionsRevoked to `async` removes it — both are anticipated paths, not
-  # regressions. If this reds on a change that touched neither controller, re-derive the number rather than
+  # It will therefore also move for reasons that have nothing to do with that. If this reds on a change that touched neither controller, re-derive the number rather than
   # reading the scenario name as a diagnosis.
   #
   # A second device is seeded because the bulk fact is published only over a revocation that flipped a row:
-  # with the current session the only one, the event-store write and its catch-up would drop out of the count
+  # with the current session the only one, the event-store write would drop out of the count
   # and the budget would stop covering the path a real sign-out takes.
   Scenario: Signing out other devices reads the admitted session without re-running its lookup
     Given I execute the SQL query "INSERT INTO iam_session (id, user_id, organization_id, status, expires_at, device, created_at, updated_at) VALUES ('0190d1e2-f3a4-7b5c-8d6e-1f2a3b4c5dfd', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'ACTIVE', NOW() + INTERVAL '1 day', 'A second device', NOW(), NOW())"
     And I reset the stats for all doctrine connections
     When I send a "POST" request to "/sessions/revoke-others"
     Then the response status code should be 204
-    And 13 requests got executed only for doctrine connection "default"
+    And 7 requests got executed only for doctrine connection "default"
 
   Scenario: Changing to an organization the person does not belong to is not found and leaves them signed in
     Given I add "Content-Type" header equal to "application/json"

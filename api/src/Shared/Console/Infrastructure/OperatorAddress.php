@@ -39,9 +39,14 @@ final class OperatorAddress
         }
 
         $address = self::written($io->ask($question));
-        $confirmation = \sprintf('Whoever reads %s %s Is it right?', $address, $consequence);
 
-        if (null !== $address && !$io->confirm($confirmation, false)) {
+        if (null === $address) {
+            return null;
+        }
+
+        $confirmed = $io->confirm(\sprintf('Whoever reads %s %s Is it right?', $address, $consequence), false);
+
+        if (!$input->isInteractive() || !$confirmed) {
             throw new InvalidArgumentException('The email was not confirmed, and nothing was done.');
         }
 
