@@ -86,10 +86,10 @@ Found on the way, all on `main`:
 | `make deps.audit` on this branch | 0 |
 | The same script on the lock files of `main` | 1: the two `email-validator` advisories and the `minimatch` one |
 | The same script with no route to the registries | 2, "NO VERDICT", both clients |
-| `make php.unit` (@@UNIT@@ tests, 21 skipped) | 0 |
-| `make php.behat` (@@BEHAT@@ scenarios) | 0 |
+| `make php.unit` (9 667 tests, 21 skipped) | 0 |
+| `make php.behat` (804 scenarios) | 0 |
 | `make -k php.quality.dry-run` | 2: only `composer.check.missing-deps`, which needs `apcu`, absent in this image |
-| `npx vitest run` (4 474 passed, 1 skipped) | 0 |
+| `npx vitest run` (@@VT@@ passed, 1 skipped) | 0 |
 | `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` | 0 each |
 | `make shell.lint`, `make secrets.scan.diff` | 0 each |
 
