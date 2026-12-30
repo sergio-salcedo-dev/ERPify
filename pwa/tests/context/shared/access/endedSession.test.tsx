@@ -240,8 +240,10 @@ describe("a page whose session ended in another tab", () => {
 
     await anotherTabReplacesTheSession();
 
-    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
-    expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?/));
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(expect.stringMatching(/^\/login\?/)),
+    );
+    expect(screen.queryByLabelText("Name")).toBeNull();
   });
 });
 
