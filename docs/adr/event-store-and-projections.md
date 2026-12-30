@@ -471,7 +471,8 @@ abierta que tuviera el checkpoint la dejaba esperando.
   abierta, un backlog y un proyector recién añadido, cuyo checkpoint crea él. Lo crea sin esperar a quien lo esté creando: quien
   inserta la fila tiene antes un lock propio, y el tick lo pide sin bloquear.
 - **Un registro que nadie puede leer detiene la proyección de todas las organizaciones** hasta repararlo: el log es uno y va en orden,
-  y saltárselo dejaría un total equivocado sin aviso. Se ve cada minuto: medido, el tick registra un `critical`, no se reintenta ni
+  y saltárselo dejaría un total equivocado sin aviso. El error nombra la fila, el evento y su versión, nunca el contenido, y la
+  reparación es de quien administra la instalación ([`deployment-guide.md`](../deployment-guide.md) § Repairing an event nobody can read). Se ve cada minuto: medido, el tick registra un `critical`, no se reintenta ni
   llega a `failed`, y el worker sigue con los demás calendarios. Las entregas de ese tipo de evento agotan sus reintentos y acaban en `failed`.
 
 Descartado: **capturar el fallo dentro del disparo**, que confirmaría en silencio un caso de uso cuya proyección no se aplicó y no
@@ -628,6 +629,11 @@ un diff visible a ese gate además de una decisión en el ADR de la tabla. El mo
 (`api/tests/Support/SanctionedLogMutations.php`) tokeniza, une literales concatenados con `.`, resuelve
 constantes `self::`/`static::` del mismo fichero y lee heredocs y la API `->update()`/`->delete()` de DBAL;
 `SanctionedLogMutationRulesGateTest` lo falsifica sobre fuente sintética.
+
+**La reparación de una fila que nadie puede leer no es un miembro del conjunto.** El conjunto es el de las sentencias que la
+aplicación puede emitir; ésta la escribe a mano el dueño de la base de datos, corrige un miembro de una fila y nunca la borra
+([`deployment-guide.md`](../deployment-guide.md) § Repairing an event nobody can read). Descartado: un comando que la haga, porque sería
+una sentencia de `api/src` que reescribe cualquier evento con el rol de la aplicación, y hoy nada permite escribir una fila así.
 
 **Lo que un verde no prueba** —las formas de SQL que el motor no reconstruye, el SQL fuera de `api/src`
 (migraciones, tests: el purgador de fixtures trunca legítimamente), los escritores del lado de la base de datos

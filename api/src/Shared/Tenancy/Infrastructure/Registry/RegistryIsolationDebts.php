@@ -131,14 +131,23 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
     private static function areHeld(TenancyDeclaration $declaration, RowSecurityPolicies $policies): bool
     {
         return match (true) {
-            'tenant-owned' === $declaration->verdict => $policies->holdRowsToOrganization()
-                || null !== $policies->nobodysKeyColumn(),
+            'tenant-owned' === $declaration->verdict => self::areAsDeclared($declaration, $policies),
             'shared-log' === $declaration->verdict && \array_any(
                 $declaration->clauses,
                 static fn (string $clause): bool => 1 === \preg_match(self::NAMES_AN_ORGANIZATION, $clause),
             ) => $policies->holdRowsOfALog(),
             default => true,
         };
+    }
+
+    /** A proven key gets past the organization, so the line names each column it does so by, and so do the policies. */
+    private static function areAsDeclared(TenancyDeclaration $declaration, RowSecurityPolicies $policies): bool
+    {
+        $said = TenancyPolicyClauses::of($declaration);
+
+        return $policies->provenKeyColumns() === $said->provenKeyColumns
+            && $policies->nobodysKeyColumn() === $said->nobodysKeyColumn
+            && ($policies->holdRowsToOrganization() || null !== $said->nobodysKeyColumn);
     }
 
     /**

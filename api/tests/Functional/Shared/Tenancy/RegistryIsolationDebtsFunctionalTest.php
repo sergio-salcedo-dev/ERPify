@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Tenancy;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Persistence\Infrastructure\Migration\MigrationsNotShipped;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Shared\Tenancy\Application\IsolationDebts;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\RegistryIsolationDebts;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\UnusableTenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\RowSecurityPolicies;
+use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\TablePolicies;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyRegistryCopy;
@@ -28,6 +31,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each thing that is owed
  */
+#[CoversClass(MigrationsNotShipped::class)]
+#[CoversClass(TablePolicies::class)]
+#[CoversClass(RowSecurityPolicies::class)]
 #[CoversClass(RegistryIsolationDebts::class)]
 #[CoversClass(PendingMigrations::class)]
 #[CoversClass(TenancyRegistry::class)]
@@ -243,6 +249,18 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
             'event_store', 'ALTER POLICY event_store_read ON event_store USING (true)',
         ];
         yield 'an image that shows everything' => ['image', 'ALTER POLICY image_organization ON image USING (true)'];
+        yield 'one that a key the line does not name gets past' => [
+            'bank', 'CREATE POLICY arm ON bank FOR SELECT USING (id = (SELECT proven_key()))',
+        ];
+        yield 'one without the key its line names' => [
+            'membership', 'DROP POLICY membership_proven_key ON membership',
+        ];
+        yield 'one with rows of nobody that its line does not name' => ['bank', <<<'SQL'
+            DROP POLICY bank_organization ON bank;
+            CREATE POLICY bank_organization ON bank USING (organization_id = (SELECT required_organization()))
+                WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()));
+            CREATE POLICY arm ON bank FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))
+            SQL];
         yield 'no policy at all' => ['bank', <<<'SQL'
             DO $$ DECLARE held name; BEGIN
                 FOR held IN SELECT polname FROM pg_policy WHERE polrelid = CAST('bank' AS regclass) LOOP

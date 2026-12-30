@@ -7,13 +7,13 @@ namespace Erpify\Tests\Functional\Shared\Event;
 use Doctrine\DBAL\Connection;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Shared\Event\Application\ProjectionRunner;
+use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,15 +68,21 @@ final class SignInBesideAStoppedProjectionFunctionalTest extends WebTestCase
         );
         $this->owner->executeStatement('UPDATE projection_checkpoint SET last_sequence = 0');
 
-        $stopped = false;
+        $row = $this->owner->fetchOne('SELECT MIN(sequence) FROM event_store WHERE event_version = 99');
+        $this->assertIsNumeric($row);
+        $stopped = '';
 
         try {
             $this->service(ProjectionRunner::class)->catchUp('bank_count');
-        } catch (InvalidArgumentException) {
-            $stopped = true;
+        } catch (CorruptEventStoreRow $unreadable) {
+            $stopped = $unreadable->getMessage();
         }
 
-        $this->assertTrue($stopped, 'the premise: the projection cannot go past the record');
+        $this->assertStringContainsString(
+            \sprintf('row %d', $row),
+            $stopped,
+            'the projection cannot go past the record, and whoever repairs it is told which one it is',
+        );
 
         $this->assertSignsIn($this->mine);
     }

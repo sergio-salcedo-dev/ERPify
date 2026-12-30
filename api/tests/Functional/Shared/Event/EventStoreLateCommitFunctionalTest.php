@@ -173,6 +173,42 @@ final class EventStoreLateCommitFunctionalTest extends KernelTestCase
         yield 'whose checkpoint it created' => [false];
     }
 
+    /** Another run may create the row, and a third take it, between looking for it and creating it. */
+    #[Test]
+    public function theTickNeverWaitsForARowThatAppearedMeanwhile(): void
+    {
+        $application = $this->service(Connection::class);
+        $settings = [$application->getParams(), $application->getDriver(), $application->getConfiguration()];
+        $tick = new class (...$settings) extends Connection {
+            public ?Closure $meanwhile = null;
+
+            #[Override]
+            public function fetchOne(string $query, array $params = [], array $types = []): mixed
+            {
+                if (\str_contains($query, 'pg_try_advisory')) {
+                    $this->meanwhile?->__invoke();
+                }
+
+                return parent::fetchOne($query, $params, $types);
+            }
+        };
+        $tick->meanwhile = function (): void {
+            (new DbalProjectionCheckpointStore($this->late))->reset(self::PROJECTION);
+            $this->late->beginTransaction();
+            (new DbalProjectionCheckpointStore($this->late))->lockAndRead(self::PROJECTION);
+        };
+        $tick->executeStatement("SET lock_timeout = '2s'");
+
+        try {
+            $this->assertNull($tick->transactional(
+                static fn (): ?int => (new DbalProjectionCheckpointStore($tick))->lockAndReadIfFree(self::PROJECTION),
+            ));
+        } finally {
+            $this->late->rollBack();
+            $tick->close();
+        }
+    }
+
     /** A projector that ships over a log already written has no event of its own to start it. */
     #[Test]
     public function theTickStartsAProjectionNoRunHasStarted(): void

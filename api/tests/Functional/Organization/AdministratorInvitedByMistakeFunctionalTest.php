@@ -13,6 +13,7 @@ use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -36,6 +37,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[CoversClass(ChangeUserRoles::class)]
 final class AdministratorInvitedByMistakeFunctionalTest extends KernelTestCase
 {
+    use LosesTheConnectionAtCommit;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
@@ -156,6 +158,124 @@ final class AdministratorInvitedByMistakeFunctionalTest extends KernelTestCase
         $this->assertSame([$this->stranger], $this->administrators());
     }
 
+    /** There is one organization here, which the console would take for the one meant. */
+    #[Test]
+    public function theOrganizationIsAlwaysNamed(): void
+    {
+        $this->owner->executeStatement('DELETE FROM organization WHERE id <> ?', [$this->organizationId]);
+
+        [$exit, $said] = $this->type('identity:membership:demote', [
+            'userId' => $this->stranger,
+            '--organization' => null,
+        ]);
+
+        $this->assertSame(Command::INVALID, $exit, $said);
+        $this->assertStringContainsString('Name the account and its organization', $said);
+        $this->assertSame([$this->stranger], $this->administrators());
+    }
+
+    #[Test]
+    public function whatFailsHalfWayIsUndoneAndSaidToHaveFailed(): void
+    {
+        $this->join('another@erpify.test', Role::ADMIN);
+
+        // The second is a deadlock, which another run may well get past.
+        foreach (['P0001', '40P01'] as $state) {
+            [$exit, $said] = $this->demoteWhileNoRowIsUpdatedIn('membership', $state);
+
+            $this->assertSame(Command::FAILURE, $exit, $said);
+            $this->assertStringContainsString('It failed and nothing was changed', $said);
+            $this->assertContains($this->stranger, $this->administrators());
+        }
+    }
+
+    #[Test]
+    public function aConnectionLostWhileItCommitsIsNotSaidToHaveChangedNothing(): void
+    {
+        $this->join('another@erpify.test', Role::ADMIN);
+
+        [$exit, $said] = $this->losingTheConnectionAtTheCommitOf(
+            $this->owner,
+            'UPDATE ON membership',
+            fn (): array => $this->demote($this->stranger),
+        );
+
+        $this->assertSame(Command::FAILURE, $exit, $said);
+        $this->assertStringContainsString('may no longer be an administrator', $said);
+        $this->assertStringNotContainsString('nothing was changed', $said);
+    }
+
+    /** Until they are demoted they can act, and the first thing they may do is to take the new one's place back. */
+    #[Test]
+    public function aStrangerWhoDemotesTheNewAdministratorFirstOnlyMakesItStartAgain(): void
+    {
+        $this->createAdministrator('first@erpify.test');
+        $first = $this->owner->fetchOne("SELECT id FROM identity_user WHERE email = 'first@erpify.test'");
+        $this->assertIsString($first);
+        $this->enterOrganization($this->organizationId);
+        $this->service(ChangeUserRoles::class)->run($first, Role::VIEWER);
+
+        [$exit, $said] = $this->demote($this->stranger);
+        $this->assertSame(Command::INVALID, $exit, $said);
+        $this->assertStringContainsString('organization:administrator:create', $said);
+
+        $this->createAdministrator('second@erpify.test');
+        $this->assertSame(Command::SUCCESS, $this->demote($this->stranger)[0]);
+        $this->assertSame(Command::SUCCESS, $this->remove($this->stranger));
+        $this->assertSame(
+            $this->owner->fetchFirstColumn("SELECT id FROM identity_user WHERE email = 'second@erpify.test'"),
+            $this->administrators(),
+        );
+    }
+
+    private function createAdministrator(string $address): void
+    {
+        [$exit, $said] = $this->type(
+            'organization:administrator:create',
+            ['email' => $address, 'password' => 'a-password-to-hand-over'],
+        );
+        $this->assertSame(Command::SUCCESS, $exit, $said);
+    }
+
+    /** Every request reads the roles again, so the administration is over even where the session is not. */
+    #[Test]
+    public function aSessionThatCouldNotBeEndedIsNotSaidToHaveBeen(): void
+    {
+        $right = $this->join('another@erpify.test', Role::ADMIN);
+        $this->plantASession($this->stranger, $this->organizationId);
+
+        [$exit, $said] = $this->demoteWhileNoRowIsUpdatedIn('iam_session');
+
+        $this->assertSame(Command::SUCCESS, $exit, $said);
+        $this->assertStringContainsString('no longer administers that organization, whatever session', $said);
+        $this->assertStringNotContainsString('ended', $said);
+        $this->assertSame([$right], $this->administrators());
+        $this->assertSame(['ACTIVE'], $this->owner->fetchFirstColumn('SELECT status FROM iam_session'));
+    }
+
+    /**
+     * @param 'iam_session'|'membership' $table
+     *
+     * @return array{int, string}
+     */
+    private function demoteWhileNoRowIsUpdatedIn(string $table, string $state = 'P0001'): array
+    {
+        $this->owner->executeStatement(\sprintf(<<<'SQL'
+            CREATE FUNCTION fail_the_update() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'no row is updated' USING ERRCODE = '%s'; END $$
+            SQL, $state));
+        $this->owner->executeStatement(\sprintf(
+            'CREATE TRIGGER fails_the_update BEFORE UPDATE ON %s FOR EACH ROW EXECUTE FUNCTION fail_the_update()',
+            $table,
+        ));
+
+        try {
+            return $this->demote($this->stranger);
+        } finally {
+            $this->owner->executeStatement('DROP FUNCTION fail_the_update() CASCADE');
+        }
+    }
+
     /**
      * @return array{int, string}
      */
@@ -170,7 +290,8 @@ final class AdministratorInvitedByMistakeFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @param array<string, bool|string> $arguments the organization is the one of the test unless they name another
+     * @param array<string, bool|string|null> $arguments the organization is the one of the test unless they name
+     *                                                   another, or none
      *
      * @return array{int, string} the exit code, and what was said on either output
      */
@@ -180,7 +301,10 @@ final class AdministratorInvitedByMistakeFunctionalTest extends KernelTestCase
         $application->setAutoExit(false);
         $console = new ApplicationTester($application);
         $exit = $console->run(
-            ['command' => $command, '--organization' => $this->organizationId, ...$arguments],
+            \array_filter(
+                ['command' => $command, '--organization' => $this->organizationId, ...$arguments],
+                static fn (bool|string|null $value): bool => null !== $value,
+            ),
             ['interactive' => false, 'capture_stderr_separately' => true],
         );
 

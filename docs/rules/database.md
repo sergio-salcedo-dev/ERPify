@@ -388,7 +388,8 @@ carries `organization_id` and every query names it. Decisions:
    when its events extend `OrganizationDomainEvent`; one whose events are nobody's, or that stops being so, needs a
    migration that rewrites the list, and until then the insert is refused. When an aggregate leaves the list, the same
    migration backfills its events and renumbers them per stream. A row no reader accepts must not get in: the log is
-   projected in order, so **one such row stops the counts of every organization** until it is repaired.
+   projected in order, so **one such row stops the counts of every organization** until the owner of the database repairs it
+   ([`deployment-guide.md`](../deployment-guide.md) § Repairing an event nobody can read).
    `EventStoreOrganizationConstraintFunctionalTest` compares the list with the event classes both ways. The column goes in
    `MigrationColumnDefaults::OWNER_COLUMNS`.
 9. **Policy.** The same migration, after the column is filled, holds the table to the organization of the connection:

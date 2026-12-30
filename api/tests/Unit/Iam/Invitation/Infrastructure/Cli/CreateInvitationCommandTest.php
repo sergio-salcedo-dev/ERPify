@@ -8,6 +8,8 @@ use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InvitationActs;
@@ -32,6 +34,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
+#[CoversClass(FailureReport::class)]
+#[CoversClass(OperatorAddress::class)]
 #[CoversClass(CreateInvitationCommand::class)]
 final class CreateInvitationCommandTest extends TestCase
 {

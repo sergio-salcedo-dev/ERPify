@@ -121,6 +121,16 @@ final class CreateAdministratorCommandTest extends KernelTestCase
         $this->assertStringContainsString('at least 8', $commandTester->getDisplay(), 'the password is asked for next');
     }
 
+    public function testATerminalThatClosesAtThePasswordCreatesNobody(): void
+    {
+        $commandTester = $this->commandTester();
+        $commandTester->setInputs([self::EMAIL, 'yes']);
+
+        $this->assertSame(Command::INVALID, $commandTester->execute([], ['interactive' => true]));
+        $this->assertStringContainsString('must not be empty', $commandTester->getDisplay());
+        $this->assertSame(0, $this->identityCount());
+    }
+
     private function commandTester(): CommandTester
     {
         $application = new Application(self::bootKernel());

@@ -6,8 +6,10 @@ namespace Erpify\Tests\Functional\Organization;
 
 use Erpify\Organization\Organization\Application\FirstAdministrator;
 use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCommand;
+use Erpify\Shared\Console\Infrastructure\FailureReport;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Tests\Double\Tenancy\FixedIsolationDebts;
+use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -22,9 +24,11 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * @internal
  */
+#[CoversClass(FailureReport::class)]
 #[CoversClass(ProvisionOrganizationCommand::class)]
 final class ProvisionOrganizationUnderQuietTest extends KernelTestCase
 {
+    use LosesTheConnectionAtCommit;
     use ProvisionsFromTheConsole;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
@@ -54,27 +58,17 @@ final class ProvisionOrganizationUnderQuietTest extends KernelTestCase
         $this->assertSame('', $tester->getErrorOutput());
     }
 
-    /** The server ends the session while it commits, as a restart or a cut network does, and no answer comes back. */
     #[Test]
     public function aConnectionLostWhileItCommitsIsNotSaidToHaveCreatedNothing(): void
     {
         $this->seatOrganization();
-        $this->owner->executeStatement(<<<'SQL'
-            CREATE FUNCTION end_the_session() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
-            BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); RETURN NULL; END $$
-            SQL);
-        $this->owner->executeStatement(
-            'CREATE CONSTRAINT TRIGGER ends_the_session AFTER INSERT ON organization DEFERRABLE INITIALLY DEFERRED '
-            . 'FOR EACH ROW EXECUTE FUNCTION end_the_session()',
-        );
         $tester = $this->tester();
 
-        try {
-            $exit = $this->quietly($tester, self::ADDRESS);
-        } finally {
-            $this->owner->executeStatement('DROP TRIGGER ends_the_session ON organization');
-            $this->owner->executeStatement('DROP FUNCTION end_the_session()');
-        }
+        $exit = $this->losingTheConnectionAtTheCommitOf(
+            $this->owner,
+            'INSERT ON organization',
+            fn (): int => $this->quietly($tester, self::ADDRESS),
+        );
 
         $this->assertSame(Command::FAILURE, $exit);
         $this->assertStringContainsString('the organization may exist', $tester->getErrorOutput());

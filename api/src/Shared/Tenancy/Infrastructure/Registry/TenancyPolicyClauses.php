@@ -2,15 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Support;
-
-use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
 /**
  * What a line of the registry of tables says about the table's policies: that one is still owed, which columns a
  * proven key reads it by, and which one shows a row of nobody; and the line without the clauses that say it.
- *
- * @internal test support
  */
 final readonly class TenancyPolicyClauses
 {

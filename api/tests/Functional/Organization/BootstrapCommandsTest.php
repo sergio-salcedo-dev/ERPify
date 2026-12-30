@@ -22,6 +22,7 @@ use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCom
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -48,6 +49,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 #[CoversClass(CreateAdministratorCommand::class)]
 final class BootstrapCommandsTest extends KernelTestCase
 {
+    use LosesTheConnectionAtCommit;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
@@ -108,6 +110,20 @@ final class BootstrapCommandsTest extends KernelTestCase
         $this->assertSame([Role::ADMIN], $standings[$organizationId]->roles);
 
         $this->assertMembershipNamesTheProvisionedOrganization($organizationId);
+    }
+
+    public function testAConnectionLostWhileItCommitsIsNotSaidToHaveCreatedNobody(): void
+    {
+        $this->provision(self::ORGANIZATION_NAME);
+
+        $tester = $this->losingTheConnectionAtTheCommitOf(
+            OwnerConnection::beside($this->connection),
+            'INSERT ON membership',
+            fn (): ApplicationTester => $this->createAdministrator('admin@erpify.test'),
+        );
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString('The connection to the database was lost', $tester->getDisplay());
     }
 
     /** Whoever is a member has nothing left to accept, and the link would answer that they belong already. */
@@ -184,6 +200,19 @@ final class BootstrapCommandsTest extends KernelTestCase
 
         $this->entityManager->clear();
         $this->assertNotInstanceOf(User::class, $this->users->findByEmail(Email::from('orphan@erpify.test')));
+    }
+
+    /** Whoever has an account can only be invited, and what was tried leaves them as they were. */
+    public function testAnAddressThatHasAnAccountIsRefusedAndNothingIsGranted(): void
+    {
+        $this->seatOrganization();
+        $this->assertSame(Command::SUCCESS, $this->createAdministrator('admin@erpify.test')->getStatusCode());
+
+        $refused = $this->createAdministrator('Admin@erpify.test');
+
+        $this->assertSame(Command::FAILURE, $refused->getStatusCode());
+        $this->assertStringContainsString('Could not create the administrator', $refused->getDisplay());
+        $this->assertSame(1, OwnerConnection::beside($this->connection)->fetchOne('SELECT COUNT(*) FROM membership'));
     }
 
     public function testRejectsABlankOrganizationName(): void

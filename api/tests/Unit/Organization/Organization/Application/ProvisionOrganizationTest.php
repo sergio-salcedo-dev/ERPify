@@ -11,6 +11,7 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired;
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Organization\Organization\Domain\Exception\OrganizationNameTaken;
+use Erpify\Organization\Organization\Domain\OrganizationNameLikeness;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Validation\Application\Validator;
@@ -32,6 +33,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") a double for each port of a use case that writes in three contexts
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each thing it refuses
  */
+#[CoversClass(OrganizationNameLikeness::class)]
 #[CoversClass(ProvisionOrganization::class)]
 #[CoversClass(ProvisionedOrganization::class)]
 #[CoversClass(FirstAdministratorInvitation::class)]
@@ -216,6 +218,10 @@ final class ProvisionOrganizationTest extends TestCase
         yield 'full-width letters' => ['Acme', "\u{FF21}\u{FF43}\u{FF4D}\u{FF45}", true];
         yield 'a ligature spelled out' => ['Æther', 'Aether', true];
         yield 'a digit for a letter' => ['Olmo', '0lmo', true];
+        yield 'a small l for a capital i' => ['AI Obras', 'Al Obras', true];
+        yield 'a capital i that begins the name' => ['Ilex', 'llex', true];
+        yield 'letters that draw it only as it is written' => ['Holdings', "\u{041D}ol\u{0501}ings", true];
+        yield 'a number that draws a Roman one' => ['Nave 1', 'Nave I', true];
         yield 'two Chinese names that sound the same' => ['北京', '背景', false];
         yield 'one name in two scripts' => ['Москва', 'Moskva', false];
         yield 'two Arabic names' => ['نور', 'نار', false];

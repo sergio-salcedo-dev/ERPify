@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support;
 
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyPolicyClauses;
 
 /**
  * The rules of `api/.tenancy-table-policy` over facts handed in, so each direction can be driven red without a

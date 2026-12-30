@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Organization\Organization\Infrastructure\Cli;
 
 use Doctrine\DBAL\Exception as DbalException;
-use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Organization\Organization\Application\ProvisionedOrganization;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Organization\Organization\Domain\Exception\FirstAdministratorRequired;
 use Erpify\Organization\Organization\Domain\Exception\InstallationNotIsolated;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
@@ -111,7 +111,7 @@ final class ProvisionOrganizationCommand extends Command
         try {
             $organization = $this->provisionOrganization->provision($name, $address);
         } catch (Throwable $failure) {
-            if (!self::leftTheOutcomeUnknown($failure)) {
+            if (!LostConnection::leftTheOutcomeUnknown($failure)) {
                 throw $failure;
             }
 
@@ -125,18 +125,6 @@ final class ProvisionOrganizationCommand extends Command
         }
 
         return $this->report($io, $organization);
-    }
-
-    /** The server did not answer, so a commit it was sent may have been carried out. */
-    private static function leftTheOutcomeUnknown(Throwable $failure): bool
-    {
-        if (!$failure instanceof DriverException) {
-            return false;
-        }
-
-        $state = (string) $failure->getSQLState();
-
-        return 'HY000' === $state || \str_starts_with($state, '08') || \str_starts_with($state, '57P');
     }
 
     private function name(InputInterface $input): string

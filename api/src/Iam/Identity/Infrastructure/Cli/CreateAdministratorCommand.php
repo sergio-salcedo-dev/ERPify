@@ -16,6 +16,7 @@ use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Application\TenantContext;
@@ -186,10 +187,10 @@ final class CreateAdministratorCommand extends Command
 
             return Command::FAILURE;
         } catch (Throwable $throwable) {
-            FailureReport::say(
-                $io,
-                \sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)),
-            );
+            FailureReport::say($io, LostConnection::leftTheOutcomeUnknown($throwable)
+                ? 'The connection to the database was lost and the administrator may exist. Run it again: if '
+                . 'it is refused because the address has an account, that is the one, with the password you gave.'
+                : \sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }

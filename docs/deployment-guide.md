@@ -646,11 +646,13 @@ ENV=prod make sf c='event:projection:rebuild --all'
 ```
 
 It replays the log into the read models in one transaction each, and can be run again. Do the same after rolling back and forward.
-The counts wait while it runs, and nothing else does: 11 to 15 seconds for 21,000 bank events on a development machine.
+The counts wait while it runs: 11 to 15 seconds for 21,000 bank events on a development machine. With one worker, so does whatever is
+behind a bank event in `async`, mails included: its delivery waits for the count and the worker takes one message at a time.
 
 **When the counts stop moving** it is one of two things. **An event nobody can read**: `scheduler_worker` says `Error thrown while
-handling message …CatchUpProjectionsMessage` at `critical` every minute, with the name of the event. The counts of every organization
-stop until that row is repaired, because the log is read in order; everything else goes on, sign-ins included. **A transaction that
+handling message …CatchUpProjectionsMessage` at `critical` every minute, with `The stored "<event>" (v<version>) of row <row> cannot be read`.
+The counts of every organization stop until that row can be read (§ Repairing an event nobody can read), because the log is read in
+order; everything else goes on, sign-ins included. **A transaction that
 appended an event is still open**: no write waits for it, and the `observability` stream says `The projections wait for a transaction that appended to the event log.` at `error`, first between
 five and ten minutes after that transaction began and then every five, with its `databaseProcess` and `openForSeconds`, the age of the
 transaction and not of the wait. Look at it as the owner (`ENV=prod make db.shell`):
@@ -669,6 +671,43 @@ SELECT pg_terminate_backend(<pid>);
 
 No timeout ends such a transaction by itself. One opened by hand as the owner is not reported, because PostgreSQL does not tell the
 application how old another role's transactions are.
+
+### Repairing an event nobody can read
+
+Only the owner of the database can: the application has no command for it and its role may not write there. Whoever runs the
+installation decides the value, and one of the organization confirms it when it is a fact of theirs. Take a backup first.
+
+1. **Look at the row** the log names (`ENV=prod make db.shell`). Without the log, this is the first one still to be counted, which is
+   where to start looking; the damaged one may come after it:
+
+   ```sql
+   SELECT e.sequence, e.event_name, e.event_version, e.occurred_on, e.tenant_id, e.payload
+   FROM event_store e JOIN projection_checkpoint c ON e.sequence > c.last_sequence
+   WHERE c.name = 'bank_count'
+     AND e.event_name IN ('erpify.backoffice.bank.created', 'erpify.backoffice.bank.deleted')
+   ORDER BY e.sequence LIMIT 1;
+   ```
+
+2. **Compare it with another row of the same event.** If its version is one that only a newer release writes, nothing is damaged: this
+   image is too old. Deploy that release and change nothing.
+3. **Correct that one member and no more**, by its row, and commit only if it says `UPDATE 1`. Never delete the row nor move the
+   checkpoint past it: the count would be wrong and nothing would say so.
+
+   ```sql
+   BEGIN;
+   UPDATE event_store SET payload = jsonb_set(payload, '{<member>}', '"<value>"') WHERE sequence = <row>;
+   COMMIT;
+   ```
+
+   A wrong version is `SET event_version = <version>` instead. Write down the row, what it said, what it says and why, because nothing
+   else records it.
+4. **The counts catch up within a minute**, and the line stops. If it names another row, repeat.
+5. **Send the deliveries that ended in `failed` meanwhile.** `messenger:failed:status` counts them and `messenger:failed:show` lists
+   them; retry those of the banks one by one, within the 30 days they are kept:
+
+   ```bash
+   ENV=prod make sf c='messenger:failed:retry <id> --force'
+   ```
 
 ### Several `php` replicas starting at once
 
@@ -896,7 +935,7 @@ At the terminal the address is shown again and has to be confirmed: read it. Pip
 SELECT o.name, o.id AS organization,
        'iam:invitation:resend ' || i.id || ' --organization=' || o.id AS send_again
 FROM organization o
-LEFT JOIN iam_invitation i ON i.organization_id = o.id AND i.status = 'SENT'
+LEFT JOIN iam_invitation i ON i.organization_id = o.id AND i.status = 'SENT' AND i.roles::jsonb ? 'ADMIN'
 WHERE NOT EXISTS (
     SELECT 1 FROM membership m
     WHERE m.organization_id = o.id AND m.status = 'ACTIVE' AND m.roles::jsonb ? 'ADMIN'
@@ -904,7 +943,7 @@ WHERE NOT EXISTS (
 ORDER BY o.created_at DESC;
 ```
 
-An organization with an empty `send_again` has no invitation pending: give it one as below.
+An organization with an empty `send_again` has no invitation of an administrator pending: give it one as below.
 
 A refusal that lists what is owed is not overridden: it says which table, route or command of this release, or which policy
 of this database, would mix two companies. This release owes nothing.
@@ -930,18 +969,34 @@ live and its mail did not leave, as `iam:invitation:resend` does, and the previo
 
 - **Nobody has accepted yet:** withdraw it at once with `iam:invitation:revoke <invitation id> --organization=<id>`, whose two ids are those of
   the resend line, and invite the right person with `iam:invitation:create --role=ADMIN --organization=<id>`.
-- **It was accepted**, so the revocation is refused: a stranger is the only administrator. Run these three one after another:
+- **It was accepted**, so the revocation is refused: a stranger is the only administrator. Run these two one after another:
 
   ```bash
   organization:administrator:create --organization=<id>            # another address, with a password you hand over
   identity:membership:demote <stranger's id> --organization=<id>   # refused while they are the only one
-  identity:membership:remove <stranger's id> --organization=<id>
   ```
 
   The id: `SELECT user_id, roles, created_at FROM membership WHERE organization_id = '<id>';`. Until the second one the stranger can still
   act, and may demote, suspend or remove the administrator you have just made. The second one is then refused again: start over with another
-  address. Then look at everybody in that organization and at its pending invitations, because the stranger may have invited others, and
-  at its trail for what they did.
+  address.
+
+  **Before you remove them**, read what they did, because the removal takes their id out of the trail:
+
+  ```sql
+  SELECT occurred_on, action, resource_type, resource_id, metadata FROM audit_log
+  WHERE organization_id = '<id>' AND actor_id = '<account id>' ORDER BY id;
+  ```
+
+  Withdraw each invitation they sent (`INVITATION_CREATED` and `INVITATION_RESENT`, whose `resource_id` is the invitation) with
+  `iam:invitation:revoke <resource_id> --organization=<id>`. One that is refused was accepted: that person is a member too, and the
+  query of the ids above shows them. Demote and remove them in the same way. Then, the stranger:
+
+  ```bash
+  identity:membership:remove <stranger's id> --organization=<id>
+  ```
+
+  If the connection is lost at the demotion, the command says so: run it again. A session of theirs may be left open, with no more than
+  a member may do, and the removal ends it.
 
 **What changes for the installation with the second organization.** Read it before creating one:
 

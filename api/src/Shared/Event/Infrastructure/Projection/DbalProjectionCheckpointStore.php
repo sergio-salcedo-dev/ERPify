@@ -22,6 +22,9 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
 
     private const string THERE = 'SELECT 1 FROM projection_checkpoint WHERE name = :name';
 
+    /** What a lock says so as not to wait for whoever has the row. */
+    private const string OR_NOT_AT_ALL = ' SKIP LOCKED';
+
     public function __construct(private Connection $connection)
     {
     }
@@ -36,7 +39,7 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
                 'SELECT pg_advisory_xact_lock(hashtextextended(:creation, 0))',
                 ['creation' => self::CREATION . $name],
             );
-            $last = $this->created($name);
+            $last = $this->created($name) ?? 0;
         }
 
         return $last;
@@ -45,7 +48,7 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
     #[Override]
     public function lockAndReadIfFree(string $name): ?int
     {
-        $last = $this->heldRow($name, ' SKIP LOCKED');
+        $last = $this->heldRow($name, self::OR_NOT_AT_ALL);
 
         if (null !== $last || false !== $this->connection->fetchOne(self::THERE, ['name' => $name])) {
             return $last;
@@ -56,7 +59,8 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
             ['creation' => self::CREATION . $name],
         );
 
-        return true === $mine ? $this->created($name) : null;
+        // Somebody may have created it since it was looked for, and somebody else may hold it by now.
+        return true === $mine ? $this->created($name, self::OR_NOT_AT_ALL) : null;
     }
 
     #[Override]
@@ -79,7 +83,7 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
         );
     }
 
-    private function created(string $name): int
+    private function created(string $name, string $otherwise = ''): ?int
     {
         $this->connection->executeStatement(
             'INSERT INTO projection_checkpoint (name, last_sequence, updated_at) VALUES (:name, 0, now()) '
@@ -87,7 +91,7 @@ final readonly class DbalProjectionCheckpointStore implements ProjectionCheckpoi
             ['name' => $name],
         );
 
-        return $this->heldRow($name) ?? 0;
+        return $this->heldRow($name, $otherwise);
     }
 
     private function heldRow(string $name, string $otherwise = ''): ?int

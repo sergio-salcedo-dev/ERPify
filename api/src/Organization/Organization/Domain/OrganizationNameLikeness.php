@@ -13,7 +13,7 @@ use Transliterator;
  * accents, spaces and what cannot be seen are put aside, or they are drawn the same with letters of other scripts.
  *
  * No script is turned into another on the way, because two names that only sound the same are two names. The two are
- * compared in both cases, since which letters look alike depends on it.
+ * compared as they are written and in both cases, since which letters look alike depends on it.
  */
 final class OrganizationNameLikeness
 {
@@ -28,6 +28,7 @@ final class OrganizationNameLikeness
 
         return \array_any(
             [
+                [$one, $other],
                 [\mb_strtolower($one), \mb_strtolower($other)],
                 [\mb_strtoupper($one), \mb_strtoupper($other)],
             ],

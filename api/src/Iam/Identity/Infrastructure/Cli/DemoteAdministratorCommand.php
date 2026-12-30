@@ -6,7 +6,9 @@ namespace Erpify\Iam\Identity\Infrastructure\Cli;
 
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
@@ -25,8 +27,8 @@ use Throwable;
  *
  * The person is named by the account id and never by an address, which the process list would show.
  *
- * Exit codes: `0` demoted; `1` it failed and nothing was changed; `2` there is nobody to demote there, or they are the
- * only administrator who can work.
+ * Exit codes: `0` demoted; `1` it failed, and it says whether nothing was changed or that is not known; `2` there is
+ * nobody to demote there, or they are the only administrator who can work.
  */
 #[AsCommand(
     name: 'identity:membership:demote',
@@ -34,6 +36,9 @@ use Throwable;
 )]
 final class DemoteAdministratorCommand extends Command
 {
+    /** What a problem is called when it says that there is nobody to demote, another context's among them. */
+    private const array NOBODY_TO_DEMOTE = ['invalid-uuid', 'not-a-member', 'user-not-found'];
+
     public function __construct(private readonly ChangeUserRoles $changeUserRoles)
     {
         parent::__construct();
@@ -70,6 +75,14 @@ final class DemoteAdministratorCommand extends Command
             return $exitCode;
         }
 
+        return $this->report($io, $kept);
+    }
+
+    /**
+     * @param list<Role>|null $kept
+     */
+    private function report(SymfonyStyle $io, ?array $kept): int
+    {
         if (null === $kept) {
             FailureReport::say($io, 'Nothing was changed: the person is not an administrator of that organization.');
 
@@ -77,7 +90,7 @@ final class DemoteAdministratorCommand extends Command
         }
 
         $io->success(\sprintf(
-            'The person no longer administers that organization and their sessions there ended. They are still '
+            'The person no longer administers that organization, whatever session they have open. They are still '
             . 'a member of it, as %s. identity:membership:remove takes them out.',
             \implode(', ', \array_column($kept, 'value')),
         ));
@@ -96,9 +109,15 @@ final class DemoteAdministratorCommand extends Command
                 'Nothing was changed: no other administrator of that organization can work. Give it one first, with '
                 . 'organization:administrator:create.',
             ],
-            $throwable instanceof DomainException => [
+            $throwable instanceof DomainException && \in_array($throwable->type(), self::NOBODY_TO_DEMOTE, true) => [
                 Command::INVALID,
                 \sprintf('Nothing was changed: %s', ThrowableSummary::of($throwable)),
+            ],
+            LostConnection::leftTheOutcomeUnknown($throwable) => [
+                Command::FAILURE,
+                'The connection to the database was lost and the person may no longer be an administrator. Run it '
+                . 'again: it demotes them or says that they are not one. A session of theirs may still be open there, '
+                . 'and gives them no more than their membership does; identity:membership:remove ends it.',
             ],
             default => [
                 Command::FAILURE,

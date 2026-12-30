@@ -8,7 +8,9 @@ use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Iam\Session\Domain\Event\SessionStarted;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Event\Application\Projector;
+use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\DomainEventMapper;
+use Erpify\Shared\Event\Infrastructure\Mapper\ReflectionDomainEventMapper;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -61,27 +63,69 @@ final class ProjectedEventsAreRoutedGateTest extends KernelTestCase
         );
     }
 
+    /** A later version of an event is another class, with a routing of its own. */
+    #[Test]
+    public function everyVersionOfTheEventIsLookedAt(): void
+    {
+        $this->assertSame(['an.event'], $this->handledWherePublished(['an.event', 'another.event'], [
+            'an.event:1' => BankCreatedDomainEvent::class,
+            'an.event:2' => SessionStarted::class,
+            'another.event:1' => BankCreatedDomainEvent::class,
+            'another.event.of.nobody:1' => SessionStarted::class,
+        ]));
+    }
+
     /**
-     * @param list<string> $eventNames
+     * @param list<string>                                  $eventNames
+     * @param array<string, class-string<DomainEvent>>|null $classes    keyed `eventName:eventVersion`; those of the
+     *                                                                  container unless given
      *
      * @return list<string>
      */
-    private function handledWherePublished(array $eventNames): array
+    private function handledWherePublished(array $eventNames, ?array $classes = null): array
     {
-        $mapper = $this->service(DomainEventMapper::class);
+        $classes ??= $this->registered();
+
+        return \array_values(\array_filter($eventNames, function (string $name) use ($classes): bool {
+            $versions = \array_filter(
+                $classes,
+                static fn (string $key): bool => \str_starts_with($key, $name . ':'),
+                ARRAY_FILTER_USE_KEY,
+            );
+            $this->assertNotSame([], $versions, $name . ' is an event nobody registered');
+
+            return \array_any($versions, fn (string $class): bool => !$this->goesToAWorker($class));
+        }));
+    }
+
+    /**
+     * @return array<string, class-string<DomainEvent>>
+     */
+    private function registered(): array
+    {
+        /** @var array<string, class-string<DomainEvent>> $classes */
+        $classes = (new ReflectionProperty(ReflectionDomainEventMapper::class, 'classByKey'))
+            ->getValue($this->service(DomainEventMapper::class))
+        ;
+
+        return $classes;
+    }
+
+    /**
+     * @param class-string<DomainEvent> $class
+     */
+    private function goesToAWorker(string $class): bool
+    {
         $senders = self::getContainer()->get('messenger.senders_locator');
         $this->assertInstanceOf(SendersLocatorInterface::class, $senders);
+        $event = (new ReflectionClass($class))->newInstanceWithoutConstructor();
 
-        return \array_values(\array_filter($eventNames, static function (string $name) use ($mapper, $senders): bool {
-            $event = (new ReflectionClass($mapper->classFor($name, 1)))->newInstanceWithoutConstructor();
-
-            foreach ($senders->getSenders(new Envelope($event)) as $sender) {
-                if (!$sender instanceof SyncTransport) {
-                    return false;
-                }
+        foreach ($senders->getSenders(new Envelope($event)) as $sender) {
+            if (!$sender instanceof SyncTransport) {
+                return true;
             }
+        }
 
-            return true;
-        }));
+        return false;
     }
 }

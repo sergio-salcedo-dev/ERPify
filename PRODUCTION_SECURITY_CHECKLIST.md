@@ -3849,7 +3849,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The machine is one:**
       - One company can fill the disk, and then nobody can upload anything: no company has a limit of its own.
       - One company working hard can make the application slow for the others, or make them wait for an upload, an export or a preview.
-      - One damaged record of one company stops the counts of all of them until somebody repairs it. Everything else goes on.
+      - One damaged record of one company stops the counts of all of them until somebody repairs it by hand in the database
+        (`docs/deployment-guide.md`, "Repairing an event nobody can read"). Everything else goes on.
       - Going back to a backup because of one company takes all of them back to the same moment.
       - A single company can be neither restored, nor exported, nor deleted as a whole.
       - Once there are two companies, going back to an older version can mix or lose their data, and only one of the ways it can is stopped by the software.
@@ -3858,7 +3859,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       - One encryption key protects the sealed data of every company, so whoever gets it can open all of it, and losing it loses all of it. The detail is in
         the two items on `AUDIT_KEK`: the Documents keys and the second-factor secrets.
       - Whoever creates a company can mistype its administrator's address, and the stranger who accepts sees and does everything in that company until the operator
-        takes it away. The command shows the address again and asks.
+        takes it away. At a terminal the command shows the address again and asks; when it is piped in, nobody asks.
       - Nothing warns that a new company's administrator never answered. The guide has the query that says so.
       - Whoever has access to the server can read the data of every company.
       - When a company is created, the application does not record which person did it.

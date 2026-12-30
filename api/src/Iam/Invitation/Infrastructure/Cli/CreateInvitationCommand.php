@@ -8,6 +8,7 @@ use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
@@ -100,11 +101,20 @@ final class CreateInvitationCommand extends Command
 
             return Command::INVALID;
         } catch (Throwable $throwable) {
-            FailureReport::say($io, \sprintf('Could not create the invitation: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say($io, LostConnection::leftTheOutcomeUnknown($throwable)
+                ? 'The connection to the database was lost and the invitation may exist; no email was sent. Run it '
+                . 'again: if it is refused because the address has one pending, send that one with '
+                . 'iam:invitation:resend.'
+                : \sprintf('Could not create the invitation: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }
 
+        return $this->report($input, $io, $issued, $email);
+    }
+
+    private function report(InputInterface $input, SymfonyStyle $io, IssuedInvitation $issued, string $email): int
+    {
         if ($issued->mailerAccepted) {
             $io->success(\sprintf('Invitation created for %s.', $email));
 

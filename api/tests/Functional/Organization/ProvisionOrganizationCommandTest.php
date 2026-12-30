@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Organization;
 use Doctrine\DBAL\Connection;
 use Erpify\Organization\Organization\Application\FirstAdministrator;
 use Erpify\Organization\Organization\Infrastructure\Cli\ProvisionOrganizationCommand;
+use Erpify\Shared\Console\Infrastructure\OperatorAddress;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
 use Erpify\Tests\Double\Tenancy\FixedIsolationDebts;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -30,6 +31,7 @@ use Symfony\Component\Process\Process;
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test for each way of typing it
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the console, a process and the use case behind them
  */
+#[CoversClass(OperatorAddress::class)]
 #[CoversClass(ProvisionOrganizationCommand::class)]
 final class ProvisionOrganizationCommandTest extends KernelTestCase
 {
@@ -235,6 +237,18 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
 
         $this->assertStringContainsString('Could not provision', $said);
         $this->assertStringNotContainsString('behind this release', $said);
+    }
+
+    /** What failed first is what has to be read, and not that nobody could compare the schema. */
+    #[Test]
+    public function aStatementThatFailsInAnImageWithoutMigrationsIsReportedAsItIs(): void
+    {
+        $said = $this->saidWhenAStatementFails(
+            new PendingMigrations(__DIR__ . '/nothing', $this->service(Connection::class)),
+        );
+
+        $this->assertStringNotContainsString('does not hold its migrations', $said);
+        $this->assertStringContainsString('Could not provision', $said);
     }
 
     private function saidWhenAStatementFails(PendingMigrations $migrations): string

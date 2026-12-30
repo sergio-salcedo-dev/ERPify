@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Event\Application;
 
+use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Drives projection catch-up over the event log by `sequence`, governed by a checkpoint. The same mechanism serves the
@@ -112,7 +115,7 @@ final readonly class ProjectionRunner
             $applied = 0;
 
             foreach ($this->eventStore->stream($cursor, $projector->subscribedTo(), self::BATCH) as $storedEvent) {
-                $projector->project($this->deserializer->deserialize($storedEvent));
+                $projector->project($this->read($storedEvent));
                 $cursor = $storedEvent->sequence;
                 ++$applied;
             }
@@ -121,6 +124,20 @@ final readonly class ProjectionRunner
                 $this->checkpointStore->advance($name, $cursor);
             }
         } while (self::BATCH === $applied);
+    }
+
+    private function read(StoredEvent $storedEvent): DomainEvent
+    {
+        try {
+            return $this->deserializer->deserialize($storedEvent);
+        } catch (Throwable $throwable) {
+            throw CorruptEventStoreRow::unreadable(
+                $storedEvent->eventName,
+                $storedEvent->eventVersion,
+                $storedEvent->sequence,
+                $throwable,
+            );
+        }
     }
 
     private function projector(string $name): Projector

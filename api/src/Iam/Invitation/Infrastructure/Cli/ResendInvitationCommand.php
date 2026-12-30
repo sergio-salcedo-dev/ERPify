@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Cli;
 
+use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\ResendInvitation;
 use Erpify\Shared\Console\Infrastructure\FailureReport;
+use Erpify\Shared\Console\Infrastructure\LostConnection;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
@@ -73,11 +75,23 @@ final class ResendInvitationCommand extends Command
         try {
             $issued = $this->resendInvitation->resend($invitationId);
         } catch (Throwable $throwable) {
-            FailureReport::say($io, \sprintf('Could not resend the invitation: %s', ThrowableSummary::of($throwable)));
+            FailureReport::say($io, LostConnection::leftTheOutcomeUnknown($throwable)
+                ? 'The connection to the database was lost: the previous link may be dead, and no email was sent. Run '
+                . 'it again.'
+                : \sprintf('Could not resend the invitation: %s', ThrowableSummary::of($throwable)));
 
             return Command::FAILURE;
         }
 
+        return $this->report($input, $io, $issued, $invitationId);
+    }
+
+    private function report(
+        InputInterface $input,
+        SymfonyStyle $io,
+        IssuedInvitation $issued,
+        string $invitationId,
+    ): int {
         if ($issued->mailerAccepted) {
             $io->success(\sprintf('Invitation %s re-tokenised.', $invitationId));
 

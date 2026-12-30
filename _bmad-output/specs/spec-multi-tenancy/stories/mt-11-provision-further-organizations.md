@@ -323,3 +323,11 @@ Over `bd9d6ad6`, the head of 2026-12-30: two independent reviews run by the dire
 - The isolation of the database is judged by the shape of each policy and no longer by there being one; an image without its migrations is a debt.
 - The address is shown again and confirmed; the invitation commands ask for it too, and exit 3 when the mail did not leave; the resend line is printed under `--quiet`; a connection lost while it
   commits is not reported as nothing created.
+
+Over `bd9d6ad6..7ad408cd`, on 2026-12-30: one independent read run by the director. No GRAVE, two MAJOR and eight MINOR, all applied in the same pull request, with SonarCloud's coverage and
+its three issues:
+
+- **MAJOR: nobody could repair an event that nobody can read.** The error now names the row, the event and its version, never what the row holds, and the guide has the steps, run once.
+- **MAJOR: names were never compared as they are written**, so `Ilex` and `llex` passed.
+- The debts compare the columns a proven key reads a table by with those its line names; a deadlock is no longer said to be "nobody to demote"; every command that may have lost its commit says
+  so; the tick does not wait for a checkpoint that somebody creates meanwhile; the gate of routed events looks at every version of an event.
