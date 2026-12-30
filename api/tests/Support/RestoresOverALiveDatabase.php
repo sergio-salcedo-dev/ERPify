@@ -22,8 +22,8 @@ trait RestoresOverALiveDatabase
 
     private const string SECOND = '019b0000-0000-7000-8000-0000000000f2';
 
-    private const string ORGANIZATIONS = 'organization ' . self::FIRST . ' First' . "\n"
-        . 'organization ' . self::SECOND . ' Second';
+    private const string ORGANIZATIONS = 'organization ' . self::FIRST . ' - First' . "\n"
+        . 'organization ' . self::SECOND . ' - Second';
 
     #[Override]
     protected function setUp(): void
@@ -41,25 +41,25 @@ trait RestoresOverALiveDatabase
     private function restoreWithAnErasedAccount(array $environment = []): array
     {
         $this->access('live', [self::ORGANIZATIONS]);
-        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' ACTIVE']);
+        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' - ACTIVE']);
 
         return $this->restore($environment);
     }
 
     /**
-     * @param list<string> $rows with spaces for the tabs
+     * @param list<string> $rows with spaces for the tabs, and `_` for a space
      */
-    private function access(string $database, array $rows): void
+    private function access(string $database, array $rows, string $latest = '2026-12-01'): void
     {
         \file_put_contents(
             $this->directory . '/access/' . $database,
-            \str_replace(' ', "\t", \implode("\n", [...$rows, 'end'])) . "\n",
+            \strtr(\implode("\n", ['latest ' . $latest, ...$rows, 'end']), [' ' => "\t", '_' => ' ']) . "\n",
         );
     }
 
     private function unreadable(string $database): void
     {
-        \file_put_contents($this->directory . '/access/' . $database, "account\t" . self::PERSON . "\tACTIVE\n");
+        \file_put_contents($this->directory . '/access/' . $database, "account\t" . self::PERSON . "\t-\tACTIVE\n");
     }
 
     /**
@@ -80,6 +80,17 @@ trait RestoresOverALiveDatabase
     private function listPath(): string
     {
         return $this->directory . '/backups/undone-S1.txt';
+    }
+
+    /**
+     * The only file with what an earlier restore did not get to list.
+     */
+    private function unlisted(): string
+    {
+        $files = \glob($this->directory . '/backups/undone-unlisted-*.txt') ?: [];
+        $this->assertCount(1, $files);
+
+        return $files[0];
     }
 
     private function statePath(): string

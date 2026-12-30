@@ -399,7 +399,7 @@ before the sync hook runs, by design.
 ### Orphan object archives (an operator sweep, not a one-off)
 
 Retention expires `db-*.dump` and `images-*.tar`, an archive always with its dump, and what a restore leaves about who
-it let back in (`undone-*.txt`, `.restore-live-state`), and nothing else. A `BACKUP_DIR` may also hold `objects-<stamp>.tar.gz`, from a host that ran the paired backup or from a snapshot-based offsite
+it let back in (`undone-*.txt`, those named `undone-unlisted-` too, and `.restore-live-state`), and nothing else. A `BACKUP_DIR` may also hold `objects-<stamp>.tar.gz`, from a host that ran the paired backup or from a snapshot-based offsite
 (`restic`/`borg`) restoring the whole
 directory back. **Those archives carry the same personal data as the dump**, and nothing expires them any
 more — so this is a retention obligation you now own by hand, not housekeeping.
@@ -485,26 +485,20 @@ Most of that was done from the screen, which no operator's log records. So **tel
 one that asked, the moment restored to**: they know what they did after it, and the Users page is where they repeat a
 suspension or a change of role.
 
-**The script lists what came back.** With the writers stopped, and before it empties anything, it reads from the live
+**The script lists what differs.** With the writers stopped, and before it empties anything, it reads from the live
 database who may enter: accounts, memberships with their state and roles, invitations and organizations, by id and with no name or address of a
-person. When the restored database is migrated it reads the same again, and the closing text has the difference, with the
-command that repeats each act. Read it before running anything: what a loss of data took from the live database is in it
-too, and is what you wanted back.
+person. When the restored database is migrated it reads the same again, and prints the difference before it starts the writers. The list has
+facts and no command, because two databases say what differs and never why. What to do about it is *After a restore*, below.
 
-- The list is `undone-<stamp>.txt` in `BACKUP_DIR`, mode 0600. It holds ids of people who were erased. **Whoever restores deletes it
-  when nothing in it is owed**; the nightly backup deletes it after `RETENTION_DAYS`, as it does the dumps, which hold the same
-  people whole.
-- A removal is not always the first step. When the person has joined another organization since, the dump has them only where they were
-  removed, and `identity:membership:remove` **erases the account of somebody no other organization has**. The list says so beside
-  the command: invite them to the later organization (`iam:invitation:create --role=<role> --organization=<id>`), wait until they
-  accept, then remove. `identity:membership:grant` does not serve, because it refuses an account that another
-  organization has. Meanwhile an administrator of the first one can suspend them from the Users page.
+- The list is `undone-<stamp>.txt` in `BACKUP_DIR`, mode 0600, one dated block per restore of that stamp. It holds ids of people who were
+  erased. **Whoever restores deletes it when nothing in it is owed**; the nightly backup deletes it after `RETENTION_DAYS`, as it does the
+  dumps, which hold the same people whole. While any is there, a later restore names it and does not say that nobody came back.
 - A new host, or a database with none of the organizations of the dump, has nothing to compare with, and the script says so.
 - **If the live database cannot be read, the script stops before changing anything**, and starts the writers again. When it is lost and there is
   nothing to save, `LIVE_STATE_OVERRIDE=live_unreadable` restores without the list.
-- A run that ended in recovery mode is run again, and the second one compares with what the first saved
-  (`.restore-live-state`, same mode and same expiry). It is deleted when the list is made. If the comparison itself fails, the
-  writers start all the same, and that file stays to be read by hand.
+- A run that ended in recovery mode is run again, and the second one compares with what the first saved (`.restore-live-state`, same mode and
+  same expiry). That holds only while no writer has started since. When one has, or the stack was taken down, or a restore ended
+  without its list, what was saved becomes `undone-unlisted-<date>.txt`, which no run compares with: it is owed, and read by hand (below).
 
 The writers start before anybody has gone through the list, so for that time everybody in it can enter
 (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7).
@@ -634,6 +628,79 @@ fails, the writers stay stopped — rerun step 4 yourself to bring them back; if
 step 2 or 3 fails they must stay stopped (recovery mode, below); nothing compares
 the images with the digests of their rows; and nothing lists who is back.
 
+#### After a restore
+
+In this order, which leaves what cannot be undone for last. Each command is
+`docker compose <the files of the stack> exec php bin/console <command>`, and each statement goes to `ENV=prod make db.shell`.
+`<id>` is a person, `<org>` an organization, both as the list has them.
+
+**If the list begins with THIS RESTORE GOES FORWARD**, or the database replaced had itself come from an older backup, whoever is "in the backup
+and not in the replaced database" may only have joined in between. Steps 1 to 4 hold. In 5 to 7 act on what somebody confirms, and never on the list.
+
+1. **Tell the administrators of every organization the moment restored to**, and ask what they did after it: erasures, removals,
+   suspensions, roles, invitations. Under "gone now" are the people and organizations they have to add again: an
+   organization with `organization:provision`, a person by an invitation from their administrator.
+2. **An organization none of whose administrators should be one** (each `ACTIVE, ADMIN` it has now was removed, demoted or suspended since) has nobody to
+   do the rest. Make another first, with an address that has no account here, and a password you hand over:
+
+   ```bash
+   organization:administrator:create --organization=<org>      # asks for both
+   ```
+
+   They then give each person the roles of the list back, from the Users page: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an
+   administrator and is not now.
+3. **Whoever works in another organization since.** The backup has them only where they were removed, and removing them there erases
+   the account of somebody no other organization has. In the list they have a line under "In the backup…" for one organization and one under "gone now"
+   for another. Invite them to the later one with the roles they had there, and **wait until they accept** before step 6:
+
+   ```sql
+   SELECT email FROM identity_user WHERE id = '<id>';
+   SELECT id, address, expires_at FROM iam_invitation WHERE organization_id = '<org>' AND status = 'SENT';
+   ```
+
+   ```bash
+   iam:invitation:create --organization=<later org> --role=EDITOR --role=AUDIT_READER   # asks for the address
+   iam:invitation:resend <invitation id> --organization=<later org>                     # when it has one pending: the first exits 1, `already in use`
+   ```
+
+   They accept with the password they had at the backup. Until then an administrator of the first one suspends them (step 4). It is done when
+   this names the later one: `SELECT organization_id, status, roles FROM membership WHERE user_id = '<id>';`.
+   `identity:membership:grant` does not serve: it refuses an account that another organization has.
+4. **Suspensions and roles**, by an administrator of each organization, from its Users page: no command does either, except taking `ADMIN` away
+   (step 6). The list has both values. An account whose own state differs needs nothing by itself: what shuts somebody out of an organization is the
+   suspension of their membership there, so a person shown as `DEACTIVATED -> ACTIVE` is suspended in each one they are in.
+5. **Withdraw the invitations** that say `open until` now and were withdrawn, accepted or deleted since. Before any erasure, which deletes the
+   invitations of that person: the command then answers that there is none, and exits 1.
+
+   ```bash
+   iam:invitation:revoke <invitation id> --organization=<org>
+   ```
+
+   One that was accepted since is of somebody who has no membership now. The list says what theirs was, and nothing else will: `SUSPENDED` or `absent`, withdraw it; `ACTIVE`,
+   leave it, and its first link serves again. One open in both was sent again since: `iam:invitation:resend` replaces the link that came back.
+6. **Take away the administration, then remove or erase.** Check each person against the off-host log or with the administrator of
+   that organization first: the list cannot tell somebody erased from somebody a loss of data took, and none of this can be undone.
+
+   ```bash
+   identity:membership:demote <id> --organization=<org>            # first, for whoever is ADMIN: the next two refuse one
+   identity:membership:remove <id> --organization=<org> --force    # removed from that organization; says whether the account stayed
+   identity:gdpr:erase-subject <id> --force                        # erased whole, from every organization
+   ```
+
+   The demotion of the only administrator is refused: step 2 comes first. When a stranger is that administrator, follow
+   **A mistyped address** in [`deployment-guide.md`](./deployment-guide.md).
+7. **What no list has, from the off-host log** (gate 3, below): `bank-account:gdpr:erase-subject <id> --organization=<org> --force` and
+   `audit:gdpr:erase <id> --force`.
+8. **Delete the list** (`undone-<stamp>.txt`), when each line of it is done or was confirmed to need nothing.
+
+**An `undone-unlisted-<date>.txt`** is what a restore read and never listed: the `account`, `membership` and `invitation` lines of the database it replaced, tab-separated, or `unread`
+when there was nothing to read. Whoever is in this and not in the file came back; then the same steps:
+
+```sql
+SELECT user_id, organization_id, status, roles FROM membership ORDER BY organization_id;
+SELECT id, organization_id, status, expires_at FROM iam_invitation WHERE status = 'SENT';
+```
+
 ### Restore drill (quarterly)
 
 A backup is only proven by a restore. Once a quarter, restore the latest dump
@@ -731,8 +798,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      every subject in it, **with `--force` when nobody is there to answer**. **A removal from one organization comes undone
      too**, and gives the person their access back: log it as well, the person's id **and the organization's**, the ones made
      from the screen included, and after a restore run
-     `identity:membership:remove <id> --organization=<organization id> --force` for each, once you have read above what it does to somebody who
-     joined another organization since. It says which of its two ends it was: the account stays, or it was erased. **Log two more acts the same way**, each with
+     `identity:membership:remove <id> --organization=<organization id> --force` for each, in the order of *After a restore*, above: it erases the account
+     of somebody who joined another organization since. It says which of its two ends it was: the account stays, or it was erased. **Log two more acts the same way**, each with
      the id of its organization, and repeat them: `identity:membership:demote <id> --organization=<organization id>` and
      `iam:invitation:revoke <invitation id> --organization=<organization id>`. After a removal, 2 means one of: a
      person's id that is malformed, no such account, an organization that holds nothing of the person, a person no
@@ -749,7 +816,7 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
      (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run, after its own list of
-     what came back (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is. It
+     what differs (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is. It
      starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
      window must stay closed.
 

@@ -31,7 +31,7 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
     public function aDatabaseThatIsNotTheInstallationsIsNotCompared(string ...$live): void
     {
         $this->access('live', \array_values($live));
-        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' ACTIVE']);
+        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' - ACTIVE']);
 
         $result = $this->restore([]);
 
@@ -48,7 +48,10 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
     public static function provideADatabaseThatIsNotTheInstallationsIsNotComparedCases(): iterable
     {
         yield 'an empty one' => [];
-        yield 'one of others' => ['organization ' . self::OTHER . ' Rehearsal', 'account ' . self::OTHER . ' ACTIVE'];
+        yield 'one of others' => [
+            'organization ' . self::OTHER . ' - Rehearsal',
+            'account ' . self::OTHER . ' - ACTIVE',
+        ];
     }
 
     #[Test]
@@ -98,7 +101,7 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
             $this->calls(),
             static fn (string $call): bool => \str_contains($call, 'psql -X -q -At'),
         );
-        $this->assertCount(2, $reads);
+        $this->assertCount(3, $reads);
 
         foreach ($reads as $read) {
             $this->assertStringContainsString('-v ON_ERROR_STOP=1', $read);
@@ -116,22 +119,83 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $result = $this->restore([]);
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertStringContainsString('identity:gdpr:erase-subject ' . self::PERSON, $this->list());
+        $this->assertStringContainsString('account ' . self::PERSON, $this->list());
         $this->assertFileDoesNotExist($this->statePath());
     }
 
-    /** Once the application has run over the restored database, what was live before it says nothing of today. */
+    /**
+     * Once the application may have run over the restored database, what was live before it says nothing of today, and
+     * nobody has listed it either.
+     */
     #[Test]
-    public function whatAnEarlierRunSavedIsNotUsedOnceTheApplicationRanAgain(): void
+    #[DataProvider('provideWhatAnEarlierRunSavedIsSetAsideOnceTheApplicationMayHaveRunCases')]
+    public function whatAnEarlierRunSavedIsSetAsideOnceTheApplicationMayHaveRun(string $since): void
     {
         $this->assertNotSame(0, $this->restoreWithAnErasedAccount(['FAKE_REPLAY_EXIT' => '1'])['exit']);
-        \unlink($this->directory . '/stopped');
+        match ($since) {
+            'running' => \unlink($this->directory . '/stopped'),
+            'started' => \file_put_contents($this->directory . '/started', "fake-container 2\n"),
+            default => \unlink($this->directory . '/started'),
+        };
 
         $result = $this->restore([]);
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertStringContainsString('is replaced', $result['output']);
         $this->assertFileDoesNotExist($this->listPath());
+        $this->assertStringContainsString($this->unlisted(), $result['output']);
+        $this->assertStringNotContainsString('Nobody came back', $result['output']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideWhatAnEarlierRunSavedIsSetAsideOnceTheApplicationMayHaveRunCases(): iterable
+    {
+        yield 'the writers were started by hand' => ['running'];
+        yield 'they were started and stopped again' => ['started'];
+        yield 'the stack was taken down' => ['down'];
+    }
+
+    /** Or the second run reads the dump as what was live, and says that nobody came back. */
+    #[Test]
+    public function aRunThatFollowsOneWithNoStateDoesNotCompareTheDumpWithItself(): void
+    {
+        $this->unreadable('live');
+        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' - ACTIVE']);
+        $first = $this->restore(['LIVE_STATE_OVERRIDE' => 'live_unreadable', 'FAKE_REPLAY_EXIT' => '1']);
+        $this->assertNotSame(0, $first['exit']);
+
+        $result = $this->restore([]);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertStringContainsString('could not be compared', $result['output']);
+        $this->assertStringNotContainsString('Nobody came back', $result['output']);
+        $this->assertFileDoesNotExist($this->statePath());
+    }
+
+    #[Test]
+    public function anUnknownOverrideIsRefusedBeforeAnythingStops(): void
+    {
+        $result = $this->restore(['LIVE_STATE_OVERRIDE' => 'live_unreadible']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('can only be live_unreadable', $result['output']);
+        $this->assertNotContains('stop php messenger_worker scheduler_worker', $this->calls());
+    }
+
+    /** A full disk is not a dead database, and nobody is told to accept the loss of the list for it. */
+    #[Test]
+    public function aStateThatCannotBeWrittenIsNotCalledADeadDatabase(): void
+    {
+        \mkdir($this->statePath() . '/live/kept', 0o777, true);
+
+        $result = $this->restore(['LIVE_STATE_OVERRIDE' => 'live_unreadable']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('is it full?', $result['output']);
+        $this->assertStringNotContainsString('LIVE_STATE_OVERRIDE', $result['output']);
+        $this->assertFileDoesNotExist($this->directory . '/restored');
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
     }
 
     #[Test]
@@ -142,8 +206,9 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertFileDoesNotExist($this->statePath());
     }
 
+    /** What was live before a restore is not what is live before the next one. */
     #[Test]
-    public function aRestoredDatabaseThatCannotBeReadStartsTheWritersAndKeepsWhatWasSaved(): void
+    public function aRestoredDatabaseThatCannotBeReadStartsTheWritersAndLeavesWhatWasSavedUnderAnotherName(): void
     {
         $this->access('live', [self::ORGANIZATIONS]);
         $this->unreadable('of-the-dump');
@@ -153,8 +218,29 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $result['exit'], $result['output']);
         $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
         $this->assertStringContainsString('could not be compared', $result['output']);
-        $this->assertStringContainsString($this->statePath(), $result['output']);
-        $this->assertFileExists($this->statePath());
+        $this->assertFileDoesNotExist($this->statePath());
+        $this->assertStringContainsString($this->unlisted(), $result['output']);
+
+        \touch($this->directory . '/stopped');
+        \unlink($this->directory . '/started');
+        $this->access('live', [self::ORGANIZATIONS]);
+        $this->access('of-the-dump', [self::ORGANIZATIONS]);
+        $next = $this->restore([]);
+
+        $this->assertStringNotContainsString('Nobody came back', $next['output']);
+        $this->assertStringContainsString($this->unlisted(), $next['output']);
+    }
+
+    /** The replay is done, so the writers come back, and with them the end of what was saved. */
+    #[Test]
+    public function aRunInterruptedBeforeItsListLeavesWhatWasSavedUnderAnotherName(): void
+    {
+        $result = $this->restoreWithAnErasedAccount(['FAKE_COMPARISON_SIGNAL' => 'INT']);
+
+        $this->assertSame(130, $result['exit'], $result['output']);
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+        $this->assertFileDoesNotExist($this->statePath());
+        $this->assertFileExists($this->unlisted());
     }
 
     /** They hold ids of people erased since, as the dumps beside them do, and go when those go. */
@@ -162,8 +248,9 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
     public function aBackupDeletesTheListsAsOldAsTheDumpsItExpires(): void
     {
         \file_put_contents($this->directory . '/dump', self::dumpOf());
+        $unlisted = $this->directory . '/backups/undone-unlisted-2026-12-01_000000.txt';
 
-        foreach ([$this->listPath(), $this->statePath()] as $file) {
+        foreach ([$this->listPath(), $this->statePath(), $unlisted] as $file) {
             \touch($file, \time() - 16 * 86400);
         }
         \touch($this->directory . '/backups/undone-S2.txt');
@@ -172,6 +259,7 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
 
         $this->assertFileDoesNotExist($this->listPath());
         $this->assertFileDoesNotExist($this->statePath());
+        $this->assertFileDoesNotExist($unlisted);
         $this->assertFileExists($this->directory . '/backups/undone-S2.txt');
     }
 }

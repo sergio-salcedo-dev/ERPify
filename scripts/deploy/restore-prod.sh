@@ -29,10 +29,11 @@
 #
 # Who may enter: a dump holds every organization, so whoever was erased, removed or
 # suspended since is back in all of them. What the replaced database said is read
-# before it is emptied and compared with the restored one (lib/access.sh), and the
-# closing list has the command that repeats each act. It is kept in
-# undone-<stamp>.txt in BACKUP_DIR, for whoever restores to delete once dealt with;
-# backup-prod.sh deletes it after RETENTION_DAYS, as it does the dumps.
+# before it is emptied and compared with the restored one (lib/access.sh). The list
+# has facts and no command: what to do about them, and in which order, is
+# docs/vps-deployment.md § After a restore. It is kept in undone-<stamp>.txt in
+# BACKUP_DIR, for whoever restores to delete once dealt with; backup-prod.sh deletes
+# it after RETENTION_DAYS, as it does the dumps.
 #
 # Environment guard: when SERVER_NAME (from the env file) is anything other than
 # an explicitly local host the run is treated as PRODUCTION and requires a second
@@ -86,6 +87,10 @@ list_stamps() {
 require_running_stack
 command -v flock >/dev/null || { log_error "flock not found (util-linux)."; exit 1; }
 images_require_tar
+case "${LIVE_STATE_OVERRIDE:-}" in
+  "" | live_unreadable) ;;
+  *) log_error "LIVE_STATE_OVERRIDE can only be live_unreadable. Nothing was changed."; exit 1 ;;
+esac
 [[ -d "$BACKUP_DIR" ]] || { log_error "BACKUP_DIR '$BACKUP_DIR' does not exist."; exit 1; }
 
 # Normalise to an absolute path so the lock file, the dump and every logged path
@@ -148,12 +153,31 @@ images_staged=0
 writers=()
 writers_stopped=0
 hold_reason=""
+live_state="$BACKUP_DIR/.restore-live-state"
+live_state_is_new=0
+database_replaced=0
+# To a name no run reads back and every run names as still owed.
+set_live_state_aside() {
+  local aside
+  aside="$BACKUP_DIR/undone-unlisted-$(date '+%Y-%m-%d_%H%M%S').txt"
+  mv "$live_state" "$aside" || return 0
+  log_warn "A restore ended without the list of who is back. What it knew of the database before it is in"
+  log_warn "$aside, to be read by hand (docs/vps-deployment.md § After a restore)."
+}
 restart_writers() {
   [[ "$writers_stopped" == "1" ]] || return 0
   if [[ -n "$hold_reason" ]]; then
     log_warn "RECOVERY MODE: ${writers[*]} stay stopped — $hold_reason."
     log_warn "Clear the cause and re-run the restore (it is repeatable); the ledger's override is in docs/runbooks/documents-erasure-ledger.md."
     return 0
+  fi
+  # Once the application runs, what was live before says nothing of today.
+  if [[ -f "$live_state" ]]; then
+    if [[ "$database_replaced" == "1" ]]; then
+      set_live_state_aside
+    elif [[ "$live_state_is_new" == "1" ]]; then
+      rm -f "$live_state"
+    fi
   fi
   log_info "Restarting writers (${writers[*]}) …"
   compose start "${writers[@]}" \
@@ -340,28 +364,43 @@ compose stop "${writers[@]}"
 
 # —— Who may enter, before nobody can say it ———————————————————————————————————
 # Kept outside the work directory until the list is made: a run that ends in recovery mode is run again, and by then
-# the live database is the dump. While the writers stay stopped nothing else changes it, so what the first run saved
-# still holds; once they have run, it says nothing of today.
+# the live database is the dump. What the first run saved holds only while no writer has started since, which is what
+# its first line is for. A stack that was taken down cannot say it, and is read as one that ran.
 #
 # A database that cannot be read stops the run here, where nothing is lost yet and the writers come back: this is the
-# last moment at which the list can be had, and only a person can say that it is not needed.
-live_state="$BACKUP_DIR/.restore-live-state"
-live_state_is_new=0
-if [[ -f "$live_state" && -z "$inherited_hold" ]]; then
-  log_warn "$live_state is of an earlier restore that made no list, and the application has run since: it is replaced."
-  rm -f "$live_state"
-fi
+# last moment at which the list can be had, and only a person can say that it is not needed. Accepted, it is written
+# down, or the next run would read the dump as what was live and find that nobody came back.
+writers_started() {
+  local ids
+  ids="$(compose ps -a --format '{{.Label "com.docker.compose.oneoff"}} {{.ID}}' "${writers[@]}" | sed -n 's/^False //p')"
+  [[ -n "$ids" ]] || return 0
+  # shellcheck disable=SC2086
+  docker inspect --format '{{.Id}} {{.State.StartedAt}}' $ids | sort | tr '\n' ' '
+}
+started="$(writers_started)" || started=""
 if [[ -f "$live_state" ]]; then
-  log_info "The restored database will be compared with what an earlier run saved on $(date -r "$live_state" '+%F %T %Z')."
-elif access_state "$work_dir/live"; then
-  mv "$work_dir/live" "$live_state"
+  if [[ -n "$inherited_hold" && -n "$started" && "$(head -n 1 "$live_state")" == "writers"$'\t'"$started" ]]; then
+    log_info "The restored database will be compared with what an earlier run saved on $(date -r "$live_state" '+%F %T %Z')."
+  else
+    set_live_state_aside
+  fi
+fi
+if [[ ! -f "$live_state" ]]; then
+  if live="$(access_state)"; then
+    :
+  elif [[ "${LIVE_STATE_OVERRIDE:-}" == live_unreadable ]]; then
+    live="unread"
+    log_warn "The live database could not be read: this restore will not be able to say who it lets back in."
+  else
+    log_error "the live database could not be read, so nobody would know who this restore lets back in. Nothing was changed."
+    log_error "If it is lost, LIVE_STATE_OVERRIDE=live_unreadable restores without that list (docs/vps-deployment.md § Restore)."
+    exit 1
+  fi
+  if ! printf 'writers\t%s\n%s\n' "$started" "$live" > "$work_dir/live" || ! mv "$work_dir/live" "$live_state"; then
+    log_error "could not write in $BACKUP_DIR (is it full?). Nothing was changed."
+    exit 1
+  fi
   live_state_is_new=1
-elif [[ "${LIVE_STATE_OVERRIDE:-}" == live_unreadable ]]; then
-  log_warn "The live database could not be read: this restore will not be able to say who it lets back in."
-else
-  log_error "the live database could not be read, so nobody would know who this restore lets back in. Nothing was changed."
-  log_error "If it is lost, LIVE_STATE_OVERRIDE=live_unreadable restores without that list (docs/vps-deployment.md § Restore)."
-  exit 1
 fi
 
 # One transaction, whatever schema the live database has (lib/database.sh): an error leaves it as it was.
@@ -371,7 +410,7 @@ status=0
 compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
-  [[ "$live_state_is_new" == 0 ]] || rm -f "$live_state"
+  [[ "$live_state_is_new" == "0" ]] || rm -f "$live_state"
   log_error "pg_restore failed and rolled back: the database is what it was before this run."
   exit 1
 elif (( status != 0 )); then
@@ -379,7 +418,10 @@ elif (( status != 0 )); then
   exit 1
 fi
 # From here the database is the dump's, whatever the ledger says.
+database_replaced=1
 hold_reason="the image store was not put beside the restored database"
+# Asked now: what comes next writes events of its own.
+backup_latest="$(access_ask "$ACCESS_LATEST")" || backup_latest=""
 
 # —— Images —————————————————————————————————————————————————————————————————
 # A preview's row promises bytes no archive holds, and it is a copy the original can always produce again.
@@ -456,37 +498,42 @@ else
 fi
 
 # —— Who is back ————————————————————————————————————————————————————————————————
-# Read before the writers change anything, and never a reason to keep them stopped. Added to the list an earlier restore
-# of the same stamp may have left with something still owed.
+# Read, printed and only then written, before the writers start: neither a full disk nor a start that fails may hide it,
+# and no failure here is a reason to keep them stopped.
 # `compared`: 0, yes; 3, there was nothing to compare with; 1, it failed.
 undone_file="$BACKUP_DIR/undone-$STAMP.txt"
+mapfile -t owed < <(find "$BACKUP_DIR" -maxdepth 1 -name 'undone-*.txt' | sort)
 compared=0
-if [[ -f "$live_state" ]]; then
-  if access_state "$work_dir/restored"; then
-    access_undone "$live_state" "$work_dir/restored" > "$work_dir/undone" || compared=$?
-    (( compared == 3 )) || (( compared == 0 )) || compared=1
-  else
-    compared=1
+undone=""
+if [[ "$(tail -n 1 "$live_state")" != end ]]; then
+  compared=3
+elif restored="$(access_state)"; then
+  undone="$(access_differences "$live_state" <(printf '%s\n' "$restored"))" || compared=$?
+  if (( compared != 0 )); then
+    undone=""
+    (( compared == 3 )) || compared=1
   fi
 else
-  compared=3
+  compared=1
 fi
-if (( compared == 0 )) && [[ -s "$work_dir/undone" ]]; then
-  {
-    echo "What the restore of $STAMP brought back or took away, against the database it replaced."
-    echo "Each command: docker compose -p $COMPOSE_PROJECT_NAME --env-file $ENV_FILE $(prod_compose_files "$ENV_FILE") exec php bin/console <command>"
-    echo "What a loss of data took from that database is here too, and is what you wanted back: read before you run."
-    echo "This file holds ids of people. Delete it when nothing in it is owed."
-    echo
-    cat "$work_dir/undone"
-  } >> "$undone_file" || compared=1
-fi
+list_of_differences() {
+  local live_latest
+  live_latest="$(grep -m 1 '^latest' "$live_state" || true)"
+  echo "== Restore of $STAMP, run on $(date '+%F %T %Z')"
+  if [[ -z "$backup_latest" ]]; then
+    echo "WHICH DATABASE IS THE NEWER ONE IS NOT KNOWN: people below may simply have joined since; erase nobody on the strength of it."
+  elif [[ "$backup_latest" > "$live_latest" ]]; then
+    echo "THIS RESTORE GOES FORWARD: the backup is newer than the database it replaced (last entry ${backup_latest#*$'\t'} UTC, against"
+    echo "${live_latest#*$'\t'} UTC). People below may simply have joined since: erase nobody on the strength of it."
+  fi
+  echo "What differs between the two databases, and never why. What to do, in which order and with which commands:"
+  echo "docs/vps-deployment.md § After a restore. It does not have what else came back or went: passwords, second factors, recovery"
+  echo "secrets and sessions, avatars and logos, bank accounts erased, trails erased with audit:gdpr:erase, and business data."
+  echo "This file holds ids of people. Delete it when nothing in it is owed."
+  echo
+  printf '%s\n' "$undone"
+}
 
-log_info "Starting writers (${writers[*]}) …"
-compose start "${writers[@]}"
-writers_stopped=0
-
-log_success "Restore of $STAMP complete."
 # Said on every run, because the rows that said it went with the rest: only Documents erasures have a ledger.
 log_warn "EVERY organization is back at $STAMP. What each did since is undone, and so are the rows of its trail:"
 log_warn "  - people erased or removed can enter again, with the password and the picture they had; so can suspended ones;"
@@ -494,23 +541,42 @@ log_warn "  - an ADMIN role taken away is back, and a withdrawn invitation works
 log_warn "  - an organization created since is gone, and so is the account of whoever joined any of them since;"
 log_warn "  - a bank account erased since is back; an avatar or logo removed or replaced since is too, and no log lists those."
 log_warn "Tell the administrators of each organization that moment: only they know what they did from the screen."
-if (( compared == 0 )) && [[ -s "$work_dir/undone" ]]; then
-  log_warn "Against the database this one replaced:"
-  cat "$undone_file"
-  log_warn "It is kept in $undone_file. Delete that file when nothing in it is owed."
-elif (( compared == 0 )); then
-  log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
+if [[ -n "$undone" ]]; then
+  list="$(list_of_differences)"
+  printf '%s\n' "$list"
+  if printf '%s\n\n' "$list" 2>/dev/null >> "$undone_file"; then
+    log_warn "It is kept in $undone_file. Delete that file when nothing in it is owed."
+  else
+    log_error "the list above could not be written to $undone_file (is it full?): copy it from here."
+    compared=1
+  fi
 elif (( compared == 3 )); then
   log_warn "Who is back could not be compared: the replaced database was not read, or holds none of these organizations."
+elif (( compared == 1 )); then
+  log_warn "Who is back could not be compared."
+elif (( ${#owed[@]} == 0 )); then
+  log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
 else
-  log_warn "Who is back could not be compared. What the replaced database said is in $live_state,"
-  log_warn "to be read by hand (docs/vps-deployment.md § Restore). The next restore replaces it, and a backup deletes it once it is old."
+  log_warn "Nothing differs from the database this one replaced, which an earlier restore had made."
 fi
-(( compared == 1 )) || rm -f "$live_state"
-log_warn "Then repeat what the off-host operator log holds (docs/vps-deployment.md § Disaster-recovery readiness, gate 3), among it:"
-log_warn "  bank-account:gdpr:erase-subject <id> --organization=<organization id> --force"
-log_warn "  identity:membership:demote <id> --organization=<organization id>; iam:invitation:revoke <id> --organization=<organization id>"
-log_warn "  identity:membership:remove <id> --organization=<organization id> --force, which ERASES the account of somebody the"
-log_warn "  backup has nowhere else. If they joined another organization since, invite them there and wait until they accept first."
-log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same section)."
+if (( ${#owed[@]} > 0 )); then
+  log_warn "Earlier restores left lists that nobody has deleted, so what they say is still owed:"
+  printf '    %s\n' "${owed[@]}"
+fi
+if (( compared == 1 )); then
+  set_live_state_aside
+else
+  rm -f "$live_state"
+fi
+log_warn "Now follow docs/vps-deployment.md § After a restore, in its order: the wrong one erases the account of somebody who works"
+log_warn "elsewhere since. The off-host operator log holds what no list has. Repeat each entry of these there:"
+log_warn "  iam:invitation:revoke, identity:membership:demote, identity:membership:remove, bank-account:gdpr:erase-subject,"
+log_warn "  each with --organization=<organization id>; identity:gdpr:erase-subject and audit:gdpr:erase, with the id alone."
+log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same document, gate 3)."
+
+log_info "Starting writers (${writers[*]}) …"
+compose start "${writers[@]}"
+writers_stopped=0
+
+log_success "Restore of $STAMP complete."
 log_info "Smoke test: confirm the app answers and the recovery point's data is back (runbook: docs/vps-deployment.md § Backups)."

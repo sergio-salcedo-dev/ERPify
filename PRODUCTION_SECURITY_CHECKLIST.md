@@ -2950,15 +2950,18 @@ mitigated state. Accepting one means recording who accepted it and against which
 - [ ] **After a restore, people whose access was taken away can enter until somebody takes it away again.** A dump holds
       every organization, so a restore wanted by one brings back in all of them whoever was erased, removed or suspended since,
       ADMIN roles taken away and invitations withdrawn, together with the loss of the rows that recorded it. `restore-prod.sh`
-      compares the database it replaces with the restored one and lists it, with the command for each
-      (`docs/vps-deployment.md` § Restore; gate `make php.lint.volume-backup`). What stays open:
+      compares the database it replaces with the restored one and lists what differs; what to do about it, in an order that
+      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`). What stays open:
       **(a)** the writers start **before** the list is dealt with, so everybody in it can enter meanwhile, and the
       suspensions wait for an administrator of each organization. Keeping the writers stopped until then closes it and makes the restore
       last as long as that work. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
-      `BACKUP_DIR`, mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does; an offsite hook that copies the
+      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does; an offsite hook that copies the
       whole directory takes them along. The dumps beside it hold the same people whole for the same time. **(c)** When the live
-      database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** Changes of
-      password, second factor and sessions since are undone too and the list does not have them. **Accepted by:** nobody yet; the owner
+      database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** The list
+      has accounts, memberships, invitations and organizations. Undone too, and not in it: changes of password, second factors,
+      recovery secrets, open password resets and sessions, avatars and logos removed or replaced, bank accounts erased, and trails erased with
+      `audit:gdpr:erase`. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
+      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet; the owner
       decides (a) with the hold described in the next item. **What reopens it:** the first restore of an installation with customers.
 - [ ] **A restore from an older backup resurrects keys destroyed since, and nothing detects it.** The
       crypto-shredding keystore lives in the database being restored: `DbalKeystore::destroy()` sets

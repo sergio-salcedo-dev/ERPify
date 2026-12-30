@@ -73,9 +73,10 @@ final class EraseActorAuditTrailCommand extends Command
                 <comment>ip</comment>/<comment>user_agent</comment> are redacted. Rows are never deleted —
                 the security trail survives, it just stops being attributable to the person.
 
-                <comment>It reaches the trail of every organization</comment>, and the rows of none. Before asking, and
-                with <comment>--dry-run</comment>, it says how many organizations that is. When the person asked one
-                organization only, use <info>identity:membership:remove <user-id> --organization=<id></info>,
+                <comment>It reaches the trail of every organization</comment>, and the rows that belong to no
+                organization. Before asking, and with <comment>--dry-run</comment>, it says how many
+                organizations that is. When the person asked one organization only, use
+                <info>identity:membership:remove <user-id> --organization=<id></info>,
                 which rewrites that one's rows and erases the account only when no other organization has them.
 
                 <comment>This is the ACTOR axis only, and it is not a complete GDPR erasure for a person.</comment>

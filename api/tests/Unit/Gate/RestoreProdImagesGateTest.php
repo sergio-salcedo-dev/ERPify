@@ -42,13 +42,15 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $this->assertSame(
             [
                 'stop',
-                'who may enter',
+                'writers since when',
+                'what is live',
                 'pg_restore',
+                'what is live',
                 'drop previews',
                 'image-script',
                 'roles',
                 'replay',
-                'who may enter',
+                'what is live',
                 'start',
             ],
             $this->orderFromTheStop(),
@@ -358,8 +360,9 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
             $order[] = match (true) {
                 \str_starts_with($call, 'stop ') => 'stop',
                 \str_starts_with($call, 'start ') => 'start',
+                \str_starts_with($call, 'ps -a ') => 'writers since when',
                 \str_contains($call, 'DROP SCHEMA') => 'pg_restore',
-                \str_contains($call, 'psql -X -q -At') => 'who may enter',
+                \str_contains($call, 'psql -X -q -At') => 'what is live',
                 \str_contains($call, 'DELETE FROM image') => 'drop previews',
                 \str_contains($call, 'database:roles:assert') => 'roles',
                 \str_contains($call, 'replay-ledger') => 'replay',

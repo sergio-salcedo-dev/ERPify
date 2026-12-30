@@ -128,48 +128,75 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
     #[Test]
     public function whoAnOlderDumpLetsBackInIsSaid(): void
     {
-        [$organization, $person, $invited, $invitation] = \array_map(
+        [$organization, $person, $invited, $withdrawn, $joined, $accepted] = \array_map(
             Uuid::generate(...),
-            \range(1, 4),
+            \range(1, 6),
         );
         self::nameAnOrganization($this->live, "Of\nboth", $organization);
         self::plantAnAccount($this->live, $invited, 'INVITED');
-        self::plantAnInvitation($this->live, $invitation, $organization, $invited, 'REVOKED');
+        self::plantAnInvitation($this->live, $withdrawn, $organization, $invited, 'REVOKED');
+        self::plantAnInvitation($this->live, $accepted, $organization, $joined, 'ACCEPTED');
         $older = OwnerConnection::openBeside($this->live, $this->olderName);
         self::nameAnOrganization($older, 'Of both', $organization);
         self::plantAnAccount($older, $person, 'ACTIVE', ['roles' => '["VIEWER","ADMIN"]']);
-        self::plantAnAccount($older, $invited, 'INVITED', ['roles' => '["VIEWER"]']);
         self::plantAMembership($older, $person, $organization);
-        self::plantAMembership($older, $invited, $organization);
-        self::plantAnInvitation($older, $invitation, $organization, $invited, 'SENT', [
-            'provisions_identity' => 'true',
-        ]);
+
+        foreach ([$withdrawn => $invited, $accepted => $joined] as $invitation => $whom) {
+            self::plantAnAccount($older, $whom, 'INVITED', ['roles' => '["VIEWER"]']);
+            self::plantAMembership($older, $whom, $organization);
+            self::plantAnInvitation($older, $invitation, $organization, $whom, 'SENT', [
+                'provisions_identity' => 'true',
+            ]);
+        }
         $older->close();
 
-        $before = $this->whoMayEnter($this->liveName);
-        $this->assertStringContainsString("organization\t" . $organization . "\tOf both\n", $before);
+        $before = $this->whatIsLive('ACCESS_STATE');
+        $this->assertStringContainsString("organization\t" . $organization . "\t-\tOf both\n", $before);
         $this->assertSame(0, $this->restore('cat'));
         self::migrate($this->live, 'up');
-        $after = $this->whoMayEnter($this->liveName);
+        $after = $this->whatIsLive('ACCESS_STATE');
 
-        $this->assertStringContainsString(
-            \implode("\t", ['membership', $person, $organization, 'ACTIVE', 'ADMIN,VIEWER']),
-            $after,
+        $said = $this->differences($before, $after);
+        $open = 'open until 9999-12-31 00:00:00';
+
+        $quoted = \preg_quote(' in ' . $organization . ' (Of both): ', '/');
+        $lines = [
+            'organization \S+: Of today',
+            'account ' . $person . ': ACTIVE',
+            'membership ' . $person . $quoted . 'ACTIVE, ADMIN, VIEWER',
+            'invitation ' . $withdrawn . $quoted . 'REVOKED -> ' . $open,
+            'invitation ' . $accepted . $quoted . 'ACCEPTED by ' . $joined . ', membership absent -> ' . $open,
+        ];
+
+        foreach ($lines as $line) {
+            $this->assertMatchesRegularExpression('/^    ' . $line . '$/m', $said);
+        }
+        $this->assertStringNotContainsString('account ' . $invited, $said);
+        $this->assertSame('', $this->differences($after, $after));
+    }
+
+    /** Asked of the dump before it is migrated, so of both shapes. */
+    #[Test]
+    public function whichDatabaseIsTheNewerOneIsReadInBothShapes(): void
+    {
+        $this->assertSame("latest\t\n", $this->whatIsLive('ACCESS_LATEST', $this->olderName));
+
+        $older = OwnerConnection::openBeside($this->live, $this->olderName);
+        self::plantAnEvent($older, '2026-12-03 12:00:00+02');
+        $older->close();
+        self::plantAnEvent($this->live, '2026-12-02 10:00:00+00');
+
+        $this->assertSame(
+            "latest\t2026-12-03 10:00:00.000000\n",
+            $this->whatIsLive('ACCESS_LATEST', $this->olderName),
         );
-        $said = $this->undone($before, $after);
-        $of = ' --organization=' . $organization;
-        $this->assertStringContainsString('identity:membership:demote ' . $person . $of, $said);
-        $this->assertStringContainsString('identity:gdpr:erase-subject ' . $person, $said);
-        $this->assertStringContainsString('iam:invitation:revoke ' . $invitation . $of, $said);
-        $this->assertStringContainsString('  Of today', $said);
-        $this->assertStringNotContainsString('erase-subject ' . $invited, $said);
-        $this->assertSame('', $this->undone($after, $after));
+        $this->assertStringStartsWith("latest\t2026-12-02 10:00:00.000000\n", $this->whatIsLive('ACCESS_STATE'));
     }
 
     #[Test]
     public function aDatabaseWithNothingInItLetsNobodyIn(): void
     {
-        $this->assertSame("end\n", $this->whoMayEnter('postgres'));
+        $this->assertSame("end\n", $this->whatIsLive('ACCESS_STATE', 'postgres'));
     }
 
     /** One of a shape the statement does not know is refused, so that it is never taken for a shorter list. */
@@ -178,12 +205,15 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
     {
         $this->live->executeStatement('ALTER TABLE membership DROP COLUMN status CASCADE');
 
-        $this->assertSame(3, $this->askWhoMayEnter($this->liveName));
+        $this->assertSame(3, $this->ask('ACCESS_STATE', $this->liveName));
     }
 
-    private function whoMayEnter(string $database): string
+    /**
+     * @param string $statement the variable of the script that holds it
+     */
+    private function whatIsLive(string $statement, ?string $database = null): string
     {
-        $this->assertSame(0, $this->askWhoMayEnter($database));
+        $this->assertSame(0, $this->ask($statement, $database ?? $this->liveName));
 
         $said = $this->server->fetchOne('SELECT string_agg(line, chr(10) ORDER BY number) FROM said');
         $this->assertIsString($said);
@@ -191,30 +221,31 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         return $said . "\n";
     }
 
-    private function askWhoMayEnter(string $database): int
+    private function ask(string $statement, string $database): int
     {
-        $file = '/tmp/' . $database . '.who-may-enter';
+        $file = '/tmp/' . $database . '.said';
         $status = $this->inTheDatabaseContainer(\sprintf(
             'printf %%s %s | psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "%s" -f - > %s',
-            \escapeshellarg(self::ofTheScripts('access.sh', 'printf %s "$ACCESS_STATE"')),
+            \escapeshellarg(self::ofTheScripts('access.sh', 'printf %s "$' . $statement . '"')),
             $database,
             $file,
         ));
         $this->server->executeStatement('DROP TABLE IF EXISTS said');
         $this->server->executeStatement('CREATE TEMP TABLE said (number serial, line text)');
         $this->server->executeStatement(\sprintf(
-            "COPY said (line) FROM PROGRAM 'cat %1\$s; rm %1\$s' (FORMAT csv, DELIMITER E'\\x01', QUOTE E'\\x02')",
+            "COPY said (line) FROM PROGRAM 'cat %1\$s; rm %1\$s' "
+            . "(FORMAT csv, NULL E'\\x03', DELIMITER E'\\x01', QUOTE E'\\x02')",
             $file,
         ));
 
         return $status;
     }
 
-    private function undone(string $before, string $after): string
+    private function differences(string $before, string $after): string
     {
         return self::ofTheScripts(
             'access.sh',
-            'access_undone <(printf %s "$2") <(printf %s "$3")',
+            'access_differences <(printf %s "$2") <(printf %s "$3")',
             $before,
             $after,
         );
@@ -334,6 +365,22 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
             'status' => $status,
             'expires_at' => '9999-12-31',
             ...$ofTheOlderSchema,
+        ]);
+    }
+
+    private static function plantAnEvent(Connection $connection, string $recordedOn): void
+    {
+        $connection->insert('event_store', [
+            'event_id' => Uuid::generate(),
+            'aggregate_id' => Uuid::generate(),
+            'tenant_id' => $connection->fetchOne('SELECT id FROM organization'),
+            'aggregate_type' => 'Any.thing',
+            'aggregate_version' => 1,
+            'event_name' => 'any.thing',
+            'payload' => '{}',
+            'metadata' => '{}',
+            'occurred_on' => $recordedOn,
+            'recorded_on' => $recordedOn,
         ]);
     }
 

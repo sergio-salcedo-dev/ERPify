@@ -11,14 +11,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * What `scripts/deploy/restore-prod.sh` says a restore let back in. That the real statement answers in this shape is
- * RestoreOverNewerSchemaGateTest's; when it cannot be asked, RestoreProdLiveStateGateTest's.
+ * What `scripts/deploy/restore-prod.sh` says differs between the database it replaced and the restored one. That the
+ * real statement answers in this shape is RestoreOverNewerSchemaGateTest's; when it cannot be asked,
+ * RestoreProdLiveStateGateTest's.
  *
- * **What a green does not prove.** That the commands it prints do what they say: each has its own tests.
+ * **What a green does not prove.** That the procedure of the runbook the list sends to repeats each act.
  *
  * @internal
  *
- * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per kind of act undone
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per kind of fact, and per way of saying it
  */
 #[CoversNothing]
 final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
@@ -27,139 +28,195 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
 
     private const string INVITATION = '019b0000-0000-7000-8000-0000000000e1';
 
-    private const string OF_THE_FIRST = ' --organization=' . self::FIRST;
-
-    #[Test]
-    public function anAccountErasedSinceIsBackAndLosesItsAdministrationFirst(): void
-    {
-        $said = $this->saidOf([], [
-            'account ' . self::PERSON . ' ACTIVE',
-            'membership ' . self::PERSON . ' ' . self::FIRST . ' ACTIVE ADMIN,VIEWER',
-        ]);
-
-        $this->assertSame([
-            'identity:membership:demote ' . self::PERSON . self::OF_THE_FIRST,
-            'identity:gdpr:erase-subject ' . self::PERSON,
-        ], $said);
-    }
-
-    #[Test]
-    public function aMembershipRemovedSinceIsRemovedAgainAndTheAccountStays(): void
-    {
-        $elsewhere = [
-            'account ' . self::PERSON . ' ACTIVE',
-            'membership ' . self::PERSON . ' ' . self::SECOND . ' ACTIVE VIEWER',
-        ];
-
-        $said = $this->saidOf(
-            $elsewhere,
-            [...$elsewhere, 'membership ' . self::PERSON . ' ' . self::FIRST . ' ACTIVE VIEWER'],
-        );
-
-        $this->assertSame(['identity:membership:remove ' . self::PERSON . self::OF_THE_FIRST], $said);
-    }
+    private const string IN_THE_FIRST = ' in ' . self::FIRST . ' (First): ';
 
     /**
-     * The backup knows nothing of where the person went afterwards, so the removal alone would erase the account.
-     */
-    #[Test]
-    public function whereAPersonRemovedSinceWorksTodayIsSaidBesideTheRemoval(): void
-    {
-        $said = $this->saidOf([
-            'account ' . self::PERSON . ' ACTIVE',
-            'membership ' . self::PERSON . ' ' . self::SECOND . ' ACTIVE EDITOR,VIEWER',
-        ], [
-            'account ' . self::PERSON . ' ACTIVE',
-            'membership ' . self::PERSON . ' ' . self::FIRST . ' ACTIVE VIEWER',
-        ]);
-
-        $this->assertSame([
-            'identity:membership:remove ' . self::PERSON . self::OF_THE_FIRST,
-            'joined since: iam:invitation:create --organization=' . self::SECOND . ', as EDITOR,VIEWER',
-        ], $said);
-        $this->assertStringContainsString('wait until they accept before you remove them', $this->list());
-    }
-
-    /**
+     * @param list<string> $before
+     * @param list<string> $after
      * @param list<string> $said
      */
     #[Test]
-    #[DataProvider('provideAMemberWhoseStandingDiffersIsSaidCases')]
-    public function aMemberWhoseStandingDiffersIsSaid(string $before, string $after, array $said): void
+    #[DataProvider('provideWhatDiffersIsSaidWithBothValuesCases')]
+    public function whatDiffersIsSaidWithBothValues(array $before, array $after, string $heading, array $said): void
     {
-        $membership = 'membership ' . self::PERSON . ' ' . self::FIRST . ' ';
-        $account = 'account ' . self::PERSON . ' ACTIVE';
-
-        $this->assertSame($said, $this->saidOf([$account, $membership . $before], [$account, $membership . $after]));
+        $this->assertSame($said, $this->saidOf($before, $after));
+        $this->assertStringContainsString($heading, $this->list());
     }
 
     /**
-     * @return iterable<string, array{string, string, list<string>}>
+     * @return iterable<string, array{list<string>, list<string>, string, list<string>}>
      */
-    public static function provideAMemberWhoseStandingDiffersIsSaidCases(): iterable
+    public static function provideWhatDiffersIsSaidWithBothValuesCases(): iterable
     {
-        $demotion = 'identity:membership:demote ' . self::PERSON . self::OF_THE_FIRST;
-        $page = self::PERSON . ' in ' . self::FIRST . ': was ';
+        $account = 'account ' . self::PERSON . ' - ';
+        $membership = 'membership ' . self::PERSON . ' ' . self::FIRST . ' ';
+        $member = 'membership ' . self::PERSON . self::IN_THE_FIRST;
+        $back = 'erased or removed since, or lost there, or created after it if that';
+        $gone = 'In the replaced database and not in the backup, so gone now';
+        $both = 'In both, and different (replaced database -> now)';
 
-        yield 'suspended since' => ['SUSPENDED VIEWER', 'ACTIVE VIEWER', [$page . 'SUSPENDED, VIEWER']];
-        yield 'reinstated since' => ['ACTIVE VIEWER', 'SUSPENDED VIEWER', [$page . 'ACTIVE, VIEWER']];
-        yield 'demoted to what the command leaves' => ['ACTIVE VIEWER', 'ACTIVE ADMIN', [$demotion]];
-        yield 'demoted, and more' => [
-            'SUSPENDED EDITOR',
-            'ACTIVE ADMIN,VIEWER',
-            [$demotion, $page . 'SUSPENDED, EDITOR'],
+        yield 'an account and its membership' => [
+            [],
+            [$account . 'ACTIVE', $membership . 'ACTIVE,_ADMIN'],
+            $back,
+            ['account ' . self::PERSON . ': ACTIVE', $member . 'ACTIVE, ADMIN'],
         ];
-        yield 'made an administrator since' => ['ACTIVE ADMIN', 'ACTIVE VIEWER', [$page . 'ACTIVE, ADMIN']];
-        yield 'the same' => ['SUSPENDED EDITOR,VIEWER', 'SUSPENDED EDITOR,VIEWER', []];
+        yield 'an account and a membership the backup has not' => [
+            [$account . 'ACTIVE', $membership . 'ACTIVE,_VIEWER'],
+            [],
+            $gone,
+            ['account ' . self::PERSON . ': ACTIVE', $member . 'ACTIVE, VIEWER'],
+        ];
+        yield 'suspended' => [
+            [$membership . 'SUSPENDED,_VIEWER'],
+            [$membership . 'ACTIVE,_VIEWER'],
+            $both,
+            [$member . 'SUSPENDED, VIEWER -> ACTIVE, VIEWER'],
+        ];
+        yield 'made an administrator' => [
+            [$membership . 'ACTIVE,_ADMIN'],
+            [$membership . 'ACTIVE,_VIEWER'],
+            $both,
+            [$member . 'ACTIVE, ADMIN -> ACTIVE, VIEWER'],
+        ];
+        yield 'an account in another state' => [
+            [$account . 'DEACTIVATED'],
+            [$account . 'ACTIVE'],
+            $both,
+            ['account ' . self::PERSON . ': DEACTIVATED -> ACTIVE'],
+        ];
+        yield 'an organization the backup has not' => [
+            ['organization ' . self::OTHER . ' - Third'],
+            [],
+            $gone,
+            ['organization ' . self::OTHER . ': Third'],
+        ];
+        yield 'an organization with another name' => [
+            ['organization ' . self::OTHER . ' - Third'],
+            ['organization ' . self::OTHER . ' - Fourth'],
+            $both,
+            ['organization ' . self::OTHER . ': Third -> Fourth'],
+        ];
     }
 
+    /**
+     * @param list<string> $members
+     */
     #[Test]
-    public function anAccountWhoseStateDiffersIsSaid(): void
-    {
+    #[DataProvider('provideAnInvitationWhoseLinkChangesIsSaidCases')]
+    public function anInvitationWhoseLinkChangesIsSaid(
+        array $members,
+        ?string $before,
+        ?string $after,
+        ?string $said,
+    ): void {
+        $invitation = 'invitation ' . self::INVITATION . ' ' . self::FIRST . ' ';
+
+        $entries = $this->saidOf(
+            [...$members, ...(null === $before ? [] : [$invitation . $before])],
+            [...$members, ...(null === $after ? [] : [$invitation . $after])],
+        );
+
         $this->assertSame(
-            [self::PERSON . ': was DEACTIVATED, is ACTIVE'],
-            $this->saidOf(['account ' . self::PERSON . ' DEACTIVATED'], ['account ' . self::PERSON . ' ACTIVE']),
+            null === $said ? [] : ['invitation ' . self::INVITATION . self::IN_THE_FIRST . $said],
+            $entries,
         );
     }
 
-    #[Test]
-    #[DataProvider('provideAnInvitationWhoseLinkWorksAgainIsSaidCases')]
-    public function anInvitationWhoseLinkWorksAgainIsSaid(?string $before, string $after, ?string $heading): void
-    {
-        $invitation = 'invitation ' . self::INVITATION . ' ' . self::FIRST . ' ';
-
-        $said = $this->saidOf(null === $before ? [] : [$invitation . $before], [$invitation . $after]);
-
-        $command = 'iam:invitation:revoke ' . self::INVITATION . self::OF_THE_FIRST;
-        $this->assertSame(null === $heading ? [] : [$command], $said);
-
-        if (null !== $heading) {
-            $this->assertStringContainsString($heading, $this->list());
-        }
-    }
-
     /**
-     * @return iterable<string, array{string|null, string, string|null}>
+     * @return iterable<string, array{list<string>, string|null, string|null, string|null}>
      */
-    public static function provideAnInvitationWhoseLinkWorksAgainIsSaidCases(): iterable
+    public static function provideAnInvitationWhoseLinkChangesIsSaidCases(): iterable
     {
-        yield 'withdrawn since' => ['REVOKED', 'open', 'withdrawn or ended since'];
-        yield 'deleted with the person since' => [null, 'open', 'withdrawn or ended since'];
-        yield 'accepted since' => ['ACCEPTED', 'open', 'Leave it for the person to join again'];
-        yield 'pending then and now' => ['open', 'open', null];
-        yield 'its link lapsed in the meantime' => ['REVOKED', 'EXPIRED', null];
+        $accepted = 'ACCEPTED ' . self::PERSON;
+        $by = 'ACCEPTED by ' . self::PERSON . ', membership ';
+        $suspended = ['membership ' . self::PERSON . ' ' . self::FIRST . ' SUSPENDED,_VIEWER'];
+
+        yield 'withdrawn' => [[], 'REVOKED', 'open_until_J', 'REVOKED -> open until J'];
+        yield 'deleted with the person' => [[], null, 'open_until_J', 'absent -> open until J'];
+        yield 'accepted by somebody suspended since' => [
+            $suspended,
+            $accepted,
+            'open_until_J',
+            $by . 'SUSPENDED, VIEWER -> open until J',
+        ];
+        yield 'accepted by somebody who is in it no more' => [
+            [],
+            $accepted,
+            'open_until_J',
+            $by . 'absent -> open until J',
+        ];
+        yield 'sent again' => [[], 'open_until_K', 'open_until_J', 'open until K -> open until J'];
+        yield 'sent since' => [[], 'open_until_J', null, 'open until J -> absent'];
+        yield 'pending in both' => [[], 'open_until_J', 'open_until_J', null];
+        yield 'its link lapsed in the meantime' => [[], 'REVOKED', 'EXPIRED', null];
+    }
+
+    /** Two databases do not say why they differ, so nothing here may be run on their word. */
+    #[Test]
+    public function theListHasNoCommandAndSendsToTheProcedure(): void
+    {
+        $this->assertSame(0, $this->restoreWithAnErasedAccount()['exit']);
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/erase-subject|membership:|invitation:revoke|console|--organization/',
+            $this->list(),
+        );
+
+        $this->assertStringContainsString('docs/vps-deployment.md § After a restore', $this->list());
+
+        foreach (['passwords', 'second factors', 'sessions', 'audit:gdpr:erase', 'avatars'] as $unseen) {
+            $this->assertStringContainsString($unseen, $this->list(), 'what the list cannot see is named in it');
+        }
+        $this->assertContains('#### After a restore', (array) \file(
+            __DIR__ . '/../../../../docs/vps-deployment.md',
+            FILE_IGNORE_NEW_LINES,
+        ));
     }
 
     #[Test]
-    public function anOrganizationCreatedSinceIsSaidByItsName(): void
+    #[DataProvider('provideTheListSaysFirstThatTheBackupIsTheNewerOneCases')]
+    public function theListSaysFirstThatTheBackupIsTheNewerOne(string $live, string $backup, ?string $said): void
     {
-        $this->access('live', [self::ORGANIZATIONS]);
-        $this->access('of-the-dump', ['organization ' . self::FIRST . ' First']);
+        $this->access('live', [self::ORGANIZATIONS], $live);
+        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' - ACTIVE'], $backup);
 
         $this->assertSame(0, $this->restore([])['exit']);
 
-        $this->assertStringContainsString("created since, which are gone with everything in them:\n    "
-            . self::SECOND . '  Second', $this->list());
+        $second = \explode("\n", $this->list())[1] ?? '';
+
+        if (null === $said) {
+            $this->assertStringNotContainsString('erase nobody', $this->list());
+
+            return;
+        }
+
+        $this->assertStringContainsString($said, $second);
+        $this->assertStringContainsString('erase nobody on the strength of it', $this->list());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string|null}>
+     */
+    public static function provideTheListSaysFirstThatTheBackupIsTheNewerOneCases(): iterable
+    {
+        yield 'newer' => ['2026-12-01', '2026-12-02', 'THIS RESTORE GOES FORWARD'];
+        yield 'older' => ['2026-12-02', '2026-12-01', null];
+        yield 'taken just now' => ['2026-12-01', '2026-12-01', null];
+    }
+
+    #[Test]
+    public function aBackupOfUnknownAgeIsNotTakenForAnOlderOne(): void
+    {
+        $this->access('live', [self::ORGANIZATIONS]);
+        \file_put_contents(
+            $this->directory . '/access/of-the-dump',
+            \strtr(self::ORGANIZATIONS . "\naccount " . self::PERSON . ' - ACTIVE', [' ' => "\t"]) . "\nend\n",
+        );
+
+        $this->assertSame(0, $this->restore([])['exit']);
+
+        $this->assertStringContainsString('erase nobody on the strength of it', $this->list());
     }
 
     #[Test]
@@ -168,42 +225,95 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
         $result = $this->restoreWithAnErasedAccount();
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertStringContainsString('identity:gdpr:erase-subject ' . self::PERSON, $result['output']);
-        $this->assertStringContainsString($this->directory . '/backups/undone-S1.txt', $result['output']);
+        $this->assertStringContainsString('account ' . self::PERSON, $result['output']);
+        $this->assertStringContainsString($this->listPath(), $result['output']);
         $this->assertSame('0600', \substr(\sprintf('%o', (int) \fileperms($this->listPath())), -4));
         $this->assertFileDoesNotExist($this->statePath(), 'what it was made from is not needed any more');
     }
 
     #[Test]
-    public function aSecondRestoreOfTheSameStampKeepsWhatTheFirstLeftOwed(): void
+    public function aSecondRestoreOfTheSameStampAddsItsOwnBlockAndPrintsThatOne(): void
     {
         $this->assertSame(0, $this->restoreWithAnErasedAccount()['exit']);
         $this->access('live', [self::ORGANIZATIONS]);
-        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::OTHER . ' ACTIVE']);
+        $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::OTHER . ' - ACTIVE']);
 
-        $this->assertSame(0, $this->restore([])['exit']);
+        $result = $this->restore([]);
 
-        $this->assertStringContainsString('erase-subject ' . self::PERSON, $this->list());
-        $this->assertStringContainsString('erase-subject ' . self::OTHER, $this->list());
+        $this->assertSame(0, $result['exit']);
+        $this->assertStringContainsString('account ' . self::PERSON, $this->list());
+        $this->assertStringContainsString('account ' . self::OTHER, $this->list());
+        $this->assertSame(2, \substr_count($this->list(), '== Restore of S1, run on '));
+        $this->assertStringNotContainsString(self::PERSON, $result['output']);
+        $this->assertStringContainsString('still owed', $result['output']);
     }
 
     #[Test]
     public function aRestoreThatUndidNothingSaysSoAndLeavesNoFile(): void
     {
-        $account = 'account ' . self::PERSON . ' ACTIVE';
+        $account = 'account ' . self::PERSON . ' - ACTIVE';
 
         $this->assertSame([], $this->saidOf([$account], [$account]));
         $this->assertFileDoesNotExist($this->statePath());
     }
 
+    /** The same dump twice: the second finds itself live, and the first one's list is not dealt with. */
     #[Test]
-    public function everyRunSaysWhatIsUndoneForEveryOrganization(): void
+    public function nobodyCameBackIsNotSaidWhileAnEarlierListIsStillThere(): void
     {
-        $said = $this->restore([])['output'];
+        $this->assertSame(0, $this->restoreWithAnErasedAccount()['exit']);
 
-        $acts = ['invitation', 'suspended', 'ADMIN', 'created since'];
+        $result = $this->restore([]);
 
-        foreach (['EVERY organization', 'administrators of each', ...$acts] as $owed) {
+        $this->assertSame(0, $result['exit']);
+        $this->assertStringNotContainsString('Nobody came back', $result['output']);
+        $this->assertStringContainsString('still owed', $result['output']);
+        $this->assertStringContainsString($this->listPath(), $result['output']);
+    }
+
+    #[Test]
+    public function aListThatCannotBeWrittenIsStillPrinted(): void
+    {
+        \mkdir($this->listPath());
+
+        $result = $this->restoreWithAnErasedAccount();
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertStringContainsString('account ' . self::PERSON . ': ACTIVE', $result['output']);
+        $this->assertStringContainsString('copy it from here', $result['output']);
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+        \rmdir($this->listPath());
+    }
+
+    #[Test]
+    public function writersThatDoNotStartHideNeitherTheListNorTheReminder(): void
+    {
+        $result = $this->restoreWithAnErasedAccount(['FAKE_START_EXIT' => '1']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('account ' . self::PERSON . ': ACTIVE', $result['output']);
+        $this->assertStringContainsString('identity:gdpr:erase-subject', $result['output']);
+        $this->assertStringContainsString($this->listPath(), $result['output']);
+    }
+
+    /** Above all when there is no list. */
+    #[Test]
+    public function everyRunSaysWhatIsUndoneAndWhatTheLogRepeats(): void
+    {
+        $this->unreadable('live');
+        $said = $this->restore(['LIVE_STATE_OVERRIDE' => 'live_unreadable'])['output'];
+
+        $acts = ['invitation works again', 'suspended', 'ADMIN', 'created since', 'administrators of each'];
+        $commands = [
+            'iam:invitation:revoke',
+            'identity:membership:demote',
+            'identity:membership:remove',
+            'bank-account:gdpr:erase-subject',
+            'identity:gdpr:erase-subject',
+            'audit:gdpr:erase',
+        ];
+
+        foreach (['EVERY organization', ...$acts, ...$commands] as $owed) {
             $this->assertStringContainsString($owed, $said);
         }
     }
@@ -227,7 +337,7 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
             return [];
         }
 
-        \preg_match_all('/^ {4,}(.+)$/m', $this->list(), $entries);
+        \preg_match_all('/^ {4}(\S.+)$/m', $this->list(), $entries);
 
         return $entries[1];
     }
