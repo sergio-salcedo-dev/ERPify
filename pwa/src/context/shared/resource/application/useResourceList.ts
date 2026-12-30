@@ -48,17 +48,6 @@ function isNotFoundError(reason: unknown): boolean {
   return reason instanceof HttpError && reason.problem.status === HttpStatus.NOT_FOUND;
 }
 
-/** The selected ids that name one of the rows. The set itself when all of them do, so React sees no change. */
-function selectionWithin(
-  selected: Set<string>,
-  rows: readonly { readonly id: string }[],
-): Set<string> {
-  if (selected.size === 0) return selected;
-  const live = new Set(rows.map((row) => row.id));
-  const kept = new Set([...selected].filter((id) => live.has(id)));
-  return kept.size === selected.size ? selected : kept;
-}
-
 /**
  * Generalized list state machine for a cursor-only, server-driven list. Drives
  * two load paths (criteria search vs verbatim link follow), a monotonic request
@@ -158,7 +147,12 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         });
         // Selection is scoped to the visible page: ids absent from the new
         // result drop out, so the bulk count never counts rows the user cannot see.
-        setSelectedIds((prev) => selectionWithin(prev, result.items));
+        setSelectedIds((prev) => {
+          if (prev.size === 0) return prev;
+          const live = new Set(result.items.map((item) => item.id));
+          const next = new Set([...prev].filter((id) => live.has(id)));
+          return next.size === prev.size ? prev : next;
+        });
         setState(ViewStatus.READY);
       } catch (err) {
         if (!mountedRef.current || seq !== seqRef.current) return;

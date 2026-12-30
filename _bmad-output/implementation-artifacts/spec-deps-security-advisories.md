@@ -10,7 +10,7 @@ status: 'in-review'
 ## Intent
 
 Clear the three advisories open on 2026-12-30, find out what of them reached us, and make CI notice the next one: it was
-green over two of them for two days. Close the open Sonar findings that are defects.
+green over two of them for two days.
 
 ## What was found
 
@@ -58,14 +58,11 @@ Found on the way, all on `main`:
 7. **No answer is exit 2 and "NO VERDICT"**, after three attempts of 90 seconds at most. npm exits 1 for both, so the JSON
    is read; the exit code only says that a client failed and named nothing, which is no verdict either. A day without an
    answer comments on the open issue and leaves its body, so it cannot hide a finding.
-8. **The cursor-key pattern is anchored after the key's name**, in the PWA and in its API mirror. Same language over 400 000
-   random keys on each side.
-   A key the engine cannot answer for is redacted.
+8. **The API's cursor-key pattern is anchored after the key's name**: same language as before over 400 000 random keys. A key
+   the engine cannot answer for is redacted. The PWA's copy of the pattern, and the other Sonar findings, are in #1495.
 9. **The failed-attempt counter counts the identifier the throttle was charged for**, which the throttle leaves on the
    request, and not one read again from the body. Discarded: a length bound in `Email::from()`. It repeats the framework's
    number in a second place, and leaves open whatever else may fail before the throttle.
-10. **`DocumentPreviewView` keeps `role="status"`** against Sonar's S6819: the region holds a paragraph and a button, which
-   `<output>` may not contain, and the repository's rule restricts `<output>`, not the role.
 
 ## Acceptance criteria and their tests
 
@@ -75,7 +72,6 @@ Found on the way, all on `main`:
 | Both payloads refuse them, a quoted local part, a comment and a literal; an oversized value never meets the parser | `EmailPayloadTest`, `SendInvitationTest`, `password_reset.feature` |
 | No address with a line break becomes a sender or a recipient, whatever the library admits | `RedactingMailerTest::anAddressHoldingALineBreakIsRefusedBeforeItIsParsed` |
 | Text after a NUL does not sign anybody in | `login.feature` |
-| A key of 200 000 brackets is read in linear time | `redaction.test.ts` |
 | An address stored with a character refused today is still erased | `EraseSubjectInvitationsTest`, `EmailTest` |
 | Two spellings of one mailbox cannot have two budgets | `RecoveryBudgetKeyTest` |
 | An attempt the throttle never saw counts nothing; an over-long password counts one | `ProblemDetailsAuthenticationFailureHandlerTest`, `login.feature` |
@@ -99,8 +95,7 @@ Found on the way, all on `main`:
 
 Red first. In the first round 16 unit cases and two scenarios failed before the change, the login one with a 204. In the
 review's fixes, 10 of the 26 cases of `DependencyAuditGateTest` failed on the script as it was, and six unit cases and one
-scenario on the application. Reading a key of brackets took the browser's pattern 1.4 s at 50 000 characters and 5.8 s at
-100 000; it takes under 2 ms. The issue-writing step was run against a stub of `gh`: it creates, stays silent, edits with a
+scenario on the application.  The issue-writing step was run against a stub of `gh`: it creates, stays silent, edits with a
 comment, and only comments on a day without an answer. It has not run on GitHub.
 
 ## Where the review layers ran

@@ -180,19 +180,11 @@ export const CURSOR_KEYS = ["after", "before"] as const;
 const CURSOR_KEY_NAMES: readonly string[] = CURSOR_KEYS;
 
 /**
- * Nothing but bracketed sub-keys, from the first character to the last (``, `[]`, `[0]`, `[a][b]`): a cursor spelled
- * as an array fails the API's mapping, and a failed request is the one whose URL is reported. Asked of what follows a
- * cursor's name rather than searched for in the whole key: the key is a stranger's, and a search for a run that closes
- * it starts again at every `[`, which takes time quadratic in a key of brackets. Mirrors
+ * Any run of bracketed sub-keys closing a parameter name (`[]`, `[0]`, `[a][b]`): a cursor spelled as an array
+ * fails the API's mapping, and a failed request is the one whose URL is reported. Mirrors
  * `RequestUriRedaction::ARRAY_SUFFIX`.
  */
-const ARRAY_SUFFIX = /^(?:\[[^\]]*\])*$/;
-
-function isCursorKey(reduced: string): boolean {
-  return CURSOR_KEY_NAMES.some(
-    (name: string) => reduced.startsWith(name) && ARRAY_SUFFIX.test(reduced.slice(name.length)),
-  );
-}
+const ARRAY_SUFFIX = /(?:\[[^\]]*\])+$/;
 
 /**
  * The path of the evidence PUT, on which the whole query is withheld rather than matched pair by pair: a
@@ -247,7 +239,7 @@ export function isIdentityAxisKey(key: string): boolean {
 
   return (
     IDENTITY_AXIS_KEYS.includes(reduced) ||
-    isCursorKey(reduced) ||
+    CURSOR_KEY_NAMES.includes(reduced.replace(ARRAY_SUFFIX, "")) ||
     SEARCH_VALUE_KEY.test(reduced) ||
     QUERY_KEY_FRAGMENTS.some((fragment: string) => reduced.includes(fragment))
   );
