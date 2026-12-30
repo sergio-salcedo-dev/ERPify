@@ -236,18 +236,6 @@ final class AcceptInvitationTest extends TestCase
         $this->assertSame(['invitation_id' => InvitationMother::DEFAULT_ID], $ofNobody['metadata']);
     }
 
-    #[Test]
-    public function aDeactivatedAccountMeetsTheRefusalOfADeadLink(): void
-    {
-        foreach ([$this->newPassword(), $this->credentials()] as $proof) {
-            $user = $this->account();
-            $user->deactivate();
-            [$invitation, $token] = InvitationMother::pendingWithToken();
-
-            $this->assertRefused(InvalidToken::class, $invitation, new InMemoryUserRepository($user), $token, $proof);
-        }
-    }
-
     /**
      * Each of these spends nothing: a garbage token costing a key derivation would hand an anonymous caller a way to
      * keep the processor busy.
@@ -332,19 +320,6 @@ final class AcceptInvitationTest extends TestCase
             $this->newPassword(),
         );
         $this->assertSame('somebody-was-quicker', $user->passwordHash()?->toString());
-    }
-
-    #[Test]
-    public function anAccountDeactivatedMeanwhileIsADeadLink(): void
-    {
-        $user = $this->account();
-        $users = new InMemoryUserRepository($user);
-        $users->onFindByEmailForUpdate = static function () use ($user): void {
-            $user->deactivate();
-        };
-        [$invitation, $token] = InvitationMother::pendingWithToken();
-
-        $this->assertRefused(InvalidToken::class, $invitation, $users, $token, $this->credentials());
     }
 
     /** The order an erasure and a revocation take them in too. */

@@ -16,7 +16,7 @@ interface ActiveAdministratorDirectory
 {
     /**
      * Holds "who administers this organization" until the caller's transaction ends. Every act that can take an active
-     * administrator away, by role, by suspension or by deactivating the account, takes it before anything else, so two
+     * administrator away, by role, by suspension or by removal, takes it before anything else, so two
      * of them never each find the other's administrator still there.
      *
      * It is one row, the organization's, and it is taken before the identity's: whoever holds an identity never waits

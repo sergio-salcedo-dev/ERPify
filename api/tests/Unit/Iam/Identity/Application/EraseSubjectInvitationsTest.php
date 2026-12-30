@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Application\ErasedRows;
 use Erpify\Iam\Identity\Application\EraseSubjectInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -46,9 +47,9 @@ final class EraseSubjectInvitationsTest extends TestCase
     /** It is not theirs to end, and what the act reports says nothing of it. */
     public function testAnAdministratorLeavesThePendingInvitationOfAnotherOrganization(): void
     {
-        $erased = SubjectInvitations::erasureOver(new InMemoryUserRepository(UserMother::create()), $this->invitations)
-            ->erase(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID)
-        ;
+        $users = new InMemoryUserRepository(UserMother::create());
+        $erasure = SubjectInvitations::erasureOver($users, $this->invitations);
+        $erased = $this->erase($erasure, UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID);
 
         $this->assertSame([2, 2], [$erased->ownedHere, $erased->total]);
         $this->assertNull($this->invitations->findByIdFresh(self::OURS));
@@ -57,10 +58,9 @@ final class EraseSubjectInvitationsTest extends TestCase
 
     public function testTheOperatorEndsThemAll(): void
     {
-        $erased = SubjectInvitations::erasureOver(
-            new InMemoryUserRepository(UserMother::create()),
-            $this->invitations,
-        )->erase(UserMother::DEFAULT_ID, null);
+        $users = new InMemoryUserRepository(UserMother::create());
+        $erasure = SubjectInvitations::erasureOver($users, $this->invitations);
+        $erased = $this->erase($erasure, UserMother::DEFAULT_ID, null);
 
         $this->assertSame(3, $erased->total);
         $this->assertNull($this->invitations->findByIdFresh(self::THEIRS));
@@ -74,9 +74,9 @@ final class EraseSubjectInvitationsTest extends TestCase
             organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
         ));
 
-        $erased = SubjectInvitations::erasureOver(new InMemoryUserRepository(UserMother::create()), $this->invitations)
-            ->erase(UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID)
-        ;
+        $users = new InMemoryUserRepository(UserMother::create());
+        $erasure = SubjectInvitations::erasureOver($users, $this->invitations);
+        $erased = $this->erase($erasure, UserMother::DEFAULT_ID, FixedTenantContext::ORGANIZATION_ID);
 
         $this->assertSame([2, 3], [$erased->ownedHere, $erased->total]);
     }
@@ -90,9 +90,8 @@ final class EraseSubjectInvitationsTest extends TestCase
         $addressLock->lockOrderJournal = $journal;
         $this->invitations->lockOrderJournal = $journal;
 
-        SubjectInvitations::erasureOver($users, $this->invitations, addressLock: $addressLock)
-            ->erase(UserMother::DEFAULT_ID, null)
-        ;
+        $erasure = SubjectInvitations::erasureOver($users, $this->invitations, addressLock: $addressLock);
+        $this->erase($erasure, UserMother::DEFAULT_ID, null);
 
         $this->assertSame([UserMother::DEFAULT_EMAIL], $addressLock->held);
         $this->assertSame(
@@ -112,8 +111,8 @@ final class EraseSubjectInvitationsTest extends TestCase
             addressLock: $addressLock,
         );
 
-        $this->assertSame(1, $erasure->erase($pending->invitedUserId(), null)->total);
-        $this->assertSame(0, $erasure->erase(Uuid::generate(), null)->total);
+        $this->assertSame(1, $this->erase($erasure, $pending->invitedUserId(), null)->total);
+        $this->assertSame(0, $this->erase($erasure, Uuid::generate(), null)->total);
         $this->assertSame([InvitationMother::DEFAULT_ADDRESS], $addressLock->held, 'only the first id shows one');
     }
 
@@ -124,17 +123,20 @@ final class EraseSubjectInvitationsTest extends TestCase
         $this->assertInstanceOf(Invitation::class, $ours);
         $nobody = new InMemoryUserRepository();
 
-        SubjectInvitations::erasureOver($nobody, $this->invitations)
-            ->erase($ours->invitedUserId(), FixedTenantContext::ORGANIZATION_ID)
-        ;
+        $erasure = SubjectInvitations::erasureOver($nobody, $this->invitations);
+        $this->erase($erasure, $ours->invitedUserId(), FixedTenantContext::ORGANIZATION_ID);
         $this->assertInstanceOf(Invitation::class, $theirs = $this->invitations->findByIdFresh(self::THEIRS));
         $this->assertNull($this->invitations->findByIdFresh(self::OURS));
 
         $this->invitations->save(InvitationMother::pending(self::OURS, UserMother::DEFAULT_EMAIL));
-        SubjectInvitations::erasureOver($nobody, $this->invitations)
-            ->erase($theirs->invitedUserId(), null)
-        ;
+        $this->erase($erasure, $theirs->invitedUserId(), null);
         $this->assertNull($this->invitations->findByIdFresh(self::OURS));
         $this->assertNull($this->invitations->findByIdFresh(self::THEIRS));
+    }
+
+    /** As {@see \Erpify\Iam\Identity\Application\FulfilIdentityErasure} does, with nothing else in between. */
+    private function erase(EraseSubjectInvitations $erasure, string $subjectId, ?string $organizationId): ErasedRows
+    {
+        return $erasure->erase($subjectId, $erasure->holdAddressOf($subjectId), $organizationId);
     }
 }

@@ -12,12 +12,6 @@ describe("AccessWall", () => {
       signInName: "Sign in",
     },
     {
-      variant: AccessWallVariant.DEACTIVATED,
-      status: "Deactivated",
-      testId: "access-wall--deactivated",
-      signInName: "Sign in",
-    },
-    {
       variant: AccessWallVariant.ALREADY_MEMBER,
       status: "Member",
       testId: "access-wall--already-member",
@@ -152,11 +146,11 @@ describe("AccessWall", () => {
     const suspendedBody = screen.getByTestId("access-wall--suspended").textContent;
     unmount();
 
-    renderWithIntl(<AccessWall variant={AccessWallVariant.DEACTIVATED} />);
-    const deactivatedTitle = screen.getByRole("heading", { level: 1 }).textContent;
-    const deactivatedBody = screen.getByTestId("access-wall--deactivated").textContent;
+    renderWithIntl(<AccessWall variant={AccessWallVariant.PASSWORD_SET_SUSPENDED} />);
+    const otherTitle = screen.getByRole("heading", { level: 1 }).textContent;
+    const otherBody = screen.getByTestId("access-wall--password-set-suspended").textContent;
 
-    expect(suspendedTitle).not.toBe(deactivatedTitle);
-    expect(suspendedBody).not.toBe(deactivatedBody);
+    expect(suspendedTitle).not.toBe(otherTitle);
+    expect(suspendedBody).not.toBe(otherBody);
   });
 });

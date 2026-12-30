@@ -9,8 +9,8 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\ChangeMyPassword;
 use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -123,7 +123,7 @@ final class ChangeMyPasswordTest extends TestCase
     public function testACredentiallessIdentityIsWalledAsInadmissible(): void
     {
         $this->assertRefusedWithoutEffect(
-            AccountDeactivated::class,
+            InvalidIdentityTransition::class,
             $this->credentialMatches(),
             $this->credentialDoesNotMatch(),
             UserMother::invited(),
@@ -157,22 +157,18 @@ final class ChangeMyPasswordTest extends TestCase
     }
 
     /**
-     * The wall now sits immediately after the row lock, so a walled identity pays no KDF at all and hears the
-     * same 403 the rest of the product speaks — not the aggregate's `InvalidIdentityTransition`, whose title
-     * announces a lifecycle transition nobody asked for. Zero KDF runs is the load-bearing half of this: the
-     * refusal is decided before either comparison closure is invoked.
+     * The wall sits immediately after the row lock, so a walled identity pays no KDF at all. Zero KDF runs is the
+     * load-bearing half of this: the refusal is decided before either comparison closure is invoked.
      */
-    public function testADeactivatedIdentityIsWalledBeforeAnyComparison(): void
+    public function testAnIdentityWhoseInvitationWasWithdrawnIsWalledBeforeAnyComparison(): void
     {
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-        $deactivated->pullDomainEvents();
+        $notInService = UserMother::revoked();
 
         $this->assertRefusedWithoutEffect(
-            AccountDeactivated::class,
+            InvalidIdentityTransition::class,
             $this->credentialMatches(),
             $this->credentialDoesNotMatch(),
-            $deactivated,
+            $notInService,
             expectedKdfRuns: 0,
         );
     }

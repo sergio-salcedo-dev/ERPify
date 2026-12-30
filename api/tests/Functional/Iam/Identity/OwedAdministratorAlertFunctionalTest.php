@@ -33,6 +33,7 @@ use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
 use Symfony\Component\Mime\Email;
@@ -159,7 +160,10 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->assertSame(1, $this->auditRowsOf($lockedId, 'SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED'));
     }
 
-    /** The one alert the lock owes becomes one for each organization the person administers. */
+    /**
+     * The one alert the lock owes becomes one for each organization the person administers. The lock itself is in
+     * neither trail, so what each is told to look for is its own alert, which is there and names the account.
+     */
     public function testALockOfAPersonOfTwoOrganizationsIsToldInEach(): void
     {
         $elsewhere = FixedTenantContext::OTHER_ORGANIZATION_ID;
@@ -167,9 +171,13 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         $this->seatMember($lockedId, $elsewhere, [Role::ADMIN->value]);
         [, $here] = $this->seed();
         [, $there] = $this->seed($elsewhere);
-        $this->service(OwedAdministratorAlertRepository::class)
-            ->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, $lockedId))
-        ;
+        $this->seat($lockedId);
+        $this->connection->executeStatement(
+            'UPDATE identity_totp_factor SET failed_code_attempts = :count WHERE user_id = CAST(:id AS uuid)',
+            ['count' => TotpFactor::MAX_FAILED_CODES - 1, 'id' => $lockedId],
+        );
+        $this->service(VerifySecondStep::class)->verify($lockedId, $this->wrongFactorCode());
+        $this->entityManager->clear();
 
         $this->tick();
         $this->tick();
@@ -180,6 +188,53 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
         \sort($expected);
         $this->assertSame($expected, $told);
         $this->assertSame([], $this->kindsOwedAbout($lockedId));
+
+        $organizationsSaying = fn (string $action): array => OwnerConnection::beside($this->connection)
+            ->fetchFirstColumn(
+                'SELECT organization_id FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS uuid) '
+                . 'AND organization_id IS NOT NULL ORDER BY organization_id',
+                ['action' => $action, 'id' => $lockedId],
+            )
+        ;
+        $both = [FixedTenantContext::ORGANIZATION_ID, $elsewhere];
+        \sort($both);
+        $this->assertSame([], $organizationsSaying('SECOND_FACTOR_LOCKED'));
+        $this->assertSame($both, $organizationsSaying('SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED'));
+    }
+
+    /**
+     * One organization owes more than a tick reads, all of it due before the one alert of another, which is told in
+     * the same tick all the same.
+     */
+    public function testAnOrganizationThatOwesManyDoesNotHoldBackAnothersOne(): void
+    {
+        $elsewhere = FixedTenantContext::OTHER_ORGANIZATION_ID;
+        [$busy] = $this->seed();
+        [$waiting] = $this->seed($elsewhere);
+        [, $told] = $this->seed($elsewhere);
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+
+        for ($owed = 0; $owed <= DeliverOwedAdministratorAlerts::BATCH; ++$owed) {
+            $alerts->owe(OwedAdministratorAlert::owe(
+                AdministratorAlertKind::FactorReset,
+                $busy,
+                FixedTenantContext::ORGANIZATION_ID,
+            ));
+        }
+
+        $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $waiting, $elsewhere));
+        $this->connection->executeStatement(
+            "UPDATE identity_owed_administrator_alert SET next_attempt_at = next_attempt_at - INTERVAL '1 hour' "
+            . 'WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $busy],
+        );
+        $this->entityManager->clear();
+
+        $this->tick();
+
+        $this->assertSame([$told], $this->mailedAmong([$told], self::RESET_ALERT_SUBJECT));
+        $this->assertSame([], $this->kindsOwedAbout($waiting));
+        $this->assertCount(2, $this->kindsOwedAbout($busy), 'the tick read more than its batch');
     }
 
     /**
@@ -229,23 +284,28 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
      * is skipped by the due rows rather than failing the hydration of the whole batch, and stays owed for the release
      * that knows it.
      */
-    public function testARowOfAnUnknownKindIsSkippedAndTheOthersAreStillDue(): void
+    #[TestWith([null])]
+    #[TestWith([FixedTenantContext::ORGANIZATION_ID])]
+    public function testARowOfAnUnknownKindIsSkippedAndTheOthersAreStillDue(?string $organizationId): void
     {
         [$subjectId] = $this->seed();
-        $known = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId);
-        $this->service(OwedAdministratorAlertRepository::class)->owe($known);
+        $alerts = $this->service(OwedAdministratorAlertRepository::class);
+        $known = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId, $organizationId);
+        $alerts->owe($known);
         $unknownId = Uuid::generate();
         $this->connection->executeStatement(
-            'INSERT INTO identity_owed_administrator_alert (id, user_id, kind, created_at, attempts, next_attempt_at) '
+            'INSERT INTO identity_owed_administrator_alert '
+            . '(id, user_id, kind, organization_id, created_at, attempts, next_attempt_at) '
             . "VALUES (CAST(:id AS uuid), CAST(:user AS uuid), 'a-kind-from-a-later-release', "
-            . "TIMESTAMP '2000-01-01 00:00:00', 0, TIMESTAMP '2000-01-01 00:00:00')",
-            ['id' => $unknownId, 'user' => $subjectId],
+            . "CAST(:organization AS uuid), TIMESTAMP '2000-01-01 00:00:00', 0, TIMESTAMP '2000-01-01 00:00:00')",
+            ['id' => $unknownId, 'user' => $subjectId, 'organization' => $organizationId],
         );
         $this->entityManager->clear();
 
-        $due = $this->service(OwedAdministratorAlertRepository::class)
-            ->due(new DateTimeImmutable('2999-01-01T00:00:00+00:00'), DeliverOwedAdministratorAlerts::BATCH)
-        ;
+        $now = new DateTimeImmutable('2999-01-01T00:00:00+00:00');
+        $due = null === $organizationId
+            ? $alerts->dueOfNoOrganization($now, DeliverOwedAdministratorAlerts::BATCH)
+            : $alerts->due($now, DeliverOwedAdministratorAlerts::BATCH);
         $dueIds = \array_map(static fn (OwedAdministratorAlert $alert): ?string => $alert->getId(), $due);
 
         $this->assertContains($known->getId(), $dueIds);

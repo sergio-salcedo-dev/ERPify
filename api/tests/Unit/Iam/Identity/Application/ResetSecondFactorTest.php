@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
@@ -44,9 +45,9 @@ use RuntimeException;
 
 /**
  * The administrative reset of another identity's second factor: refused against oneself before any transaction; then,
- * in one unit, the identity row, the factor row and the sessions locked in that order, the row deleted, its key
- * tombstoned `credential-retired`, every session revoked and the act recorded — and, for an administrator account,
- * the other administrators' alert owed; after the commit the owner is told.
+ * in one unit, the organization, the identity row, the factor row and the sessions locked in that order, the row
+ * deleted, its key tombstoned `credential-retired`, every session revoked and the act recorded — and, for an
+ * administrator account, the other administrators' alert owed; after the commit the owner is told.
  *
  * @internal
  *
@@ -127,7 +128,7 @@ final class ResetSecondFactorTest extends TestCase
     }
 
     #[Test]
-    public function theIdentityRowThenTheFactorRowThenTheSessionsAreLocked(): void
+    public function theOrganizationThenTheIdentityThenTheFactorThenTheSessionsAreLocked(): void
     {
         $journal = new LockOrderJournal();
         $users = new InMemoryUserRepository(UserMother::create());
@@ -138,10 +139,19 @@ final class ResetSecondFactorTest extends TestCase
 
         $this->sessions->lockOrderJournal = $journal;
 
-        $this->useCase($factors, users: $users)->run(UserMother::DEFAULT_ID);
+        $this->useCase(
+            $factors,
+            users: $users,
+            accountActs: AccountActs::onAPersonOfNoOtherOrganization($journal),
+        )->run(UserMother::DEFAULT_ID);
 
         $this->assertSame(
-            [LockOrderJournal::IDENTITY_USER, LockOrderJournal::TOTP_FACTOR, LockOrderJournal::IAM_SESSION],
+            [
+                LockOrderJournal::ORGANIZATION,
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+                LockOrderJournal::IAM_SESSION,
+            ],
             $journal->crossTableOrder(),
         );
     }
@@ -221,6 +231,24 @@ final class ResetSecondFactorTest extends TestCase
             $this->fail("Another organization's member must not be reset.");
         } catch (AccountNotManageable) {
             $this->assertSame([LockOrderJournal::IDENTITY_USER], $journal->crossTableOrder());
+            $this->assertSame([], $factors->removed);
+            $this->assertSame(1, $this->activeSessions());
+            $this->assertSame([], $this->audit->records);
+            $this->assertSame([], $this->emails->sent);
+        }
+    }
+
+    #[Test]
+    public function whoeverStoppedAdministeringResetsNobody(): void
+    {
+        $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        try {
+            $this->useCase($factors, accountActs: AccountActs::byWhoeverStoppedAdministering())
+                ->run(UserMother::DEFAULT_ID)
+            ;
+            $this->fail('Somebody who no longer administers reset a factor.');
+        } catch (AdministrationNoLongerHeld) {
             $this->assertSame([], $factors->removed);
             $this->assertSame(1, $this->activeSessions());
             $this->assertSame([], $this->audit->records);

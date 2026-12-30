@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorType;
 
 /**
- * Whether an organization may act on the whole account of one of its people: deactivate it, unlock it, reset its second
- * factor or erase it. An account belongs to its person, so an organization may only while the person is nowhere else;
+ * Whether an organization may act on the whole account of one of its people: unlock it, reset its second factor
+ * or erase it. An account belongs to its person, so an organization may only while the person is nowhere else;
  * otherwise one organization would decide what somebody may do in another.
  *
  * What an organization decides about its own membership, roles and suspension, is never asked here.
@@ -27,7 +28,22 @@ final readonly class AccountActPolicy
         private OrganizationPeople $people,
         private OrganizationMembers $members,
         private ActorContextFactory $actorContext,
+        private AdministrationLock $administrationLock,
     ) {
+    }
+
+    /**
+     * Whether whoever acts still administers the organization, which the route asked when the request arrived. It holds
+     * the organization, so the answer lasts until the commit: call it after the address, when the act holds one, and
+     * before every other row ({@see AdministrationLock}).
+     *
+     * @throws AdministrationNoLongerHeld when the acting person no longer administers the organization
+     */
+    public function ensureStillAdministering(): void
+    {
+        if (!$this->isTheOperator()) {
+            $this->administrationLock->take();
+        }
     }
 
     /**

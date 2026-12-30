@@ -73,7 +73,7 @@ describe("ApiChangeUserStatusRepository", () => {
     );
 
     await expect(
-      new ApiChangeUserStatusRepository(client).changeStatus(USER_ID, UserStatus.DEACTIVATED, {
+      new ApiChangeUserStatusRepository(client).changeStatus(USER_ID, UserStatus.SUSPENDED, {
         currentPassword: PASSWORD,
       }),
     ).rejects.toBeInstanceOf(HttpError);

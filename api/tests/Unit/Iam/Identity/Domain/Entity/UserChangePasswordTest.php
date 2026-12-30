@@ -74,11 +74,8 @@ final class UserChangePasswordTest extends TestCase
      */
     public static function provideRejectsChangingANonActiveIdentityCases(): iterable
     {
-        $deactivated = UserMother::create();
-        $deactivated->deactivate();
-
         yield 'invited' => [UserMother::invited()];
-        yield 'deactivated' => [$deactivated];
+        yield 'revoked' => [UserMother::revoked()];
     }
 
     /**
@@ -88,8 +85,8 @@ final class UserChangePasswordTest extends TestCase
     public function testARefusedChangeMutatesNothingAndRecordsNothing(): void
     {
         $user = UserMother::create();
-        $user->deactivate();
         $user->pullDomainEvents();
+        UserMother::putOutOfService($user);
 
         try {
             $user->changePassword(HashedPassword::fromHash('new-argon2id-hash'));

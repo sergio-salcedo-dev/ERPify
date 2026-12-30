@@ -10,10 +10,9 @@ use Erpify\Shared\ErrorContract\Domain\Exception\Unauthenticated;
 use LogicException;
 
 /**
- * A login reached the mint and, once the identity's row was held, the identity was gone or no longer `ACTIVE` —
- * erased, suspended or deactivated by a write that committed while the login was in flight. It carries which of
- * the three through {@see reason()}, so the caller that owns the response can answer a suspension or a
- * deactivation with the wall the firewall itself would have shown.
+ * A login reached the mint and, once the identity's row was held, the identity was gone or suspended —
+ * by a write that committed while the login was in flight. It carries which of the two through {@see reason()}, so the
+ * caller that owns the response can answer a suspension with its own wall.
  *
  * As raised, it answers the case nobody translates — the identity is gone — and that answer is the firewall's
  * own uniform failure: an {@see Unauthenticated} marker, 401 `unauthenticated`, and the very title the

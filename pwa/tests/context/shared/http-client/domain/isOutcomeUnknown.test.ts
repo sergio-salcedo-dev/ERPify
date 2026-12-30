@@ -14,6 +14,7 @@ describe("isOutcomeUnknown", () => {
     ["about:blank", 0, false],
     ["unhandled-exception", 500, false],
     ["removal-timed-out", 503, false],
+    ["erasure-timed-out", 503, false],
   ])("reads %s with %i as %s", (type, status, unknown) => {
     expect(isOutcomeUnknown({ type, title: "", status, instance: "", "correlation-id": "" })).toBe(
       unknown,

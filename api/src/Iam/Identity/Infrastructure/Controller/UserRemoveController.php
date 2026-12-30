@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\IrreversibleActLimits;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\RemovalLimits;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\RemoveFromOrganizationRequest;
@@ -67,7 +67,7 @@ final readonly class UserRemoveController
             $request->code,
         );
 
-        $this->timeLimit->arm(RemovalLimits::REQUEST_SECONDS);
+        $this->timeLimit->arm(IrreversibleActLimits::REQUEST_SECONDS);
         $this->removeFromOrganization->run($id);
 
         return new Response(status: Response::HTTP_NO_CONTENT);

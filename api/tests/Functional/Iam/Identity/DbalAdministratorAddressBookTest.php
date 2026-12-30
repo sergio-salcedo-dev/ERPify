@@ -16,6 +16,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -71,7 +72,7 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
             });
             $suspended = $this->seed(Role::ADMIN, status: 'SUSPENDED');
             $closed = $this->seed(Role::ADMIN, static function (User $user): void {
-                $user->deactivate();
+                UserMother::putOutOfService($user);
             });
             $viewer = $this->seed(Role::VIEWER);
             $elsewhere = $this->seed(Role::ADMIN, organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);

@@ -65,14 +65,14 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - 'sam@erpify.test'
                 - '<seedPasswordHash("sam-password")>'
     user_dan:
-        # DEACTIVATED with a correct credential: refused before the password is verified, with the uniform
-        # pre-identity 401 and no session; reset and redemption still meet the 403 account-deactivated wall.
+        # A member whose identity is out of service: withdrawn before it had a credential, and with a membership, which
+        # is how earlier versions stored an invitation that ended. Nothing moves its membership.
         __factory:
             'Erpify\Tests\DataFixtures\UserFixtureFactory::createWithPasswordHash':
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62'
                 - 'dan@erpify.test'
-                - '<seedPasswordHash("dan-password")>'
-                - 'DEACTIVATED'
+                - 'unused-withdrawn-credential'
+                - 'REVOKED'
     user_nora:
         # ACTIVE, one failed attempt below the lockout threshold (seeded per scenario). The next wrong password
         # trips the lock, emitting a UserLocked event while the anonymous response stays the uniform 401.

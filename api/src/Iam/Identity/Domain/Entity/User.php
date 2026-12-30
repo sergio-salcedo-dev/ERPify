@@ -12,9 +12,7 @@ use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Event\PasswordChanged;
 use Erpify\Iam\Identity\Domain\Event\PasswordResetCompleted;
-use Erpify\Iam\Identity\Domain\Event\UserDeactivated;
 use Erpify\Iam\Identity\Domain\Event\UserLocked;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\LockoutAlertPace;
@@ -32,8 +30,11 @@ use Symfony\Component\Validator\Constraints as Assert;
  *
  * An identity is created when its owner sets a password. Some rows are older than that rule: an `INVITED` or `REVOKED`
  * one was created with an invitation and never had a credential, so `password_hash` is nullable until
- * {@see activate()}. Only an `ACTIVE` identity is admitted to a session; the {@see deactivate()} wall is enforced
- * before authentication completes, so a rejected login mints no session at all, never one that is then revoked.
+ * {@see activate()}. Only an `ACTIVE` identity is admitted to a session, which is decided before authentication
+ * completes, so a rejected login mints no session at all, never one that is then revoked.
+ *
+ * Nothing takes an `ACTIVE` identity out of service: an account is its person's. An organization suspends or ends its
+ * own membership, and a person who goes for good is erased.
  *
  * Deliberately does NOT implement {@see \Erpify\Shared\Audit\Domain\AuditedEntity}: the write-capture
  * listener records a field-level diff only for entities that opt into that marker, so staying out keeps
@@ -236,19 +237,13 @@ final class User extends AggregateRoot
      * pre-identity surface it would confirm an account exists and leak its status. Where that matters, the
      * uniform path is silence, not a graduated wall.
      *
-     * @throws AccountDeactivated the terminal wall, and the answer for an identity that never activated
+     * @throws InvalidIdentityTransition for an identity that never had a credential
      */
     public function ensureActive(): void
     {
-        match ($this->status) {
-            IdentityStatus::ACTIVE => null,
-            // INVITED and REVOKED are unreachable from the reset flow — a token is only minted for an ACTIVE
-            // identity and no transition returns to either — but an unadmitted identity must be refused
-            // explicitly rather than fall through some `else` into whichever reason happens to be last.
-            IdentityStatus::INVITED,
-            IdentityStatus::DEACTIVATED,
-            IdentityStatus::REVOKED => throw new AccountDeactivated(),
-        };
+        if (IdentityStatus::ACTIVE !== $this->status) {
+            throw InvalidIdentityTransition::notInService($this->status);
+        }
     }
 
     /**
@@ -286,24 +281,6 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Retires the identity: `ACTIVE → DEACTIVATED`. Its owner is told of no lockout from here on: the account they
-     * would be asked to look after is over.
-     *
-     * @throws InvalidIdentityTransition when the identity is not `ACTIVE`
-     */
-    public function deactivate(): void
-    {
-        $this->guardTransitionTo(IdentityStatus::DEACTIVATED, IdentityStatus::ACTIVE);
-
-        $this->status = IdentityStatus::DEACTIVATED;
-        $this->lockoutNotifiedSeq = $this->lockoutSeq;
-        $this->lockoutNoticeRetry->clear();
-        $this->updatedAt = SystemClock::now();
-
-        $this->record(new UserDeactivated($this->id(), null, $this->updatedAt));
-    }
-
-    /**
      * A decision, not a business event: nothing is recorded, because the explicit `UserAvatar` audit row is the
      * trace and the release of the replaced image is its own queued request. Holding the id it already holds is a
      * no-op that bumps nothing, so a repeated write stays idempotent.
@@ -325,9 +302,8 @@ final class User extends AggregateRoot
 
     /**
      * Registers a failed password attempt. Only an `ACTIVE` identity accrues a lockout: the machine is about
-     * password attempts, and a non-`ACTIVE` identity either has no password to attempt (`INVITED`) or is already
-     * walled by its lifecycle status (`DEACTIVATED`) — counting it would seal a lock and emit a
-     * spurious {@see UserLocked} on an identity its status already refuses. A no-op
+     * password attempts, and a non-`ACTIVE` identity has no password to attempt — counting it would seal a lock and
+     * emit a spurious {@see UserLocked} on an identity its status already refuses. A no-op
      * while already locked — the attempt is refused before the password is even checked, so it neither grows the
      * counter unboundedly nor re-emits {@see UserLocked} on every hit within the window. On crossing
      * {@see MAX_FAILED_ATTEMPTS} it seals the lockout for {@see LOCK_DURATION} and records the fact once. `$now`
@@ -416,7 +392,7 @@ final class User extends AggregateRoot
 
     /**
      * Counts a notice that did not reach the owner at `$at` and puts the next one off; what is owed stays owed. Nothing
-     * is counted when a deactivation has discharged it meanwhile, or it would be reported as failing for ever.
+     * is counted when it has been discharged meanwhile, or it would be reported as failing for ever.
      */
     public function recordUndeliveredLockoutNotice(DateTimeImmutable $at): void
     {
@@ -569,18 +545,5 @@ final class User extends AggregateRoot
 
         $this->passwordHash = $password->toString();
         $this->updatedAt = SystemClock::now();
-    }
-
-    /**
-     * Guards a lifecycle transition: only the single legal predecessor may reach `$target`. Cross-aggregate
-     * invariants (e.g. the organization keeps ≥1 active ADMIN) live in the application use case, not here.
-     *
-     * @throws InvalidIdentityTransition when the current status is not the required predecessor
-     */
-    private function guardTransitionTo(IdentityStatus $target, IdentityStatus $requiredFrom): void
-    {
-        if ($this->status !== $requiredFrom) {
-            throw InvalidIdentityTransition::from($this->status, $target);
-        }
     }
 }

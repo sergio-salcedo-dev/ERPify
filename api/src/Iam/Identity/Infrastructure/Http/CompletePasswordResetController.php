@@ -22,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
  * The reset-password endpoint. Hashing is an Infrastructure concern, so it stays here — but wrapped in a
  * deferred supplier the use case only invokes once the token has resolved live, so a dead link never costs a
  * KDF run (an unauthenticated argon2id per garbage POST would be a CPU-amplification vector). A dead token →
- * 400 `invalid-token`; a deactivated identity → 403. A person their organization suspended may
+ * 400 `invalid-token`. A person their organization suspended may
  * still reset it: the credential is theirs, and they are not signed in after.
  *
  * On success it establishes the session: a `PUBLIC_ACCESS` route INSIDE the `main` firewall (like `/login` and

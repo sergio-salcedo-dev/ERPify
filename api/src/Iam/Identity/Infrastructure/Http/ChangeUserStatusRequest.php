@@ -13,7 +13,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  *
  * Two complementary validation layers, not redundant: the enum type makes `#[StrictRequestPayload]` reject a
  * value outside {@see PersonStatus} as a 422 at the HTTP boundary, and `#[Assert\Choice]` narrows the
- * ADMISSIBLE target to the three the endpoint offers. `INVITED` and `REVOKED` are well-typed and are nothing an
+ * ADMISSIBLE target to the two the endpoint offers. `INVITED` and `REVOKED` are well-typed and are nothing an
  * administrator sets, so they too are a 422, refused before the domain is touched. What may follow what stays with the
  * account and the membership; the DTO only bounds the target.
  *
@@ -23,7 +23,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final readonly class ChangeUserStatusRequest
 {
     public function __construct(
-        #[Assert\Choice(choices: [PersonStatus::ACTIVE, PersonStatus::SUSPENDED, PersonStatus::DEACTIVATED])]
+        #[Assert\Choice(choices: [PersonStatus::ACTIVE, PersonStatus::SUSPENDED])]
         public PersonStatus $status,
         #[Assert\NotBlank]
         #[Assert\Length(max: ExistingCredential::LENGTH_CEILING)]

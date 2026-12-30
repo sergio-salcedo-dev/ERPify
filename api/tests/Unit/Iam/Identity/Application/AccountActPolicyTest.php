@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\AccountActPolicy;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Domain\Exception\AccountNotManageable;
+use Erpify\Iam\Identity\Domain\Exception\AdministrationNoLongerHeld;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -74,10 +76,38 @@ final class AccountActPolicyTest extends TestCase
         $memberships = new InMemoryMembershipRepository();
         $memberships->join(self::PERSON, FixedTenantContext::OTHER_ORGANIZATION_ID);
 
+        $console = new FixedActorContextFactory(ActorContext::system());
+
         (new AccountActPolicy(
             new ListedOrganizationPeople(),
             new OrganizationMembers($memberships, new FixedTenantContext()),
-            new FixedActorContextFactory(ActorContext::system()),
+            $console,
+            new AdministrationLock(new InMemoryActiveAdministratorDirectory([]), $console),
         ))->ensureSoleOrganization(self::PERSON);
+    }
+
+    #[Test]
+    public function whoeverStoppedAdministeringIsToldSo(): void
+    {
+        $this->expectException(AdministrationNoLongerHeld::class);
+
+        AccountActs::byWhoeverStoppedAdministering()->ensureStillAdministering();
+    }
+
+    /** It names no organization, so there is none to hold and nobody to ask about. */
+    #[Test]
+    public function theOperatorHoldsNoOrganization(): void
+    {
+        $administrators = new InMemoryActiveAdministratorDirectory([]);
+        $console = new FixedActorContextFactory(ActorContext::system());
+
+        (new AccountActPolicy(
+            new ListedOrganizationPeople(),
+            new OrganizationMembers(new InMemoryMembershipRepository(), new FixedTenantContext()),
+            $console,
+            new AdministrationLock($administrators, $console),
+        ))->ensureStillAdministering();
+
+        $this->assertSame(0, $administrators->setLocksTaken);
     }
 }

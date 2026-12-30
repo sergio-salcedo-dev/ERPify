@@ -28,16 +28,15 @@ function isServerFailure(status: number): boolean {
  *    budget, reachable only behind the right password. A 429 to the password alone keeps collapsing into
  *    invalid-credentials, as every other 4xx does, so the first step answers nothing new.
  *  - 403 + type `account-suspended` → suspended.
- *  - 403 + type `account-deactivated` → deactivated.
  *  - 403 + type `forbidden` → rethrow: a generic origin/CSRF rejection is not a
  *    login outcome, so the form surfaces it as a generic retryable error rather
- *    than mislabelling it as bad credentials (or mis-rendering the deactivated
- *    wall — that wall is keyed on the specific `account-deactivated` type).
+ *    than mislabelling it as bad credentials (or mis-rendering the suspended
+ *    wall — that wall is keyed on the specific `account-suspended` type).
  *  - any 5xx → request-failed (the server, or a gateway in front of it, failed;
  *    never a credentials problem — a 500 can follow an accepted password).
  *  - 401 / any other 4xx → invalid-credentials (kept indistinguishable for
- *    neutrality — wrong password, unknown email, invited, and a suspended,
- *    deactivated or locked identity all collapse).
+ *    neutrality — wrong password, unknown email, invited, and a suspended
+ *    or locked identity all collapse).
  *
  * Routing is on `problem.type`, never the status alone: several 403s carry
  * different meaning. A generic `forbidden` 403 and a non-HTTP failure
@@ -84,9 +83,6 @@ export class ApiLoginRepository implements LoginRepository {
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === LoginProblemType.ACCOUNT_SUSPENDED) {
         return { kind: LoginOutcomeKind.SUSPENDED };
-      }
-      if (problem.type === LoginProblemType.ACCOUNT_DEACTIVATED) {
-        return { kind: LoginOutcomeKind.DEACTIVATED };
       }
       if (problem.type === LoginProblemType.FORBIDDEN) {
         throw error;

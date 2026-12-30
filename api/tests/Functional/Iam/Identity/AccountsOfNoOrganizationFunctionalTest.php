@@ -101,7 +101,6 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
     {
         yield 'active' => ['ACTIVE'];
         yield 'invited, by a version that created it then' => ['INVITED'];
-        yield 'deactivated' => ['DEACTIVATED'];
         yield 'withdrawn' => ['REVOKED'];
     }
 
@@ -170,7 +169,7 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         $this->assertSame([], $said->cleanLogs());
 
         $this->account();
-        $this->account('DEACTIVATED');
+        $this->account('INVITED');
         $migration = $this->migration($said);
         $migration->up(new Schema());
 

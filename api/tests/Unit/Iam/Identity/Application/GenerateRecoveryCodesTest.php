@@ -11,8 +11,8 @@ use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -197,7 +197,7 @@ final class GenerateRecoveryCodesTest extends TestCase
     #[Test]
     public function anIdentityThatIsNotActiveIsWalledBeforeAnythingIsProved(): void
     {
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         $this->useCase($this->enabledFactor(), UserMother::invited())
             ->generate(UserMother::DEFAULT_ID, $this->password(true), $this->currentCode())

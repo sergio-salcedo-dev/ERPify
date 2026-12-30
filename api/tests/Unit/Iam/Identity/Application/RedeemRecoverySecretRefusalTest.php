@@ -7,8 +7,8 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Application\RedeemRecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidRecoverySecret;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Override;
@@ -59,7 +59,7 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
         $secrets = new InMemoryRecoverySecretRepository();
         $generated = $this->mintFor($secrets, UserMother::DEFAULT_ID);
 
-        $this->expectException(AccountDeactivated::class);
+        $this->expectException(InvalidIdentityTransition::class);
 
         try {
             $this->useCase($users, $secrets)->redeem($generated->plaintext(), $this->sessionSeam());
@@ -77,17 +77,8 @@ final class RedeemRecoverySecretRefusalTest extends TestCase
      */
     public static function provideAValidSecretOverAnUnadmittedIdentityIsRefusedWithoutConsumingItCases(): iterable
     {
-        // The three states behind the wall. The presenter has already proven possession, so an identified refusal
-        // reveals nothing they could not learn by redeeming a working one. The PWA builds a whole terminal wall for
-        // `account-deactivated` and proves it against a double, so this side is where the claim that the API produces
-        // that type at all has to be made.
-        yield 'deactivated' => [static function (): User {
-            $user = UserMother::create();
-            $user->deactivate();
-            $user->pullDomainEvents();
-
-            return $user;
-        }];
+        // The presenter has already proven possession, so an identified refusal reveals nothing they could not learn by
+        // redeeming a working one.
         yield 'invited, never activated' => [static fn (): User => UserMother::invited()];
         yield 'invitation revoked' => [static fn (): User => UserMother::revoked()];
     }

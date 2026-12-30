@@ -53,8 +53,8 @@ use SensitiveParameter;
  *      between a redemption's verify and its consume, which is the one interleaving that could retire a row
  *      the redemption had already decided about.
  *
- * A non-`ACTIVE` identity is NOT walled here, unlike minting. Walling would preserve the secret of a retired
- * identity who cannot redeem it anyway, which protects nothing and takes away the one act that reliably ends a
+ * A non-`ACTIVE` identity is NOT walled here, unlike minting. Walling would preserve the secret of an identity out of
+ * service, who cannot redeem it anyway, which protects nothing and takes away the one act that reliably ends a
  * credential its owner believes is compromised.
  *
  * Idempotent by construction — an identity with no secret is a successful, empty revocation, and the caller

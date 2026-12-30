@@ -115,7 +115,6 @@ final class StartSessionHoldsItsSubjectTest extends TestCase
     public static function provideARefusedMintRetiresTheCarriedSessionAndRaisesItsReasonCases(): iterable
     {
         yield 'suspended' => [SubjectAdmission::Suspended];
-        yield 'deactivated' => [SubjectAdmission::Deactivated];
         yield 'gone' => [SubjectAdmission::Gone];
     }
 

@@ -162,10 +162,13 @@ describe("an irreversible act on a person", () => {
     expect(error).toHaveBeenCalledWith(unknown);
   });
 
-  it.each(["erase", "remove"] as const)(
+  it.each([
+    ["erase", "erasure-timed-out"],
+    ["remove", "removal-timed-out"],
+  ] as const)(
     "is a failure when the server says so, however it failed: %s",
-    async (act) => {
-      run.mockRejectedValueOnce(unanswered("removal-timed-out", 503));
+    async (act, timedOut) => {
+      run.mockRejectedValueOnce(unanswered(timedOut, 503));
       offer(act, Locale.EN);
 
       await perform(act);

@@ -149,7 +149,7 @@ export interface ApiSchemas {
     code?: string | null;
   };
   ChangeUserStatusRequest: {
-    status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+    status: "ACTIVE" | "SUSPENDED";
     currentPassword: string;
     code?: string | null;
   };
@@ -344,7 +344,7 @@ export interface ApiSchemas {
     };
   };
   PaginationMode: "detailed" | "light";
-  PersonStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "REVOKED";
+  PersonStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "REVOKED";
   ProblemDetails: {
     type: string;
     title: string;

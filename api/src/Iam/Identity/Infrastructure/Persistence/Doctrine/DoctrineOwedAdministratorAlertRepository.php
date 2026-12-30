@@ -7,6 +7,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
@@ -70,11 +71,52 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
         $this->entityManager->detach($alert);
     }
 
+    /**
+     * The turns are a window function, which DQL has none of, so the ids are read first and the rows by them. A row an
+     * erasure deleted between the two reads is simply not there.
+     */
     #[Override]
     public function due(DateTimeImmutable $now, int $limit): array
     {
+        $ids = $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT id FROM (SELECT id, next_attempt_at, ROW_NUMBER() OVER ('
+            . 'PARTITION BY organization_id ORDER BY next_attempt_at, id) AS turn '
+            . 'FROM identity_owed_administrator_alert '
+            . 'WHERE organization_id IS NOT NULL AND next_attempt_at <= :now AND kind IN (:kinds)) due '
+            . 'ORDER BY turn, next_attempt_at, id LIMIT :limit',
+            ['now' => $now, 'kinds' => self::kindsKnown(), 'limit' => $limit],
+            ['now' => Types::DATETIME_IMMUTABLE, 'kinds' => ArrayParameterType::STRING, 'limit' => Types::INTEGER],
+        );
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        /** @phpstan-var list<OwedAdministratorAlert> $alerts */
+        $alerts = $this->ofTheKindsKnown()
+            ->andWhere('a.id IN (:ids)')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult()
+        ;
+        \usort(
+            $alerts,
+            static fn (OwedAdministratorAlert $left, OwedAdministratorAlert $right): int => \array_search(
+                $left->getId(),
+                $ids,
+                true,
+            ) <=> \array_search($right->getId(), $ids, true),
+        );
+
+        return $alerts;
+    }
+
+    #[Override]
+    public function dueOfNoOrganization(DateTimeImmutable $now, int $limit): array
+    {
         /** @phpstan-var list<OwedAdministratorAlert> */
         return $this->ofTheKindsKnown()
+            ->andWhere('a.organizationId IS NULL')
             ->andWhere('a.nextAttemptAt <= :now')
             ->setParameter('now', $now, 'datetime_immutable')
             ->orderBy('a.nextAttemptAt', NativeSortDirection::Ascending)
@@ -140,15 +182,17 @@ final readonly class DoctrineOwedAdministratorAlertRepository implements OwedAdm
             ->select('a')
             ->from(OwedAdministratorAlert::class, 'a')
             ->where('a.kind IN (:kinds)')
-            ->setParameter(
-                'kinds',
-                \array_map(
-                    static fn (AdministratorAlertKind $kind): string => $kind->value,
-                    AdministratorAlertKind::cases(),
-                ),
-                ArrayParameterType::STRING,
-            )
+            ->setParameter('kinds', self::kindsKnown(), ArrayParameterType::STRING)
         ;
+    }
+
+    /** @return list<string> */
+    private static function kindsKnown(): array
+    {
+        return \array_map(
+            static fn (AdministratorAlertKind $kind): string => $kind->value,
+            AdministratorAlertKind::cases(),
+        );
     }
 
     /**

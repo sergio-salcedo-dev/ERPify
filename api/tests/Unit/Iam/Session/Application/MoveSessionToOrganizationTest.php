@@ -82,7 +82,6 @@ final class MoveSessionToOrganizationTest extends TestCase
     public static function provideWhoeverMayNotWorkThereNowStaysWhereTheyAreCases(): iterable
     {
         yield 'suspended there' => [SubjectAdmission::Suspended];
-        yield 'an account closed' => [SubjectAdmission::Deactivated];
         yield 'erased' => [SubjectAdmission::Gone];
     }
 

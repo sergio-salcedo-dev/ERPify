@@ -110,25 +110,21 @@ final class DbalOverdueNoticeDirectoryTest extends KernelTestCase
         );
     }
 
-    /** What a notice discharged, or a deactivation did, is no longer reported as failing. */
-    public function testAnOwnerWhoWasReachedOrRetiredIsNotReported(): void
+    /** What a notice discharged is no longer reported as failing. */
+    public function testAnOwnerWhoWasReachedIsNotReported(): void
     {
         $failedAt = new DateTimeImmutable(self::FAILED_AT);
         $reached = $this->lockedOwner();
         $reached->recordUndeliveredLockoutNotice($failedAt);
         $reached->markLockoutNotified(1, $failedAt);
 
-        $retired = $this->lockedOwner();
-        $retired->recordUndeliveredLockoutNotice($failedAt);
-        $retired->deactivate();
-
-        $retiredWhileItsMailWasInFlight = $this->lockedOwner();
-        $retiredWhileItsMailWasInFlight->deactivate();
-        $retiredWhileItsMailWasInFlight->recordUndeliveredLockoutNotice($failedAt);
+        $reachedWhileAnotherMailFailed = $this->lockedOwner();
+        $reachedWhileAnotherMailFailed->markLockoutNotified(1, $failedAt);
+        $reachedWhileAnotherMailFailed->recordUndeliveredLockoutNotice($failedAt);
 
         $seeded = [];
 
-        foreach ([$reached, $retired, $retiredWhileItsMailWasInFlight] as $user) {
+        foreach ([$reached, $reachedWhileAnotherMailFailed] as $user) {
             $user->pullDomainEvents();
             $this->entityManager->persist($user);
             $seeded[] = (string) $user->getId();

@@ -134,7 +134,9 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
         $this->assertSame('Two-step verification locked on an ERPify administrator account', $email->getSubject());
-        $this->assertStringContainsString('Look for the lock in the Audit Logs', $bodies);
+        $this->assertStringContainsString('Look for this alert in the Audit Logs', $bodies);
+        $this->assertStringContainsString('page in Users says whether its second step is still locked', $bodies);
+        $this->assertStringNotContainsString('not listed', $bodies);
         $this->assertStringNotContainsString('href', $bodies);
     }
 
@@ -187,7 +189,8 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
         $this->assertSame('Two-step verification reset on an ERPify administrator account', $email->getSubject());
-        $this->assertStringContainsString('look for the reset in the Audit Logs', $bodies);
+        $this->assertStringContainsString('look for this alert in the Audit Logs, which names the account', $bodies);
+        $this->assertStringNotContainsString('listed there', $bodies, 'a row that is not there says why it is not');
         $this->assertStringNotContainsString('href', $bodies);
         $this->assertStringNotContainsString(self::RECIPIENT, $bodies, 'no address beyond the sender');
     }
