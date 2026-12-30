@@ -42,10 +42,12 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertFileDoesNotExist($this->statePath());
 
         // Nobody listed it, and it may be of an installation that lost all of its organizations.
-        if ([] === $live) {
-            $this->assertSame([], \glob($this->directory . '/backups/undone-*'));
-        } else {
-            $this->assertStringContainsString(self::OTHER, (string) \file_get_contents($this->unlisted()));
+        $kept = \glob($this->directory . '/backups/undone-unlisted-*');
+        $this->assertIsArray($kept);
+        $this->assertCount([] === $live ? 0 : 1, $kept);
+
+        foreach ($kept as $file) {
+            $this->assertStringContainsString(self::OTHER, (string) \file_get_contents($file));
         }
     }
 

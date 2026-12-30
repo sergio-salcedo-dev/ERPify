@@ -125,8 +125,8 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
 
     /**
      * What the live database said of itself is compared with the older dump once that one is migrated, so both are read
-     * in the same shape: the older one kept the roles in the account and the address of an invitation in another table, and
-     * could retire an account, which now says that it is suspended where it was a member.
+     * in the same shape: the older one kept the roles in the account and the address of an invitation in another table,
+     * and could retire an account, which is then said to be suspended where it was a member.
      */
     #[Test]
     public function whoAnOlderDumpLetsBackInIsSaid(): void
