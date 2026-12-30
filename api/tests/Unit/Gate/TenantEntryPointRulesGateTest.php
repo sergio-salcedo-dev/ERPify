@@ -24,8 +24,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
 
 /**
- * Drives each rule of {@see TenantEntryPointGateTest}, and the grammar both tenancy registries share, over input
- * that breaks it.
+ * Drives each rule of {@see TenantEntryPointGateTest} over input that breaks it.
  *
  * @internal
  */
@@ -64,21 +63,19 @@ final class TenantEntryPointRulesGateTest extends TestCase
         $tick = new TenantEntryPoint(TenantEntryPoint::SCHEDULED, false);
 
         yield 'a command with its option' => ['tenant-bound :: --organization', $optioned, null];
-        yield 'a command owed one' => ['tenant-bound :: unscoped until mt-8', $bare, null];
         yield 'a marked handler' => ['tenant-bound :: stamp', $marked, null];
         yield 'platform with a reason' => ['platform :: housekeeping', $handler, null];
         yield 'a tick' => ['platform :: housekeeping', $tick, null];
 
         yield 'an option the command lost' => ['tenant-bound :: --organization', $bare, 'its code does not'];
-        yield 'an option the line ignores' => ['tenant-bound :: unscoped until mt-8', $optioned, 'must say'];
+        yield 'an option the line ignores' => ['tenant-bound', $optioned, 'must say'];
         yield 'an attribute the handler lost' => ['tenant-bound :: stamp', $handler, 'its code does not'];
         yield 'a marked handler called platform' => ['platform :: housekeeping', $marked, 'acts for one'];
         yield 'an optioned command called platform' => ['platform :: housekeeping', $optioned, 'acts for one'];
         yield 'a command said to read a stamp' => ['tenant-bound :: stamp', $optioned, '--organization'];
-        yield 'tenant-bound with neither' => ['tenant-bound', $bare, 'who owes it'];
+        yield 'tenant-bound with neither' => ['tenant-bound', $bare, 'say how it gets its tenant'];
         yield 'a tenant-bound tick' => ['tenant-bound :: stamp', $tick, 'a tick carries no organization'];
         yield 'platform without a reason' => ['platform', $bare, 'needs its reason'];
-        yield 'platform owed but unexplained' => ['platform :: unscoped until mt-8', $bare, 'needs its reason'];
         yield 'an unknown verdict' => ['global :: housekeeping', $bare, 'unknown verdict'];
     }
 
@@ -87,9 +84,9 @@ final class TenantEntryPointRulesGateTest extends TestCase
     {
         $violations = TenantEntryPointRules::violations(
             [
-                TenantEntryPoint::class => new TenancyDeclaration('platform', ['housekeeping'], null),
-                'handler' => new TenancyDeclaration('tenant-bound', ['stamp'], null),
-                'other' => new TenancyDeclaration('platform', ['housekeeping'], null),
+                TenantEntryPoint::class => new TenancyDeclaration('platform', ['housekeeping']),
+                'handler' => new TenancyDeclaration('tenant-bound', ['stamp']),
+                'other' => new TenancyDeclaration('platform', ['housekeeping']),
             ],
             [
                 TenantEntryPoint::class => new TenantEntryPoint(TenantEntryPoint::SCHEDULED, false),
@@ -106,45 +103,14 @@ final class TenantEntryPointRulesGateTest extends TestCase
     public function anUnclassifiedEntryPointAndAStaleLineAreReported(): void
     {
         $violations = TenantEntryPointRules::violations(
-            ['gone' => new TenancyDeclaration('platform', ['housekeeping'], null)],
+            ['gone' => new TenancyDeclaration('platform', ['housekeeping'])],
             ['new' => new TenantEntryPoint(TenantEntryPoint::COMMAND, false)],
         );
 
-        $this->assertSame(['new: unclassified.', 'gone: classified, but it does not exist.'], $violations);
-    }
-
-    #[Test]
-    public function aLineOwedToAnUnknownStoryIsReported(): void
-    {
-        $owed = ['a' => new TenancyDeclaration('platform', ['x'], 'mt-99')];
-
         $this->assertSame(
-            ['a: owed to mt-99, which is not a story.'],
-            TenancyRegistryRules::owedToNobody($owed, ['mt-1']),
+            ['new: ' . TenancyRegistryRules::UNCLASSIFIED, 'gone: classified, but it does not exist.'],
+            $violations,
         );
-        $this->assertContains('mt-1', TenancyRegistryRules::storyIds());
-    }
-
-    #[DataProvider('provideAMalformedLineIsRefusedCases')]
-    #[Test]
-    public function aMalformedLineIsRefused(string $line): void
-    {
-        $this->expectException(RuntimeException::class);
-
-        TenancyRegistry::parse($line);
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideAMalformedLineIsRefusedCases(): iterable
-    {
-        yield 'no verdict' => ['bank'];
-        yield 'an empty verdict' => ['bank => '];
-        yield 'an empty clause' => ['bank => platform ::  :: x'];
-        yield 'only a suffix' => ['bank => unscoped until mt-3'];
-        yield 'a suffix that names no story' => ['bank => tenant-owned :: unscoped until later'];
-        yield 'a suffix that is not last' => ['bank => tenant-owned :: unscoped until mt-3 :: note'];
     }
 
     #[Test]

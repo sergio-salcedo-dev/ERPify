@@ -19,7 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * {@see IsolationDebts} read from the three tenancy registries this code ships with, and from the database it is
  * connected to.
  *
- * The registries say what the code owes, and the gates hold them to it before they ship. They cannot say that the
+ * The registries say what the code isolates, and the gates hold them to it before they ship. They cannot say that the
  * database behind this image is the one they were checked against, so it is asked: whether it has the tables they
  * classify and no other, whether those that hold an organization's rows have the policies that keep them apart, whether
  * the connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an
@@ -86,8 +86,6 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
             foreach ($declarations as $key => $declaration) {
                 if (!\in_array($declaration->verdict, $verdicts, true)) {
                     $debts[] = \sprintf('%s: %s has the unknown verdict "%s".', $file, $key, $declaration->verdict);
-                } elseif ($declaration->owesSomething()) {
-                    $debts[] = \sprintf('%s: %s is not isolated yet.', $file, $key);
                 }
             }
         }

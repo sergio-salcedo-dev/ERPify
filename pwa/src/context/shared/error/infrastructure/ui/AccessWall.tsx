@@ -95,8 +95,8 @@ function useWallCopy(variant: AccessWallVariant): AccessWallCopy {
         description: t("wall.alreadyMember.body"),
         actions: [signIn],
       };
-    // No self-service "request invitation" route exists in this single-tenant,
-    // invitation-first system — a new invitation is minted by an administrator. The
+    // No self-service "request invitation" route exists: onboarding is by
+    // invitation, and a new invitation is minted by an administrator. The
     // action points to the public landing (the entry point where a locked-out user
     // finds how to get access); the wall body directs them to their administrator.
     case AccessWallVariant.INVALID_LINK:

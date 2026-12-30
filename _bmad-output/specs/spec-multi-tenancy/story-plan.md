@@ -26,15 +26,16 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
 | mt-16 | Platform operator principal | L | yes | mt-11 | OQ-9 |
 | mt-17 | Platform screen: list and register organizations | M | yes | mt-11, mt-16 | none |
-| mt-15 | Closure: nothing left unscoped | S | yes | all | none |
+| mt-15 | Closure: nothing left unscoped | S | yes | all but mt-16 and mt-17 | none |
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
 table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9, and mt-18 beside mt-7, mt-10 and mt-12. mt-19 follows mt-18 and mt-11 does not wait for it. After all of mt-5 to mt-10, mt-12, mt-14 and
 mt-11 are serial, in that order: neither of the first two needs a second organization outside tests, and mt-11, which
-registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-11. mt-15 closes last.
+registers one, waits for both. mt-13 follows mt-12. mt-16 then mt-17 follow mt-11. mt-15 follows every
+isolation story and does not wait for mt-16 and mt-17, which wait for OQ-9; a route or table they add is isolated in their own change.
 
-**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1, the clauses of its
+**Shippable alone** (how it was until mt-15 removed the marks): until a context's story lands, its tables read `unscoped until mt-N` in G1, the clauses of its
 routes `until mt-N` in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
 installation, an unscoped context leaks nothing, so `main` is safe at every step. What refuses a second one today
 is `ProvisionOrganization`. mt-11, which makes it possible outside tests, therefore depends on every isolation
@@ -314,7 +315,8 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 ### mt-15. Closure
 
 - G1 and G4 hold no `unscoped` line, G1 no `no policy until` line and G3 no clause with `until`; the marks are removed from the three grammars so it cannot return.
-- The 14 limiters and every `cache_items` consumer are classified; the single-organization backfill guard is gone.
+- Every limiter, cache and static is classified in `api/.tenant-shared-state` and gated. The single-organization backfill guard is
+  in merged migrations alone, which nobody edits; no other code holds one.
 - `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the
   roadmap page state the delivered status.
 

@@ -8,6 +8,7 @@ use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Gate\TenantIsolation\RowDifference;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Erpify\Tests\Support\TenantRouteRules;
@@ -90,10 +91,6 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         $opaque = new TenantRoute('thing', [], hasUndocumentedBody: true);
 
         yield 'an id with its probe' => ['tenant-scoped :: path id=bank', $byId, null];
-        yield 'the same, owed' => ['tenant-scoped :: path id=bank until mt-3', $byId, null];
-        yield 'a whole line owed' => [
-            'tenant-scoped :: path id=bank :: unscoped until mt-3', $byId, 'never the whole line',
-        ];
         yield 'an id in several states' => ['tenant-scoped :: path id=emptyBank,bank', $byId, null];
         yield 'an id with two clauses' => [
             'tenant-scoped :: path id=emptyBank :: path id=bank', $byId, '2 clauses over `path id`',
@@ -125,7 +122,7 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         ];
         yield 'any property of an undocumented payload' => ['tenant-scoped :: body bankId=bank', $opaque, null];
         yield 'a list with its walk' => [
-            'tenant-scoped :: collection bank by name until mt-3 :: count until mt-3 :: cursor', $pages, null,
+            'tenant-scoped :: collection bank by name :: count :: cursor', $pages, null,
         ];
         yield 'a list that states no count' => ['tenant-scoped :: collection bank by name :: cursor', $pages, null];
         yield 'a list whose cursor nobody tries' => [
@@ -169,9 +166,6 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'a caller who names a row in the query' => [
             'identity-scoped', new TenantRoute('thing', uuidQueryParameters: ['bankId']), 'its query names a row by id',
         ];
-        yield 'a caller owed to a story' => [
-            'identity-scoped :: path id=self until mt-8', $byId, 'only a `tenant-scoped` route can be owed',
-        ];
         yield 'the caller as a tenant' => ['tenant-scoped :: path id=self', $byId, 'is `identity-scoped`'];
         yield 'a public route' => ['anonymous', $public, null];
         yield 'a public route as a private one' => ['identity-scoped', $public, 'its verdict is `anonymous`'];
@@ -179,9 +173,6 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'a public route with a clause' => ['anonymous :: a reason', $public, '`anonymous` takes no clause'];
         yield 'a platform route with its reason' => ['platform :: liveness', $bare, null];
         yield 'a platform route without one' => ['platform', $bare, '`platform` takes one clause'];
-        yield 'a platform route owed to a story' => [
-            'platform :: liveness :: unscoped until mt-3', $bare, 'never the whole line',
-        ];
         yield 'a verdict that is none' => ['tenant-scooped :: path id=bank', $bare, 'is not a verdict'];
     }
 
@@ -191,7 +182,7 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         [$name, $declaration] = TenancyRegistry::parse('gone => platform :: liveness');
 
         $this->assertSame(
-            ['planted: unclassified.', 'gone: classified, but it does not exist.'],
+            ['planted: ' . TenancyRegistryRules::UNCLASSIFIED, 'gone: classified, but it does not exist.'],
             TenantRouteRules::violations([$name => $declaration], ['planted' => new TenantRoute('planted')]),
         );
     }
@@ -218,33 +209,23 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'an answer nobody reads' => ['accepts name=bankName answers 409'];
         yield 'a walk that declares an answer' => ['filter id=bank answers 200'];
         yield 'two values where one is sent' => ['accepts name=bankName,emptyBankName'];
-        yield 'a debt to nothing' => ['path id=bank until later'];
+        yield 'a clause owed to later' => ['path id=bank until mt-3'];
         yield 'a tail' => ['path id=bank and more'];
     }
 
     #[Test]
     public function aProbeIsReadWithEverythingItsClauseSays(): void
     {
-        $path = TenantRouteProbe::parse('path id=document,failedDocument answers 409 until mt-6');
+        $path = TenantRouteProbe::parse('path id=document,failedDocument answers 409');
         $collection = TenantRouteProbe::parse('collection bank,emptyBank by name,createdAt');
 
-        $this->assertSame([TenantRouteProbe::PATH, 'id', 'document', ['document', 'failedDocument'], 409, 'mt-6'], [
-            $path->kind, $path->subject, $path->resource(), $path->resources, $path->refusal, $path->owedTo,
+        $this->assertSame([TenantRouteProbe::PATH, 'id', 'document', ['document', 'failedDocument'], 409], [
+            $path->kind, $path->subject, $path->resource(), $path->resources, $path->refusal,
         ]);
-        $this->assertFalse($collection->isOwed());
         $this->assertSame([TenantRouteProbe::COLLECTION, ['bank', 'emptyBank'], ['name', 'createdAt']], [
             $collection->kind, $collection->resources, $collection->sorts,
         ]);
         $this->assertSame(TenantRouteProbe::NOT_FOUND, TenantRouteProbe::parse('path id=bank')->refusal);
         $this->assertSame('aProbe', TenantRouteProbe::parse('method aProbe')->subject);
-    }
-
-    #[Test]
-    public function aClauseOwedToNoStoryIsReported(): void
-    {
-        [$name, $declaration] = TenancyRegistry::parse('thing => tenant-scoped :: path id=bank until mt-3');
-
-        $this->assertSame([], TenantRouteRules::owedToNobody([$name => $declaration], ['mt-3']));
-        $this->assertCount(1, TenantRouteRules::owedToNobody([$name => $declaration], ['mt-4']));
     }
 }

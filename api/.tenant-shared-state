@@ -1,0 +1,71 @@
+# Whatever outlives a request and is not a row of a table, classified by what its key carries: the rate limiters, the
+# caches the application reads and the statics of its code.
+#
+# WHY THIS FILE EXISTS. No row-level security policy reaches any of these. A cache keyed by the text of a search answers
+# one organization with what another looked for, and a limiter keyed by a value two organizations hold lets one spend the
+# budget of the other, with every other tenancy gate green.
+#
+# Format, one per line, keyed by the service's id or by `<class>::$<static>`:
+#   <key> => per-organization :: <what else its key carries>
+#   <key> => shared :: <what its key carries, and why organizations may share it>
+#
+#   per-organization  its key carries the organization in context. Every class of the application that reaches it takes
+#                     `TenantContext`.
+#   shared            its key carries no organization, on purpose: it is of a person, who has one budget in however many
+#                     organizations; of a client address; or of the installation. No class that reaches it takes
+#                     `TenantContext`.
+#
+# HOW TO DECIDE for the line you are about to add: could what is stored under the key, or the budget spent on it, be
+# another organization's? If the key is a value a client chooses or the text of a query, put the organization in it. An id
+# this application generated and the caller was authorised for tells no two organizations apart wrongly.
+#
+# The parser is that of `.tenancy-table-policy`: no line says `unscoped`, `until`, `no policy` or `mt-<n>`, and the last
+# one is `# end`. Production does not read this file.
+#
+# Gate: `make php.lint.tenancy` (TenantSharedStateGateTest). The services are asked of the compiled container, the statics
+# of the classes under `api/src` by reflection, and both directions are checked.
+#
+# What a green does NOT prove:
+#   - That the key is what the line says. A class that takes the organization and leaves it out of the key passes; the
+#     functional tests of each limiter read the key.
+#   - Anything about what a service keeps in a property from one request to the next. The container builds too many
+#     objects that hold state for one act alone for a list of them to be read; `ResetInterface` is what clears one.
+#   - Anything about a cache the ORM or a vendor bundle is told to use by a query or its configuration, or one built with
+#     `new` and not by the container.
+#   - Anything about the browser. What it stores is one device's, and `pwa/CLAUDE.md` says what may be there.
+
+# —— limiters: before anybody is identified ——
+limiter.login_local                        => shared :: HMAC of the address and the client's IP; an account signs in before its organization is known
+limiter.login_global                       => shared :: HMAC of the client's IP
+limiter.anonymous_api                      => shared :: the client's IP; one source is bounded whatever it asks for
+limiter.password_recovery_per_email        => shared :: the canonical address; an account has one password in every organization
+limiter.recovery_throttle_audit_per_email  => shared :: the canonical address, like the budget it reports on
+limiter.token_action_per_selector          => shared :: the id of one token, which this application generated
+
+# —— limiters: of the person who is signed in ——
+limiter.password_change_per_identity       => shared :: the identity; a second organization would double the guesses at one password
+limiter.second_factor_code_per_identity    => shared :: the identity, for the same reason
+limiter.second_factor_confirm_per_identity => shared :: the identity, for the same reason
+limiter.second_factor_disable_per_identity => shared :: the identity, for the same reason
+limiter.invitation_account_proof_per_account => shared :: HMAC of the account whose password is tried, for the same reason
+limiter.document_upload_declare_per_actor  => shared :: HMAC of the actor; it bounds what one person can make the installation store
+limiter.image_write_per_identity_route     => shared :: HMAC of the identity, or of the client's IP, and the route
+limiter.image_read_per_identity_route      => shared :: HMAC of the identity, or of the client's IP, and the route
+limiter.audit_export_per_identity          => shared :: HMAC of the identity; it bounds the work one person can ask for
+
+# —— limiters: of an organization ——
+limiter.invitation_create_per_address      => per-organization :: the canonical address
+limiter.invitation_resend_per_invitee      => per-organization :: the invitee
+limiter.invitation_resend_per_actor_invitee => per-organization :: the actor and the invitee
+
+# —— caches ——
+cache.scheduler_checkpoint                 => shared :: the name of a schedule; a tick is of the installation
+cache.documents_scanner_conditions         => shared :: the name of a condition of the scanner, which every organization's documents go through
+
+# —— statics ——
+Erpify\Shared\Clock\Domain\SystemClock::$clock => shared :: no key; the clock
+Erpify\Documents\Document\Domain\OriginalFilename::$values => shared :: the object itself, weakly, so it dies with the request that made it
+Erpify\Documents\Document\Application\Upload\MeteredStreamWrapper::$meters => shared :: a token of one open stream, removed when it closes
+Erpify\Documents\Document\Application\Scanning\WriteCallbackStream::$callbacks => shared :: a token of one open stream, removed when it closes
+
+# end

@@ -8,7 +8,9 @@ The product ships as a single-tenant installation on a **VPS the vendor operates
 **no shell**. Initial setup and updates are the vendor's, and everything else the customer must do
 unaided. Bootstrap provisions exactly one administrator, so the installation's defining property is
 that it has **one** — and that administrator is the victim of
-[#602](https://github.com/sergio-salcedo-dev/ERPify/issues/602).
+[#602](https://github.com/sergio-salcedo-dev/ERPify/issues/602). (An installation may hold several
+organizations since 2026-12-30, [`tenancy-model.md`](./tenancy-model.md) D23. What is decided here holds for each: one that
+has a single administrator is in the same position.)
 
 The persisted lockout is keyed by **email address** (10 consecutive failures → `PT15M`,
 `api/src/Iam/Identity/Domain/Entity/User.php:64,66`), deliberately carrying no source dimension so a

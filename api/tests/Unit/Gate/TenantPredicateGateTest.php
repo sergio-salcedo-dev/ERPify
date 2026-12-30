@@ -110,10 +110,7 @@ final class TenantPredicateGateTest extends TestCase
         $tables = [];
 
         foreach (TenancyRegistry::read(RepositoryRoot::path() . '/api/.tenancy-table-policy') as $table => $line) {
-            if (
-                TenancyTableRules::hasPolicy($line)
-                || (TenancyTableRules::TENANT_OWNED === $line->verdict && !$line->isOwed())
-            ) {
+            if (TenancyTableRules::hasPolicy($line)) {
                 $tables[] = $table;
             }
         }

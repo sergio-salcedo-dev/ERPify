@@ -702,6 +702,10 @@ php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, queries, routes, ent
 	@$(PHP_TEST) bin/phpunit --filter=TenantStampPropagationFunctionalTest
 	@$(PHP_TEST) bin/phpunit --filter=DatabaseRoleHoldersGateTest
 	@$(PHP_TEST) bin/phpunit --filter=SweepConnectionHoldersGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantSharedStateGateTest
+	@$(PHP_TEST) bin/phpunit --filter=SharedStateRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=DumpedContainerGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenancyRegistryGrammarGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DatabaseRoleBootGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantEntryPointGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantEntryPointRulesGateTest

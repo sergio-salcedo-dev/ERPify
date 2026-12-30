@@ -132,6 +132,9 @@ tests/Unit/Gate/DatabaseRoleBootGateTest.php :: home
 tests/Unit/Gate/DatabaseRoleHoldersGateTest.php :: home
 tests/Unit/Gate/TenancyRegistriesShipGateTest.php :: home
 tests/Unit/Gate/TenancyTableRulesGateTest.php :: home
+tests/Unit/Gate/TenancyRegistryGrammarGateTest.php :: home
+tests/Unit/Gate/SharedStateRulesGateTest.php :: home
+tests/Unit/Gate/DumpedContainerGateTest.php :: home
 tests/Unit/Gate/TenantContextOwnershipGateTest.php :: home
 tests/Unit/Gate/RealtimeOwnershipGateTest.php :: home
 tests/Unit/Gate/TenantEntryPointGateTest.php :: home

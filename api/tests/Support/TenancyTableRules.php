@@ -78,14 +78,9 @@ final class TenancyTableRules
         $violations = [...$violations, ...self::disagreeOnPolicies($said, $facts)];
         $missing = self::missingFrom($facts, $allowed, null !== $said->nobodysKeyColumn);
 
-        if (!$said->policyIsOwed && !self::holdItsRows($facts)) {
+        // The policies of a table with rows of nobody hold those of the organizations too.
+        if (!$facts->holdsRowsToOrganization && null === $facts->nobodysKeyColumn) {
             $missing[] = 'no forced row-level security policy on the organization.';
-        }
-
-        if ($declaration->isOwed()) {
-            return [] === $missing
-                ? [...$violations, 'it is scoped, so the `unscoped until` suffix is stale.']
-                : $violations;
         }
 
         return [...$violations, ...$missing];
@@ -107,22 +102,12 @@ final class TenancyTableRules
         return null;
     }
 
-    /** Whether the table's policies hold its rows to an organization, those that have one when some belong to nobody. */
-    private static function holdItsRows(TenancyTableFacts $facts): bool
-    {
-        return $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
-    }
-
     /**
      * @return list<string>
      */
     private static function disagreeOnPolicies(TenancyPolicyClauses $said, TenancyTableFacts $facts): array
     {
         $violations = [];
-
-        if ($said->policyIsOwed && self::holdItsRows($facts)) {
-            $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
-        }
 
         if ($said->provenKeyColumns !== $facts->provenKeyColumns) {
             $violations[] = \sprintf(
@@ -146,12 +131,8 @@ final class TenancyTableRules
     /** Whether the line promises that the database itself holds the table's rows to an organization. */
     public static function hasPolicy(TenancyDeclaration $declaration): bool
     {
-        if ($declaration->isOwed()) {
-            return false;
-        }
-
         return match ($declaration->verdict) {
-            self::TENANT_OWNED => !TenancyPolicyClauses::of($declaration)->policyIsOwed,
+            self::TENANT_OWNED => true,
             self::SHARED_LOG => \in_array(self::LOG_POLICY, $declaration->clauses, true),
             default => false,
         };

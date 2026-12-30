@@ -25,8 +25,7 @@
 #
 # Gate: `make php.lint.tenancy` (TenantPredicateGateTest over the tree, TenantPredicateRulesGateTest and
 # TenantPredicateConditionRulesGateTest for the falsifiability of each rule). Its subject is every table
-# `api/.tenancy-table-policy` calls `tenant-owned` with no `unscoped until` suffix, or a `shared-log` `held by policy`, so a
-# table joins by being isolated.
+# `api/.tenancy-table-policy` calls `tenant-owned`, or a `shared-log` `held by policy`.
 # A line whose method no longer needs it fails.
 #
 # What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that

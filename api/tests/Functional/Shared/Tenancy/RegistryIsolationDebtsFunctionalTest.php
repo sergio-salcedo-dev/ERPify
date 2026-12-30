@@ -24,8 +24,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * What the installation still owes before it may hold a second organization, asked of copies of the registries and of
- * the real schema. Every case starts from a copy that owes nothing, so the one line it breaks is the one it reads back.
+ * What keeps an installation from holding a second organization, asked of copies of the registries and of the real
+ * schema. Every case starts from what ships, so the one line it breaks is the one it reads back.
  *
  * @internal
  *
@@ -52,7 +52,7 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
         $this->connection = $this->service(Connection::class);
-        $this->registries = TenancyRegistryCopy::settled();
+        $this->registries = TenancyRegistryCopy::committed();
     }
 
     protected function tearDown(): void
@@ -62,36 +62,26 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function registriesThatOweNothingOverASchemaThatHoldsThemOweNothing(): void
+    public function theRegistriesThatShipOverASchemaThatHoldsThemOweNothing(): void
     {
         $this->assertSame([], $this->debts());
     }
 
     /**
-     * The container's own reader and a reader over an untouched copy agree, so what is proven over copies is proven of
-     * the files that ship.
+     * The container's own reader is given the files that ship, so what is proven over copies is proven of them.
      */
     #[Test]
     public function theContainerReadsTheRegistriesThatShipWithTheCode(): void
     {
-        $committed = TenancyRegistryCopy::committed();
-
-        try {
-            $this->assertSame(
-                $committed->debts($this->connection)->outstanding(),
-                $this->service(IsolationDebts::class)->outstanding(),
-            );
-        } finally {
-            $committed->discard();
-        }
+        $this->assertSame($this->debts(), $this->service(IsolationDebts::class)->outstanding());
     }
 
     /**
      * @param non-empty-string $pattern
      */
     #[Test]
-    #[DataProvider('provideALineThatOwesSomethingIsADebtCases')]
-    public function aLineThatOwesSomethingIsADebt(
+    #[DataProvider('provideALineOutsideTheGrammarIsADebtCases')]
+    public function aLineOutsideTheGrammarIsADebt(
         string $file,
         string $pattern,
         string $replacement,
@@ -105,35 +95,38 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
     /**
      * @return iterable<string, array{string, string, string, string}>
      */
-    public static function provideALineThatOwesSomethingIsADebtCases(): iterable
+    public static function provideALineOutsideTheGrammarIsADebtCases(): iterable
     {
         $tables = TenancyRegistryCopy::TABLES;
         $entryPoints = TenancyRegistryCopy::ENTRY_POINTS;
         $routes = TenancyRegistryCopy::ROUTES;
 
-        yield 'a table owed whole' => [
-            $tables, '/^bank  .*$/m', '$0 :: unscoped until mt-99', $tables . ': bank is not isolated yet.',
+        $putsItOff = ': A table, a route or an entry point is isolated in the change that adds it, and no line may put '
+            . 'it off (docs/rules/database.md, "Scoping a context by organization"): ';
+
+        yield 'a table to isolate later' => [
+            $tables,
+            '/^bank  .*$/m',
+            'bank => tenant-owned :: unscoped until mt-99',
+            $tables . $putsItOff . 'bank => tenant-owned :: unscoped until mt-99',
         ];
-        yield 'an entry point owed whole' => [
+        yield 'a table without its policy' => [
+            $tables,
+            '/^bank  .*$/m',
+            'bank => tenant-owned :: no policy until mt-99: a reason',
+            $tables . $putsItOff . 'bank => tenant-owned :: no policy until mt-99: a reason',
+        ];
+        yield 'an entry point to isolate later' => [
             $entryPoints,
             '/^organization:administrator:create .*$/m',
-            '$0 :: unscoped until mt-99',
-            $entryPoints . ': organization:administrator:create is not isolated yet.',
+            'organization:administrator:create => tenant-bound :: unscoped until mt-99',
+            $entryPoints . $putsItOff . 'organization:administrator:create => tenant-bound :: unscoped until mt-99',
         ];
-        yield 'a method of a route' => [
+        yield 'a clause of a route to settle later' => [
             $routes,
-            '/^backoffice_invitation_create .*$/m',
-            '$0 :: method somethingElse until mt-99',
-            $routes . ': backoffice_invitation_create is not isolated yet.',
-        ];
-        yield 'a debt misspelt' => [
-            $routes,
-            '/^backoffice_invitation_create .*$/m',
-            '$0 :: method somethingElse untill mt-99',
-            $routes . ': backoffice_invitation_create is not isolated yet.',
-        ];
-        yield 'a table said to have no policy' => [
-            $tables, '/^bank  .*$/m', '$0 :: No policy yet', $tables . ': bank is not isolated yet.',
+            '/^backoffice_bank_get .*$/m',
+            'backoffice_bank_get => tenant-scoped :: path id=bank until mt-99',
+            $routes . $putsItOff . 'backoffice_bank_get => tenant-scoped :: path id=bank until mt-99',
         ];
         yield 'a verdict nobody knows' => [
             $routes,

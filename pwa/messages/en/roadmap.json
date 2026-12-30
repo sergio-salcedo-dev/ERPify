@@ -49,7 +49,7 @@
   "phases": {
     "platform": {
       "label": "Platform foundation",
-      "summary": "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page, with a language switcher, every mail and the messages of a refused form. What is missing is tenant scoping of business data, offline support, metrics and a documents screen."
+      "summary": "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page, with a language switcher, every mail and the messages of a refused form. Each organization's data is kept apart in the code and in the database. What is missing is offline support, metrics and a documents screen."
     },
     "core": {
       "label": "Operational ERP core",
@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Tenant Context Resolver",
-          "note": "Banks, accounts, documents, images, memberships, sessions, invitations, the audit trail and the event log are isolated per organization in the code and in the database, with row-level security; people's accounts, in the code alone. A further organization is created from the console, which refuses while anything is left to isolate: today, inviting somebody who already has an account and erasing a person (see docs/saas-production-roadmap.md, Phase H)"
+          "note": "Banks, accounts, documents, images, memberships, sessions, invitations, the audit trail and the event log are isolated per organization in the code and in the database, with row-level security; people's accounts, in the code alone. Whatever is added later is isolated in the same change, or the checks fail. A further organization is created from the server's console (see docs/saas-production-roadmap.md, Phase H)"
         },
         "rbac": {
           "name": "RBAC engine (roles + permissions)",
@@ -345,7 +345,7 @@
         },
         "localStorage": {
           "name": "F1 · Local storage + per-tenant upload/download",
-          "note": "Images: done. Documents: ingest, scan, audited read and page previews built, with ingest and read switched off in production. Not tenant-scoped"
+          "note": "Images: done. Documents: ingest, scan, audited read and page previews built, with ingest and read switched off in production. Isolated per organization; no storage limit for each one"
         },
         "library": {
           "name": "F2 · Generic Media Library (reuse, no duplication, tags)"
@@ -483,7 +483,7 @@
         },
         "organizations": {
           "name": "Organizations (multi-tenant boundary)",
-          "note": "Read-only profile and member list; a person of several organizations can switch between them; no editing yet, and another organization is added from the server's console"
+          "note": "Read-only profile and member list; a person of several organizations can switch between them; another organization is added from the server's console. Missing: editing, the platform operator's screen, restoring, exporting or deleting a single organization, and limits for each one"
         },
         "teams": {
           "name": "Teams"

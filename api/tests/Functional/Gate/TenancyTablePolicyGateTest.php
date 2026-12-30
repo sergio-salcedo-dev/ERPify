@@ -11,7 +11,6 @@ use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Shared\Tenancy\Infrastructure\RowSecurity\TablePolicies;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenancyTableFacts;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
@@ -144,12 +143,6 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
             . "decide:\n  %s",
             \implode("\n  ", $violations),
         ));
-    }
-
-    #[Test]
-    public function everyOwedLineNamesAStory(): void
-    {
-        $this->assertSame([], TenancyRegistryRules::owedToNobody($this->registry(), TenancyRegistryRules::storyIds()));
     }
 
     #[Test]

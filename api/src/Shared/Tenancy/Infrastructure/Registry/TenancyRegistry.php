@@ -5,20 +5,22 @@ declare(strict_types=1);
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
 /**
- * The only reader of the three tenancy registries at the api root, which share one line grammar:
+ * The only reader of the tenancy registries at the api root, which share one line grammar:
  *
- *   <key> => <verdict> [:: <clause>]... [:: unscoped until mt-<n>]
+ *   <key> => <verdict> [:: <clause>]...
  *
  * It answers with every line or throws. A malformed or repeated line is not skipped: a line nobody parsed classifies
  * nothing while reading as if it did, and last-wins would let a second line quietly replace the first. Neither is a
- * file that was cut short: each one ends with {@see END}.
+ * file that was cut short: each one ends with {@see END}. Nor is a line that leaves something to isolate later:
+ * whatever is added is isolated in the same change, because an installation may already hold several organizations.
  */
 final class TenancyRegistry
 {
     /** The last line of each file. A copy that stops earlier parses, and lacks lines nobody would miss. */
     public const string END = '# end';
 
-    private const string OWED = '/^unscoped until (mt-\d+)$/';
+    /** The words that would put it off, in a verdict or in a clause. No reason may use them for anything else. */
+    private const string PUTS_IT_OFF = '/\b(?:unscoped|until|no policy|mt-\d+)\b/i';
 
     /**
      * @return non-empty-array<string, TenancyDeclaration> by key
@@ -80,20 +82,13 @@ final class TenancyRegistry
             );
         }
 
-        $owedTo = null;
-
-        if (1 === \preg_match(self::OWED, $fields[\count($fields) - 1], $owed)) {
-            $owedTo = $owed[1];
-            \array_pop($fields);
+        if (1 === \preg_match(self::PUTS_IT_OFF, $sides[1] ?? '')) {
+            throw new UnusableTenancyRegistry(
+                'A table, a route or an entry point is isolated in the change that adds it, and no line may put it off '
+                    . '(docs/rules/database.md, "Scoping a context by organization"): ' . $line,
+            );
         }
 
-        $verdict = \array_shift($fields);
-
-        // The suffix anywhere but last, or misspelt, would otherwise pass as an ordinary clause.
-        if (null === $verdict || \str_contains(\implode(' ', [$verdict, ...$fields]), 'unscoped')) {
-            throw new UnusableTenancyRegistry('`unscoped until mt-<n>` is the last field, after a verdict: ' . $line);
-        }
-
-        return [$sides[0], new TenancyDeclaration($verdict, $fields, $owedTo)];
+        return [$sides[0], new TenancyDeclaration($fields[0], \array_slice($fields, 1))];
     }
 }

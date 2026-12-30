@@ -103,8 +103,8 @@ acceptable with no production. Builds on PR #1418's sealed cursor.
 ## Rate limiters and caches
 
 Limiters keyed on an identity, an email, a selector or a client address stay: none of those is tenant-owned.
-mt-15 classifies each of the 14 and every `cache_items` consumer, and scopes any key derived from a
-tenant-owned id. Per-organization quotas are a non-goal.
+`api/.tenant-shared-state` classifies each of the 18, the caches the application reads and the statics of its code (ADR
+`tenancy-model.md` D24). No key is derived from a tenant-owned id. Per-organization quotas are a non-goal.
 
 ## Realtime
 
