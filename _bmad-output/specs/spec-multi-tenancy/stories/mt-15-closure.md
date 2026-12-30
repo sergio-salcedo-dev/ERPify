@@ -56,6 +56,24 @@ organizations hold without the organization in it.
 | each limiter, cache and static is classified as it is keyed | `TenantSharedStateGateTest`; each rule broken in `SharedStateRulesGateTest` |
 | the roadmap page and both catalogues agree | `roadmapWords.test.ts`, `i18n-catalogue-parity.test.ts` |
 
+## Verification
+
+| Check | Exit |
+| --- | --- |
+| `make php.stan` | 0 |
+| `make -k php.quality.dry-run` on the final code | 2, for `composer.check.missing-deps` alone: the local image has no `apcu`; CI runs it and it passes |
+| `make php.unit`, whole | 0: 9550 tests, 21 skipped |
+| `make php.behat`, whole | 0: 802 scenarios |
+| `npx vitest run`, whole | 0: 4473 passed, 1 skipped |
+| `npm run lint`, `lint:graph`, `typecheck`, `format` | 0 |
+| `make bmad.status.audit`, `make secrets.scan`, `make secrets.scan.diff` | 0 |
+
+**Shown red first:** the eleven lines the parser now refuses were accepted before the change, eleven failures. The gate of the shared state failed over
+an empty registry. Then, on the tree and one at a time: a limiter of an organization called shared, a shared one called an
+organization's, and a line taken out; each was reported by name.
+
+**Not run:** Playwright on this machine (CI runs it and it passes), a build of the production image, and any deployment.
+
 ## Whole-epic adversarial pass
 
 Three independent reads of the whole epic over `c03f5b58`, 2026-12-30, by reviewers who had written none of it. **No GRAVE, and none found
