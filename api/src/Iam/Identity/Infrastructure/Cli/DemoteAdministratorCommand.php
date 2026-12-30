@@ -77,8 +77,8 @@ final class DemoteAdministratorCommand extends Command
         }
 
         $io->success(\sprintf(
-            'The person no longer administers that organization and their sessions there ended. They are still a member '
-            . 'of it, as %s. identity:membership:remove takes them out.',
+            'The person no longer administers that organization and their sessions there ended. They are still '
+            . 'a member of it, as %s. identity:membership:remove takes them out.',
             \implode(', ', \array_column($kept, 'value')),
         ));
 

@@ -245,7 +245,10 @@ final class ProvisionOrganizationCommand extends Command
         }
 
         $io->writeln('This sends the invitation of its first administrator again:');
-        $io->writeln($resend, $organization->mailerAccepted ? OutputInterface::VERBOSITY_QUIET : OutputInterface::VERBOSITY_NORMAL);
+        $io->writeln(
+            $resend,
+            $organization->mailerAccepted ? OutputInterface::VERBOSITY_QUIET : OutputInterface::VERBOSITY_NORMAL,
+        );
 
         return $organization->mailerAccepted ? Command::SUCCESS : self::INVITATION_NOT_SENT;
     }

@@ -47,13 +47,18 @@ final class TenancyRegistriesShipGateTest extends TestCase
         $migrations = \glob($this->apiRoot() . '/migrations/*/Version*.php') ?: [];
         $this->assertNotSame([], $migrations);
 
-        foreach (['migrations', ...\array_map(\basename(...), [...$migrations, ...\array_map(\dirname(...), $migrations)])] as $name) {
+        $names = \array_map(\basename(...), [...$migrations, ...\array_map(\dirname(...), $migrations)]);
+
+        foreach (['migrations', ...$names] as $name) {
             $this->assertNull($this->excludedBy($name, $patterns), $name . ' would not reach the image');
         }
 
         $this->assertSame(
             [],
-            \array_filter($patterns, static fn (string $pattern): bool => \str_starts_with(\ltrim($pattern, '/'), 'migrations/')),
+            \array_filter(
+                $patterns,
+                static fn (string $pattern): bool => \str_starts_with(\ltrim($pattern, '/'), 'migrations/'),
+            ),
         );
     }
 

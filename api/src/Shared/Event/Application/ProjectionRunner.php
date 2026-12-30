@@ -9,17 +9,17 @@ use InvalidArgumentException;
 
 /**
  * Drives projection catch-up over the event log by `sequence`, governed by a checkpoint. The same mechanism serves the
- * live trigger ({@see catchUpSubscribersOf()} after each delivered event), the tick ({@see catchUpWhatIsFree()}) and the
- * rebuild (CLI: {@see rebuild()} resets the read model and the checkpoint to 0 and replays).
+ * live trigger ({@see catchUpSubscribersOf()} after each delivered event), the tick ({@see catchUpWhatIsFree()}) and
+ * the rebuild (CLI: {@see rebuild()} resets the read model and the checkpoint to 0 and replays).
  *
  * Each run is one transaction per projector, owned at the orchestration boundary through the {@see TransactionManager}
- * port like the write-side use cases: the checkpoint row is locked `FOR UPDATE`, the read-model writes and the checkpoint
- * advance commit together, so a `sequence` is never applied twice nor out of order, and a failure part-way leaves the
- * projectors that already advanced advanced.
+ * port like the write-side use cases: the checkpoint row is locked `FOR UPDATE`, the read-model writes and the
+ * checkpoint advance commit together, so a `sequence` is never applied twice nor out of order, and a failure part-way
+ * leaves the projectors that already advanced advanced.
  *
- * **That holds only when this runner is the outermost boundary** — the worker consuming a transport. Reached inside
- * the transaction of a use case, every boundary here is a savepoint of the caller's: the checkpoint stays locked until
- * the caller ends, and a record no projector can read aborts what the caller was doing. That is why a projector may only
+ * **That holds only when this runner is the outermost boundary** — the worker consuming a transport. Reached inside the
+ * transaction of a use case, every boundary here is a savepoint of the caller's: the checkpoint stays locked until the
+ * caller ends, and a record no projector can read aborts what the caller was doing. That is why a projector may only
  * subscribe to an event that is routed to a transport.
  */
 final readonly class ProjectionRunner

@@ -21,9 +21,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * The registries say what the code owes, and the gates hold them to it before they ship. They cannot say that the
  * database behind this image is the one they were checked against, so it is asked: whether it has the tables they
- * classify and no other, whether those that hold an organization's rows have the policies that keep them apart, whether the
- * connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an older
- * release, which over several organizations would lose events.
+ * classify and no other, whether those that hold an organization's rows have the policies that keep them apart, whether
+ * the connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an
+ * older release, which over several organizations would lose events.
  */
 #[AsAlias(IsolationDebts::class)]
 final readonly class RegistryIsolationDebts implements IsolationDebts

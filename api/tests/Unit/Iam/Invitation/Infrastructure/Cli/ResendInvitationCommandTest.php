@@ -83,7 +83,11 @@ final class ResendInvitationCommandTest extends TestCase
     #[Test]
     public function underQuietARefusedSendIsSaidOnTheErrorOutputWithoutTheToken(): void
     {
-        [$tester, $emailSender] = $this->resend(mailerFails: true, showToken: false, verbosity: OutputInterface::VERBOSITY_QUIET);
+        [$tester, $emailSender] = $this->resend(
+            mailerFails: true,
+            showToken: false,
+            verbosity: OutputInterface::VERBOSITY_QUIET,
+        );
 
         $this->assertSame(ResendInvitationCommand::MAIL_NOT_SENT, $tester->getStatusCode());
         $this->assertSame('', $tester->getDisplay());

@@ -1094,7 +1094,7 @@ SQL
 ```
 
 It answers with one row, or with none when there is an organization already. **The name is permanent.** Then start the image again,
-which migrates, and if nobody can sign in create the administrator: `ENV=prod make sf c='organization:administrator:create <email>'`. This
+which migrates, and if nobody can sign in create the administrator: `ENV=prod make sf c='organization:administrator:create'`. This
 organization has no `ORGANIZATION_PROVISIONED` entry in its trail.
 
 Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), `Version20261229014252` (audit trail) and

@@ -8,8 +8,8 @@ use Erpify\Organization\Organization\Domain\OrganizationNameLikeness;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 
 /**
- * The name is too close to that of another organization of the installation ({@see OrganizationNameLikeness}). A person of
- * two organizations tells them apart by it.
+ * The name is too close to that of another organization of the installation ({@see OrganizationNameLikeness}). A person
+ * of two organizations tells them apart by it.
  *
  * Marker-less by design: only the host provisions organizations, so no request answers it.
  */
