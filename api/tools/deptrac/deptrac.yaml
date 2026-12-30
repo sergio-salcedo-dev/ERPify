@@ -742,6 +742,7 @@ deptrac:
         Erpify\Iam\Identity\Application\EraseSubjectByAddress:
             - Erpify\Iam\Invitation\Application\PurgeUserInvitations
         Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest:
+            - Erpify\Iam\Identity\Domain\Email
             - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
         Erpify\Iam\Identity\Application\RecordIdentityAudit:
             - Erpify\Organization\Membership\Application\FindMembershipStanding

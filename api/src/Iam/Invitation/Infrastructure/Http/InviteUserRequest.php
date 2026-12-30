@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential;
 use Erpify\Shared\Access\Domain\Role;
 use SensitiveParameter;
@@ -47,8 +48,15 @@ final readonly class InviteUserRequest
      */
     public function __construct(
         #[Assert\NotBlank(message: 'An email is required.')]
-        #[Assert\Email(message: 'Enter a valid email address.', mode: Assert\Email::VALIDATION_MODE_STRICT)]
-        #[Assert\Length(max: 255, maxMessage: 'The email must not exceed 255 characters.')]
+        #[Assert\Sequentially([
+            new Assert\Length(max: 255, maxMessage: 'The email must not exceed 255 characters.'),
+            new Assert\Regex(
+                pattern: Email::LINE_BREAK_OR_CONTROL,
+                message: 'Enter a valid email address.',
+                match: false,
+            ),
+            new Assert\Email(message: 'Enter a valid email address.', mode: Assert\Email::VALIDATION_MODE_STRICT),
+        ])]
         #[SensitiveParameter]
         public string $email = '',
         #[Assert\Type(type: 'list', message: 'Select roles as a list.')]

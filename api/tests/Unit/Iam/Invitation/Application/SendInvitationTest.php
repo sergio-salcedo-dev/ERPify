@@ -152,6 +152,8 @@ final class SendInvitationTest extends TestCase
     {
         yield 'blank' => ['   '];
         yield 'no address' => ['not-an-email'];
+        yield 'a line break in a quoted local part' => ["\"a\r\nb\"@erpify.test"];
+        yield 'a NUL' => ["new\0bie@erpify.test"];
         yield 'longer than the column' => [\str_repeat('a', 250) . '@erpify.test'];
     }
 

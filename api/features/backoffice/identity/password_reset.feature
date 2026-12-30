@@ -35,6 +35,23 @@ Feature: Reset a forgotten password uniformly
     And the response status code should be 202
     And the response should be empty
 
+  Scenario Outline: An address that is not one line of printable text is refused before anything is looked up
+    When I send a POST request to "/backoffice/forgot-password" with body:
+    """
+    { "email": "<email>" }
+    """
+    Then the response status code should be 422
+    And the JSON node "type" should be equal to "validation-failed"
+    And the JSON node "violations" should have 1 element
+    And the JSON node "violations[0].field" should be equal to "email"
+    And the JSON node "violations[0].message" should be equal to "This value is not a valid email address."
+    And 0 notification emails were sent
+
+    Examples:
+      | email                                                   |
+      | \\"a\\r\\nRCPT TO:<thief@evil.test>\\r\\nb\\"@erpify.test |
+      | ali\\u0000ce@erpify.test                                |
+
   Scenario: A forgot for an active account records the request and mints exactly one token; an unknown one records nothing
     Given the stored events are cleared
     When I send a POST request to "/backoffice/forgot-password" with body:

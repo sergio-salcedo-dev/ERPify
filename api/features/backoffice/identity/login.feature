@@ -304,3 +304,11 @@ Feature: Log in through the session firewall
     []
     """
     And there should be 1 event stored for aggregate "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63" named "erpify.iam.identity.locked"
+
+  Scenario: Text after a NUL is part of the identifier, so it names no account
+    When I send a POST request to "/backoffice/login" with body:
+    """
+    { "email": "alice@erpify.test\u0000x", "password": "alice-password" }
+    """
+    Then the response status code should be 401
+    And the header "Content-Type" should contain "application/problem+json"
