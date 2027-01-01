@@ -71,7 +71,7 @@ describe("StatusPage", () => {
       "Operational",
     );
     expect(screen.getByTestId("status-page__refresh")).toHaveTextContent("Refresh");
-    expect(screen.getByTestId("status-page__refresh")).toBeEnabled();
+    expect(screen.getByTestId("status-page__refresh")).toHaveAttribute("aria-disabled", "false");
     expect(telemetry.warn).not.toHaveBeenCalled();
   });
 
@@ -88,7 +88,7 @@ describe("StatusPage", () => {
       scope: "api:frontoffice-health",
       cause: failure,
     });
-    expect(screen.getByTestId("status-page__refresh")).toBeEnabled();
+    expect(screen.getByTestId("status-page__refresh")).toHaveAttribute("aria-disabled", "false");
   });
 
   it("re-runs the check on Refresh, showing Checking… and keeping the focus on the button while it runs", async () => {
