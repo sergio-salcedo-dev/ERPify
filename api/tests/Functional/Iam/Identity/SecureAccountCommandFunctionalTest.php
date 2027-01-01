@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Application\CompletePasswordReset;
 use Erpify\Iam\Identity\Application\SecureAccount;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
@@ -31,12 +32,15 @@ use Symfony\Component\Process\Process;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") every way into an account is seated through its own aggregate
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per way in, and per answer the operator can get
+ * @SuppressWarnings("PHPMD.UnusedPrivateMethod") the trait that plants the rows calls the connection of the owner
  */
 #[CoversClass(SecureAccountCommand::class)]
 #[CoversClass(SecureAccount::class)]
 final class SecureAccountCommandFunctionalTest extends KernelTestCase
 {
     use LosesTheConnectionAtCommit;
+    use PlantsRowsNamingAPerson;
     use RunsARivalProcess;
     use RunsTheOperatorsConsole;
 
@@ -99,6 +103,39 @@ final class SecureAccountCommandFunctionalTest extends KernelTestCase
                 $this->person,
             ]),
         );
+    }
+
+    #[Test]
+    public function aLockedSecondFactorIsSaidWithTheCommandThatResetsIt(): void
+    {
+        $this->plantSecondFactor($this->person);
+
+        [, $said] = $this->secure($this->person);
+
+        $this->assertStringContainsString('Its second factor was kept, and setting the password asks', $said);
+        $this->assertStringNotContainsString('--confirm-locked', $said);
+
+        $this->owner->executeStatement('UPDATE identity_totp_factor SET second_step_locked_at = NOW()');
+
+        [, $said] = $this->secure($this->person);
+
+        $this->assertStringContainsString('is locked after too many wrong codes', $said);
+        $this->assertStringContainsString('identity:second-factor:reset with --confirm-locked', $said);
+    }
+
+    /** The way back the procedure sends its owner by: the command closes it for nobody but whoever is in. */
+    #[Test]
+    public function itsOwnerSetsANewPasswordWithALinkSentAfterwards(): void
+    {
+        $this->secure($this->person);
+        $hasher = $this->service(PasswordHasher::class);
+
+        $this->service(CompletePasswordReset::class)->complete(
+            $this->sendResetLink(),
+            static fn (): HashedPassword => HashedPassword::fromHash($hasher->hash('a password of their own')),
+        );
+
+        $this->assertTrue($hasher->verify('a password of their own', $this->passwordHash()));
     }
 
     #[Test]
@@ -208,7 +245,15 @@ final class SecureAccountCommandFunctionalTest extends KernelTestCase
     #[DataProvider('provideWhatTheIntruderHadUnderWayIsRefusedCases')]
     public function whatTheIntruderHadUnderWayIsRefused(string $act, string $refusal): void
     {
-        $subject = 'complete-reset' === $act ? $this->sendResetLink() : $this->person;
+        $subject = match ($act) {
+            'complete-reset' => $this->sendResetLink(),
+            'redeem' => $this->mintRecoverySecret(),
+            'accept-with-the-account' => $this->plantPendingInvitation(
+                'both@erpify.test',
+                $this->seatOrganization(Uuid::generate()),
+            ),
+            default => $this->person,
+        };
 
         $rival = $this->service(TransactionManager::class)->transactional(
             function () use ($act, $subject): Process {
@@ -231,6 +276,10 @@ final class SecureAccountCommandFunctionalTest extends KernelTestCase
     public static function provideWhatTheIntruderHadUnderWayIsRefusedCases(): iterable
     {
         yield 'a reset link being used' => ['complete-reset', 'invalid-token'];
+        yield 'a recovery secret being used' => ['redeem', 'invalid-token'];
+        yield 'an invitation being accepted' => ['accept-with-the-account', 'invalid-current-password'];
+        yield 'a password being changed' => ['change-password', 'invalid-current-password'];
+        yield 'a recovery secret being revoked' => ['revoke-recovery-secret', 'invalid-current-password'];
         yield 'a recovery secret being minted' => ['mint-recovery-secret', 'invalid-current-password'];
     }
 
@@ -240,6 +289,12 @@ final class SecureAccountCommandFunctionalTest extends KernelTestCase
     private function secure(string $userId): array
     {
         return $this->type('identity:account:secure', ['userId' => $userId, '--force' => true]);
+    }
+
+    #[Override]
+    private function owner(): Connection
+    {
+        return $this->owner;
     }
 
     private function givePassword(string $password): void
@@ -270,11 +325,14 @@ final class SecureAccountCommandFunctionalTest extends KernelTestCase
         return $id . '.' . $generated->plaintext();
     }
 
-    private function mintRecoverySecret(): void
+    /** @return string what its owner keeps */
+    private function mintRecoverySecret(): string
     {
-        $secret = RecoverySecret::mint($this->person, $this->service(Clock::class)->now())->secret;
-        $secret->pullDomainEvents();
-        $this->service(RecoverySecretRepository::class)->save($secret);
+        $minted = RecoverySecret::mint($this->person, $this->service(Clock::class)->now());
+        $minted->secret->pullDomainEvents();
+        $this->service(RecoverySecretRepository::class)->save($minted->secret);
+
+        return $minted->plaintext();
     }
 
     /**

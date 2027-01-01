@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
@@ -120,7 +121,9 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
 
     private function notRequired(): SecondStep
     {
-        return SecondStep::notRequired(UserMother::DEFAULT_ID);
+        return SecondStep::notRequired(UserMother::DEFAULT_ID)
+            ->behind(HashedPassword::fromHash(UserMother::DEFAULT_HASH))
+        ;
     }
 
     private function bestEffort(

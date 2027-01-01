@@ -1140,7 +1140,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       the subject's `identity_user` row lock (`IdentityRowLock`, `FOR KEY SHARE`), which `FulfilIdentityErasure`
       holds `FOR UPDATE` from its administrator re-check to its commit, ahead of the trail pass; so each row
       either commits first and is redacted, or waits and finds no subject. A login holds the same row
-      (`SessionSubjectLock::holdForAdmission()`, `FOR SHARE`, reading the status it waited for) before it writes
+      (`SessionSubjectLock::holdForSignIn()`, `FOR SHARE`, reading the status and the password it waited for) before it writes
       its session, so a session and its `SessionStarted` are purged and rewritten with the rest or never
       written — and a status write in flight is waited for, so a suspension's revoke-everything never runs before
       a session minted alongside it (`LoginRacingASuspensionFunctionalTest`, which observes the wait in
@@ -2861,7 +2861,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`NarrowedRealtimeCookieListener`). Each is
       best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
-      **Residual:** revoking *other* sessions, a suspension, a role taken away or a membership
+      **Residual:** revoking *other* sessions, `identity:account:secure`, a suspension, a role taken away or a membership
       that ends reaches another browser only with that browser's next request to the API. One that makes none,
       or a holder who kept the cookie on purpose, goes on receiving the private updates of the organization it
       was issued for, and can also replay the history the hub retains of it (its last 10000 updates, shared by

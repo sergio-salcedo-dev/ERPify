@@ -33,9 +33,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * **One transaction, in the order every path over these rows takes**: the identity, then the recovery secret, then the
  * sessions ({@see RevokeAllSessions} nests in it). A reset being completed, a secret being redeemed or minted and a
  * change of password all hold the identity first: one that commits before this is undone by it, and one that waited
- * for it finds its token, its secret or the password it proved gone. A sign-in that had already matched the old
- * password may still write a session row, which the firewall refuses at its first request, because the password it
- * carries is no longer the stored one.
+ * for it finds its token, its secret or the password it proved gone. Whatever ends signed in after that is refused its
+ * session, because the mint holds the identity too and compares the password it was signed in with
+ * ({@see \Erpify\Iam\Session\Application\SessionSubjectLock::holdForSignIn()}).
  *
  * Run again it does the same again, and a password set in between stops working too.
  *

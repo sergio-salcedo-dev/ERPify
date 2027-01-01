@@ -37,7 +37,7 @@ trait PlantsRowsNamingAPerson
     {
         $this->owner()->executeStatement(
             'INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) '
-            . "VALUES (:id, :email, NULL, 'ACTIVE', 0, NOW(), NOW())",
+            . "VALUES (:id, :email, 'a-hash', 'ACTIVE', 0, NOW(), NOW())",
             ['id' => $personId, 'email' => $this->addressOf($personId)],
         );
     }

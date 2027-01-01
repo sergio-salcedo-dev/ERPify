@@ -209,6 +209,7 @@ final class StartSessionRetiresCorrelatedSessionTest extends TestCase
         return $startSession->start(
             SessionMother::DEFAULT_USER_ID,
             SessionMother::DEFAULT_ORG_ID,
+            'a-password',
             SessionMother::DEFAULT_DEVICE,
             null,
             false,

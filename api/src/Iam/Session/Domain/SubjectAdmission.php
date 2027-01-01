@@ -15,4 +15,7 @@ enum SubjectAdmission
     case Admissible;
     case Suspended;
     case Gone;
+
+    /** The sign-in proved a password that is no longer the identity's. */
+    case PasswordReplaced;
 }

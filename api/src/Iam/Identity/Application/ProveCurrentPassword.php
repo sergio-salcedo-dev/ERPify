@@ -100,6 +100,6 @@ final readonly class ProveCurrentPassword
         // was matched above. From here on, what the caller reads off it is the password that was proven.
         $user->ensurePasswordIsStill($current);
 
-        return $secondStep;
+        return $secondStep->behind($current);
     }
 }

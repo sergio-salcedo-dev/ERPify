@@ -17,8 +17,8 @@ use SplFileInfo;
  * `Security::login()`, and `SecondStepLoginGate` lets a login through on a statement alone; so a statement is a
  * capability, and the place that mints one is where it must be true. `SecondStep::accepted(` is minted only where a
  * code was matched and counted (the two provers and the enrolment confirmation, which matches its own code), and
- * `SecondStep::notRequired(` only where it was decided (the two provers) or cannot be otherwise (the invitation's
- * acceptance by a newcomer: whoever has just set a first password holds no factor). A new call site anywhere else — an
+ * `SecondStep::notRequired(` only where it was decided (the two provers) or cannot be otherwise (a newcomer who
+ * joins an organization: whoever has just set a first password holds no factor). A new call site anywhere else — an
  * adapter stating "accepted" on a hunch — reds here, in both directions, so a site that disappears reds too.
  *
  * Read with `token_get_all`, so a call in a comment or a string does not count. **A green proves less than it
@@ -43,9 +43,9 @@ final class SecondStepStatementGateTest extends TestCase
     ];
 
     private const array NOT_REQUIRED_SITES = [
+        'Iam/Identity/Application/JoinOrganization.php',
         'Iam/Identity/Application/ProveCurrentPassword.php',
         'Iam/Identity/Application/ProveSecondStepAtSignIn.php',
-        'Iam/Invitation/Application/AcceptInvitation.php',
     ];
 
     #[Test]

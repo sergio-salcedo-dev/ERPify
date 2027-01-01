@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
-use ReflectionProperty;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
@@ -66,15 +64,30 @@ final class SecurityUserEqualityTest extends TestCase
         $this->assertTrue($securityUser->isEqualTo(new SecurityUser(UserMother::invited())));
     }
 
-    public function testIsNotEqualWhenTheStoredCredentialCannotBeRead(): void
+    /**
+     * The aggregate is the instance every locked read of the request refreshes, and the session keeps what it was
+     * signed in with: a password replaced meanwhile is not the one it carries on.
+     */
+    public function testAPasswordReplacedOnTheSameAggregateIsNotTheOneThatWasSignedInWith(): void
     {
-        // A hash the value object refuses is unreachable through the aggregate's own writer, so it is planted
-        // the only way persistence can produce it: straight onto the property, the way hydration does. An
-        // unreadable credential must refuse here rather than escape as a 500 from inside the firewall, which
-        // reads this copy through no provider and so guards it with nothing.
-        $securityUser = new SecurityUser($this->withUnreadableCredential());
+        $user = UserMother::create();
+        $securityUser = new SecurityUser($user);
 
-        $this->assertFalse($securityUser->isEqualTo(new SecurityUser(UserMother::create())));
+        $user->invalidatePassword(HashedPassword::fromHash('unknown'));
+
+        $this->assertSame(UserMother::DEFAULT_HASH, $securityUser->getPassword());
+        $this->assertFalse($securityUser->isEqualTo(new SecurityUser($user)));
+    }
+
+    public function testTheSamePasswordEncodedAgainIsTheOneItCarriesOn(): void
+    {
+        $securityUser = new SecurityUser(UserMother::create());
+
+        $securityUser->reencodedAs('the-new-hash');
+
+        $this->assertTrue($securityUser->isEqualTo(
+            new SecurityUser(UserMother::create(password: HashedPassword::fromHash('the-new-hash'))),
+        ));
     }
 
     public function testIsNotEqualToAUserOfAnotherType(): void
@@ -82,15 +95,5 @@ final class SecurityUserEqualityTest extends TestCase
         $securityUser = new SecurityUser(UserMother::create());
 
         $this->assertFalse($securityUser->isEqualTo(new InMemoryUser('alice@erpify.test', UserMother::DEFAULT_HASH)));
-    }
-
-    private function withUnreadableCredential(): User
-    {
-        $user = UserMother::create();
-
-        $property = new ReflectionProperty(User::class, 'passwordHash');
-        $property->setValue($user, '');
-
-        return $user;
     }
 }

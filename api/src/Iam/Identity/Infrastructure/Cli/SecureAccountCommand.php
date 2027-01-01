@@ -112,9 +112,11 @@ final class SecureAccountCommand extends ConfirmedErasureCommand
         );
         $io->writeln(match ($secondFactor) {
             SecondFactorState::NotEnabled => 'It has no second factor: whoever reads its mail can set that password.',
-            SecondFactorState::Enabled,
-            SecondFactorState::Locked => 'Its second factor was kept, and setting the password asks for its code. If '
+            SecondFactorState::Enabled => 'Its second factor was kept, and setting the password asks for its code. If '
                 . 'its owner did not enrol it, or cannot give a code, run identity:second-factor:reset.',
+            SecondFactorState::Locked => 'Its second factor was kept and is locked after too many wrong codes, so its '
+                . 'owner cannot set the password until it is reset: identity:second-factor:reset with '
+                . '--confirm-locked.',
         });
 
         return Command::SUCCESS;

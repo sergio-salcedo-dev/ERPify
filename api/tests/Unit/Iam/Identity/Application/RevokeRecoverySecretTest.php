@@ -131,6 +131,23 @@ final class RevokeRecoverySecretTest extends TestCase
     }
 
     #[Test]
+    public function aPasswordReplacedAfterItWasProvenRefusesAndTheSecretSurvives(): void
+    {
+        $user = UserMother::create();
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static fn () => $user->invalidatePassword(HashedPassword::fromHash('unknown'));
+        $secrets = new InMemoryRecoverySecretRepository($this->secretFor(UserMother::DEFAULT_ID));
+
+        $this->expectException(InvalidCurrentPassword::class);
+
+        try {
+            $this->useCase($users, $secrets)->revoke(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword());
+        } finally {
+            $this->assertSame([], $secrets->removed);
+        }
+    }
+
+    #[Test]
     public function revokingNothingIsSuccessfulAndLeavesNoRecordOfARevocation(): void
     {
         // Idempotent by construction — the caller has proved their credential by the time this answer is

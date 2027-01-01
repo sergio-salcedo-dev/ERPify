@@ -14,6 +14,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use SensitiveParameter;
 
 /**
  * Mints the server-side session for an already-admitted identity: the server generates the {@see SessionId} (v7)
@@ -53,7 +54,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
  * correlated session's, while the erasure takes its own subject's row and then that subject's sessions, and
  * neither waits for the other's identity row.
  *
- * The identity itself is held first, through {@see SessionSubjectLock::holdForAdmission()}, so a login racing that
+ * The identity itself is held first, through {@see SessionSubjectLock::holdForSignIn()}, so a login racing that
  * identity's erasure or a change of its status lands on one side of it. Committing first, it is purged and
  * rewritten with the rest by the erasure, or revoked by the revoke-everything a suspension runs after its own
  * commit. Arriving second, it finds the identity gone or no longer `ACTIVE` and mints nothing. Without it a login
@@ -85,14 +86,17 @@ final readonly class StartSession
     }
 
     /**
-     * @param bool $choiceOwed whether the organization is a guess the person has still to confirm
+     * @param string|null $signedInWith the stored form of the password the sign-in rests on
+     * @param bool        $choiceOwed   whether the organization is a guess the person has still to confirm
      *
-     * @throws SessionSubjectNotAdmissible when, once its row is held, the identity is gone or not `ACTIVE`, or is
-     *                                     no active member of the organization
+     * @throws SessionSubjectNotAdmissible when, once its row is held, the identity is gone or not `ACTIVE`, has another
+     *                                     password by then, or is no active member of the organization
      */
     public function start(
         string $userId,
         string $organizationId,
+        #[SensitiveParameter]
+        ?string $signedInWith,
         string $device,
         ?string $ip,
         bool $choiceOwed,
@@ -108,8 +112,8 @@ final readonly class StartSession
         $previousId = $this->currentSession->get();
 
         $admission = $this->transactionManager->transactional(
-            function () use ($userId, $organizationId, $session, $previousId): SubjectAdmission {
-                $admission = $this->subjectLock->holdForAdmission($userId, $organizationId);
+            function () use ($userId, $organizationId, $signedInWith, $session, $previousId): SubjectAdmission {
+                $admission = $this->subjectLock->holdForSignIn($userId, $organizationId, $signedInWith);
                 $revoked = $this->revokePrevious($previousId);
 
                 if (SubjectAdmission::Admissible !== $admission) {

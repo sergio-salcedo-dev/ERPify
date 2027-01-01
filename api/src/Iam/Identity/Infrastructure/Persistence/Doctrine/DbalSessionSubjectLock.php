@@ -11,6 +11,7 @@ use Erpify\Iam\Session\Domain\SubjectAdmission;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use LogicException;
 use Override;
+use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
@@ -79,15 +80,39 @@ final readonly class DbalSessionSubjectLock implements SessionSubjectLock
     #[Override]
     public function holdForAdmission(string $userId, string $organizationId): SubjectAdmission
     {
+        return $this->admissionOf($this->held($userId), $userId, $organizationId);
+    }
+
+    #[Override]
+    public function holdForSignIn(
+        string $userId,
+        string $organizationId,
+        #[SensitiveParameter]
+        ?string $signedInWith,
+    ): SubjectAdmission {
+        $identity = $this->held($userId);
+        $admission = $this->admissionOf($identity, $userId, $organizationId);
+
+        return SubjectAdmission::Admissible === $admission && $identity['password_hash'] !== $signedInWith
+            ? SubjectAdmission::PasswordReplaced
+            : $admission;
+    }
+
+    /**
+     * @return array{status: string|null, password_hash: string|null} as committed by whoever held the row before
+     */
+    private function held(string $userId): array
+    {
         if (!$this->connection->isTransactionActive()) {
             throw new LogicException(
                 "A session subject lock is held for its caller's transaction; it was called outside one.",
             );
         }
 
-        $status = $this->connection->fetchOne(
+        /** @var array{status: string, password_hash: string|null}|false $identity */
+        $identity = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT status
+                SELECT status, password_hash
                 FROM identity_user
                 WHERE id = CAST(:userId AS UUID)
                 FOR SHARE
@@ -95,14 +120,19 @@ final readonly class DbalSessionSubjectLock implements SessionSubjectLock
             ['userId' => $userId],
         );
 
-        if (!\is_string($status)) {
-            return SubjectAdmission::Gone;
-        }
+        return $identity ?: ['status' => null, 'password_hash' => null];
+    }
 
-        return match (IdentityStatus::from($status)) {
+    /**
+     * @param array{status: string|null, password_hash: string|null} $identity
+     */
+    private function admissionOf(array $identity, string $userId, string $organizationId): SubjectAdmission
+    {
+        return match (IdentityStatus::tryFrom((string) $identity['status'])) {
             IdentityStatus::ACTIVE => $this->admissionTo($organizationId, $userId),
             IdentityStatus::INVITED,
-            IdentityStatus::REVOKED => SubjectAdmission::Gone,
+            IdentityStatus::REVOKED,
+            null => SubjectAdmission::Gone,
         };
     }
 

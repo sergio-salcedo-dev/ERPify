@@ -8,7 +8,9 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\InvalidHashedPassword;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Override;
+use SensitiveParameter;
 use Symfony\Component\Security\Core\User\EquatableInterface;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -20,10 +22,23 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * It carries no roles: what a person may do depends on the organization their session acts for, and is asked of
  * {@see ActiveMembership} on every request.
  */
-final readonly class SecurityUser implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
+final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
 {
-    public function __construct(private User $user)
-    {
+    /** Initialised, because a session written without it is read back without it, and is then equal to nothing. */
+    private ?string $password;
+
+    /**
+     * @param HashedPassword|null $signedInWith the password a sign-in proved or has just set, when it is not the one
+     *                                          that `$user` was read with
+     *
+     * @throws InvalidHashedPassword when none is given and the stored one cannot be read
+     */
+    public function __construct(
+        private readonly User $user,
+        #[SensitiveParameter]
+        ?HashedPassword $signedInWith = null,
+    ) {
+        $this->password = ($signedInWith ?? $user->passwordHash())?->toString();
     }
 
     #[Override]
@@ -37,11 +52,24 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
      * {@see PasswordAuthenticatedUserInterface::getPassword()} contract is already nullable, and the
      * firewall's credentials check treats a null password as "cannot authenticate" — an `INVITED` login is
      * additionally stopped earlier by the user checker's pre-auth arm, before any password verification.
+     *
+     * **It is the password this sign-in rests on, and never the one stored by now.** The aggregate is the instance
+     * every locked read of the same request refreshes, so asked of it, a password replaced while the sign-in was in
+     * flight would become the one the token carries, and the session would match the row on every request after. Kept
+     * here, the mint refuses it ({@see SessionMintingSuccessListener}).
      */
     #[Override]
     public function getPassword(): ?string
     {
-        return $this->user->passwordHash()?->toString();
+        return $this->password;
+    }
+
+    /**
+     * The same password under another encoding, once the store holds that one: the sign-in that proved it goes on.
+     */
+    public function reencodedAs(#[SensitiveParameter] string $hash): void
+    {
+        $this->password = $hash;
     }
 
     /**
@@ -60,12 +88,7 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
      * reloaded — the firewall's own question, asked on every authenticated request, and this interface's only
      * consumer in the security stack ({@see \Symfony\Component\Security\Http\Firewall\ContextListener}).
      *
-     * It is answered here because Symfony's default comparison reads the credential straight off the
-     * deserialised copy, and that copy reaches the comparison through no provider: a stored hash
-     * {@see \Erpify\Iam\Identity\Domain\HashedPassword} refuses would escape from inside the firewall, where it
-     * carries no marker and lands as a 500 on every request the cookie is sent with. An unreadable credential
-     * is therefore equal to nothing — this copy included — so the token is dropped and the caller is sent back
-     * to the door, the same fail-closed {@see UserProvider} applies to the row it loads.
+     * It is answered here because Symfony's default comparison knows nothing of the status.
      *
      * Each of the three facts compared answers to a caller. The CREDENTIAL, because both replacement flows
      * ({@see \Erpify\Iam\Identity\Application\CompletePasswordReset},
@@ -92,15 +115,8 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
             return false;
         }
 
-        try {
-            $credential = $this->getPassword();
-            $theirs = $user->getPassword();
-        } catch (InvalidHashedPassword) {
-            return false;
-        }
-
         return $this->getUserIdentifier() === $user->getUserIdentifier()
-            && $credential === $theirs
+            && $this->password === $user->password
             && $this->status() === $user->status();
     }
 

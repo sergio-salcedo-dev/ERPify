@@ -137,7 +137,7 @@ final readonly class CompletePasswordReset
         $this->revokeSessions->revoke($resetToken->userId());
         $this->notifyPasswordChanged->send(new MailRecipient($resetToken->userId(), $email));
 
-        return new SignInGrant($email, $secondStep);
+        return new SignInGrant($email, $secondStep->behind($newPassword));
     }
 
     /**

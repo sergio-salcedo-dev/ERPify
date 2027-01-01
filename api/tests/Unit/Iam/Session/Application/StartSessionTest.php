@@ -52,6 +52,7 @@ final class StartSessionTest extends TestCase
         $sessionId = $startSession->start(
             SessionMother::DEFAULT_USER_ID,
             SessionMother::DEFAULT_ORG_ID,
+            'a-password',
             'Chrome on macOS',
             '203.0.113.7',
             false,
@@ -90,6 +91,7 @@ final class StartSessionTest extends TestCase
         $sessionId = $startSession->start(
             SessionMother::DEFAULT_USER_ID,
             SessionMother::DEFAULT_ORG_ID,
+            'a-password',
             'Chrome on macOS',
             null,
             true,

@@ -8,11 +8,9 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Shared\Access\Domain\Role;
@@ -23,6 +21,7 @@ use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Iam\RunsARivalProcess;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -105,9 +104,9 @@ final class AccountActAgainstAnAcceptanceElsewhereFunctionalTest extends KernelT
         $before = $this->owner->fetchAllNumeric('SELECT * FROM identity_user WHERE id = ?', [$this->person]);
 
         $rival = $this->service(TransactionManager::class)->transactional(function () use ($act): Process {
-            $this->service(AcceptInvitation::class)->accept($this->token, AcceptanceProof::ofAccount(
-                static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
-            ));
+            $this->service(AcceptInvitation::class)
+                ->accept($this->token, AccountProof::given($this->service(UserRepository::class)))
+            ;
             $rival = $this->rival($act, self::ACTS, $this->person, $this->administrator);
             $this->untilItWaitsFor($this->connection, $rival);
 

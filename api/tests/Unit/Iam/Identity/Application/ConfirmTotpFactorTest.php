@@ -17,6 +17,7 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -95,7 +96,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $audit = new RecordingAuditLogger();
 
         $confirmed = $this->useCase($factors, $audit)
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
         ;
 
         $this->assertSame($factor, $confirmed->factor);
@@ -120,7 +121,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $factor = $this->sealedPendingFactor();
 
         $confirmed = $this->useCase(new InMemoryTotpFactorRepository($factor))
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
         ;
 
         $this->assertCount(10, \array_unique($confirmed->recoveryCodes));
@@ -136,7 +137,7 @@ final class ConfirmTotpFactorTest extends TestCase
     public function anActivationRevokesEverySessionAndMailsTheOwnerOnceAfterTheCommit(): void
     {
         $this->useCase(new InMemoryTotpFactorRepository($this->sealedPendingFactor()))
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
         ;
 
         // Every session, the asking device's included: the controller signs that one back in, as a password
@@ -154,7 +155,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $this->emails = new RecordingSecondFactorEnabledEmailSender(new RuntimeException('smtp is down'));
 
         $this->useCase(new InMemoryTotpFactorRepository($factor))
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
         ;
 
         $this->assertTrue($factor->isEnabled());
@@ -171,7 +172,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         try {
             $this->useCase(new InMemoryTotpFactorRepository($factor))
-                ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
             ;
             $this->fail('A pending enrolment ten minutes old must not be confirmed, even with a valid code.');
         } catch (SecondFactorNotEnrolled) {
@@ -189,7 +190,7 @@ final class ConfirmTotpFactorTest extends TestCase
         );
 
         $this->useCase(new InMemoryTotpFactorRepository($factor))
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
         ;
 
         $this->assertTrue($factor->isEnabled());
@@ -205,7 +206,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         try {
             $this->useCase($factors, $audit, $user)
-                ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
             ;
             $this->fail('An identity out of service must not enable a factor.');
         } catch (InvalidIdentityTransition) {
@@ -222,7 +223,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $factor = $this->sealedPendingFactor();
 
         $this->useCase(new InMemoryTotpFactorRepository($factor))
-            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step() + 1))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step() + 1))
         ;
 
         $this->assertSame($this->step() + 1, $factor->lastAcceptedStep());
@@ -239,7 +240,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $this->expectException(InvalidSecondFactorCode::class);
 
         try {
-            $this->useCase($factors, $audit)->enableWithCode(UserMother::DEFAULT_ID, $wrong);
+            $this->useCase($factors, $audit)->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $wrong);
         } finally {
             $this->assertFalse($factor->isEnabled());
             // Saved and committed BEFORE the refusal is thrown: a throw inside the transaction would roll the
@@ -261,7 +262,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         for ($attempt = 1; $attempt <= TotpFactor::MAX_FAILED_CONFIRMATIONS; ++$attempt) {
             try {
-                $this->useCase($factors)->enableWithCode(UserMother::DEFAULT_ID, $wrong);
+                $this->useCase($factors)->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $wrong);
                 $this->fail('A wrong code must be refused.');
             } catch (InvalidSecondFactorCode) {
                 $this->assertSame(
@@ -273,7 +274,9 @@ final class ConfirmTotpFactorTest extends TestCase
         }
 
         try {
-            $this->useCase($factors)->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()));
+            $this->useCase($factors)
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
+            ;
             $this->fail('An enrolment out of codes must not be confirmed, even with the right one.');
         } catch (SecondFactorNotEnrolled) {
             $this->assertFalse($factor->isEnabled());
@@ -290,7 +293,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         try {
             $this->useCase(new InMemoryTotpFactorRepository($factor))
-                ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step() - 2))
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step() - 2))
             ;
         } finally {
             $this->assertFalse($factor->isEnabled());
@@ -302,7 +305,9 @@ final class ConfirmTotpFactorTest extends TestCase
     {
         $this->expectException(SecondFactorNotEnrolled::class);
 
-        $this->useCase(new InMemoryTotpFactorRepository())->enableWithCode(UserMother::DEFAULT_ID, '123456');
+        $this->useCase(new InMemoryTotpFactorRepository())
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), '123456')
+        ;
     }
 
     #[Test]
@@ -311,7 +316,7 @@ final class ConfirmTotpFactorTest extends TestCase
         $this->expectException(SecondFactorAlreadyEnabled::class);
 
         $this->useCase(new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor()))
-            ->enableWithCode(UserMother::DEFAULT_ID, '123456')
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), '123456')
         ;
     }
 
@@ -323,7 +328,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         try {
             $this->useCase(new InMemoryTotpFactorRepository($factor))
-                ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
             ;
             $this->fail('A factor whose key is destroyed must not be confirmed.');
         } catch (SecondFactorIntegrityFailure $secondFactorIntegrityFailure) {
@@ -346,7 +351,7 @@ final class ConfirmTotpFactorTest extends TestCase
 
         try {
             $this->useCase(new InMemoryTotpFactorRepository($factor))
-                ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+                ->enableWithCode(UserMother::DEFAULT_ID, $this->password(), $this->codeAt($this->step()))
             ;
             $this->fail('A secret sealed for another identity must not open.');
         } catch (SecondFactorIntegrityFailure $secondFactorIntegrityFailure) {
@@ -371,6 +376,11 @@ final class ConfirmTotpFactorTest extends TestCase
     private function step(): int
     {
         return \intdiv((new DateTimeImmutable(self::NOW))->getTimestamp(), Rfc6238TotpAlgorithm::PERIOD_SECONDS);
+    }
+
+    private function password(): HashedPassword
+    {
+        return HashedPassword::fromHash(UserMother::DEFAULT_HASH);
     }
 
     private function codeAt(int $step): string

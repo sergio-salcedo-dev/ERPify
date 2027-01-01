@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalIdentityAddressLock;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
@@ -19,6 +19,7 @@ use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Iam\RunsARivalProcess;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -94,9 +95,9 @@ final class InvitingOneAddressFromTwoOrganizationsFunctionalTest extends KernelT
         ));
         $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
         $theirs = $this->service(ResendInvitation::class)->resendForInvitedUser($this->pendingId())->acceptToken;
-        $this->service(AcceptInvitation::class)->accept($theirs, AcceptanceProof::ofAccount(
-            static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
-        ));
+        $this->service(AcceptInvitation::class)
+            ->accept($theirs, AccountProof::given($this->service(UserRepository::class)))
+        ;
 
         $this->assertSame([self::ADDRESS], $owner->fetchFirstColumn('SELECT email FROM identity_user'));
         $this->assertSame(

@@ -131,13 +131,14 @@ final readonly class ChangeMyPassword
                     throw new NewPasswordMustDiffer();
                 }
 
-                $user->changePassword($hashNew());
+                $password = $hashNew();
+                $user->changePassword($password);
                 $user->clearLockout();
 
                 $this->users->save($user);
                 $this->eventBus->publish(...$user->pullDomainEvents());
 
-                return new SignInGrant($user->email(), $secondStep);
+                return new SignInGrant($user->email(), $secondStep->behind($password));
             },
         );
 

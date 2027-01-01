@@ -8,23 +8,26 @@ declare(strict_types=1);
  *
  * Usage: php act-for-organization.php <act>, with
  * {"organization": <id|null>, "subject": <email or id>, "actor": <id|null>} on stdin, where the subject
- * of `switch` is a session and that of `accept`, `accept-with-the-account` and `complete-reset` is a token.
+ * of `switch` is a session and that of `accept`, `accept-with-the-account`, `complete-reset` and `redeem` is a token.
  * With an actor it acts as a request of that person, and without one as the console. The PHPUnit bootstrap supplies the
  * environment and refuses to go on unless it names a test database.
  *
  * Prints "done", or the problem type the use case refused with.
  */
 
+use Erpify\Iam\Identity\Application\ChangeMyPassword;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\CompletePasswordReset;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\MintRecoverySecret;
+use Erpify\Iam\Identity\Application\RedeemRecoverySecret;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
-use Erpify\Iam\Identity\Application\SecondStep;
+use Erpify\Iam\Identity\Application\RevokeRecoverySecret;
+use Erpify\Iam\Identity\Application\SecureAccount;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Email;
@@ -54,6 +57,7 @@ use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Iam\Fixtures\TypedServices;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -132,7 +136,14 @@ $signIn = static function (string $userId) use ($container, $organizationId): vo
         $container->service(TransactionManager::class),
         $container->service(Clock::class),
         $container->service(SessionSubjectLock::class),
-    ))->start($userId, $organizationId, 'A browser', null, false);
+    ))->start(
+        $userId,
+        $organizationId,
+        $container->service(UserRepository::class)->findById($userId)?->passwordHash()?->toString(),
+        'A browser',
+        null,
+        false,
+    );
 };
 
 try {
@@ -143,9 +154,7 @@ try {
         )),
         'accept-with-the-account' => $container->service(AcceptInvitation::class)->accept(
             $subject,
-            AcceptanceProof::ofAccount(
-                static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
-            ),
+            AccountProof::given($container->service(UserRepository::class)),
         ),
         'invite-administrator' => $container->service(SendInvitation::class)->invite($subject, Role::ADMIN),
         'promote' => $container->service(ChangeUserRoles::class)->run($subject, Role::ADMIN),
@@ -160,10 +169,23 @@ try {
             $subject,
             static fn (): HashedPassword => HashedPassword::fromHash('chosen-by-the-intruder'),
         ),
+        'change-password' => $container->service(ChangeMyPassword::class)->change(
+            $subject,
+            static fn (HashedPassword $stored): bool => 'a-hash' === $stored->toString(),
+            static fn (): bool => false,
+            static fn (): HashedPassword => HashedPassword::fromHash('chosen-by-the-intruder'),
+        ),
+        'redeem' => $container->service(RedeemRecoverySecret::class)->redeem($subject, static function (): void {
+        }),
+        'revoke-recovery-secret' => $container->service(RevokeRecoverySecret::class)->revoke(
+            $subject,
+            static fn (HashedPassword $stored): bool => 'a-hash' === $stored->toString(),
+        ),
         'mint-recovery-secret' => $container->service(MintRecoverySecret::class)->mint(
             $subject,
             static fn (HashedPassword $stored): bool => 'a-hash' === $stored->toString(),
         ),
+        'secure' => $container->service(SecureAccount::class)->run($subject, HashedPassword::fromHash('unknown')),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
         'remove' => $container->service(RemoveFromOrganization::class)->run($subject),
         'resweep' => $container->service(ResweepErasedSubjects::class)->resweep(),

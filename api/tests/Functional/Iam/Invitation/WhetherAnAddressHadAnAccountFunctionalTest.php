@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\JoinOrganization;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
@@ -19,6 +18,7 @@ use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -71,9 +71,7 @@ final class WhetherAnAddressHadAnAccountFunctionalTest extends WebTestCase
         $this->service(UserRepository::class)->save($user);
         $this->seatMember($account, FixedTenantContext::OTHER_ORGANIZATION_ID);
 
-        $this->join(self::KNOWN, AcceptanceProof::ofAccount(
-            static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
-        ));
+        $this->join(self::KNOWN, AccountProof::given($this->service(UserRepository::class)));
         $this->join(self::FRESH, AcceptanceProof::withNewPassword(
             static fn (): HashedPassword => HashedPassword::fromHash('chosen-now'),
         ));

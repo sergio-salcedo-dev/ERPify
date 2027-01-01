@@ -151,6 +151,41 @@ final class DbalSessionSubjectLockAdmissionTest extends KernelTestCase
         yield 'a member of another alone' => [$elsewhere, 'ACTIVE', SubjectAdmission::Gone];
     }
 
+    /** A sign-in rests on one password, and is admitted only while it is the identity's. */
+    #[DataProvider('provideASignInIsAdmittedWithThePasswordTheIdentityHasCases')]
+    public function testASignInIsAdmittedWithThePasswordTheIdentityHas(
+        ?string $signedInWith,
+        SubjectAdmission $expected,
+    ): void {
+        $userId = Uuid::generate();
+        $this->connection->beginTransaction();
+
+        try {
+            $this->entityManager->persist(
+                UserFixtureFactory::createWithPasswordHash($userId, $userId . '@erpify.test', 'the stored one'),
+            );
+            $this->entityManager->flush();
+            $this->seatMember($userId);
+
+            $admission = $this->lock()->holdForSignIn($userId, FixedTenantContext::ORGANIZATION_ID, $signedInWith);
+        } finally {
+            $this->connection->rollBack();
+            $this->entityManager->clear();
+        }
+
+        $this->assertSame($expected, $admission);
+    }
+
+    /**
+     * @return iterable<string, array{string|null, SubjectAdmission}>
+     */
+    public static function provideASignInIsAdmittedWithThePasswordTheIdentityHasCases(): iterable
+    {
+        yield 'the same one' => ['the stored one', SubjectAdmission::Admissible];
+        yield 'another' => ['the one before', SubjectAdmission::PasswordReplaced];
+        yield 'none' => [null, SubjectAdmission::PasswordReplaced];
+    }
+
     private function lock(): DbalSessionSubjectLock
     {
         $memberships = self::getContainer()->get(FindMembershipStanding::class);

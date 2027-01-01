@@ -47,13 +47,14 @@ final class StartSessionHoldsItsSubjectTest extends TestCase
         ))->start(
             SessionMother::DEFAULT_USER_ID,
             SessionMother::DEFAULT_ORG_ID,
+            'a-password',
             SessionMother::DEFAULT_DEVICE,
             null,
             false,
         );
 
         $this->assertSame(
-            [[SessionMother::DEFAULT_USER_ID, 0, true, 'holdForAdmission']],
+            [[SessionMother::DEFAULT_USER_ID, 0, true, 'holdForSignIn']],
             $lock->calls,
             'a login holds admission, never mere existence, and before writing any session',
         );
@@ -83,6 +84,7 @@ final class StartSessionHoldsItsSubjectTest extends TestCase
             $this->startSession($sessions, $eventBus, $transactions, $walled, $currentSession)->start(
                 SessionMother::DEFAULT_USER_ID,
                 SessionMother::DEFAULT_ORG_ID,
+                'a-password',
                 SessionMother::DEFAULT_DEVICE,
                 null,
                 false,
