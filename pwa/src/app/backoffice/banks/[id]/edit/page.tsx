@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, RefreshCw } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { FindBank } from "@/context/backoffice/bank/application/FindBank";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
@@ -12,6 +12,7 @@ import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -54,6 +55,12 @@ export default function EditBankPage() {
   }, [id]);
   const reloadStaleBank = () => {
     pendingRefreshFocusRef.current = true;
+    setReloadToken((token) => token + 1);
+  };
+  const retryLoad = () => {
+    // The retry button leaves with the error, so the focus moves to the page first.
+    containerRef.current?.focus();
+    setState(ViewStatus.LOADING);
     setReloadToken((token) => token + 1);
   };
 
@@ -150,7 +157,22 @@ export default function EditBankPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-edit__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="banks-edit__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 

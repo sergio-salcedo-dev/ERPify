@@ -133,6 +133,7 @@
     "notFound": "Account not found",
     "notFoundDescription": "We could not find an account with that id. It may have been deleted.",
     "errorId": "Error ID:",
+    "retryHint": "Retry loading this account",
     "viewBank": "View bank",
     "deletedElsewhere": "It was removed and is no longer available."
   },

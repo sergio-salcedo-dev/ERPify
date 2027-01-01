@@ -3,8 +3,9 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, RefreshCw } from "lucide-react";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { PersistenceAction, ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -27,7 +28,7 @@ export default function StandaloneEditBankAccountPage() {
   const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string }>();
   const accountId = params?.id ?? "";
-  const { state, account, problem, setAccount, containerRef, requestRefresh } =
+  const { state, account, problem, setAccount, containerRef, requestRefresh, retryLoad } =
     useBankAccountEditLoader({ accountId, backToListTestId: BACK_TO_LIST_TESTID });
 
   return (
@@ -84,7 +85,22 @@ export default function StandaloneEditBankAccountPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-account-edit__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="bank-account-edit__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 

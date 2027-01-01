@@ -16,7 +16,6 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
@@ -127,16 +126,14 @@ export default function BankAccountDetailPage() {
         setAccount(result);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (options?.isCancelled?.() || options?.silent) return;
-        if (err instanceof HttpError) {
-          setProblem(err.problem);
-          setState(
-            err.problem.status === HttpStatus.NOT_FOUND ? ViewStatus.NOT_FOUND : ViewStatus.ERROR,
-          );
-          return;
-        }
-        setProblem(problemOf(err));
-        setState(ViewStatus.ERROR);
+        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
+        const failed = problemOf(err);
+        const isGone = failed.status === HttpStatus.NOT_FOUND;
+        // A silent reconcile hides a transient failure, but a record that no longer exists must not
+        // stay on screen as if it did.
+        if (options?.silent && !isGone) return;
+        setProblem(failed);
+        setState(isGone ? ViewStatus.NOT_FOUND : ViewStatus.ERROR);
       }
     },
     [id, redirecting],
@@ -173,6 +170,14 @@ export default function BankAccountDetailPage() {
       cancelled = true;
     };
   }, [loadAccount]);
+
+  function retryLoad(): void {
+    // The retry button leaves with the error, so the focus moves to the page first.
+    containerRef.current?.focus();
+    setState(ViewStatus.LOADING);
+    // Fire-and-forget: loadAccount handles its own errors.
+    void loadAccount();
+  }
 
   return (
     <div
@@ -230,7 +235,22 @@ export default function BankAccountDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="bank-accounts-detail__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 

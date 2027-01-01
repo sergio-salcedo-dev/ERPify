@@ -118,7 +118,9 @@
     "redirecting": "Volviendo a la lista de bancos…",
     "notFound": "Banco no encontrado",
     "notFoundDescription": "No hemos encontrado ningún banco con ese ID. Puede que se haya eliminado.",
-    "errorId": "ID del error:"
+    "errorId": "ID del error:",
+    "retryHint": "Reintentar la carga de este banco",
+    "deletedElsewhere": "{name} se ha eliminado y ya no está disponible."
   },
   "form": {
     "newSubtitle": "Crea un nuevo banco.",

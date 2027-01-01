@@ -60,6 +60,8 @@ interface BankAccountEditLoader {
   containerRef: RefObject<HTMLDivElement | null>;
   /** Re-run the load and, once it settles, focus the back-to-list CTA (form-initiated stale-404 refresh). */
   requestRefresh: () => void;
+  /** Re-run a load that failed, with the focus on the page while the error leaves. */
+  retryLoad: () => void;
 }
 
 /**
@@ -147,5 +149,12 @@ export function useBankAccountEditLoader({
     setReloadToken((token) => token + 1);
   }, []);
 
-  return { state, account, problem, setAccount, containerRef, requestRefresh };
+  const retryLoad = useCallback(() => {
+    // The retry button leaves with the error, so the focus moves to the page first.
+    containerRef.current?.focus();
+    setState(ViewStatus.LOADING);
+    setReloadToken((token) => token + 1);
+  }, []);
+
+  return { state, account, problem, setAccount, containerRef, requestRefresh, retryLoad };
 }

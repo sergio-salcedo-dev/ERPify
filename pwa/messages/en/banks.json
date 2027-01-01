@@ -118,7 +118,9 @@
     "redirecting": "Returning to the banks list…",
     "notFound": "Bank not found",
     "notFoundDescription": "We could not find a bank with that id. It may have been deleted.",
-    "errorId": "Error ID:"
+    "errorId": "Error ID:",
+    "retryHint": "Retry loading this bank",
+    "deletedElsewhere": "{name} was removed and is no longer available."
   },
   "form": {
     "newSubtitle": "Create a new bank.",

@@ -9,7 +9,6 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import { FindBank } from "@/context/backoffice/bank/application/FindBank";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import {
@@ -71,6 +70,11 @@ export default function BankDetailPage() {
   // container — dismissing the surface must never strand focus on <body>.
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingRefreshFocusRef = useRef(false);
+  // The id the page shows now: an answer that arrives for a bank the reader has left is dropped.
+  const currentIdRef = useRef(id);
+  useEffect(() => {
+    currentIdRef.current = id;
+  }, [id]);
   // Set once a delete succeeds: suppress the detail UI (so the now-deleted id
   // never refetches into a "Bank not found" flash) while we redirect cleanly
   // to the list, where the success toast lands.
@@ -86,11 +90,23 @@ export default function BankDetailPage() {
     setDeleteProblem(null);
   }
 
-  function handleDeleted(): void {
+  function redirectToList(): void {
     setRedirecting(true);
     setDeleteProblem(null);
-    toastNotifier.success(t("list.deleted"), bank ? { description: bank.name } : undefined);
     router.push(bankRoutes.list);
+  }
+
+  function handleDeleted(): void {
+    toastNotifier.success(t("list.deleted"), bank ? { description: bank.name } : undefined);
+    redirectToList();
+  }
+
+  function handleDeletedElsewhere(): void {
+    toastNotifier.info(
+      t("list.deleted"),
+      bank ? { description: t("detail.deletedElsewhere", { name: bank.name }) } : undefined,
+    );
+    redirectToList();
   }
 
   // Loads the bank by id. `silent` skips the LOADING flash and keeps the current
@@ -102,20 +118,18 @@ export default function BankDetailPage() {
       try {
         const useCase = container.get<FindBank>("BackOfficeFindBank");
         const result = await useCase.run(id);
-        if (options?.isCancelled?.()) return;
+        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
         setBank(result);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (options?.isCancelled?.() || options?.silent) return;
-        if (err instanceof HttpError) {
-          setProblem(err.problem);
-          setState(
-            err.problem.status === HttpStatus.NOT_FOUND ? ViewStatus.NOT_FOUND : ViewStatus.ERROR,
-          );
-          return;
-        }
-        setProblem(problemOf(err));
-        setState(ViewStatus.ERROR);
+        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
+        const failed = problemOf(err);
+        const isGone = failed.status === HttpStatus.NOT_FOUND;
+        // A silent reconcile hides a transient failure, but a record that no longer exists must not
+        // stay on screen as if it did.
+        if (options?.silent && !isGone) return;
+        setProblem(failed);
+        setState(isGone ? ViewStatus.NOT_FOUND : ViewStatus.ERROR);
       }
     },
     [id, redirecting],
@@ -132,7 +146,7 @@ export default function BankDetailPage() {
     },
     onDeleted: (deletedId) => {
       if (deletedId === id && !redirecting) {
-        handleDeleted();
+        handleDeletedElsewhere();
       }
     },
     // On stream re-open after a drop, silently re-fetch this bank to reconcile an
@@ -165,6 +179,14 @@ export default function BankDetailPage() {
       cancelled = true;
     };
   }, [loadBank]);
+
+  function retryLoad(): void {
+    // The retry button leaves with the error, so the focus moves to the page first.
+    containerRef.current?.focus();
+    setState(ViewStatus.LOADING);
+    // Fire-and-forget: loadBank handles its own errors.
+    void loadBank();
+  }
 
   return (
     <div
@@ -222,7 +244,22 @@ export default function BankDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="banks-detail__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 
