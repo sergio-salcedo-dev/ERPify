@@ -109,6 +109,19 @@ describe("AuditInvestigationScreen", () => {
     expect(replaceMock.mock.calls[0][0]).not.toContain("view=");
   });
 
+  it("moves the focus to the screen on a page step, because the pressed control leaves with the rows", () => {
+    const goNext = vi.fn();
+    timelineState = stateWith({
+      paginationActions: { hasPrev: false, hasNext: true, goPrev: vi.fn(), goNext },
+    });
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(goNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("audit-investigation")).toHaveFocus();
+  });
+
   it("writes the toggled sort direction rather than the current one", () => {
     // `commit()` takes the direction positionally, and `setDirection` passing the CURRENT `direction`
     // instead of the toggled `next` type-checks cleanly while leaving the header inert. From the DESC

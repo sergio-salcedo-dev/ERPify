@@ -211,6 +211,39 @@ describe("useResourceList — previous page", () => {
   });
 });
 
+describe("useResourceList — focus while the rows are replaced", () => {
+  it("moves the focus to the list on a page step, because the pressed control leaves with the rows", async () => {
+    await renderReady();
+    screen.getByTestId("next").focus();
+    fireEvent.click(screen.getByTestId("next"));
+
+    expect(screen.getByTestId("list")).toHaveFocus();
+
+    await waitFor(() => expect(text("ids")).toBe("d,e,f"));
+    screen.getByTestId("prev").focus();
+    fireEvent.click(screen.getByTestId("prev"));
+
+    expect(screen.getByTestId("list")).toHaveFocus();
+  });
+
+  it("moves the focus to the list on a retry", async () => {
+    await renderReady();
+    screen.getByTestId("retry").focus();
+    fireEvent.click(screen.getByTestId("retry"));
+
+    expect(screen.getByTestId("list")).toHaveFocus();
+    await waitFor(() => expect(text("state")).toBe("ready"));
+  });
+
+  it("leaves the focus alone when there is no page to step to", async () => {
+    await renderReady();
+    screen.getByTestId("prev").focus();
+    fireEvent.click(screen.getByTestId("prev"));
+
+    expect(screen.getByTestId("prev")).toHaveFocus();
+  });
+});
+
 describe("useResourceList — navigation during a silent refresh", () => {
   it("follows a next click, and the refresh that lands late does not bring the first page back", async () => {
     await renderReady();

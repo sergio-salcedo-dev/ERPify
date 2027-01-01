@@ -86,6 +86,10 @@ describe("BankAccountsPage", () => {
     await waitFor(() => {
       expect(screen.getByText("This bank has no associated accounts.")).toBeInTheDocument();
     });
+    expect(screen.getByTestId("bank-accounts__empty-new")).toHaveAttribute(
+      "href",
+      `/backoffice/banks/${VALID_ID}/accounts/new`,
+    );
   });
 
   it("renders the error boundary with a correlation id and retries", async () => {
@@ -98,19 +102,21 @@ describe("BankAccountsPage", () => {
     expect(screen.getByTestId("correlation-id-display")).toBeInTheDocument();
 
     fireEvent.click(retry);
+    expect(screen.getByTestId("bank-accounts")).toHaveFocus();
     await waitFor(() => {
       expect(screen.getByTestId(`bank-accounts-table__row-${ACCOUNT.id}`)).toBeInTheDocument();
     });
     expect(searchRun).toHaveBeenCalledTimes(2);
   });
 
-  it("guards a malformed bank id without hitting the network", async () => {
+  it("guards a malformed bank id without hitting the network or offering a retry that cannot help", async () => {
     idHolder.id = "not-a-uuid";
     renderWithIntl(<BankAccountsPage />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("bank-accounts__retry")).toBeInTheDocument();
+      expect(screen.getByText("Invalid bank reference")).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("bank-accounts__retry")).toBeNull();
     expect(searchRun).not.toHaveBeenCalled();
   });
 
@@ -125,6 +131,7 @@ describe("BankAccountsPage", () => {
     const nextBtn = await screen.findByTestId("bank-accounts-pagination__next");
     fireEvent.click(nextBtn);
 
+    expect(screen.getByTestId("bank-accounts")).toHaveFocus();
     await waitFor(() => expect(followRun).toHaveBeenCalledWith(next));
   });
 

@@ -95,6 +95,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     };
   }, []);
 
+  const listContainerRef = useRef<HTMLDivElement>(null);
   const reloadingRef = useRef(false);
   // True only while a load that replaces the rows with a skeleton runs. A silent refresh leaves the page and its
   // prev/next controls on screen, so it must not make them deaf.
@@ -215,16 +216,27 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   // link). The `&&` only ever tightens the flag — never enables what it denied.
   const hasPrev = (pagination?.hasPrev ?? false) && pagination?.links.prev != null;
   const hasNext = (pagination?.hasNext ?? false) && pagination?.links.next != null;
-  const goPrev = useCallback(() => {
-    if (loadingVisiblyRef.current) return;
-    const link = pagination?.links.prev;
-    if (link) navigateTo(link);
-  }, [pagination, navigateTo]);
-  const goNext = useCallback(() => {
-    if (loadingVisiblyRef.current) return;
-    const link = pagination?.links.next;
-    if (link) navigateTo(link);
-  }, [pagination, navigateTo]);
+  // The control that asks for other rows leaves the screen with the current ones. A focus inside the list
+  // moves to the list itself; a focus anywhere else is not this hook's to move.
+  const keepFocusInList = useCallback((): void => {
+    const list = listContainerRef.current;
+    if (list?.contains(globalThis.document.activeElement)) list.focus();
+  }, []);
+  const stepTo = useCallback(
+    (link: string | null | undefined) => {
+      if (loadingVisiblyRef.current || !link) return;
+      keepFocusInList();
+      navigateTo(link);
+    },
+    [navigateTo, keepFocusInList],
+  );
+  const goPrev = useCallback(() => stepTo(pagination?.links.prev), [pagination, stepTo]);
+  const goNext = useCallback(() => stepTo(pagination?.links.next), [pagination, stepTo]);
+
+  const reload = (): Promise<void> => {
+    keepFocusInList();
+    return loadItems();
+  };
 
   // Recover from an emptied page beyond the first: follow a remaining step so
   // the user lands on real rows instead of the filtered-to-zero panel.
@@ -269,7 +281,6 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   // neighbor instead of falling back to <body>.
   const pendingFocusIdRef = useRef<string | null>(null);
   const pendingBulkFocusRef = useRef(false);
-  const listContainerRef = useRef<HTMLDivElement>(null);
   const [refreshed, setRefreshed] = useState(false);
 
   const deleteItem = (id: string): void => {
@@ -539,7 +550,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     clearSelection,
     markDeleted,
     navigateTo,
-    reload: loadItems,
+    reload,
     silentReload,
     deleteItem,
     deleteFailed,

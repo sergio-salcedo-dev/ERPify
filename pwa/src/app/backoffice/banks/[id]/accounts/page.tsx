@@ -79,6 +79,7 @@ export default function BankAccountsPage() {
   // current is discarded, so a fast page click never lets an older result win.
   const seqRef = useRef(0);
   const mountedRef = useRef(true);
+  const containerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -150,9 +151,30 @@ export default function BankAccountsPage() {
     setActiveLink(null);
   }
 
-  const navigateTo = useCallback((link: string) => {
+  // A load replaces the rows, and with them the control that asked for it and the row a failed delete
+  // speaks of: the focus moves to the page and the old error is dropped.
+  const leaveRows = (): void => {
+    containerRef.current?.focus();
+    setDeleteError(null);
+  };
+  const navigateTo = (link: string | null | undefined): void => {
+    if (!link) return;
+    leaveRows();
     setActiveLink(link);
-  }, []);
+  };
+  const reload = (): void => {
+    leaveRows();
+    // Fire-and-forget: loadAccounts handles its own errors.
+    void loadAccounts();
+  };
+
+  // Armed by a delete: once its row is gone, the focus that was inside it goes to the page.
+  const pendingDeleteFocusRef = useRef(false);
+  useEffect(() => {
+    if (!pendingDeleteFocusRef.current) return;
+    pendingDeleteFocusRef.current = false;
+    containerRef.current?.focus();
+  }, [accounts]);
 
   // Real-time sync (Mercure): another client's create/update/delete on this
   // bank's accounts reconciles by a SILENT refetch of the current page — the
@@ -182,6 +204,8 @@ export default function BankAccountsPage() {
         t("list.deleted"),
         deleted ? { description: deleted.holderName } : undefined,
       );
+      pendingDeleteFocusRef.current = true;
+      setAccounts((current) => current.filter((account) => account.id !== deletedId));
       loadAccounts({ silent: true });
     },
     [accounts, loadAccounts, t],
@@ -212,9 +236,7 @@ export default function BankAccountsPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => {
-              loadAccounts();
-            }}
+            onClick={reload}
             aria-label={t("list.refresh")}
             title={t("list.refreshHint")}
             data-testid="bank-accounts__delete-error-refresh"
@@ -256,7 +278,9 @@ export default function BankAccountsPage() {
 
   return (
     <div
-      className="bank-accounts mx-auto w-full max-w-[90rem] space-y-4 sm:space-y-6"
+      ref={containerRef}
+      tabIndex={-1}
+      className="bank-accounts mx-auto w-full max-w-[90rem] space-y-4 outline-none sm:space-y-6"
       data-testid="bank-accounts"
       data-state={boundaryState}
     >
@@ -320,23 +344,35 @@ export default function BankAccountsPage() {
         errorWords={errorWords}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              loadAccounts();
-            }}
-            title={t("list.retryName")}
-            aria-label={t("list.retryName")}
-            data-testid="bank-accounts__retry"
-          >
-            {t("list.retry")}
-          </Button>
+          // Reading again cannot mend an address that names no bank.
+          isInvalidBankId ? undefined : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={reload}
+              title={t("list.retryName")}
+              aria-label={t("list.retryName")}
+              data-testid="bank-accounts__retry"
+            >
+              {t("list.retry")}
+            </Button>
+          )
         }
         emptyVariant="first-run"
         emptyHeading={t("ofBank.emptyHeading")}
         emptyDescription={t("ofBank.emptyDescription")}
+        emptyAction={
+          <Link
+            href={safeHref(bankAccountRoutes.new(id))}
+            className={cn(buttonVariants())}
+            aria-label={t("ofBank.create")}
+            title={t("ofBank.create")}
+            data-testid="bank-accounts__empty-new"
+          >
+            {routes("newAccount")}
+          </Link>
+        }
       >
         {(data) => (
           <>
@@ -345,15 +381,12 @@ export default function BankAccountsPage() {
               pageSize={pageSize}
               hasPrev={pagination?.hasPrev ?? false}
               hasNext={pagination?.hasNext ?? false}
-              onPrev={() => {
-                const link = pagination?.links.prev;
-                if (link) navigateTo(link);
+              onPrev={() => navigateTo(pagination?.links.prev)}
+              onNext={() => navigateTo(pagination?.links.next)}
+              onPageSizeChange={(next) => {
+                leaveRows();
+                setPageSize(next);
               }}
-              onNext={() => {
-                const link = pagination?.links.next;
-                if (link) navigateTo(link);
-              }}
-              onPageSizeChange={setPageSize}
             />
           </>
         )}

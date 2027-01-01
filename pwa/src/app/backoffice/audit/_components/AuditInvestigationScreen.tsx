@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -81,6 +81,13 @@ export function AuditInvestigationScreen() {
     hasActiveFilter,
   });
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  /** A read replaces the rows and the control that asked for it, so the focus moves to the screen first. */
+  const replaceRows = (read: () => void): void => {
+    containerRef.current?.focus();
+    read();
+  };
+
   const toggleSort = (): void =>
     url.setDirection(url.direction === SortDirection.DESC ? SortDirection.ASC : SortDirection.DESC);
 
@@ -104,7 +111,12 @@ export function AuditInvestigationScreen() {
     url.patchFilter({ resourceType: entry.resourceType ?? "", resourceId: entry.resourceId ?? "" });
 
   return (
-    <div className="audit-investigation flex flex-col gap-4">
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className="audit-investigation flex flex-col gap-4 outline-none"
+      data-testid="audit-investigation"
+    >
       <header className="audit-investigation__header flex flex-col gap-1">
         <h1 className="text-foreground text-2xl font-semibold tracking-tight">
           {t("screen.heading")}
@@ -134,7 +146,14 @@ export function AuditInvestigationScreen() {
         emptyHeading={t("screen.emptyHeading")}
         emptyDescription={t("screen.emptyDescription")}
         errorAction={
-          <Button type="button" variant="outline" size="sm" onClick={() => reload()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => replaceRows(() => void reload())}
+            title={t("screen.retry")}
+            data-testid="audit-timeline__retry"
+          >
             {t("screen.retry")}
           </Button>
         }
@@ -169,9 +188,9 @@ export function AuditInvestigationScreen() {
                 pageSize={pageSize}
                 hasPrev={paginationActions.hasPrev}
                 hasNext={paginationActions.hasNext}
-                onPrev={paginationActions.goPrev}
-                onNext={paginationActions.goNext}
-                onPageSizeChange={setPageSize}
+                onPrev={() => replaceRows(paginationActions.goPrev)}
+                onNext={() => replaceRows(paginationActions.goNext)}
+                onPageSizeChange={(next) => replaceRows(() => setPageSize(next))}
               />
             </>
           )
