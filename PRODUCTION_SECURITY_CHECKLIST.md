@@ -3879,7 +3879,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       what a customer over it is told, are a price and not a defence. **Accepted by:** nobody yet; the owner would be
       accepting that one organization can fill the volume of all. **What reopens it:** the first customer who shares the
       installation, or an image a holder keeps many of.
-- [ ] **What the companies that share one installation still share (mt-11).** The software allows a second organization since
+- [ ] **What the companies that share one installation still share.** The software allows a second organization since
       2026-12-30: nothing is owed its isolation. This is everything known that sharing leaves open, in one place, **to be put to the
       owner before a second real organization is created.** No way is known for one company to read or change the business data of
       another. The items after this one hold the detail.
@@ -3920,7 +3920,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       What the database stops of an older version, and what is only a rule: [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
       **What reopens it:** anything new that the companies share.
       **Accepted by:** nobody yet; it is the owner's to accept.
-- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
+- [ ] **What row-level security does not hold.** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
       `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log`, `event_store` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
@@ -3964,7 +3964,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet; it is the owner's to accept. **What the owner would be accepting:** that whoever holds the
       host reads every organization, that these policies stop a forgotten predicate and not an injection of SQL, and that
       the workers hold a password that reads and writes every organization's rows.
-- [ ] **What the isolation of people, sessions and invitations does not hold (mt-8).**
+- [ ] **What the isolation of people, sessions and invitations does not hold.**
       **One proven id shows its rows whoever is in context.** A session, an invitation and a membership are each looked for
       before the organization is known, so a policy for reads alone shows the rows of the session, the invitation or the
       person the connection has proven. It neither writes nor locks. Code that proved an id a client chose would show that
@@ -3976,7 +3976,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       before it reads anybody, and by the harness that sends each one another organization's person.
       **What reopens it:** a new caller of a read by a proven key.
       **Accepted by:** nobody yet; it is the owner's to accept.
-- [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
+- [ ] **What roles, suspension and several memberships for one person do not close.**
       **The refusal of an act on somebody's whole account tells one bit.** An
       administrator who tries to unlock, reset or erase them is answered 409 `account-not-manageable`: the
       person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Each refusal is a
@@ -4053,7 +4053,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
       the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.
-- [ ] **What removing somebody from an organization tells, and does not close (mt-14).**
+- [ ] **What removing somebody from an organization tells, and does not close.**
       **The organization's own trail tells whether the account went.** The answer and the screen are the same in both cases.
       The trail is not: an erased account leaves `GDPR_SUBJECT_ERASED` and `GDPR_ERASURE_EXECUTED`, and somebody who works
       elsewhere leaves the second alone. An administrator who reads it after the act learns that the person is known to
