@@ -101,6 +101,20 @@ describe("Bank account — a failed read offers a retry", () => {
   });
 });
 
+describe("Bank account detail — its actions", () => {
+  it("names the account in Delete as in Edit", async () => {
+    run.mockResolvedValueOnce(ACCOUNT);
+    renderWithIntl(<BankAccountDetailPage />);
+
+    expect(await screen.findByTestId("bank-accounts-detail__edit-button")).toHaveAccessibleName(
+      "Edit account Alice Holder",
+    );
+    expect(screen.getByTestId("bank-accounts-detail__delete-button")).toHaveAccessibleName(
+      "Delete account Alice Holder",
+    );
+  });
+});
+
 describe("Bank account detail — a reconcile that finds the account gone", () => {
   it("shows that the account is gone", async () => {
     run.mockResolvedValueOnce(ACCOUNT).mockRejectedValueOnce(failure(404));

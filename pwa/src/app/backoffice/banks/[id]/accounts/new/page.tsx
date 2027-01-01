@@ -34,7 +34,7 @@ export default async function NewBankAccountPage({
       >
         <Link
           href={safeHref(bankAccountRoutes.list(bankId))}
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
           aria-label={t("form.back")}
           title={t("form.back")}
           data-testid="bank-accounts-new__back-link"

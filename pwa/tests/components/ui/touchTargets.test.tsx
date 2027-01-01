@@ -62,6 +62,22 @@ it.each([
   expect(screen.getByTestId(testId)).not.toHaveClass("size-4");
 });
 
+// Text links and labels have no height of their own, so the class shape is what finds them.
+it.each([
+  ["a back link or a sort header", "hover:text-foreground inline-flex items-center gap-1", 10],
+  ["a role checkbox label", "hover:bg-accent flex items-center gap-2 rounded-md border p-2", 2],
+  ["an audit level segment", "rounded px-3 py-1 text-xs font-medium transition-colors", 1],
+] as const)("%s is 44px tall on coarse pointers", (_what, shape, atLeast) => {
+  const root = path.resolve(__dirname, "../../../src");
+  const lines = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx"))
+    .flatMap((file) => readFileSync(path.join(root, file), "utf8").split("\n"))
+    .filter((line) => line.includes(shape));
+
+  expect(lines.length).toBeGreaterThanOrEqual(atLeast);
+  expect(lines.filter((line) => !line.includes("any-pointer-coarse:min-h-11"))).toEqual([]);
+});
+
 /**
  * Every control that is 36 px tall on desktop (`h-9`) grows to 44 px on a coarse pointer. The
  * universe is derived from the tree, never listed: every class string under `src/` is read from

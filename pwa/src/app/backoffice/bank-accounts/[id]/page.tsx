@@ -343,7 +343,7 @@ function BankAccountDetailReady({
                 data-icon="inline-start"
                 className="text-destructive hover:text-destructive"
                 data-testid="bank-accounts-detail__delete-button"
-                aria-label={t("actions.deleteAccount")}
+                aria-label={t("actions.deleteNamed", { name: account.holderName })}
                 title={t("actions.deleteNamed", { name: account.holderName })}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
@@ -519,7 +519,7 @@ function BackLink() {
   return (
     <Link
       href={bankAccountRoutes.list}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
       aria-label={t("detail.back")}
       title={t("detail.back")}
       data-testid="bank-accounts-detail__back-link"

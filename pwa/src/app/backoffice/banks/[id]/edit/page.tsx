@@ -219,7 +219,7 @@ function BackLink({ id }: Readonly<{ id: string }>) {
   return (
     <Link
       href={safeHref(id ? bankRoutes.detail(id) : bankRoutes.list)}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
       aria-label={t("form.backToDetail")}
       title={t("form.backToDetail")}
       data-testid="banks-edit__back-link"

@@ -42,7 +42,6 @@
     "more": "Más acciones",
     "moreNamed": "Más acciones para la cuenta de {name}",
     "delete": "Eliminar",
-    "deleteAccount": "Eliminar cuenta",
     "deleteNamed": "Eliminar la cuenta de {name}",
     "refresh": "Actualizar",
     "refreshHint": "Actualizar esta cuenta"

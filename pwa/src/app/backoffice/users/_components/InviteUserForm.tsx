@@ -315,7 +315,7 @@ export function InviteUserForm() {
           {offeredRoles.map((role) => (
             <label
               key={role}
-              className="border-border hover:bg-accent flex items-center gap-2 rounded-md border p-2 text-sm"
+              className="border-border hover:bg-accent flex items-center gap-2 rounded-md border p-2 any-pointer-coarse:min-h-11 text-sm"
             >
               <input
                 type="checkbox"
