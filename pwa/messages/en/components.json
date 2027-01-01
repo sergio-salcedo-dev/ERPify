@@ -85,7 +85,8 @@
     "cancelHint": "Cancel deletion",
     "confirmHint": "Confirm delete of {noun} {name}",
     "deleting": "Deleting…",
-    "failed": "Couldn't delete {noun} — see error details"
+    "failed": "Couldn't delete {noun} — see error details",
+    "unknown": "It is not known whether the {noun} was deleted — see error details"
   },
   "bulk": {
     "label": "Bulk actions",

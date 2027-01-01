@@ -315,7 +315,9 @@ describe("BankAccountEvidenceSection", () => {
       await screen.findByTestId("bank-accounts-detail__evidence-attach-error"),
     ).toHaveTextContent(/will not upload it twice/);
     listRun.mockResolvedValue([READY]);
-    fireEvent.click(screen.getByTestId("bank-accounts-detail__evidence-retry-attach"));
+    const again = screen.getByTestId("bank-accounts-detail__evidence-retry-attach");
+    again.focus();
+    fireEvent.click(again);
 
     await waitFor(() =>
       expect(retryAttach).toHaveBeenCalledWith(ACCOUNT_ID, DOCUMENT_ID, "ownership-certificate"),
@@ -327,6 +329,10 @@ describe("BankAccountEvidenceSection", () => {
     expect(
       screen.queryByTestId("bank-accounts-detail__evidence-attach-error"),
     ).not.toBeInTheDocument();
+    // The button that was pressed left with the failure.
+    await waitFor(() =>
+      expect(screen.getByTestId("bank-accounts-detail__evidence-attach-button")).toHaveFocus(),
+    );
   });
 
   it("does not claim an attach of unknown outcome failed, and reloads the list", async () => {

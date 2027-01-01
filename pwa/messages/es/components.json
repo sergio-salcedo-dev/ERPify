@@ -85,7 +85,8 @@
     "cancelHint": "Cancelar la eliminación",
     "confirmHint": "Confirmar la eliminación: {noun} {name}",
     "deleting": "Eliminando…",
-    "failed": "Error al eliminar {noun}: consulta los detalles"
+    "failed": "Error al eliminar {noun}: consulta los detalles",
+    "unknown": "No se sabe si se ha completado la eliminación ({noun}): consulta los detalles"
   },
   "bulk": {
     "label": "Acciones en lote",

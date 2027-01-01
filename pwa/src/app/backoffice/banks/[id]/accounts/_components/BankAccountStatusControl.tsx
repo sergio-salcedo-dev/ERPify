@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
 import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
@@ -11,6 +11,7 @@ import type {
   BankAccount,
   BankAccountStatus,
 } from "@/context/backoffice/bankaccount/domain/BankAccount";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { useBankAccountStatusLabels } from "../../../../bank-accounts/_lib/useBankAccountStatusLabels";
@@ -39,6 +40,11 @@ export function BankAccountStatusControl({
   const [selected, setSelected] = useState<BankAccountStatus>(account.status);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const heldFocus = useRef(false);
+  const noteId = useId();
   const isDirty = selected !== account.status;
   useUnsavedWork(isDirty);
 
@@ -53,7 +59,21 @@ export function BankAccountStatusControl({
     setSelected(account.status);
   }
 
+  // The button is disabled while it saves and has nothing to save after it, and both drop the focus it had. A
+  // failure needs none of this, because its message takes the focus.
+  useEffect(() => {
+    if (saving || !heldFocus.current) return;
+    heldFocus.current = false;
+    const { activeElement, body } = globalThis.document;
+    if (activeElement === null || activeElement === body || activeElement === saveRef.current) {
+      selectRef.current?.focus();
+    }
+  }, [saving]);
+
   const onSubmit = async (): Promise<void> => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    heldFocus.current = globalThis.document.activeElement === saveRef.current;
     setSaving(true);
     try {
       const useCase = container.get<ChangeBankAccountStatus>("BackOfficeChangeBankAccountStatus");
@@ -65,6 +85,7 @@ export function BankAccountStatusControl({
       if (!(err instanceof HttpError)) throw err;
       setProblem(err.problem);
     } finally {
+      inFlight.current = false;
       setSaving(false);
     }
   };
@@ -82,6 +103,11 @@ export function BankAccountStatusControl({
       {problem ? (
         <MutationError
           problem={problem}
+          words={
+            isOutcomeUnknown(problem)
+              ? { title: t("lifecycle.unknown"), detail: t("lifecycle.unknownDetail") }
+              : undefined
+          }
           onDismiss={() => setProblem(null)}
           testId="bank-account-status__error"
         />
@@ -92,11 +118,13 @@ export function BankAccountStatusControl({
           {t("lifecycle.label")}
         </label>
         <select
+          ref={selectRef}
           id="bank-account-status__select"
           className={SELECT_CLASS}
           value={selected}
           onChange={(event) => setSelected(event.target.value as BankAccountStatus)}
           disabled={saving}
+          aria-describedby={isDirty ? noteId : undefined}
           data-testid="bank-account-status__select"
         >
           {BANK_ACCOUNT_STATUSES.map((status) => (
@@ -106,6 +134,7 @@ export function BankAccountStatusControl({
           ))}
         </select>
         <button
+          ref={saveRef}
           type="button"
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
           disabled={!isDirty || saving}
@@ -117,6 +146,15 @@ export function BankAccountStatusControl({
           {saving ? t("form.saving") : t("lifecycle.change")}
         </button>
       </div>
+      {isDirty ? (
+        <p
+          id={noteId}
+          className="text-muted-foreground text-xs"
+          data-testid="bank-account-status__unsaved"
+        >
+          {t("lifecycle.unsaved")}
+        </p>
+      ) : null}
     </section>
   );
 }

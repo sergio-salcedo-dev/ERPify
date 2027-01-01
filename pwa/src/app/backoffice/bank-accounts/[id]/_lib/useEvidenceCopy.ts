@@ -51,6 +51,8 @@ export interface EvidenceCopy {
    * the document first, and the transport's detail says to try again.
    */
   readonly eraseFailed: (problem: ProblemDetails) => SurfaceWords;
+  /** The passing notice of an erasure that did not end well; the surface explains it. */
+  readonly eraseNotice: (problem: ProblemDetails) => string;
 }
 
 export function useEvidenceCopy(): EvidenceCopy {
@@ -167,6 +169,11 @@ export function useEvidenceCopy(): EvidenceCopy {
         : { title };
     };
 
+    const eraseNotice = (problem: ProblemDetails): string =>
+      UNKNOWN_ERASURES.has(documentEraseProblemReason(problem))
+        ? t("erase.unknown")
+        : t("erase.failed");
+
     return {
       states: {
         received: t("evidence.state.received"),
@@ -183,6 +190,7 @@ export function useEvidenceCopy(): EvidenceCopy {
       attachFailed,
       afterFailure,
       eraseFailed,
+      eraseNotice,
     };
   }, [t]);
 }

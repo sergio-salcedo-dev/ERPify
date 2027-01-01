@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
@@ -214,6 +214,9 @@ export function BankAccountEvidenceSection({
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const attachRef = useRef<HTMLDivElement>(null);
+  const attachButtonRef = useRef<HTMLButtonElement>(null);
+  const heldFocus = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   // A failed refresh puts an error where the list and its button were.
   const focusFallback = useFocusFallback(sectionRef, refreshing);
@@ -263,10 +266,20 @@ export function BankAccountEvidenceSection({
     };
   }, [load]);
 
+  // The attach button is disabled while a filing runs and the one that repeats it leaves with the failure: both
+  // drop the focus. Another failure needs none of this, because its message takes the focus.
+  useEffect(() => {
+    if (busy !== null || !heldFocus.current) return;
+    heldFocus.current = false;
+    const { activeElement, body } = globalThis.document;
+    if (activeElement === null || activeElement === body) attachButtonRef.current?.focus();
+  }, [busy]);
+
   /** Runs one filing step, then refreshes the list; a failure lands in the persistent surface. */
   async function perform(file: File, step: () => Promise<unknown>, initial: Busy): Promise<void> {
     if (inFlight.current) return;
     inFlight.current = true;
+    heldFocus.current = attachRef.current?.contains(globalThis.document.activeElement) ?? false;
     setRefusal(null);
     setFailure(null);
     // A new filing replaces whatever an earlier erasure reported about this list.
@@ -323,8 +336,9 @@ export function BankAccountEvidenceSection({
       });
     } catch (error) {
       if (isRefusedPasswordProof(error)) throw error;
-      eraseOutcome.current = { kind: "failed", problem: problemOf(error) };
-      toastNotifier.error(t("erase.failed"));
+      const problem = problemOf(error);
+      eraseOutcome.current = { kind: "failed", problem };
+      toastNotifier.error(copy.eraseNotice(problem));
     }
     void load();
   }
@@ -422,6 +436,8 @@ export function BankAccountEvidenceSection({
 
       {canAttach ? (
         <AttachControl
+          rootRef={attachRef}
+          buttonRef={attachButtonRef}
           busy={busy}
           refusal={refusal}
           failure={failure}
@@ -560,6 +576,8 @@ function ReadyEvidenceList({
 }
 
 function AttachControl({
+  rootRef,
+  buttonRef,
   busy,
   refusal,
   failure,
@@ -569,6 +587,8 @@ function AttachControl({
   onRetryAttach,
   onRetryUpload,
 }: Readonly<{
+  rootRef: RefObject<HTMLDivElement | null>;
+  buttonRef: RefObject<HTMLButtonElement | null>;
   busy: Busy | null;
   refusal: DocumentFileRefusal | null;
   failure: Failure | null;
@@ -591,6 +611,7 @@ function AttachControl({
 
   return (
     <div
+      ref={rootRef}
       className="bank-accounts-evidence__attach border-border space-y-2 border-t pt-4"
       data-testid="bank-accounts-detail__evidence-attach"
     >
@@ -614,6 +635,7 @@ function AttachControl({
       />
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          ref={buttonRef}
           type="button"
           variant="outline"
           size="sm"

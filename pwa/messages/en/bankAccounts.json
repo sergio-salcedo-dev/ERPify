@@ -173,7 +173,10 @@
     "label": "Account status",
     "change": "Change status",
     "changeNamed": "Change {name} status",
-    "changed": "Status updated"
+    "changed": "Status updated",
+    "unknown": "It is not known whether the status was changed",
+    "unknownDetail": "No confirmation arrived. Try again: repeating the change does no harm.",
+    "unsaved": "Not saved yet. Use “Change status”: saving the details above does not save it."
   },
   "evidence": {
     "heading": "Evidence",
@@ -264,7 +267,8 @@
     "confirm": "Erase permanently",
     "helper": "Erasing asks for your password, so a borrowed session cannot do it.",
     "erased": "Document erased",
-    "failed": "Couldn't erase the document — see error details"
+    "failed": "Couldn't erase the document — see error details",
+    "unknown": "It is not known whether the document was erased — see error details"
   },
   "eraseFailure": {
     "gone": "This document no longer exists. The list has been reloaded.",
