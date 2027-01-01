@@ -9,6 +9,7 @@ use Erpify\Shared\ErrorContract\Application\EmailAddressRedaction;
 use Erpify\Shared\ErrorContract\Application\RedactionDenylist;
 use Erpify\Shared\ErrorContract\Application\RequestUriRedaction;
 use Sentry\Event;
+use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 
 /**
  * Sentry `before_send` callback: defense-in-depth scrubbing of sensitive fields
@@ -29,7 +30,8 @@ use Sentry\Event;
  *    `correlationId`) and the positional `filters[N][value]` search grammar.
  *  - **The command line** — {@see CommandLineRedaction} over the argv the SDK puts in `extra`: a password or a
  *    person's id passed as an argument has no shape an address pattern sees. The command name is kept, being the
- *    only thing that says which control failed.
+ *    only thing that says which control failed. A line the console cannot bind quotes what was typed in its own
+ *    exception as well, so the message of a console exception is withheld whole; its type and frames stay.
  *  - **Addresses in free text** — {@see EmailAddressRedaction} over every string
  *    in `extra`, over the event's own message, and over
  *    `exception.values[].value`, which is the exception MESSAGE and the field the
@@ -161,7 +163,11 @@ final class SentryEventScrubber
         }
 
         foreach ($exceptions as $exception) {
-            $exception->setValue(EmailAddressRedaction::apply($exception->getValue()));
+            $exception->setValue(
+                \is_a($exception->getType(), ConsoleException::class, true)
+                    ? CommandLineRedaction::SENTINEL
+                    : EmailAddressRedaction::apply($exception->getValue()),
+            );
         }
 
         $event->setExceptions($exceptions);

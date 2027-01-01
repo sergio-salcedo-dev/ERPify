@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Monitoring\Infrastructure\DependencyInjection;
 
+use Erpify\Kernel;
 use Erpify\Shared\Monitoring\Infrastructure\DependencyInjection\ReportHandlerFailureFirstPass;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 use Sentry\SentryBundle\DependencyInjection\SentryExtension;
 use Sentry\SentryBundle\EventListener\MessengerListener;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -42,6 +44,23 @@ final class ReportHandlerFailureFirstPassTest extends TestCase
         $this->assertLessThan($this->priorityOf($retry), $priorities[0]);
         $this->assertGreaterThan($this->priorityOf($failureTransport), $priorities[0]);
         $this->assertSame($before, $this->prioritiesOf($container, WorkerMessageHandledEvent::class));
+    }
+
+    /**
+     * The bundle is not loaded under `test`, so no container compiled here shows that the pass ran.
+     */
+    #[Test]
+    public function theKernelRegistersIt(): void
+    {
+        $container = new ContainerBuilder();
+
+        (new ReflectionMethod(Kernel::class, 'build'))->invoke(new Kernel('test', false), $container);
+
+        $passes = \array_map(
+            static fn (object $pass): string => $pass::class,
+            $container->getCompilerPassConfig()->getBeforeOptimizationPasses(),
+        );
+        $this->assertContains(ReportHandlerFailureFirstPass::class, $passes);
     }
 
     #[Test]

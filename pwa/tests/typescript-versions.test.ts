@@ -33,7 +33,10 @@ describe("the two TypeScript versions", () => {
 
     expect(native.name).toBe("typescript");
     expect(native.version).toMatch(/^7\./);
-    expect(realpathSync("node_modules/.bin/tsc")).toContain("node_modules/@typescript/native/");
+    expect(
+      realpathSync("node_modules/.bin/tsc"),
+      "`tsc` is not 7: an incremental npm update links the copy it moved last. Run `npm ci`.",
+    ).toContain("node_modules/@typescript/native/");
     expect(manifest.scripts.typecheck).toBe("tsc --noEmit");
   });
 

@@ -18,6 +18,9 @@ use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
  * never run: Sentry is told about the transport and never about the handler, and
  * {@see \Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter} may drop the transport's exception as worker
  * teardown.
+ *
+ * It also ends the message's Sentry context before the failure transport writes and before the scheduler's check-in
+ * closes. Enabling `enable_logs` or the bundle's `scheduler` option would leave both outside that context.
  */
 final readonly class ReportHandlerFailureFirstPass implements CompilerPassInterface
 {

@@ -97,6 +97,21 @@ final class DependabotLanesGateTest extends TestCase
             'timed_out',
         ];
 
+        yield 'failed, then cancelled' => [
+            [[self::DOCKER, '2026-01-02', 'failure'], [self::DOCKER, '2026-01-03', 'cancelled']],
+            1,
+            'docker in /api, /pwa: failure',
+        ];
+
+        yield 'failed, then well under another list of directories' => [
+            [
+                [self::DOCKER, '2026-01-02', 'failure'],
+                ['docker in /api, /pwa, /renderer - Update #4', '2026-01-03', 'success'],
+            ],
+            0,
+            '✓',
+        ];
+
         yield 'one that is about a single pull request' => [
             [$npm, ['docker in /pwa for node - Update #3', '2026-01-02', 'failure']],
             0,
@@ -116,13 +131,33 @@ final class DependabotLanesGateTest extends TestCase
     }
 
     #[Test]
+    public function eachEcosystemHasOneLane(): void
+    {
+        $contents = \file_get_contents($this->root() . '/.github/dependabot.yaml');
+        $this->assertIsString($contents);
+
+        $this->assertGreaterThan(0, \preg_match_all('/^\s*- package-ecosystem: (\S+)/m', $contents, $lanes));
+        $this->assertSame(\array_unique($lanes[1]), $lanes[1], 'dependabot-lanes.sh reads two lanes of one as one');
+    }
+
+    #[Test]
+    public function theDailyAuditReadsTheLanes(): void
+    {
+        $workflow = \file_get_contents($this->root() . '/.github/workflows/dependency-audit.yml');
+        $this->assertIsString($workflow);
+
+        $this->assertMatchesRegularExpression('#^\s+run: tools/supply-chain/dependabot-lanes\.sh#m', $workflow);
+        $this->assertMatchesRegularExpression('/^\s+actions: read$/m', $workflow);
+    }
+
+    #[Test]
     #[DataProvider('provideAPinnedImageKeepsItsTagCases')]
     public function aPinnedImageKeepsItsTag(string $dockerfile): void
     {
         $contents = \file_get_contents($this->root() . '/' . $dockerfile);
         $this->assertIsString($contents);
 
-        $pins = \preg_match_all('/^FROM\s+(\S+)@sha256:/m', $contents, $images);
+        $pins = \preg_match_all('/^FROM\s+(?:--\S+\s+)*(\S+)@sha256:/mi', $contents, $images);
 
         $this->assertGreaterThan(0, $pins, 'no pinned image found: the expression no longer reads this file');
         $this->assertSame(

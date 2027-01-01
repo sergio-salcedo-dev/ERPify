@@ -25,7 +25,7 @@ typescript-eslint admits nothing from 6.1. Take the other releases that are past
    error fails both. The day they disagree, the build is red: a cost, not a hole.
 4. **A test says when to undo it.** Dependabot skips an aliased package, so neither copy is watched.
    `typescript-versions.test.ts` fails on the typescript-eslint bump that raises its upper bound, with the steps in its
-   message. New releases of the two aliases are read off `npm outdated`, in `/deps-update`.
+   message. New releases are read off `npm outdated --all`, in `/deps-update`.
 5. **#1462 is not closed by hand.** Dependabot closes it on its next npm run, once `typescript` is no plain dependency.
 6. **The command line loses its arguments on the way to Sentry**, on errors and transactions, by `CommandLineRedaction`, the
    rule the Monolog processor had. Discarded: `data_collection`, which changes every other category and filters by name.
@@ -44,7 +44,8 @@ typescript-eslint admits nothing from 6.1. Take the other releases that are past
 | npm, development | `eslint` 10.17.0, `@next/eslint-plugin-next` 16.5.3, `@vitejs/plugin-react` 6.4.0, `dependency-cruiser` 18.9.1, TypeScript as above |
 | Composer | `sentry/sentry` 4.40.0, `sentry/sentry-symfony` 5.18.0, `guzzlehttp/psr7` 3.7.0, `phpunit/phpunit` 13.5.5, `symfony/clock` 8.2.3 |
 
-`symfony/clock` 8.2.3 is the exception to the cooldown: Packagist published it on 2026-12-30 at 11:11 UTC. Dependabot proposed it because its cooldown read the date of the commit, 17 December.
+`php-standard-library/php-standard-library` 6.5.0 (development, 2026-12-30) clears GHSA-x474-7g99-j7rg: a security fix does
+not wait. `symfony/clock` 8.2.3 is the other exception to the cooldown: Packagist published it on 2026-12-30 at 11:11 UTC. Dependabot proposed it because its cooldown read the date of the commit, 17 December.
 
 Every npm version resolved was published before 2026-12-23T09:00Z (`--before`). Left inside the cooldown: typescript-eslint
 8.78 and 8.79, `@sentry/nextjs` 11.30, `@formatjs/icu-messageformat-parser` 3.5.24, `phpunit` 13.5.6 and 13.5.7, `psr7` 3.8.0,
@@ -81,4 +82,12 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 ## Where the review layers ran
 
 A hostile reviewer read `9b467cd6`: one MAJOR (6), three MINOR (7, the bounds read by `typescript-versions.test.ts`, who watches
-the aliases) and one NIT, all applied. Pending over the result: Blind Hunter, Edge Case Hunter, Acceptance Auditor.
+the aliases) and one NIT, all applied. Blind Hunter, Edge Case Hunter and Acceptance
+Auditor read `150f1333`: no GRAVE. Applied: a console exception's message no longer reaches Sentry, a test that the kernel
+registers the pass, the advisory above, lanes read by ecosystem and past a cancelled run, `npm ci` after an incremental
+update, and `database:roles:provision` out of tracing. Recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7: the retry's write
+and the image optimizer's redirect. Not applied: a daily run without a verdict keeps the body of the open issue, and what it
+did find goes in its comment.
+
+This batch supersedes Dependabot's #1462 and #1497 to #1502. The docker lane stays red in the daily audit until it runs
+again after the merge.

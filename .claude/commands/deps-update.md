@@ -299,7 +299,10 @@ Document both in the PR.
 
 **Dependabot skips an npm alias**, so no PR ever names the two TypeScript ones
 (`typescript` → `@typescript/typescript6`, `@typescript/native` → `typescript`). Read them off
-`cd pwa && npm outdated`, and move them here once past the cooldown. No PR names an advisory on
+`cd pwa && npm outdated --all`, and move them here once past the cooldown. The TypeScript 6 compiler
+itself is `@typescript/old`, under the first alias: only `--all` lists it, and `npm update @typescript/old`
+moves it. Run `npm ci` after any incremental update: both packages ship a `tsc`, npm links the one it
+moved last, and the type check would run 6. No PR names an advisory on
 them either: the daily `Dependency audit` workflow does, since `npm audit` reads the package behind
 the alias.
 `pwa/tests/typescript-versions.test.ts` goes red on the typescript-eslint bump that lets the

@@ -28,7 +28,6 @@ on:
       - pwa/package-lock.json
       - tools/supply-chain/audit-lock.sh
       - tools/supply-chain/compose.yaml
-      - tools/supply-chain/dependabot-lanes.sh
   schedule:
     - cron: '23 5 * * *'
   workflow_dispatch:

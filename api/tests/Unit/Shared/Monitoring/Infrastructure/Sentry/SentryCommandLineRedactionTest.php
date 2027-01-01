@@ -10,14 +10,20 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Sentry\Event;
+use Sentry\ExceptionDataBag;
 use Sentry\SentryBundle\EventListener\ConsoleListener;
 use Sentry\State\Hub;
 use Sentry\State\Scope;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Event\ConsoleCommandEvent;
+use Symfony\Component\Console\Exception\CommandNotFoundException;
+use Symfony\Component\Console\Exception\ExceptionInterface;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Output\NullOutput;
+use Throwable;
 
 /**
  * What the SDK's own console listener leaves on an event, after the scrub. The listener is the installed one, so a
@@ -73,6 +79,48 @@ final class SentryCommandLineRedactionTest extends TestCase
         yield 'a value glued to the name' => ['identity:gdpr:erase-subject=' . self::SUBJECT];
 
         yield 'a list of tokens' => [['identity:gdpr:erase-subject', self::SUBJECT]];
+    }
+
+    #[Test]
+    public function anArgumentTheConsoleCannotPlaceIsWithheldFromItsMessage(): void
+    {
+        $refusal = null;
+
+        try {
+            (new ArgvInput(['bin/console', self::PASSWORD], new InputDefinition()))->validate();
+        } catch (ExceptionInterface $exception) {
+            $refusal = $exception;
+        }
+
+        $this->assertInstanceOf(ExceptionInterface::class, $refusal);
+        $this->assertStringContainsString(self::PASSWORD, $refusal->getMessage(), 'the console quotes what was typed');
+        $this->assertSame('REDACTED', $this->messageSentFor($refusal));
+    }
+
+    #[Test]
+    public function aNameTheConsoleDoesNotKnowIsWithheldFromItsMessage(): void
+    {
+        $this->assertSame('REDACTED', $this->messageSentFor(
+            new CommandNotFoundException(\sprintf('Command "%s" is not defined.', self::PASSWORD)),
+        ));
+    }
+
+    #[Test]
+    public function theMessageOfAnyOtherExceptionIsKept(): void
+    {
+        $this->assertSame('the disk is full', $this->messageSentFor(new RuntimeException('the disk is full')));
+    }
+
+    private function messageSentFor(Throwable $throwable): string
+    {
+        $event = Event::createEvent();
+        $event->setExceptions([new ExceptionDataBag($throwable)]);
+
+        $exceptions = (new SentryEventScrubber())($event)->getExceptions();
+        $this->assertCount(1, $exceptions);
+        $this->assertSame($throwable::class, $exceptions[0]->getType());
+
+        return $exceptions[0]->getValue();
     }
 
     private function assertOnlyTheNameIsLeft(Event $event): void

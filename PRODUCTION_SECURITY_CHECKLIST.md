@@ -1457,7 +1457,15 @@ mitigated state. Accepting one means recording who accepted it and against which
       What a green does not cover:
       **Up to a day passes** between an advisory and the run, and an advisory nobody published to the registry is not
       seen. **An npm advisory below HIGH is printed and does not fail** when the package's only fix is a new major, or
-      when npm offers none but moving the package that asks for it.
+      when npm offers none but moving the package that asks for it. **A Dependabot lane that has not run for ten days**
+      is not reported: the daily run reads only the lanes that ran.
+- [ ] **A handler's failure can be missing from Sentry when the database drops during its retry.** Accepted by: nobody yet.
+      `ReportHandlerFailureFirstPass` reports before the write to the failure transport, and after the retry, because the
+      report says whether there is one. The retry writes to the same database: when that write throws, no later listener
+      runs, and `SentryEventFilter` may drop the transport's exception. The container log keeps both.
+- [ ] **Next's image optimizer follows a redirect from an internal route to any host**, since 16.5, with no setting that
+      stops it. Accepted by: nobody yet. No route of the PWA redirects off-site today and no gate refuses one; the rule is
+      in `pwa/next.config.ts`.
       **It does not stop a merge by itself:** it is outside `CI Status`. `/merge-when-green` waits for every check of the
       pull request and so does stop on it; the merge button does not, and a pull request that touches no lock file never
       runs it.
@@ -2164,7 +2172,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       subject's id: `organization:administrator:create` sent both arguments in clear, on errors and on
       transactions, until 2026-12-30. That half is **closed, not accepted**: `SentryEventScrubber` keeps the
       command name and drops the rest (`CommandLineRedaction`, the rule the Monolog processor applies), on errors
-      and transactions, and redacts addresses in every other `extra` value at any depth. **Whatever a deployed
+      and transactions, withholds the message of a console exception, which quotes a token the console cannot
+      place, and redacts addresses in every other `extra` value at any depth. **Whatever a deployed
       instance sent before that is still in Sentry**, under the vendor's retention. The bundle's own filter needs
       `data_collection`, which is not set: it changes what every other category sends, and it reads argument
       names, so it would pass a UUID.
