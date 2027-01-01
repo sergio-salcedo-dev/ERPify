@@ -19,6 +19,17 @@ import {
 /** How long a page may take before the wait is worth words: one rendered before arrives well within it. */
 const SLOW_AFTER_MS = 1000;
 
+/** Whether `src` has been loading for longer than {@link SLOW_AFTER_MS}. */
+function useSlowLoad(src: string | null, loading: boolean): boolean {
+  const [slowSrc, setSlowSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlowSrc(src), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [loading, src]);
+  return loading && slowSrc === src;
+}
+
 /**
  * One page of a filed document as an image. Mounted only by the `document.download` gate, which
  * suppresses the request; the API authorizes it.
@@ -53,13 +64,8 @@ export function DocumentPreviewView() {
   const unavailable = state === "placeholder";
   const retrying = attempt > 0 && state === "loading";
   const noticed = unavailable || retrying;
-  const [slowSrc, setSlowSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (state !== "loading") return;
-    const timer = setTimeout(() => setSlowSrc(src), SLOW_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [state, src]);
-  const wait = state === "loading" && slowSrc === src ? t("preview.preparing", { page }) : null;
+  const isSlow = useSlowLoad(src, state === "loading");
+  const wait = isSlow ? t("preview.preparing", { page }) : null;
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const retryHadFocus = useRef(false);

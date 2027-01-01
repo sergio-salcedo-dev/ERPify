@@ -11,6 +11,7 @@ import type { UserInput } from "@/context/backoffice/user/domain/UserRepository"
 import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { useResourceItem } from "@/context/shared/resource/application/useResourceItem";
 import { CopyButton, EmptyState, ProblemDisplay } from "@/components/erpify";
+import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -127,16 +128,7 @@ export function UserDetailView() {
 
       {hasFailed ? (
         <div data-testid="users-detail__error">
-          {problem ? (
-            <ProblemDisplay problem={problem} action={retryAction} />
-          ) : (
-            <EmptyState
-              variant="first-run"
-              heading={t("detail.failed")}
-              description={t("detail.failedHint")}
-              action={retryAction}
-            />
-          )}
+          <ReadFailure problem={problem} action={retryAction} />
         </div>
       ) : null}
 
@@ -273,6 +265,22 @@ export function UserDetailView() {
         </>
       ) : null}
     </div>
+  );
+}
+
+function ReadFailure({
+  problem,
+  action,
+}: Readonly<{ problem: ProblemDetails | null; action: ReactNode }>) {
+  const t = useTranslations("users");
+  if (problem) return <ProblemDisplay problem={problem} action={action} />;
+  return (
+    <EmptyState
+      variant="first-run"
+      heading={t("detail.failed")}
+      description={t("detail.failedHint")}
+      action={action}
+    />
   );
 }
 
