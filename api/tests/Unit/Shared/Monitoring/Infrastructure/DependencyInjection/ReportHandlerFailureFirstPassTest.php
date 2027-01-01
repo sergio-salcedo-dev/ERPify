@@ -22,6 +22,8 @@ use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTransportListener;
 
 /**
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the bundle, the listeners around its own and the kernel
+ *
  * @internal
  */
 #[CoversClass(ReportHandlerFailureFirstPass::class)]

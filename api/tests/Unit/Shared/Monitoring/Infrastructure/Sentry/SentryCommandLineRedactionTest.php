@@ -29,6 +29,8 @@ use Throwable;
  * What the SDK's own console listener leaves on an event, after the scrub. The listener is the installed one, so a
  * release that renames the field it writes reddens this instead of sending the argv out under another name.
  *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the listener of the SDK, the console it listens to and the event
+ *
  * @internal
  */
 #[CoversClass(SentryEventScrubber::class)]
@@ -94,33 +96,33 @@ final class SentryCommandLineRedactionTest extends TestCase
 
         $this->assertInstanceOf(ExceptionInterface::class, $refusal);
         $this->assertStringContainsString(self::PASSWORD, $refusal->getMessage(), 'the console quotes what was typed');
-        $this->assertSame('REDACTED', $this->messageSentFor($refusal));
+        $this->assertMessageSentFor($refusal, 'REDACTED');
     }
 
     #[Test]
     public function aNameTheConsoleDoesNotKnowIsWithheldFromItsMessage(): void
     {
-        $this->assertSame('REDACTED', $this->messageSentFor(
+        $this->assertMessageSentFor(
             new CommandNotFoundException(\sprintf('Command "%s" is not defined.', self::PASSWORD)),
-        ));
+            'REDACTED',
+        );
     }
 
     #[Test]
     public function theMessageOfAnyOtherExceptionIsKept(): void
     {
-        $this->assertSame('the disk is full', $this->messageSentFor(new RuntimeException('the disk is full')));
+        $this->assertMessageSentFor(new RuntimeException('the disk is full'), 'the disk is full');
     }
 
-    private function messageSentFor(Throwable $throwable): string
+    private function assertMessageSentFor(Throwable $throwable, string $expected): void
     {
         $event = Event::createEvent();
         $event->setExceptions([new ExceptionDataBag($throwable)]);
 
-        $exceptions = (new SentryEventScrubber())($event)->getExceptions();
-        $this->assertCount(1, $exceptions);
-        $this->assertSame($throwable::class, $exceptions[0]->getType());
-
-        return $exceptions[0]->getValue();
+        $this->assertSame([[$throwable::class, $expected]], \array_map(
+            static fn (ExceptionDataBag $exception): array => [$exception->getType(), $exception->getValue()],
+            (new SentryEventScrubber())($event)->getExceptions(),
+        ));
     }
 
     private function assertOnlyTheNameIsLeft(Event $event): void
