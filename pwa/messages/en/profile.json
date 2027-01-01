@@ -41,6 +41,7 @@
     "active": "Active sessions",
     "revoke": "Sign out other devices",
     "revokeHint": "Sign out every other device, keeping this one signed in",
+    "revoked": "The other devices are signed out",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
     "retry": "Retry",

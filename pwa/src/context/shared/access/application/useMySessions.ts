@@ -18,7 +18,8 @@ export interface MySessionsState {
   hasOtherSessions: boolean;
   revoking: boolean;
   revokeProblem: ProblemDetails | null;
-  revokeOthers: () => Promise<void>;
+  /** Resolves to whether they were signed out; a refusal is published as `revokeProblem`. */
+  revokeOthers: () => Promise<boolean>;
   dismissRevokeProblem: () => void;
   reload: () => void;
 }
@@ -68,16 +69,16 @@ export function useMySessions(): MySessionsState {
     load();
   }, [load]);
 
-  const revokeOthers = useCallback(async () => {
+  const revokeOthers = useCallback(async (): Promise<boolean> => {
     setRevoking(true);
     setRevokeProblem(null);
     try {
       await repository().revokeOthers();
-      if (!mountedRef.current) return;
-      await load();
+      if (mountedRef.current) await load();
+      return true;
     } catch (error) {
-      if (!mountedRef.current) return;
-      setRevokeProblem(problemOf(error));
+      if (mountedRef.current) setRevokeProblem(problemOf(error));
+      return false;
     } finally {
       if (mountedRef.current) setRevoking(false);
     }

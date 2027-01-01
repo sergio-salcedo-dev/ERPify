@@ -41,6 +41,7 @@
     "active": "Sesiones activas",
     "revoke": "Cerrar las demás sesiones",
     "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
+    "revoked": "Se ha cerrado la sesión en los demás dispositivos",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
     "retry": "Reintentar",

@@ -69,6 +69,21 @@ describe("<MySessions>", () => {
     expect(screen.getByTestId("my-sessions__row-s-1")).toBeInTheDocument();
   });
 
+  it("tells a screen reader that the other devices are signed out", async () => {
+    list.mockResolvedValueOnce([CURRENT, OTHER]).mockResolvedValueOnce([CURRENT]);
+    revokeOthers.mockResolvedValue(undefined);
+    renderWithIntl(<MySessions />);
+    await screen.findByTestId("my-sessions__row-s-2");
+
+    fireEvent.click(screen.getByTestId("my-sessions__revoke-others"));
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-live-announcer]")).toHaveTextContent(
+        "The other devices are signed out",
+      ),
+    );
+  });
+
   it("offers a retry when the sessions cannot be read, and keeps the focus", async () => {
     list
       .mockRejectedValueOnce(

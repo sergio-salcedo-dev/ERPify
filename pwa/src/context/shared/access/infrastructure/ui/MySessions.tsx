@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { AsyncBoundary, MutationError, StatusBadge } from "@/components/erpify";
+import { announce } from "@/components/erpify/liveAnnouncer";
 import { Button } from "@/components/ui/button";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useMySessions } from "../../application/useMySessions";
@@ -12,7 +13,8 @@ import type { SessionSummary } from "../../domain/SessionSummary";
  * The signed-in user's active sessions. The current session is labelled "This
  * device" textually (not by colour alone); the only revoke affordance is the
  * bulk "Sign out other devices", which never closes the current session. After a
- * successful revoke the list simply refreshes — a calm signal, no toast.
+ * successful revoke the list simply refreshes — a calm signal, no toast — and a screen reader, which the shorter
+ * list tells nothing, is told in words.
  *
  * Not wired into a route/menu here; a follow-up can place it.
  */
@@ -32,6 +34,11 @@ export function MySessions() {
   // moves to the section first.
   const sectionRef = useRef<HTMLElement>(null);
   const t = useTranslations("profile");
+
+  const signOutOthers = async (): Promise<void> => {
+    sectionRef.current?.focus();
+    if (await revokeOthers()) announce(t("sessions.revoked"));
+  };
 
   return (
     <section
@@ -53,10 +60,7 @@ export function MySessions() {
           variant="outline"
           size="sm"
           disabled={!hasOtherSessions || revoking}
-          onClick={() => {
-            sectionRef.current?.focus();
-            void revokeOthers();
-          }}
+          onClick={signOutOthers}
           title={t("sessions.revokeHint")}
           aria-label={t("sessions.revoke")}
           data-testid="my-sessions__revoke-others"
