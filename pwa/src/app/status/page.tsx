@@ -93,13 +93,14 @@ export default function StatusPage() {
               variant="ghost"
               size="lg"
               onClick={() => {
-                runCheck();
+                if (!checking) runCheck();
               }}
-              disabled={checking}
+              // Not `disabled`, which would drop the focus of whoever has just pressed it.
+              aria-disabled={checking}
               title={t("refreshHint")}
               aria-label={checking ? undefined : t("refreshStatus")}
               data-testid="status-page__refresh"
-              className="status-page__refresh"
+              className="status-page__refresh aria-disabled:opacity-50"
             >
               <RefreshCw
                 className={`size-4 ${checking ? "animate-spin" : ""}`}
