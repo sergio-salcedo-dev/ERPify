@@ -98,10 +98,11 @@ export function BankAccountIbanLookup() {
           className="min-w-56"
         >
           <Input
-            {...register("iban")}
+            {...register("iban", { onChange: () => setNotFound(false) })}
             placeholder={t("lookup.placeholder")}
             autoComplete="off"
-            disabled={isSubmitting}
+            // Read-only and not disabled: a disabled box drops the focus, and the reader goes on here.
+            readOnly={isSubmitting}
             data-testid="bank-accounts-iban-lookup__input"
           />
         </FormField>

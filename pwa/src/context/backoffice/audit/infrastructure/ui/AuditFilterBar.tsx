@@ -7,6 +7,8 @@ import { cn } from "@/components/cn";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CorrelationIdChip, DateField, FormField } from "@/components/erpify";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
 import { ActorType, AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
 import {
@@ -49,6 +51,33 @@ interface TextDraft {
   resourceType: string;
   resourceId: string;
   action: string;
+}
+
+/**
+ * Why a value in a box is not filtering, or why it can find nothing. The criteria leave out an id or a
+ * date that is not complete, so without these words the box shows a filter that the list does not have.
+ * The box being edited is not judged yet.
+ */
+function useNotAppliedReasons(
+  draft: TextDraft,
+  edited: keyof TextDraft | null,
+): Partial<Record<keyof TextDraft, string>> {
+  const t = useTranslations("audit");
+  const dates = useDateTimeProvider();
+  const from = dates.parseDdMmYyyy(draft.from.trim());
+  const to = dates.parseDdMmYyyy(draft.to.trim());
+  const reasons: Partial<Record<keyof TextDraft, string>> = {};
+
+  for (const axis of ["actorId", "resourceId"] as const) {
+    const id = draft[axis].trim();
+    if (id && !isUuid(id)) reasons[axis] = t("filter.idIncomplete");
+  }
+  if (draft.from.trim() && !from) reasons.from = t("filter.dateInvalid");
+  if (draft.to.trim() && !to) reasons.to = t("filter.dateInvalid");
+  if (from && to && to < from && edited !== "from") reasons.to = t("filter.rangeReversed");
+
+  if (edited) delete reasons[edited];
+  return reasons;
 }
 
 const ACTOR_TYPES: ReadonlyArray<string> = [
@@ -111,6 +140,13 @@ export function AuditFilterBar({
     setPrevExternalKey(externalKey);
     setDraft(textDraftOf(filter));
   }
+
+  const [edited, setEdited] = useState<keyof TextDraft | null>(null);
+  const notApplied = useNotAppliedReasons(draft, edited);
+  const editing = (axis: keyof TextDraft) => ({
+    onFocus: () => setEdited(axis),
+    onBlur: () => setEdited(null),
+  });
 
   const debounced = useDebouncedValue(draft, FILTER_DEBOUNCE_MS);
   // A value whose delay has just elapsed can still be waiting to render when Reset clears the boxes.
@@ -175,7 +211,7 @@ export function AuditFilterBar({
                 aria-checked={active}
                 onClick={() => onPatch({ level: segment.value })}
                 className={cn(
-                  "rounded px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded px-3 py-1 text-xs font-medium transition-colors any-pointer-coarse:min-h-11",
                   active
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -188,23 +224,27 @@ export function AuditFilterBar({
           })}
         </div>
 
-        <div className="audit-filter-bar__dates flex items-end gap-2">
-          <DateField
-            name="audit-filter-from"
-            label={t("filter.from")}
-            value={draft.from}
-            onChange={(next) => setText("from", next)}
-            testId="audit-filter-bar__from"
-            className="w-36"
-          />
-          <DateField
-            name="audit-filter-to"
-            label={t("filter.to")}
-            value={draft.to}
-            onChange={(next) => setText("to", next)}
-            testId="audit-filter-bar__to"
-            className="w-36"
-          />
+        <div className="audit-filter-bar__dates flex items-start gap-2">
+          <div className="w-36" {...editing("from")}>
+            <DateField
+              name="audit-filter-from"
+              label={t("filter.from")}
+              value={draft.from}
+              onChange={(next) => setText("from", next)}
+              error={notApplied.from}
+              testId="audit-filter-bar__from"
+            />
+          </div>
+          <div className="w-36" {...editing("to")}>
+            <DateField
+              name="audit-filter-to"
+              label={t("filter.to")}
+              value={draft.to}
+              onChange={(next) => setText("to", next)}
+              error={notApplied.to}
+              testId="audit-filter-bar__to"
+            />
+          </div>
         </div>
 
         <Button
@@ -295,11 +335,16 @@ export function AuditFilterBar({
                 ))}
               </select>
             </FormField>
-            <FormField name="audit-filter-actor-id" label={t("filter.actorId")}>
+            <FormField
+              name="audit-filter-actor-id"
+              label={t("filter.actorId")}
+              error={notApplied.actorId}
+            >
               <Input
                 type="text"
                 value={draft.actorId}
                 onChange={(event) => setText("actorId", event.target.value)}
+                {...editing("actorId")}
                 placeholder={t("filter.actorIdExample")}
                 data-testid="audit-filter-bar__actor-id"
               />
@@ -322,11 +367,16 @@ export function AuditFilterBar({
                 data-testid="audit-filter-bar__resource-type"
               />
             </FormField>
-            <FormField name="audit-filter-resource-id" label={t("filter.resourceId")}>
+            <FormField
+              name="audit-filter-resource-id"
+              label={t("filter.resourceId")}
+              error={notApplied.resourceId}
+            >
               <Input
                 type="text"
                 value={draft.resourceId}
                 onChange={(event) => setText("resourceId", event.target.value)}
+                {...editing("resourceId")}
                 placeholder={t("filter.resourceIdExample")}
                 data-testid="audit-filter-bar__resource-id"
               />

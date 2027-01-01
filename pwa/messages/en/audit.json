@@ -10,7 +10,9 @@
     "emptyDescription": "There are no entries in the audit trail yet.",
     "retry": "Retry",
     "noMatchHeading": "No results",
-    "noMatchDescription": "No entry matches these filters."
+    "noMatchDescription": "No entry matches these filters.",
+    "entryMissing": "The entry in this link is not on this page of results. It opens when you reach its page.",
+    "entryMissingDismiss": "Dismiss"
   },
   "level": {
     "name": "Level",
@@ -39,7 +41,10 @@
     "resourceType": "Resource type",
     "resourceTypeExample": "e.g. BankAccount",
     "resourceId": "Resource id",
-    "resourceIdExample": "Resource UUID"
+    "resourceIdExample": "Resource UUID",
+    "idIncomplete": "Not applied: enter a complete ID.",
+    "dateInvalid": "Not applied: enter a valid date.",
+    "rangeReversed": "This date is before the start of the range."
   },
   "export": {
     "action": "Export CSV",

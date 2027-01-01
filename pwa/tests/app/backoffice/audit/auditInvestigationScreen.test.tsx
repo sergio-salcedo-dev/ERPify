@@ -77,6 +77,31 @@ describe("AuditInvestigationScreen", () => {
     expect(screen.getAllByText("Access denied").length).toBeGreaterThan(0);
   });
 
+  it("says that the linked entry is not on this page, until the reader closes the notice", () => {
+    searchParamsStr = "level=security&entry=019f0691-0000-7000-8000-000000000000";
+    timelineState = stateWith({});
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    expect(screen.getByTestId("audit-investigation__entry-missing")).toHaveTextContent(
+      "The entry in this link is not on this page of results.",
+    );
+    expect(screen.queryByTestId("audit-entry-drawer")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("audit-investigation__entry-missing-dismiss"));
+    expect(replaceMock.mock.calls[0][0]).toContain("level=security");
+    expect(replaceMock.mock.calls[0][0]).not.toContain("entry=");
+  });
+
+  it.each([ViewStatus.LOADING, ViewStatus.ERROR])(
+    "does not say that the linked entry is missing while the timeline is %s",
+    (state) => {
+      searchParamsStr = "entry=019f0691-0000-7000-8000-000000000000";
+      timelineState = stateWith({ state, entries: [] });
+      renderWithIntl(<AuditInvestigationScreen />);
+      expect(screen.queryByTestId("audit-investigation__entry-missing")).toBeNull();
+    },
+  );
+
   it("shows the filtered-to-zero empty state when a ready result is empty", () => {
     searchParamsStr = "level=security";
     timelineState = stateWith({ entries: [] });

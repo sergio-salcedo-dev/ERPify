@@ -12,6 +12,7 @@ import {
 } from "@/components/erpify";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
+import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { DateTimeProvider } from "@/context/shared/date-time-provider/domain/DateTimeProvider";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
@@ -48,7 +49,8 @@ function buildGroups(
  * The single audit investigation screen: filter bar + timeline + drawer, driven entirely by URL
  * state (shareable, no PII in storage). Read-only — there is no mutation surface (D5). The drawer
  * opens for the row deep-linked by `?entry` and lifts that row's diff on demand; a deep link to a row
- * outside the loaded page silently no-ops (the slim row is resolved from the page, not refetched).
+ * outside the loaded page opens nothing and says so (the slim row is resolved from the page, not
+ * refetched), and it opens once the reader reaches the page that holds it.
  */
 export function AuditInvestigationScreen() {
   const t = useTranslations("audit");
@@ -82,16 +84,21 @@ export function AuditInvestigationScreen() {
   });
 
   const containerRef = useRef<HTMLDivElement>(null);
-  /** A read replaces the rows and the control that asked for it, so the focus moves to the screen first. */
-  const replaceRows = (read: () => void): void => {
+  /** For a control that leaves the screen with what it changes: the focus moves to the screen first. */
+  const focusScreenAnd = (act: () => void): void => {
     containerRef.current?.focus();
-    read();
+    act();
   };
 
   const toggleSort = (): void =>
     url.setDirection(url.direction === SortDirection.DESC ? SortDirection.ASC : SortDirection.DESC);
 
   const activeEntry = url.entry ? (entries.find((entry) => entry.id === url.entry) ?? null) : null;
+
+  const isEntryMissing =
+    url.entry !== null &&
+    activeEntry === null &&
+    (state === ViewStatus.READY || state === ViewStatus.EMPTY);
 
   // Lift the open row's diff on demand — a sibling read to the slim timeline, so the keyset list never
   // carries a JSONB blob per row.
@@ -135,6 +142,27 @@ export function AuditInvestigationScreen() {
 
       <AuditExport query={exportQuery} />
 
+      {isEntryMissing ? (
+        <div
+          className="audit-investigation__entry-missing border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm"
+          role="status"
+          data-testid="audit-investigation__entry-missing"
+        >
+          <p className="min-w-0 flex-1 basis-60">{t("screen.entryMissing")}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => focusScreenAnd(url.closeEntry)}
+            aria-label={t("screen.entryMissingDismiss")}
+            title={t("screen.entryMissingDismiss")}
+            data-testid="audit-investigation__entry-missing-dismiss"
+          >
+            {t("screen.entryMissingDismiss")}
+          </Button>
+        </div>
+      ) : null}
+
       <AsyncBoundary
         state={state}
         data={entries}
@@ -150,7 +178,7 @@ export function AuditInvestigationScreen() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => replaceRows(() => void reload())}
+            onClick={() => focusScreenAnd(() => void reload())}
             title={t("screen.retry")}
             data-testid="audit-timeline__retry"
           >
@@ -188,9 +216,9 @@ export function AuditInvestigationScreen() {
                 pageSize={pageSize}
                 hasPrev={paginationActions.hasPrev}
                 hasNext={paginationActions.hasNext}
-                onPrev={() => replaceRows(paginationActions.goPrev)}
-                onNext={() => replaceRows(paginationActions.goNext)}
-                onPageSizeChange={(next) => replaceRows(() => setPageSize(next))}
+                onPrev={() => focusScreenAnd(paginationActions.goPrev)}
+                onNext={() => focusScreenAnd(paginationActions.goNext)}
+                onPageSizeChange={(next) => focusScreenAnd(() => setPageSize(next))}
               />
             </>
           )

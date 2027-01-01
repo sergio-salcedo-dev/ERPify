@@ -82,6 +82,34 @@ describe("BankAccountIbanLookup", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("withdraws the not-found answer as soon as the IBAN is edited, because it spoke of another one", async () => {
+    run.mockRejectedValue(
+      new HttpError(problemOf(HttpStatus.NOT_FOUND, "bank-account-not-found", "Not found.")),
+    );
+    renderWithIntl(<BankAccountIbanLookup />);
+    fillAndSubmit("ES9121000418450200051332");
+    await screen.findByTestId("bank-accounts-iban-lookup__not-found");
+
+    fireEvent.change(screen.getByTestId("bank-accounts-iban-lookup__input"), {
+      target: { value: "DE89" },
+    });
+
+    expect(screen.queryByTestId("bank-accounts-iban-lookup__not-found")).toBeNull();
+  });
+
+  it("keeps the box focusable and its text fixed while the search runs", async () => {
+    run.mockReturnValue(new Promise(() => undefined));
+    renderWithIntl(<BankAccountIbanLookup />);
+    const input = screen.getByTestId("bank-accounts-iban-lookup__input");
+    input.focus();
+    fillAndSubmit(ROW.iban);
+
+    await waitFor(() => expect(input).toHaveAttribute("readonly"));
+    expect(input).toBeEnabled();
+    expect(input).toHaveFocus();
+    expect(screen.getByTestId("bank-accounts-iban-lookup__submit")).toBeDisabled();
+  });
+
   it("shows the mutation-error surface on a genuine failure (non-404), dismissible", async () => {
     run.mockRejectedValue(new HttpError(problemOf(500, "about:blank", "Internal Server Error")));
     renderWithIntl(<BankAccountIbanLookup />);
