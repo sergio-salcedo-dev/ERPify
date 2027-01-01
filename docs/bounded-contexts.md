@@ -196,11 +196,14 @@ Dos caras del mismo núcleo compartido:
   pertenecer a varias; una sola invitación pendiente por dirección y organización.
 - **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
-  `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias
-  organizaciones
-  ([`adr/authorization-model-boundaries.md`](adr/authorization-model-boundaries.md));
-  `organization_id` obligatorio en todo agregado tenant-owned del resto de
-  contextos — hoy solo lo llevan `membership`, `iam_invitation` e `iam_session`.
+  `PermissionSet`; ≥1 owner
+  ([`adr/authorization-model-boundaries.md`](adr/authorization-model-boundaries.md)).
+- **Aislamiento (implementado):** toda fila de negocio lleva `organization_id`, cada
+  consulta la nombra y la base de datos la exige con seguridad a nivel de fila. Un
+  contexto nuevo nace aislado en el mismo cambio que crea su tabla: receta en
+  [`rules/database.md`](rules/database.md), «Scoping a context by organization».
+- **Sin entregar:** la pantalla del operador de la plataforma; restaurar, exportar,
+  renombrar, suspender o borrar una sola organización; límites por organización.
 - **Emite (diseño):** `organization.provisioned`, `organization.archived`,
   `user.invited`, `user.activated`, `user.role-changed`, `team.created`,
   `member.added`, `member.removed`. Ninguno existe en `Organization/`; los

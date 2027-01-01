@@ -46,7 +46,11 @@ final class TenancyTableRules
         foreach ($tables as $table => $facts) {
             $declaration = $declarations[$table] ?? null;
 
-            foreach (null === $declaration ? [] : self::ofTable($declaration, $facts) as $violation) {
+            if (null === $declaration) {
+                continue;
+            }
+
+            foreach ([...self::ofTable($declaration, $facts), ...self::ofUnheld($declaration, $facts)] as $violation) {
                 $violations[] = $table . ': ' . $violation;
             }
         }
@@ -69,6 +73,33 @@ final class TenancyTableRules
     }
 
     /**
+     * A row that names an organization is held by a policy, or its line says why nothing holds it.
+     *
+     * @return list<string>
+     */
+    private static function ofUnheld(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
+    {
+        $explained = TenancyPolicyClauses::columnsWithoutAPolicy($declaration);
+        $there = self::hasPolicy($declaration) || null !== self::organizationColumn($declaration)
+            ? []
+            : \array_values(\array_intersect(TenancyPolicyClauses::ORGANIZATION_COLUMNS, \array_keys($facts->columns)));
+        $violations = [];
+
+        foreach (\array_diff($there, $explained) as $column) {
+            $violations[] = \sprintf(
+                'nothing holds its `%1$s`: isolate it, or say why with `%1$s without a policy: <reason>`.',
+                $column,
+            );
+        }
+
+        foreach (\array_diff($explained, $there) as $column) {
+            $violations[] = \sprintf('it has no `%s` that nothing holds; drop the clause.', $column);
+        }
+
+        return $violations;
+    }
+
+    /**
      * @return list<string>
      */
     private static function ofTenantOwned(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
@@ -78,14 +109,9 @@ final class TenancyTableRules
         $violations = [...$violations, ...self::disagreeOnPolicies($said, $facts)];
         $missing = self::missingFrom($facts, $allowed, null !== $said->nobodysKeyColumn);
 
-        if (!$said->policyIsOwed && !self::holdItsRows($facts)) {
+        // The policies of a table with rows of nobody hold those of the organizations too.
+        if (!$facts->holdsRowsToOrganization && null === $facts->nobodysKeyColumn) {
             $missing[] = 'no forced row-level security policy on the organization.';
-        }
-
-        if ($declaration->isOwed()) {
-            return [] === $missing
-                ? [...$violations, 'it is scoped, so the `unscoped until` suffix is stale.']
-                : $violations;
         }
 
         return [...$violations, ...$missing];
@@ -107,22 +133,12 @@ final class TenancyTableRules
         return null;
     }
 
-    /** Whether the table's policies hold its rows to an organization, those that have one when some belong to nobody. */
-    private static function holdItsRows(TenancyTableFacts $facts): bool
-    {
-        return $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
-    }
-
     /**
      * @return list<string>
      */
     private static function disagreeOnPolicies(TenancyPolicyClauses $said, TenancyTableFacts $facts): array
     {
         $violations = [];
-
-        if ($said->policyIsOwed && self::holdItsRows($facts)) {
-            $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
-        }
 
         if ($said->provenKeyColumns !== $facts->provenKeyColumns) {
             $violations[] = \sprintf(
@@ -146,12 +162,8 @@ final class TenancyTableRules
     /** Whether the line promises that the database itself holds the table's rows to an organization. */
     public static function hasPolicy(TenancyDeclaration $declaration): bool
     {
-        if ($declaration->isOwed()) {
-            return false;
-        }
-
         return match ($declaration->verdict) {
-            self::TENANT_OWNED => !TenancyPolicyClauses::of($declaration)->policyIsOwed,
+            self::TENANT_OWNED => true,
             self::SHARED_LOG => \in_array(self::LOG_POLICY, $declaration->clauses, true),
             default => false,
         };

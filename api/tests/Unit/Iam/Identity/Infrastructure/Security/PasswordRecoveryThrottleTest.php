@@ -57,6 +57,7 @@ final class PasswordRecoveryThrottleTest extends TestCase
         return new PasswordRecoveryThrottle(
             $this->factory('per_email', $perEmailLimit),
             $this->factory('per_selector', $perSelectorLimit),
+            'a-secret-of-the-test',
         );
     }
 

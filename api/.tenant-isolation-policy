@@ -5,7 +5,7 @@
 # `api/.route-manifest.json`, so a new route fails until it has a line.
 #
 # Format, one per line:
-#   <route name> => tenant-scoped :: <clause> [until mt-<n>] [:: <clause> [until mt-<n>]]...
+#   <route name> => tenant-scoped :: <clause> [:: <clause>]...
 #   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]] [:: body ...]
 #   <route name> => anonymous
 #   <route name> => platform :: <reason>
@@ -16,8 +16,8 @@
 #   anonymous        served without a session; a pattern of `api/.public-access-exemptions` admits its path.
 #   platform         answers with nothing of any organization.
 #
-# `until mt-<n>` marks a clause the route does not meet yet and names the story that owes it. A clause without it has
-# to pass, and one with it has to FAIL: each clause is judged alone, so one story may settle part of a line.
+# Every clause has to pass, and a route is isolated in the change that adds it. The parser refuses a line that says
+# `unscoped`, `until`, `no policy` or `mt-<n>`.
 #
 # The clauses. A <resource> is a value `TwoOrganizations` seeds in each organization under that name:
 #   path <parameter>=<resource>[,<resource>]... [answers <4xx>] [files <table> of nobody]
@@ -51,18 +51,16 @@
 #   method <name>
 #       For a route with neither an id nor a list: an assertion of `OwnRowsProbe`, asked by both organizations.
 #
-# HOW A ROUTE BECOMES ISOLATED. A story that isolates a context does this for each clause it owes here:
+# HOW A ROUTE IS ISOLATED, in the pull request that adds it (`docs/rules/database.md`, "Scoping a context by
+# organization", has the rest):
 #   1. Pass the organization of the session to the query, and make the row carry it. Seeding goes through the
-#      domain factories, so a factory that starts taking the organization is given it in `TwoOrganizations`.
-#      From then on every row a caller writes, in any table with an `organization_id`, has to carry the caller's: the
-#      probes check it after each write that succeeds, with nothing to declare.
-#   2. Delete ` until mt-<n>` from the clause and nothing else. Until it goes, `TenantIsolationHarnessTest` is red over
-#      a clause that already passes.
+#      domain factories, which `TwoOrganizations` gives the organization. Every row a caller writes, in any table with an
+#      `organization_id`, has to carry the caller's: the probes check it after each write that succeeds, with nothing to
+#      declare.
+#   2. Give the route its clauses. A new kind of row gets a resource in `TwoOrganizations`, whose values are searched for
+#      in every answer and every row from then on.
 #   3. Run `make php.unit c='--filter=TenantIsolationHarnessTest'`. A failure names what was given away. If a probe
 #      itself is wrong, correct the probe; do not drop the clause.
-#   4. A new route gets its clauses in the pull request that adds it. A new kind of row gets a resource in
-#      `TwoOrganizations`, whose values are searched for in every answer and every row from then on.
-# A mark may only be removed, or moved to another story while the clause still fails.
 #
 # Reading every organization's rows, and emptying them, goes through one connection, `TenantRows::owner()`. Once the
 # application connects under a role held to one organization, that method has to use the owner's.

@@ -15,6 +15,7 @@ use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\IsolationDebts;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -22,7 +23,6 @@ use Erpify\Tests\Functional\Iam\RunsARivalProcess;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\TenancyRegistryCopy;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -74,20 +74,14 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The files that ship are read, and not copies that were settled for the test. Whoever adds a table, a route or a
-     * command that is not isolated yet finds this red, because no installation could take another organization then.
+     * Over the files that ship and the migrated schema. Whoever adds a table that is not isolated finds this red,
+     * because no installation could take another organization then.
      */
     #[Test]
     public function theCommittedRegistriesOweNothingSoASecondOrganizationIsCreated(): void
     {
         $this->seatOrganization();
-        $committed = TenancyRegistryCopy::committed();
-
-        try {
-            $this->assertSame([], $committed->debts($this->connection)->outstanding());
-        } finally {
-            $committed->discard();
-        }
+        $this->assertSame([], $this->service(IsolationDebts::class)->outstanding());
 
         $this->service(ProvisionOrganization::class)->provision('Other Corp', self::ADDRESS);
 
@@ -181,7 +175,7 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         $trail->failOnLog = true;
 
         try {
-            SettledProvisioning::over(self::getContainer(), $trail)->provision('Other Corp', self::ADDRESS);
+            ProvisioningWith::replaced(self::getContainer(), $trail)->provision('Other Corp', self::ADDRESS);
             $this->fail('the organization was created');
         } catch (RuntimeException) {
             $this->assertNothingWasAdded();
@@ -201,7 +195,7 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         );
 
         try {
-            SettledProvisioning::over(self::getContainer(), firstAdministrator: $administrators)
+            ProvisioningWith::replaced(self::getContainer(), firstAdministrator: $administrators)
                 ->provision('Other Corp', self::ADDRESS)
             ;
             $this->fail('the organization was created');
@@ -391,7 +385,7 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
 
     private function provisioning(): ProvisionOrganization
     {
-        return SettledProvisioning::over(self::getContainer());
+        return $this->service(ProvisionOrganization::class);
     }
 
     private function plantAPerson(string $address): string

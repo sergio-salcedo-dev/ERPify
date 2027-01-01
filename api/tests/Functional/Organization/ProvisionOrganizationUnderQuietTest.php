@@ -81,7 +81,7 @@ final class ProvisionOrganizationUnderQuietTest extends KernelTestCase
     {
         $this->seatOrganization();
         $owing = new CommandTester(new ProvisionOrganizationCommand(
-            SettledProvisioning::over(
+            ProvisioningWith::replaced(
                 self::getContainer(),
                 debts: new FixedIsolationDebts('bank is not isolated yet.', 'image is not isolated yet.'),
             ),

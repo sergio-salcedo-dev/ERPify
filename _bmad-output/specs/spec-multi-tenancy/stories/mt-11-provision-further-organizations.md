@@ -2,7 +2,7 @@
 title: 'mt-11: Provision further organizations'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '761e0367'
 route: 'dispatch'
 context:

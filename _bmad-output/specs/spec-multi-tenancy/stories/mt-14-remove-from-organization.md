@@ -2,7 +2,7 @@
 title: 'mt-14: Removing a person from one organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '0f5137bd'
 route: 'dispatch'
 context:

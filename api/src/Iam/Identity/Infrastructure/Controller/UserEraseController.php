@@ -32,19 +32,22 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * hard-delete leaves nothing to serialize, so a successful erasure is a `204 No Content`.
  *
  * **Every erasure re-proves the CALLER's current password.** It is irreversible and it destroys another person's
- *identity and trail; a stolen administrator session could otherwise erase any member, and evicting that session  does
- *not bring one back. The proof spends the one per-identity budget the credential routes share  ({@see
- *CurrentPasswordProofThrottle}), after the permission check so a refused caller spends nothing, and it  runs BEFORE the
- *id is validated or looked up: a malformed id, a self-erasure and an absent identity all answer  only to a caller who
- *has proved the password, so the proof is never an existence oracle. It lives here and not  in {@see
- *FulfilIdentityErasure} because the console drives that use case with no session behind it
- *(`identity:gdpr:erase-subject`); see {@see ProveActorPassword}.   The controller is thin: the chained erasure — every
- *link {@see FulfilIdentityErasureResult::ERASED_CATEGORIES}  names, in one transaction — the `Uuid::ensure` edge (→ 400
- *`invalid-uuid`), the ≥1-active-admin guard (→ 409)  and the self-erasure refusal (→ 409) all live in {@see
- *FulfilIdentityErasure}. It is given  the time {@see EraseIdentityInTime} says (→ 503 `erasure-timed-out`). Two
- *decisions are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the 404 of an
- *id that  never existed. And the absent id: when neither an identity nor an invitation went, there was nobody left,
- *which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
+ * identity and trail; a stolen administrator session could otherwise erase any member, and evicting that session
+ * does not bring one back. The proof spends the one per-identity budget the credential routes share
+ * ({@see CurrentPasswordProofThrottle}), after the permission check so a refused caller spends nothing, and it
+ * runs BEFORE the id is validated or looked up: a malformed id, a self-erasure and an absent identity all answer
+ * only to a caller who has proved the password, so the proof is never an existence oracle. It lives here and not
+ * in {@see FulfilIdentityErasure} because the console drives that use case with no session behind it
+ * (`identity:gdpr:erase-subject`); see {@see ProveActorPassword}.
+ *
+ * The controller is thin: the chained erasure — every link {@see FulfilIdentityErasureResult::ERASED_CATEGORIES}
+ * names, in one transaction — the `Uuid::ensure` edge (→ 400 `invalid-uuid`), the ≥1-active-admin guard (→ 409)
+ * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. It is given the time
+ * {@see EraseIdentityInTime} says (→ 503 `erasure-timed-out`).
+ *
+ * Two decisions are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the
+ * 404 of an id that never existed. And the absent id: when neither an identity nor an invitation went, there was
+ * nobody left, which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */

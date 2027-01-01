@@ -218,7 +218,7 @@
   title: A restore says what it undoes, in every organization
   description: >-
     Say, in the restore script, the runbook and the checklist, that a restore undoes what every organization did
-    since the backup, and list who it lets back in with the command that repeats each act (CAP-10).
+    since the backup, and list what differs, as facts; the runbook has the order in which each act is repeated (CAP-10).
   invoke_dev_with: >-
     Needs mt-11 and mt-14. Scope: scripts/deploy, docs/vps-deployment.md, the restore items of the checklist, and what
     identity:membership:remove and audit:gdpr:erase tell the operator. Whether the writers stay stopped until the
@@ -226,9 +226,9 @@
 - id: "mt-15"
   title: Closure - nothing left unscoped
   description: >-
-    Assert the three registries (tables, routes, entry points) hold no unscoped line and remove that grammar, classify the rate limiters and
-    cache consumers, drop the single-tenant placeholders and update the roadmap documents (CAP-10).
+    Remove from the three registries (tables, routes, entry points) the marks that left an isolation for later, classify the rate limiters
+    and cache consumers, drop the single-tenant placeholders and update the roadmap documents (CAP-10).
   invoke_dev_with: >-
-    Runs last, after mt-16 and mt-17. Owes a recorded adversarial pass over the whole epic. Acceptance in
+    Does not wait for mt-16 and mt-17, which wait for the owner's answer to OQ-9; the folder stays open for them. Owes a recorded adversarial pass over the whole epic. Acceptance in
     story-plan.md (mt-15). Run
-    make bmad.status.audit before closing the folder.
+    make bmad.status.audit.

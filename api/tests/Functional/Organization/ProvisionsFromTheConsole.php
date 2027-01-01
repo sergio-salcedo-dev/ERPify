@@ -49,7 +49,7 @@ trait ProvisionsFromTheConsole
     private function tester(?FirstAdministrator $firstAdministrator = null): CommandTester
     {
         return new CommandTester(new ProvisionOrganizationCommand(
-            SettledProvisioning::over(self::getContainer(), firstAdministrator: $firstAdministrator),
+            ProvisioningWith::replaced(self::getContainer(), firstAdministrator: $firstAdministrator),
             $this->service(PendingMigrations::class),
         ));
     }

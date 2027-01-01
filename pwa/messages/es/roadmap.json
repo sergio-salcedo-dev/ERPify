@@ -49,7 +49,7 @@
   "phases": {
     "platform": {
       "label": "Fundación de la plataforma",
-      "summary": "La base de nivel empresarial sobre la que se apoya todo lo demás. La infraestructura de eventos, la autenticación, RBAC, el registro de auditoría, las garantías de privacidad, las imágenes y el backend de documentos están entregados, y los documentos tienen su primer consumidor, los documentos justificativos de las cuentas bancarias; la i18n cubre todas las páginas, con un selector de idioma, todos los correos y los mensajes de un formulario rechazado. Falta acotar los datos de negocio por tenant, el funcionamiento sin conexión, las métricas y una pantalla de documentos."
+      "summary": "La base de nivel empresarial sobre la que se apoya todo lo demás. La infraestructura de eventos, la autenticación, RBAC, el registro de auditoría, las garantías de privacidad, las imágenes y el backend de documentos están entregados, y los documentos tienen su primer consumidor, los documentos justificativos de las cuentas bancarias; la i18n cubre todas las páginas, con un selector de idioma, todos los correos y los mensajes de un formulario rechazado. Los datos de cada organización están separados en el código y en la base de datos. Faltan el funcionamiento sin conexión, las métricas y una pantalla de documentos."
     },
     "core": {
       "label": "Núcleo operativo del ERP",
@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Resolución del contexto de tenant",
-          "note": "Los bancos, las cuentas, los documentos, las imágenes, los miembros, las sesiones, las invitaciones, la auditoría y el registro de eventos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; las cuentas de las personas, solo en el código. Otra organización se crea desde la consola, que se niega mientras quede algo por aislar: hoy, invitar a quien ya tiene cuenta y suprimir a una persona (consulta docs/saas-production-roadmap.md, Fase H)"
+          "note": "Los bancos, las cuentas, los documentos, las imágenes, los miembros, las sesiones, las invitaciones, la auditoría y el registro de eventos están aislados por organización en el código y en la base de datos, con seguridad a nivel de fila; las cuentas de las personas, solo en el código. Lo que se añada después tiene que decir cómo se aísla en el mismo cambio, o fallan las comprobaciones; que esté bien clasificado depende también de la revisión. Otra organización se crea desde la consola del servidor (consulta docs/saas-production-roadmap.md, Fase H)"
         },
         "rbac": {
           "name": "Motor RBAC (roles y permisos)",
@@ -345,7 +345,7 @@
         },
         "localStorage": {
           "name": "F1 · Almacenamiento local y subida/descarga por tenant",
-          "note": "Imágenes: hecho. Documentos: ingesta, análisis, lectura auditada y vistas previas de página construidas, con la ingesta y la lectura apagadas en producción. Sin acotar por tenant"
+          "note": "Imágenes: hecho. Documentos: ingesta, análisis, lectura auditada y vistas previas de página construidas, con la ingesta y la lectura apagadas en producción. Aislados por organización; sin límite de almacenamiento para cada una"
         },
         "library": {
           "name": "F2 · Biblioteca de medios genérica (reutilización, sin duplicados, etiquetas)"
@@ -483,7 +483,7 @@
         },
         "organizations": {
           "name": "Organizaciones (frontera multi-tenant)",
-          "note": "Perfil y lista de miembros de solo lectura; quien pertenece a varias organizaciones cambia de una a otra; aún sin edición, y otra organización se da de alta desde la consola del servidor"
+          "note": "Perfil y lista de miembros de solo lectura; quien pertenece a varias organizaciones cambia de una a otra; otra organización se da de alta desde la consola del servidor. Faltan la edición, la pantalla del operador de la plataforma, restaurar, exportar o borrar una sola organización, y límites para cada una"
         },
         "teams": {
           "name": "Equipos"

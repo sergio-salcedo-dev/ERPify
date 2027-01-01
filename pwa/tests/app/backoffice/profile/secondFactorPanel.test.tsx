@@ -162,10 +162,11 @@ describe("<SecondFactorPanel>", () => {
     await screen.findByTestId("second-factor__secret");
 
     act(() => noteSessionGone());
+    const show = await screen.findByTestId("second-factor__show-secret");
     expect(document.body).not.toHaveTextContent(SECRET);
     expect(screen.queryByTestId("second-factor__uri-copy")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("second-factor__show-secret"));
+    fireEvent.click(show);
     expect(screen.getByTestId("second-factor__uri")).toHaveTextContent(URI);
     await copies("second-factor__secret-copy", SECRET);
   });
@@ -176,10 +177,11 @@ describe("<SecondFactorPanel>", () => {
     await screen.findByTestId("second-factor__codes-list");
 
     act(() => noteSessionGone());
+    const show = await screen.findByTestId("second-factor__show-codes");
     for (const code of CODES) expect(document.body).not.toHaveTextContent(code);
     expect(screen.queryByTestId("second-factor__codes-copy")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("second-factor__show-codes"));
+    fireEvent.click(show);
     expect(screen.getByTestId("second-factor__codes-list")).toHaveTextContent(CODES[9]);
     await copies("second-factor__codes-copy", CODES.join("\n"));
   });
@@ -375,7 +377,7 @@ describe("<SecondFactorPanel>", () => {
       !globalThis.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
     expect(hasUnsavedWork()).toBe(true);
-    expect(isWarned()).toBe(true);
+    await waitFor(() => expect(isWarned()).toBe(true));
     for (const told of [DepartureReason.ORGANIZATION_SWITCH, DepartureReason.SESSION_MOVED]) {
       claimDeparture(told);
       expect(isWarned()).toBe(false);
