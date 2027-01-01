@@ -43,6 +43,8 @@
     "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
+    "retry": "Reintentar",
+    "retryHint": "Reintentar la carga de tus sesiones",
     "signedIn": "Sesión iniciada {when}",
     "current": "Este dispositivo"
   },

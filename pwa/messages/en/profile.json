@@ -43,6 +43,8 @@
     "revokeHint": "Sign out every other device, keeping this one signed in",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
+    "retry": "Retry",
+    "retryHint": "Retry loading your sessions",
     "signedIn": "Signed in {when}",
     "current": "This device"
   },

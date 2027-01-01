@@ -165,9 +165,11 @@ export default function HealthPage() {
           <Button
             variant="ghost"
             onClick={() => {
-              runCheck();
+              if (!checking) void runCheck();
             }}
-            disabled={checking}
+            // Not `disabled`, which would drop the focus of whoever pressed it.
+            aria-disabled={checking || undefined}
+            className="aria-disabled:opacity-50"
             title={t("refreshHint")}
             data-testid="backoffice-health__refresh"
           >

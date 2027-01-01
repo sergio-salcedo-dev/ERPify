@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { AsyncBoundary, MutationError, StatusBadge } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -25,16 +26,22 @@ export function MySessions() {
     revokeProblem,
     revokeOthers,
     dismissRevokeProblem,
+    reload,
   } = useMySessions();
+  // The retry leaves with the error and the sign-out is disabled while it runs, so a focus on either
+  // moves to the section first.
+  const sectionRef = useRef<HTMLElement>(null);
   const t = useTranslations("profile");
 
   return (
     <section
-      className="my-sessions space-y-4"
+      ref={sectionRef}
+      tabIndex={-1}
+      className="my-sessions space-y-4 outline-none"
       data-testid="my-sessions"
       aria-labelledby="my-sessions__title"
     >
-      <div className="my-sessions__header flex items-center justify-between gap-3">
+      <div className="my-sessions__header flex flex-wrap items-center justify-between gap-3">
         <h2
           id="my-sessions__title"
           className="my-sessions__title text-foreground text-lg font-semibold"
@@ -47,6 +54,7 @@ export function MySessions() {
           size="sm"
           disabled={!hasOtherSessions || revoking}
           onClick={() => {
+            sectionRef.current?.focus();
             void revokeOthers();
           }}
           title={t("sessions.revokeHint")}
@@ -69,6 +77,22 @@ export function MySessions() {
         state={state}
         data={sessions}
         error={problem ?? undefined}
+        errorAction={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              sectionRef.current?.focus();
+              reload();
+            }}
+            title={t("sessions.retryHint")}
+            aria-label={t("sessions.retry")}
+            data-testid="my-sessions__retry"
+          >
+            {t("sessions.retry")}
+          </Button>
+        }
         emptyHeading={t("sessions.empty")}
         emptyDescription={t("sessions.emptyHint")}
       >

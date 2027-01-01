@@ -16,6 +16,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 }));
 
 import { MySessions } from "@/context/shared/access/infrastructure/ui/MySessions";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { SessionSummary } from "@/context/shared/access/domain/SessionSummary";
 
 const CURRENT: SessionSummary = {
@@ -66,6 +67,39 @@ describe("<MySessions>", () => {
       expect(screen.queryByTestId("my-sessions__row-s-2")).not.toBeInTheDocument(),
     );
     expect(screen.getByTestId("my-sessions__row-s-1")).toBeInTheDocument();
+  });
+
+  it("offers a retry when the sessions cannot be read, and keeps the focus", async () => {
+    list
+      .mockRejectedValueOnce(
+        new HttpError({
+          type: "unhandled-exception",
+          title: "Something went wrong.",
+          status: 500,
+          instance: "i",
+          "correlation-id": "c",
+        }),
+      )
+      .mockResolvedValueOnce([CURRENT]);
+    renderWithIntl(<MySessions />);
+
+    fireEvent.click(await screen.findByTestId("my-sessions__retry"));
+
+    expect(await screen.findByTestId("my-sessions__row-s-1")).toBeInTheDocument();
+    expect(screen.getByTestId("my-sessions")).toHaveFocus();
+  });
+
+  it("keeps the focus in the section while the button that signs out the others is disabled", async () => {
+    list.mockResolvedValueOnce([CURRENT, OTHER]).mockResolvedValueOnce([CURRENT]);
+    revokeOthers.mockResolvedValue(undefined);
+    renderWithIntl(<MySessions />);
+    await screen.findByTestId("my-sessions__row-s-2");
+
+    screen.getByTestId("my-sessions__revoke-others").focus();
+    fireEvent.click(screen.getByTestId("my-sessions__revoke-others"));
+
+    await waitFor(() => expect(screen.queryByTestId("my-sessions__row-s-2")).toBeNull());
+    expect(screen.getByTestId("my-sessions")).toHaveFocus();
   });
 
   it("disables the revoke action when the current session is the only one", async () => {

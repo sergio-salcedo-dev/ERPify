@@ -416,6 +416,37 @@ describe("BankAccountEvidenceSection", () => {
     ).toBeVisible();
   });
 
+  it("keeps the focus in the section when a failed list is retried", async () => {
+    listRun.mockRejectedValueOnce(httpError("unhandled-exception", 500));
+    listRun.mockResolvedValueOnce([READY]);
+    renderSection();
+
+    fireEvent.click(await screen.findByTestId("bank-accounts-detail__evidence-retry"));
+
+    expect(screen.getByTestId("bank-accounts-detail__evidence")).toHaveFocus();
+    expect(await screen.findByText("certificate.pdf")).toBeInTheDocument();
+  });
+
+  it("shows that a refresh is running until its answer lands", async () => {
+    let answer: (items: BankAccountEvidence[]) => void = () => undefined;
+    listRun.mockResolvedValueOnce([READY]);
+    listRun.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    renderSection();
+    const section = screen.getByTestId("bank-accounts-detail__evidence");
+
+    fireEvent.click(await screen.findByTestId("bank-accounts-detail__evidence-refresh"));
+    expect(section).toHaveAttribute("aria-busy", "true");
+    expect(
+      screen.getByTestId("bank-accounts-detail__evidence-refresh").querySelector("svg"),
+    ).toHaveClass("animate-spin");
+
+    await act(async () => answer([READY]));
+    expect(section).toHaveAttribute("aria-busy", "false");
+    expect(
+      screen.getByTestId("bank-accounts-detail__evidence-refresh").querySelector("svg"),
+    ).not.toHaveClass("animate-spin");
+  });
+
   it("drops an older list answer that resolves after a newer one", async () => {
     let resolveSlow: ((items: BankAccountEvidence[]) => void) | undefined;
     listRun

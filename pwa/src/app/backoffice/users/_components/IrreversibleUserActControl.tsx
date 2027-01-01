@@ -228,7 +228,15 @@ export function IrreversibleUserActControl({
               </div>
             </DialogHeader>
 
-            <div className="space-y-2">
+            <form
+              id={`${testId}__confirm-form`}
+              className="space-y-2"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                onEmailConfirmed();
+              }}
+            >
               <label htmlFor={`${testId}__confirm-input`} className="text-muted-foreground text-sm">
                 {typeToConfirm}
               </label>
@@ -241,7 +249,7 @@ export function IrreversibleUserActControl({
                 onChange={(event) => setConfirmText(event.target.value)}
                 data-testid={`${testId}__confirm-input`}
               />
-            </div>
+            </form>
 
             <DialogFooter>
               <DialogClose
@@ -257,8 +265,9 @@ export function IrreversibleUserActControl({
                 }
               />
               <Button
+                type="submit"
+                form={`${testId}__confirm-form`}
                 variant="destructive"
-                onClick={onEmailConfirmed}
                 disabled={!confirmed}
                 aria-label={words.continueLabel}
                 title={words.continueHint}

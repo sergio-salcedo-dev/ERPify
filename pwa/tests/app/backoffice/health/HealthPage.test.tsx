@@ -67,6 +67,19 @@ describe("HealthPage", () => {
     );
   });
 
+  it("keeps the refresh focusable while it checks, and starts no second check", async () => {
+    backofficeRun.mockReturnValue(new Promise(() => undefined));
+    databaseRun.mockReturnValue(new Promise(() => undefined));
+    renderWithIntl(<HealthPage />);
+
+    const refresh = screen.getByTestId("backoffice-health__refresh");
+    expect(refresh).toBeEnabled();
+    expect(refresh).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.click(refresh);
+    expect(backofficeRun).toHaveBeenCalledTimes(1);
+  });
+
   it("re-runs both checks and shows the checking roll call on refresh", async () => {
     backofficeRun.mockResolvedValue(
       HealthCheck.fromPrimitives({
