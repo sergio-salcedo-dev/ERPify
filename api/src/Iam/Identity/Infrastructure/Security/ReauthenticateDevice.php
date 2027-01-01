@@ -93,12 +93,15 @@ final readonly class ReauthenticateDevice
             throw new LogicException('An identity with an enabled second factor cannot sign in without its code.');
         }
 
+        $password = $secondStep->password
+            ?? throw new LogicException('A sign-in must say which password it rests on.');
+
         // The security adapter is built from the aggregate already in hand rather than re-resolved through
         // the user provider: that provider's whole body is this same lookup followed by this same wrapping,
         // so routing through it would run the identity query twice per re-login and give the firewall a
         // second, unlocked read of a row this method has already decided about.
         $this->security->login(
-            new SecurityUser($user),
+            new SecurityUser($user, $password),
             firewallName: self::FIREWALL,
             attributes: [
                 SecondStepLoginGate::PROOF_ATTRIBUTE => $secondStep,

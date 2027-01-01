@@ -47,6 +47,7 @@
     "secondFactorResetAdministratorsAlerted": "Second Factor Reset Administrators Alerted",
     "accountLockoutNotified": "Account Lockout Notified",
     "accountLockoutAdministratorsAlerted": "Account Lockout Administrators Alerted",
+    "accountSecured": "Account Secured",
     "accountUnlockedByAdmin": "Account Unlocked By Admin",
     "userJoined": "User Joined",
     "userLocked": "User Locked",

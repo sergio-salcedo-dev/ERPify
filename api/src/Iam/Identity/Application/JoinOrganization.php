@@ -71,7 +71,8 @@ final readonly class JoinOrganization
      *
      * @throws UserAlreadyMember when the person belongs to the organization already
      *
-     * @return string|null the id of the person who joined, or `null` when the address has an account by now
+     * @return SecondStep|null that who joined owes no second step, with the password they chose, or `null` when the
+     *                         address has an account by now
      */
     public function asNewcomer(
         #[SensitiveParameter]
@@ -79,52 +80,57 @@ final readonly class JoinOrganization
         Closure $hashPassword,
         string $invitationId,
         Role ...$roles,
-    ): ?string {
+    ): ?SecondStep {
         return $this->transactions->transactional(
-            function () use ($address, $hashPassword, $invitationId, $roles): ?string {
+            function () use ($address, $hashPassword, $invitationId, $roles): ?SecondStep {
                 $user = $this->users->findByEmailForUpdate($address);
 
                 if ($user instanceof User && $user->isActive()) {
                     return null;
                 }
 
-                $user?->activate($hashPassword());
-                $user ??= User::register(Uuid::generate(), $address->toString(), $hashPassword());
+                $password = $hashPassword();
+                $user?->activate($password);
+                $user ??= User::register(Uuid::generate(), $address->toString(), $password);
                 $this->users->save($user);
+                $this->admit($this->idOf($user), $invitationId, ...$roles);
 
-                return $this->admit($this->idOf($user), $invitationId, ...$roles);
+                // Whoever has just set a first password holds no factor.
+                return SecondStep::notRequired($this->idOf($user))->behind($password);
             },
         );
     }
 
     /**
-     * @throws InvalidCurrentPassword when the address is not that account's any more, the answer a wrong password gets
-     * @throws UserAlreadyMember      when the person belongs to the organization already
+     * @param SecondStep $proven the account, and the password it proved
      *
-     * @return string the id of the person who joined
+     * @throws InvalidCurrentPassword when the address is no longer that account's, or its password was replaced since
+     *                                it was proven: the answer a wrong password gets
+     * @throws UserAlreadyMember      when the person belongs to the organization already
      */
     public function asAccount(
         #[SensitiveParameter]
         Email $address,
-        string $accountId,
+        SecondStep $proven,
         string $invitationId,
         Role ...$roles,
-    ): string {
-        return $this->transactions->transactional(
-            function () use ($address, $accountId, $invitationId, $roles): string {
+    ): void {
+        $this->transactions->transactional(
+            function () use ($address, $proven, $invitationId, $roles): void {
                 $user = $this->users->findByEmailForUpdate($address);
 
-                if (!$user instanceof User || !$user->isActive() || $accountId !== $this->idOf($user)) {
+                if (!$user instanceof User || !$user->isActive() || !$proven->concerns($this->idOf($user))) {
                     throw new InvalidCurrentPassword();
                 }
 
-                return $this->admit($accountId, $invitationId, ...$roles);
+                $user->ensurePasswordIsStill($proven->password ?? throw new InvalidCurrentPassword());
+                $this->admit($this->idOf($user), $invitationId, ...$roles);
             },
         );
     }
 
     /** Call it holding the person's row, or having just created it. */
-    private function admit(string $personId, string $invitationId, Role ...$roles): string
+    private function admit(string $personId, string $invitationId, Role ...$roles): void
     {
         $this->grantMembership->grantIn($this->tenant->organizationId(), $personId, ...$roles);
 
@@ -140,8 +146,6 @@ final readonly class JoinOrganization
             AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $personId),
             ['previous_roles' => [], 'new_roles' => \array_column($roles, 'value')],
         );
-
-        return $personId;
     }
 
     private function idOf(User $user): string

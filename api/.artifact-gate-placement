@@ -222,6 +222,7 @@ tests/Unit/Gate/OpenApiGeneratorTest.php :: home
 tests/Unit/Gate/OpenApiOperationReaderTest.php :: home
 tests/Unit/Gate/OpenApiSamplesTest.php :: home
 tests/Unit/Gate/OpenApiSchemaFactoryTest.php :: home
+tests/Unit/Gate/OpenProdGateTest.php :: home
 tests/Unit/Gate/OrmSortDirectionGateTest.php :: home
 tests/Unit/Gate/PersistentTransportPolicyGateTest.php :: home
 tests/Unit/Gate/PersistentTransportRoutingShapeGateTest.php :: home
@@ -318,6 +319,7 @@ tests/Unit/Gate/ConsoleFailureMessageGateTest.php :: home
 tests/Unit/Gate/ProdDebugPinGateTest.php :: home
 tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
 tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
+tests/Unit/Gate/RestoreProdHoldGateTest.php :: home
 tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
 tests/Unit/Gate/DependabotLanesGateTest.php :: home
 tests/Unit/Gate/DependencyAuditGateTest.php :: home

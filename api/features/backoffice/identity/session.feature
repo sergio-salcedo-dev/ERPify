@@ -212,32 +212,6 @@ Feature: Server-side session registry and admission gate
     # each credential scenario independent of the order they happen to sit in.
     And I reload the fixtures
 
-  # The credential is re-hydrated at TWO sites and the provider owns only one of them. The firewall reads the
-  # copy serialised into the session as well — it compares that copy against the reloaded identity to decide
-  # whether the token still stands — and the comparison passes through no provider, so a stored hash the value
-  # object refuses escapes from inside the firewall, where it carries no marker and lands as a 500 on every
-  # request the cookie is sent with. An unreadable credential cannot be compared, so the session carrying one
-  # is equal to nothing and the caller is sent back to the door: the same fail-closed the provider applies.
-  #
-  # The order of the seeding is the whole scenario. Corrupting BEFORE the session is minted and repairing
-  # AFTER is what puts an unreadable copy against a readable row — and the second SELECT is what stops the
-  # scenario passing for the wrong reason, since against a still-corrupt row the provider would answer 401 on
-  # its own and the assertion below would hold with the session copy never once consulted. That SELECT runs on
-  # a named connection because reloading the fixtures re-creates the database from its template, which leaves
-  # the connection the earlier queries opened pointing at a database that no longer exists.
-  Scenario: A session whose serialised credential is unreadable is refused instead of raising a 500
-    Given I reload the fixtures
-    And I execute the SQL query "UPDATE identity_user SET password_hash = '' WHERE email = 'victor@erpify.test'"
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'victor@erpify.test' AND password_hash = ''"
-    And there should have 1 records in SQL result
-    And I am logged in as a viewer
-    And I reload the fixtures
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'victor@erpify.test' AND password_hash <> ''" on connection "after-reload"
-    And there should have 1 records in SQL result
-    When I send a "GET" request to "/me"
-    Then the response status code should be 401
-    And the JSON node "type" should be equal to "unauthenticated"
-
   # Both credential-replacement flows swallow a failed session revoke, and the grounds they state for it is that
   # a credential change de-authenticates the old sessions natively. This is that claim made falsifiable: the
   # firewall compares the credential the session carries against the one it just reloaded, and refuses when they

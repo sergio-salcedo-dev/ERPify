@@ -171,12 +171,17 @@ check_health() {
 # --- Profile Engine ---
 
 run_profile() {
-    local target_profile="$1"
+    local target_profile="$1" held=0
     check_repo
 
     # Prod/staging make calls load secrets via `--env-file` (make/config.mk);
     # fail fast if the secret file is missing or incomplete before touching the stack.
     if [[ $DRY_RUN -eq 0 && ( "$DEPLOY_ENV" == "prod" || "$DEPLOY_ENV" == "staging" ) ]]; then
+        # It changes nothing, so it says it and goes on: an application closed by a restore is what it is asked about.
+        if ! run_cmd "Preflight: no restore holds the application" "make restore.hold.check"; then
+            [[ "$target_profile" == "check" ]] || exit 1
+            held=1
+        fi
         run_cmd "Preflight: validating prod secrets" "make prod.env.check" || exit 1
     fi
 
@@ -194,6 +199,10 @@ run_profile() {
             ;;
         "check")
             check_health || true
+            if [[ $held -eq 1 ]]; then
+                log_error "The database status is asked of php, which a restore keeps stopped."
+                exit 1
+            fi
             run_cmd "Database Status" "make db.status ENV=${DEPLOY_ENV}"
             ;;
         *)

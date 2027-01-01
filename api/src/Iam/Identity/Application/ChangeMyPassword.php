@@ -119,32 +119,26 @@ final readonly class ChangeMyPassword
         $user->ensureActive();
 
         $secondStep = $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
-        $proven = $user->passwordHash()?->toString();
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
 
         $grant = $this->transactionManager->transactional(
             function () use ($userId, $isSameAsCurrent, $hashNew, $secondStep, $proven): SignInGrant {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
+                $user->ensurePasswordIsStill($proven);
 
-                // The credential the proof matched must still be the stored one under the lock: a change that
-                // landed in between was proven against nothing this request holds.
-                $current = $user->passwordHash() ?? throw new InvalidCurrentPassword();
-
-                if ($current->toString() !== $proven) {
-                    throw new InvalidCurrentPassword();
-                }
-
-                if ($isSameAsCurrent($current)) {
+                if ($isSameAsCurrent($proven)) {
                     throw new NewPasswordMustDiffer();
                 }
 
-                $user->changePassword($hashNew());
+                $password = $hashNew();
+                $user->changePassword($password);
                 $user->clearLockout();
 
                 $this->users->save($user);
                 $this->eventBus->publish(...$user->pullDomainEvents());
 
-                return new SignInGrant($user->email(), $secondStep);
+                return new SignInGrant($user->email(), $secondStep->behind($password));
             },
         );
 

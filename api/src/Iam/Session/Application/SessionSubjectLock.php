@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Session\Application;
 
 use Erpify\Iam\Session\Domain\SubjectAdmission;
+use SensitiveParameter;
 
 /**
  * Holds, in the caller's transaction, the identity a session is about to be minted for — so the session and the
@@ -49,4 +50,18 @@ interface SessionSubjectLock
      * **Must run inside that transaction**, for the reason {@see holdsLive()} gives.
      */
     public function holdForAdmission(string $userId, string $organizationId): SubjectAdmission;
+
+    /**
+     * {@see holdForAdmission()} for a sign-in, which also has to rest on the password the identity has now: whoever
+     * replaced it while the sign-in was in flight ended every session there was, and this one is not there yet to be
+     * ended. Any other answer is {@see SubjectAdmission::PasswordReplaced}.
+     *
+     * @param string|null $signedInWith the stored form of the password that was proved or set, opaque to this context
+     */
+    public function holdForSignIn(
+        string $userId,
+        string $organizationId,
+        #[SensitiveParameter]
+        ?string $signedInWith,
+    ): SubjectAdmission;
 }

@@ -91,7 +91,7 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda
   en ninguna otra.
 - **A medias:** operación multi-tenant (faltan la pantalla del operador para dar de alta
-  organizaciones, que espera la decisión del responsable del producto; restaurar, exportar
+  organizaciones, aplazada por el responsable del producto el 2027-01-01; restaurar, exportar
   o borrar una sola organización; y los límites por organización; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con

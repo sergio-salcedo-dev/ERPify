@@ -6,11 +6,9 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
 use Closure;
 use Doctrine\Persistence\ManagerRegistry;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
-use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
@@ -21,6 +19,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Erpify\Tests\Support\TenantRouteRules;
 use PHPUnit\Framework\Assert;
@@ -200,7 +199,7 @@ final class TenantExchange
         try {
             $this->service(AcceptInvitation::class)->accept(
                 $token[0],
-                AcceptanceProof::ofAccount(static fn (string $id): SecondStep => SecondStep::notRequired($id)),
+                AccountProof::given($this->service(UserRepository::class)),
             );
         } catch (InvalidToken) {
             return false;

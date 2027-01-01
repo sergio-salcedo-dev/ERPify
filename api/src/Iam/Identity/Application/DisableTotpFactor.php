@@ -94,11 +94,15 @@ final readonly class DisableTotpFactor
             throw new SecondFactorNotEnrolled();
         }
 
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
+
         [$owner, $untold] = $this->transactionManager->transactional(function () use (
             $userId,
+            $proven,
         ): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $user->ensureActive();
+            $user->ensurePasswordIsStill($proven);
 
             $factor = $this->factors->findByUserIdForUpdate($userId);
 

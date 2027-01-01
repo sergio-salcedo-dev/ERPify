@@ -13,11 +13,9 @@ use Erpify\Iam\Identity\Application\IdentityAddressLock;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Application\ReturnedSubjects;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
 use Erpify\Iam\Session\Application\StartSession;
@@ -36,6 +34,7 @@ use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Iam\RunsARivalProcess;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Override;
@@ -308,9 +307,9 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
 
     private function acceptElsewhere(): void
     {
-        $this->service(AcceptInvitation::class)->accept($this->token, AcceptanceProof::ofAccount(
-            static fn (string $accountId): SecondStep => SecondStep::notRequired($accountId),
-        ));
+        $this->service(AcceptInvitation::class)
+            ->accept($this->token, AccountProof::given($this->service(UserRepository::class)))
+        ;
     }
 
     private function joinTheSecond(): void
@@ -328,7 +327,14 @@ final class RemovalRacesFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(Clock::class),
             $this->service(SessionSubjectLock::class),
-        ))->start($this->person, self::FIRST, 'A browser', null, false);
+        ))->start(
+            $this->person,
+            self::FIRST,
+            $this->service(UserRepository::class)->findById($this->person)?->passwordHash()?->toString(),
+            'A browser',
+            null,
+            false,
+        );
     }
 
     /**

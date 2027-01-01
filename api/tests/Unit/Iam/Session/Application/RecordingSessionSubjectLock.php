@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Session\Application;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
 use Override;
+use SensitiveParameter;
 
 /**
  * {@see SessionSubjectLock} that answers a settable verdict and records each call — with what the session
@@ -28,10 +29,13 @@ final class RecordingSessionSubjectLock implements SessionSubjectLock
     /** @var list<string> */
     public array $organizationsAskedAbout = [];
 
+    /** @var list<string|null> */
+    public array $passwordsAskedAbout = [];
+
     /** What {@see holdsLive()} answers: false plays an identity erased before the lock was granted. */
     public bool $live = true;
 
-    /** What {@see holdForAdmission()} answers: anything but admissible plays a write that won the race. */
+    /** What the two admissions answer: anything but admissible plays a write that won the race. */
     public SubjectAdmission $admission = SubjectAdmission::Admissible;
 
     public function __construct(
@@ -53,6 +57,20 @@ final class RecordingSessionSubjectLock implements SessionSubjectLock
     {
         $this->organizationsAskedAbout[] = $organizationId;
         $this->record($userId, 'holdForAdmission');
+
+        return $this->admission;
+    }
+
+    #[Override]
+    public function holdForSignIn(
+        string $userId,
+        string $organizationId,
+        #[SensitiveParameter]
+        ?string $signedInWith,
+    ): SubjectAdmission {
+        $this->organizationsAskedAbout[] = $organizationId;
+        $this->passwordsAskedAbout[] = $signedInWith;
+        $this->record($userId, 'holdForSignIn');
 
         return $this->admission;
     }

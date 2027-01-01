@@ -242,7 +242,7 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
 
     /** What was live before a restore is not what is live before the next one. */
     #[Test]
-    public function aRestoredDatabaseThatCannotBeReadStartsTheWritersAndLeavesWhatWasSavedUnderAnotherName(): void
+    public function aRestoredDatabaseThatCannotBeReadLeavesWhatWasSavedUnderAnotherName(): void
     {
         $this->access('live', [self::ORGANIZATIONS]);
         $this->unreadable('of-the-dump');
@@ -250,7 +250,6 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $result = $this->restore(['FAKE_ACCESS_EXIT' => '3']);
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
         $this->assertStringContainsString('could not be compared', $result['output']);
         $this->assertFileDoesNotExist($this->statePath());
         $this->assertStringContainsString($this->unlisted(), $result['output']);
@@ -265,16 +264,14 @@ final class RestoreProdLiveStateGateTest extends ProdBackupScriptTestCase
         $this->assertStringContainsString($this->unlisted(), $next['output']);
     }
 
-    /** The replay is done, so the writers come back, and with them the end of what was saved. */
+    /** The application stays closed, so what was saved is still what was live before. */
     #[Test]
-    public function aRunInterruptedBeforeItsListLeavesWhatWasSavedUnderAnotherName(): void
+    public function aRunInterruptedBeforeItsListKeepsWhatWasSaved(): void
     {
         $result = $this->restoreWithAnErasedAccount(['FAKE_COMPARISON_SIGNAL' => 'INT']);
 
         $this->assertSame(130, $result['exit'], $result['output']);
-        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
-        $this->assertFileDoesNotExist($this->statePath());
-        $this->assertFileExists($this->unlisted());
+        $this->assertFileExists($this->statePath());
     }
 
     /** They hold ids of people erased since, as the dumps beside them do, and go when those go. */

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
@@ -75,6 +77,10 @@ final readonly class ConfirmTotpFactor
     }
 
     /**
+     * @param HashedPassword $signedInWith the password the session that asks was admitted with. It is what proved the
+     *                                     enrolment too, so a session outliving it by an instant turns nothing on
+     *
+     * @throws InvalidCurrentPassword       when that is no longer the identity's password (403)
      * @throws InvalidIdentityTransition    when the identity never had a credential (409)
      * @throws SecondFactorNotEnrolled      when there is no pending enrolment, or it expired or ran out of codes (409)
      * @throws SecondFactorAlreadyEnabled   when the factor is already enabled (409)
@@ -82,8 +88,12 @@ final readonly class ConfirmTotpFactor
      * @throws SecondFactorIntegrityFailure when the sealed secret cannot be opened (500)
      * @throws UserNotFound                 when the id resolves to no identity (404)
      */
-    public function enableWithCode(string $userId, #[SensitiveParameter] string $code): ConfirmedTotpFactor
-    {
+    public function enableWithCode(
+        string $userId,
+        HashedPassword $signedInWith,
+        #[SensitiveParameter]
+        string $code,
+    ): ConfirmedTotpFactor {
         $now = $this->clock->now();
 
         $ownerEmail = '';
@@ -91,9 +101,10 @@ final readonly class ConfirmTotpFactor
 
         // Null when the code was wrong: the failure is counted and committed, and the refusal follows the commit.
         $factor = $this->transactionManager->transactional(
-            function () use ($userId, $code, $now, &$ownerEmail, &$recoveryCodes): ?TotpFactor {
+            function () use ($userId, $signedInWith, $code, $now, &$ownerEmail, &$recoveryCodes): ?TotpFactor {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
+                $user->ensurePasswordIsStill($signedInWith);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId) ?? throw new SecondFactorNotEnrolled();
 
@@ -136,7 +147,7 @@ final readonly class ConfirmTotpFactor
 
         // The confirming code was accepted, and became the factor's last accepted step, in the transaction that
         // enabled the factor: it is the second step of the device's re-login.
-        return new ConfirmedTotpFactor($factor, SecondStep::accepted($userId), $recoveryCodes);
+        return new ConfirmedTotpFactor($factor, SecondStep::accepted($userId)->behind($signedInWith), $recoveryCodes);
     }
 
     private function auditEnabled(string $userId): void

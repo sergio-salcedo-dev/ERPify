@@ -166,13 +166,16 @@ final readonly class RedeemRecoverySecret
         $userId = $resolved->userId();
         $user = $this->users->findById($userId) ?? throw new InvalidRecoverySecret();
         $user->ensureActive();
+        // Read before the second step, which reads this same identity again: one whose password was replaced since is
+        // not signed in, whoever replaced it.
+        $password = $user->passwordHash() ?? throw new InvalidRecoverySecret();
 
         // After the secret and the status wall, before anything is established: the recovery secret reaches the
         // second step and never past it. A code accepted here on a redemption the locked pass later refuses stays
         // spent, like any accepted code; the secret itself stays live in that case.
         $secondStep = $this->proveSecondStep->prove($userId, $code);
 
-        $establishSession($user->email(), $secondStep);
+        $establishSession($user->email(), $secondStep->behind($password));
 
         try {
             $consumed = $this->consume($userId, $selector, $secret, $now);

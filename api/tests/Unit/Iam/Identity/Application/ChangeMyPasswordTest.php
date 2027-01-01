@@ -32,6 +32,7 @@ use Throwable;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per refusal and per effect
  */
 // The two refusal types are asserted here and nowhere else, so without naming them the clover discards
 // coverage this suite genuinely produces and reports both classes at zero.
@@ -104,6 +105,26 @@ final class ChangeMyPasswordTest extends TestCase
             $this->credentialDoesNotMatch(),
             $this->credentialDoesNotMatch(),
         );
+    }
+
+    public function testAPasswordReplacedAfterItWasProvenIsRefusedAndTheReplacementStays(): void
+    {
+        $user = UserMother::create();
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static fn () => $user->invalidatePassword(HashedPassword::fromHash('unknown'));
+
+        try {
+            $this->useCase($users)->change(
+                UserMother::DEFAULT_ID,
+                $this->credentialMatches(),
+                $this->credentialDoesNotMatch(),
+                $this->precomputedHash(),
+            );
+            $this->fail('whoever proved the old password replaced the new one');
+        } catch (InvalidCurrentPassword) {
+            $this->assertSame('unknown', $user->passwordHash()?->toString());
+            $this->assertSame([], $users->saved);
+        }
     }
 
     public function testANewPasswordEqualToTheCurrentOneIsRefusedWithoutAnyEffect(): void

@@ -47,6 +47,7 @@
     "secondFactorResetAdministratorsAlerted": "Aviso a administradores por restablecimiento del segundo factor",
     "accountLockoutNotified": "Aviso de bloqueo enviado al titular",
     "accountLockoutAdministratorsAlerted": "Aviso a administradores por cuenta bloqueada",
+    "accountSecured": "Cuenta asegurada por el operador",
     "accountUnlockedByAdmin": "Cuenta desbloqueada por un administrador",
     "userJoined": "Usuario incorporado",
     "userLocked": "Usuario bloqueado",

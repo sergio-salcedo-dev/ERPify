@@ -191,7 +191,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
         );
 
         return $startSession
-            ->start($this->userId, FixedTenantContext::ORGANIZATION_ID, 'test-device', null, false)
+            ->start($this->userId, FixedTenantContext::ORGANIZATION_ID, null, 'test-device', null, false)
             ->toString()
         ;
     }

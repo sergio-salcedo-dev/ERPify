@@ -8,8 +8,10 @@ use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
+use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -21,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * The admission wall in front of every programmatic login, pinned where its removal is *observable*.
@@ -84,7 +87,7 @@ final class ReauthenticateDeviceTest extends TestCase
 
     public function testTheLoginCarriesTheSecondStepStatementForTheGateAndTheOrganizationToOpen(): void
     {
-        $statement = SecondStep::accepted(UserMother::DEFAULT_ID);
+        $statement = SecondStep::accepted(UserMother::DEFAULT_ID)->behind($this->password());
         $arguments = [];
         $security = $this->createMock(Security::class);
         $security->expects($this->once())->method('login')->willReturnCallback(
@@ -136,9 +139,49 @@ final class ReauthenticateDeviceTest extends TestCase
         ;
     }
 
+    /** Whatever the row says by then: the mint compares the two, and only a sign-in that kept its own can lose. */
+    public function testTheSignInRestsOnThePasswordThatWasProvenAndNotOnTheStoredOne(): void
+    {
+        $proven = HashedPassword::fromHash('the one that was proven');
+        $signedIn = null;
+        $security = $this->createMock(Security::class);
+        $security->expects($this->once())->method('login')->willReturnCallback(
+            static function (UserInterface $user) use (&$signedIn): ?Response {
+                $signedIn = $user;
+
+                return null;
+            },
+        );
+
+        $this->device(UserMother::create(), $security)->reauthenticate(
+            UserMother::DEFAULT_EMAIL,
+            SecondStep::notRequired(UserMother::DEFAULT_ID)->behind($proven),
+        );
+
+        $this->assertInstanceOf(SecurityUser::class, $signedIn);
+        $this->assertSame($proven->toString(), $signedIn->getPassword());
+    }
+
+    public function testItRefusesAStatementThatSaysNoPassword(): void
+    {
+        $security = $this->createMock(Security::class);
+        $security->expects($this->never())->method('login');
+
+        $this->expectException(LogicException::class);
+
+        $this->device(UserMother::create(), $security)
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, SecondStep::notRequired(UserMother::DEFAULT_ID))
+        ;
+    }
+
+    private function password(): HashedPassword
+    {
+        return HashedPassword::fromHash(UserMother::DEFAULT_HASH);
+    }
+
     private function notRequired(): SecondStep
     {
-        return SecondStep::notRequired(UserMother::DEFAULT_ID);
+        return SecondStep::notRequired(UserMother::DEFAULT_ID)->behind($this->password());
     }
 
     private function device(?User $user, Security $security, TotpFactor ...$factors): ReauthenticateDevice
