@@ -80,7 +80,6 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
         return $this->paginator->paginate(
             $this->connection,
             $queryBuilder,
-            'a',
             $organizationId,
             $criteria,
             $this->searchFieldMap(),

@@ -196,7 +196,6 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
         return $this->paginator->paginate(
             $this->connection,
             $baseQuery,
-            'a',
             $organizationId,
             new SearchCriteria(cursor: $cursor, limit: self::PAGE_LIMIT),
             new SearchFieldMap([]),

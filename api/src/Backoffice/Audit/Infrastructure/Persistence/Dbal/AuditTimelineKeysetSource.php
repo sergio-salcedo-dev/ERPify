@@ -40,6 +40,9 @@ use UnexpectedValueException;
  */
 final readonly class AuditTimelineKeysetSource implements KeysetSource
 {
+    /** The alias of the table in the repository's statement, and in the filters it admits. */
+    private const string ALIAS = 'a';
+
     /** Result-set key of the primary sort column (also its cursor-value key); qualified per query. */
     private const string SORT_COLUMN = 'occurred_on';
 
@@ -49,7 +52,6 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
     /**
      * @param Connection                            $connection     the one `$baseQuery` runs on
      * @param QueryBuilder                          $baseQuery      the repository's SELECT/FROM; never mutated
-     * @param string                                $alias          the table alias of `$baseQuery`
      * @param string                                $organizationId the one `$baseQuery` is scoped to
      * @param SortDirection                         $direction      the resolved direction of the `occurred_on` sort
      * @param int                                   $limit          the policy-clamped page size
@@ -58,7 +60,6 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
     public function __construct(
         private Connection $connection,
         private QueryBuilder $baseQuery,
-        private string $alias,
         private string $organizationId,
         private Filters $filters,
         private SearchFieldMap $filterMap,
@@ -182,9 +183,9 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
         $query
             ->andWhere(\sprintf(
                 '(%s.%s, %s.%s) %s (CAST(:keyset_occurred AS TIMESTAMPTZ), CAST(:keyset_id AS UUID))',
-                $this->alias,
+                self::ALIAS,
                 self::SORT_COLUMN,
-                $this->alias,
+                self::ALIAS,
                 self::TIE_BREAK_COLUMN,
                 $comparison,
             ))
@@ -206,8 +207,8 @@ final readonly class AuditTimelineKeysetSource implements KeysetSource
         // declares `?string $order` and deprecates nothing, while the ORM's took PHP's SortDirection
         // in 3.7 and drops the string in 4. Handing DBAL that enum is a TypeError, not an upgrade.
         $query
-            ->orderBy(\sprintf('%s.%s', $this->alias, self::SORT_COLUMN), $scanDirection->value)
-            ->addOrderBy(\sprintf('%s.%s', $this->alias, self::TIE_BREAK_COLUMN), $scanDirection->value)
+            ->orderBy(\sprintf('%s.%s', self::ALIAS, self::SORT_COLUMN), $scanDirection->value)
+            ->addOrderBy(\sprintf('%s.%s', self::ALIAS, self::TIE_BREAK_COLUMN), $scanDirection->value)
         ;
     }
 
