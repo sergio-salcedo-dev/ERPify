@@ -93,7 +93,7 @@ const SELECT_CLASS =
  * boxes; a wrapped row stays clear of the reason above it.
  */
 const DATE_BOX_CLASS = "w-36 min-h-25 any-pointer-coarse:min-h-27 sm:-mb-9";
-const TOOLBAR_RESERVE_CLASS = "sm:gap-y-5 sm:pb-9";
+const TOOLBAR_RESERVE_CLASS = "sm:gap-y-8 sm:pb-9";
 const ID_BOX_CLASS = "min-h-21 any-pointer-coarse:min-h-23";
 
 interface AuditFilterBarProps {
