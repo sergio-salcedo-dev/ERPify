@@ -1,7 +1,7 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 import { misdeclaredWords } from "../../../_spokenLanguage";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { DocumentPreviewView } from "@/app/backoffice/documents/[id]/preview/_components/DocumentPreviewView";
 
@@ -88,6 +88,35 @@ describe("DocumentPreviewView", () => {
 
     expect(screen.getByRole("status")).toBe(region);
     expect(region).toHaveTextContent("This preview is not available right now.");
+  });
+
+  describe("when the page takes its time", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("says that it is on its way, on the screen and to a screen reader, until it arrives", () => {
+      renderWithIntl(<DocumentPreviewView />);
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+      act(() => vi.advanceTimersByTime(1000));
+
+      expect(screen.getByRole("status")).toHaveTextContent("Preparing page 1…");
+      expect(screen.getByTestId("document-preview__page-image__placeholder")).toHaveTextContent(
+        "Preparing page 1…",
+      );
+
+      fireEvent.load(image());
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
+
+    it("says nothing of a page that arrived at once", () => {
+      renderWithIntl(<DocumentPreviewView />);
+      fireEvent.load(image());
+
+      act(() => vi.advanceTimersByTime(1000));
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    });
   });
 
   it("keeps the focus on the retry button while it asks again, and says a second failure", () => {

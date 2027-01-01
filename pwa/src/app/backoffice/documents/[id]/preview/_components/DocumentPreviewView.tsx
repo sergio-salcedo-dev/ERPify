@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { ImageDisplay, type ImageState } from "@/components/erpify";
+import { ImageDisplay, Spinner, type ImageState } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -15,6 +15,9 @@ import {
   LAST_PREVIEW_PAGE,
   previewPageOf,
 } from "@/context/shared/documents/infrastructure/documentPreviewUrl";
+
+/** How long a page may take before the wait is worth words: one rendered before arrives well within it. */
+const SLOW_AFTER_MS = 1000;
 
 /**
  * One page of a filed document as an image. Mounted only by the `document.download` gate, which
@@ -50,6 +53,13 @@ export function DocumentPreviewView() {
   const unavailable = state === "placeholder";
   const retrying = attempt > 0 && state === "loading";
   const noticed = unavailable || retrying;
+  const [slowSrc, setSlowSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (state !== "loading") return;
+    const timer = setTimeout(() => setSlowSrc(src), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [state, src]);
+  const wait = state === "loading" && slowSrc === src ? t("preview.preparing", { page }) : null;
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const retryHadFocus = useRef(false);
@@ -111,7 +121,7 @@ export function DocumentPreviewView() {
         data-testid={noticed ? "document-preview__unavailable" : undefined}
       >
         <output className="text-foreground text-sm">
-          {unavailable ? t("preview.unavailable") : null}
+          {unavailable ? t("preview.unavailable") : wait}
         </output>
         {noticed ? (
           <Button
@@ -136,6 +146,14 @@ export function DocumentPreviewView() {
       <ImageDisplay
         src={src}
         alt={t("preview.image", { page })}
+        placeholder={
+          wait === null ? undefined : (
+            <span className="flex items-center gap-2 text-sm">
+              <Spinner />
+              {wait}
+            </span>
+          )
+        }
         className={cn(
           "border-border aspect-[210/297] size-auto w-full rounded-md border [&>img]:object-contain",
           unavailable ? "hidden" : null,

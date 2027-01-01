@@ -9,6 +9,7 @@
     "next": "Next page",
     "page": "Page {page, number}",
     "image": "Page {page, number} of the document",
+    "preparing": "Preparing page {page, number}…",
     "unavailable": "This preview is not available right now. The document may not have been scanned yet, or the scan may have held it back. It may also not be a PDF, it may have fewer pages than this one, or the preview service may be busy.",
     "retry": "Try again"
   }
