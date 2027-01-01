@@ -365,7 +365,7 @@ Three variants only: `first-run` (invitation), `filtered-to-zero` (clear-filter 
 
 ### The back-office shell (`BackOfficeLayoutClient`)
 
-Persistent chrome: sidebar (`--color-bg-muted`, collapsible, persisted in localStorage) · top bar (`--color-bg`) · content slot · global toast region. Skip-to-content link. The top bar carries the language and theme controls; the mobile drawer carries the language one. `Cmd/Ctrl+B` toggles sidebar. Mobile `< 768 px` converts sidebar to sheet. Bottom border on top bar: `1px solid --color-border-subtle`.
+Persistent chrome: sidebar (`--color-bg-muted`, collapsible, persisted in localStorage) · top bar (`--color-bg`) · content slot · global toast region. Skip-to-content link. The top bar carries the language and theme controls; the mobile drawer carries the language one. Below `1024 px` on a touch screen the top bar leaves out its title and the notifications button, which would not fit beside the open sidebar: the page has its own heading, and the account menu lists the notifications. `Cmd/Ctrl+B` toggles sidebar. Mobile `< 768 px` converts sidebar to sheet. Bottom border on top bar: `1px solid --color-border-subtle`.
 
 ### Button variants
 

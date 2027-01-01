@@ -202,6 +202,50 @@ test.describe("Organization switcher", () => {
     });
   }
 
+  // Only a browser says whether a touch-sized bar fits: the unit suite reads the classes and lays nothing out.
+  test.describe("on a touch screen", () => {
+    test.use({ hasTouch: true });
+
+    for (const width of [375, 768, 820]) {
+      test(`fits ${width}px with the sidebar open and a name of any length, and reaches the notifications`, async ({
+        page,
+        context,
+      }) => {
+        await page.setViewportSize({ width, height: 1024 });
+        await serve(context, [LONG, `${LONG} 2`]);
+        await page.goto(BANKS);
+        const isPhone = width < 768;
+        await expect(
+          page.getByTestId(`organization-control__${isPhone ? "header-mobile" : "topbar"}`),
+        ).toBeVisible();
+        await expectNoSidewaysScroll(page);
+
+        if (isPhone) {
+          await page.getByRole("button", { name: "Open navigation menu" }).tap();
+          await page.getByTestId("bo-layout__sidebar-notifications--mobile").tap();
+        } else {
+          await expect(page.getByTestId("bo-layout__sidebar")).toHaveAttribute(
+            "data-sidebar-open",
+            "true",
+          );
+          await expect(page.getByTestId("bo-layout__topbar-notifications")).toBeHidden();
+          for (const control of await page
+            .locator("header.bo-layout__topbar button:visible")
+            .all()) {
+            const box = await control.boundingBox();
+            expect(Math.min(box?.height ?? 0, box?.width ?? 0)).toBeGreaterThanOrEqual(44);
+          }
+          await page.getByTestId("bo-layout__topbar-account").tap();
+          await page.getByTestId("bo-layout__sidebar-notifications--menu").tap();
+        }
+
+        await expect(page).toHaveURL(/\/profile\/notifications$/);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notifications");
+        await expectNoSidewaysScroll(page);
+      });
+    }
+  });
+
   test("finds one of fifty", async ({ page, context }) => {
     await serve(context, [
       "Norte",
