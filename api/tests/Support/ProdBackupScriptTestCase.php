@@ -25,6 +25,9 @@ use Symfony\Component\Process\Process;
  */
 abstract class ProdBackupScriptTestCase extends TestCase
 {
+    /** The second of two people, or of two organizations. */
+    protected const string OTHER = '019b0000-0000-7000-8000-0000000000a2';
+
     private const string FAKE_DOCKER = <<<'SH'
         #!/usr/bin/env bash
         # Records `<sub-command> <arguments>` of every `docker compose` call and answers from FAKE_* variables.
@@ -66,7 +69,8 @@ abstract class ProdBackupScriptTestCase extends TestCase
         echo "$sub ${args//$'\n'/ }" >> "$FAKE_CALLS"
         case "$sub" in
           ps)
-            if [[ "$*" != *--format* ]]; then echo fake-container
+            if [[ "$*" == *database && -n "${FAKE_DATABASE_DOWN:-}" ]]; then :
+            elif [[ "$*" != *--format* ]]; then echo fake-container
             elif [[ "$1" == -a ]]; then [[ ! -e "$FAKE_STARTED" ]] || echo "False fake-container"
             elif [[ -e "$FAKE_STOPPED" ]]; then echo True
             else echo False; fi
@@ -239,6 +243,23 @@ abstract class ProdBackupScriptTestCase extends TestCase
             'exit' => (int) $process->getExitCode(),
             'output' => $process->getOutput() . $process->getErrorOutput(),
         ];
+    }
+
+    /** It prints, as the real one does, and like it fails when that cannot be written. */
+    protected function plantAMake(): void
+    {
+        $make = $this->directory . '/bin/make';
+        \file_put_contents($make, <<<'SH'
+            #!/usr/bin/env bash
+            echo "$*" >> "$FAKE_CALLS"
+            if [[ "$*" == *"$FAKE_READER_LOST_AT"* ]]; then
+              kill "$(cat "$FAKE_READER")" 2> /dev/null
+              while kill -0 "$(cat "$FAKE_READER")" 2> /dev/null; do sleep 0.05; done
+            fi
+            [[ "$*" != *"$FAKE_MAKE_FAILS_AT"* ]] || exit 2
+            echo done || exit 1
+            SH);
+        \chmod($make, 0o755);
     }
 
     /**

@@ -34,10 +34,10 @@
 # Who may enter: a dump holds every organization, so whoever was erased, removed or
 # suspended since is back in all of them. What the replaced database said is read
 # before it is emptied and compared with the restored one (lib/access.sh). The list
-# has facts and no command: what to do about them, and in which order, is
-# docs/vps-deployment.md § After a restore. It is kept in undone-<stamp>.txt in
-# BACKUP_DIR, for whoever restores to delete once dealt with; backup-prod.sh deletes
-# it after RETENTION_DAYS, as it does the dumps.
+# has facts and a command only for an account that had been secured: what to do about
+# the rest, and in which order, is docs/vps-deployment.md § After a restore. It is
+# kept in undone-<stamp>.txt in BACKUP_DIR, for whoever restores to delete once dealt
+# with; backup-prod.sh deletes it after RETENTION_DAYS, as it does the dumps.
 #
 # Environment guard: when SERVER_NAME (from the env file) is anything other than
 # an explicitly local host the run is treated as PRODUCTION and requires a second
@@ -104,6 +104,13 @@ esac
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd -P)"
 # shellcheck source=scripts/deploy/lib/hold.sh
 source "$REPO_ROOT/scripts/deploy/lib/hold.sh"
+
+held_project="$(restore_hold_project)"
+if [[ -n "$held_project" && "$held_project" != "$COMPOSE_PROJECT_NAME" ]]; then
+  log_error "$BACKUP_DIR has a restore of another stack that nobody has finished: project '$held_project', and this one is"
+  log_error "'$COMPOSE_PROJECT_NAME'. Finish that one, or give each its own BACKUP_DIR. Nothing was changed."
+  exit 1
+fi
 
 # Serialize against backup-prod.sh via the shared lock: a cron backup must not
 # dump the DB while this restore is reloading it (which would produce a silently
@@ -404,16 +411,29 @@ fi
 # One transaction, whatever schema the live database has (lib/database.sh): an error leaves it as it was.
 log_info "Restoring database from $db_file …"
 hold_reason="the outcome of pg_restore is unknown"
-if [[ ! -e "$RESTORE_HOLD" ]]; then
-  : > "$RESTORE_HOLD" || { hold_reason="$inherited_hold"; log_error "could not write in $BACKUP_DIR. Nothing was changed."; exit 1; }
-  hold_is_new=1
+# What the hold says now is put back if nothing changes. Meanwhile it says that this restore is not finished: one that
+# was listed would be opened over a database this one leaves half done.
+earlier_is_owed=0
+! restore_hold_is_owed || earlier_is_owed=1
+[[ -e "$RESTORE_HOLD" ]] || hold_is_new=1
+earlier_hold="$(cat "$RESTORE_HOLD" 2>/dev/null)" || true
+put_hold_back() {
+  if [[ "$hold_is_new" == "1" ]]; then rm -f "$RESTORE_HOLD"; else printf '%s\n' "$earlier_hold" > "$RESTORE_HOLD"; fi
+}
+unfinished=(unfinished)
+(( earlier_is_owed == 0 )) || unfinished+=(owed)
+if ! restore_hold_write "${unfinished[@]}"; then
+  put_hold_back || true
+  hold_reason="$inherited_hold"
+  log_error "could not write in $BACKUP_DIR (is it full?). Nothing was changed."
+  exit 1
 fi
 status=0
 aloud compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
   [[ "$live_state_is_new" == "0" ]] || rm -f "$live_state"
-  [[ "$hold_is_new" == "0" ]] || rm -f "$RESTORE_HOLD"
+  put_hold_back || log_error "could not write in $BACKUP_DIR (is it full?): only another complete restore opens the application."
   log_error "pg_restore failed and rolled back: the database is what it was before this run."
   exit 1
 elif (( status != 0 )); then
@@ -504,7 +524,6 @@ set +e
 # `compared`: 0, yes; 3, there was nothing to compare with; 1, it failed.
 undone_file="$BACKUP_DIR/undone-$STAMP.txt"
 mapfile -t owed < <(restore_lists)
-earlier_hold="$(< "$RESTORE_HOLD")"
 compared=0
 undone=""
 if [[ "$(tail -n 1 "$live_state")" != end ]]; then
@@ -529,8 +548,9 @@ list_of_differences() {
     echo "${live_latest#*$'\t'} UTC). People below may simply have joined since: erase nobody on the strength of it."
   fi
   echo "What differs between the two databases, and never why. What to do, in which order and with which commands:"
-  echo "docs/vps-deployment.md § After a restore. It does not have what else came back or went: passwords, second factors, recovery"
-  echo "secrets and sessions, avatars and logos, bank accounts erased, trails erased with audit:gdpr:erase, and business data."
+  echo "docs/vps-deployment.md § After a restore. Beyond the accounts secured or whose factor was reset, if it names any, it does"
+  echo "not have what else came back or went: passwords, second factors, recovery secrets and sessions, avatars and logos, bank"
+  echo "accounts erased, trails erased with audit:gdpr:erase, and business data."
   echo "This file holds ids of people. Delete it when nothing in it is owed."
   echo
   printf '%s\n' "$undone"
@@ -539,6 +559,7 @@ list_of_differences() {
 # Said on every run, because the rows that said it went with the rest: only Documents erasures have a ledger.
 log_warn "EVERY organization is back at $STAMP. What each did since is undone, and so are the rows of its trail:"
 log_warn "  - people erased or removed can enter again, with the password and the picture they had; so can suspended ones;"
+log_warn "  - an account secured since has the password it was taken from, and a second factor reset since is there again;"
 log_warn "  - an ADMIN role taken away is back, and a withdrawn invitation works again until it expires;"
 log_warn "  - an organization created since is gone, and so is the account of whoever joined any of them since;"
 log_warn "  - a bank account erased since is back; an avatar or logo removed or replaced since is too, and no log lists those."
@@ -558,7 +579,7 @@ elif (( compared == 3 )); then
   log_warn "Who is back could not be compared: the replaced database was not read, or holds none of these organizations."
 elif (( compared == 1 )); then
   log_warn "Who is back could not be compared."
-elif (( ${#owed[@]} == 0 )) && [[ "$earlier_hold" != "$RESTORE_LISTED" ]]; then
+elif (( ${#owed[@]} == 0 )) && (( earlier_is_owed == 0 )); then
   log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
 else
   log_warn "Nothing differs from the database this one replaced, which says nothing of the restores before it."
@@ -573,11 +594,11 @@ if [[ -n "$undone" ]]; then
   closed_because="the people of the list above can enter again"
 elif (( compared != 0 )); then
   closed_because="nobody can say who can enter again"
-elif (( ${#owed[@]} > 0 )) || [[ "$earlier_hold" == "$RESTORE_LISTED" ]]; then
+elif (( ${#owed[@]} > 0 )) || (( earlier_is_owed == 1 )); then
   closed_because="nobody has said that an earlier restore was dealt with"
 fi
 if [[ -n "$closed_because" ]]; then
-  echo "$RESTORE_LISTED" > "$RESTORE_HOLD" || { log_error "could not write in $BACKUP_DIR (is it full?)."; exit 1; }
+  restore_hold_write listed || { log_error "could not write in $BACKUP_DIR (is it full?)."; exit 1; }
 fi
 # With no organization in common nobody was listed either, and it may be this installation's after it lost all of them.
 if (( compared == 1 )) || { (( compared == 3 )) && grep -q '^organization' "$live_state"; }; then
@@ -588,7 +609,8 @@ fi
 log_warn "Now follow docs/vps-deployment.md § After a restore, in its order: the wrong one erases the account of somebody who works"
 log_warn "elsewhere since. The off-host operator log holds what no list has. Repeat each entry of these there:"
 log_warn "  iam:invitation:revoke, identity:membership:demote, identity:membership:remove, bank-account:gdpr:erase-subject,"
-log_warn "  each with --organization=<organization id>; identity:gdpr:erase-subject and audit:gdpr:erase, with the id alone."
+log_warn "  each with --organization=<organization id>; identity:account:secure, identity:gdpr:erase-subject and audit:gdpr:erase,"
+log_warn "  with the id alone; and identity:second-factor:reset, with the address."
 log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same document, gate 3)."
 
 if [[ -n "$closed_because" ]]; then
@@ -603,9 +625,9 @@ if [[ -n "$closed_because" ]]; then
     log_warn "There is no list: the off-host operator log and the administrators of each organization are what you have."
   fi
   log_warn "Until then, run each command of that procedure in a container of its own, which publishes nothing:"
-  log_warn "  docker compose -p $COMPOSE_PROJECT_NAME --env-file $ENV_FILE $(prod_compose_files "$ENV_FILE") run --rm --no-deps -T php php bin/console <command>"
+  log_warn "  $(compose_command_line) run --rm --no-deps -T php php bin/console <command>"
   log_warn "And then open it:"
-  log_warn "  BACKUP_DIR=$BACKUP_DIR PROD_ENV_FILE=$ENV_FILE COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME make restore.open"
+  log_warn "  $(restore_opening_command "$COMPOSE_PROJECT_NAME" "$ENV_FILE")"
   exit 0
 fi
 

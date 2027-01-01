@@ -26,16 +26,28 @@ compose() {
   return $?
 }
 
-# Preflight shared by both scripts: repo root, env file, docker, and a RUNNING
-# database service (a created/exited/restarting container has an id too but
-# cannot answer pg_dump/pg_restore).
-require_running_stack() {
+# The command line compose() runs, ready to paste before a sub-command.
+compose_command_line() {
+  local files
+  read -ra files <<< "$(prod_compose_files "$ENV_FILE")"
+  printf 'docker compose -p %q --env-file %q %s\n' "$COMPOSE_PROJECT_NAME" "$ENV_FILE" "${files[*]}"
+}
+
+# Preflight of every script: repo root, env file and docker.
+require_compose() {
   [[ -f compose.yaml ]] || { log_error "Run from the repo root (compose.yaml not found)."; exit 1; }
   [[ -f "$ENV_FILE" ]] || { log_error "$ENV_FILE not found — see 'make prod.env.check'."; exit 1; }
   command -v docker >/dev/null || { log_error "docker not found."; exit 1; }
+}
+
+# The same, and a RUNNING database service (a created/exited/restarting container has an id too but
+# cannot answer pg_dump/pg_restore).
+require_running_stack() {
+  require_compose
 
   if [[ -z "$(compose ps --status running -q database)" ]]; then
-    log_error "database service is not running (project '$COMPOSE_PROJECT_NAME')."
+    log_error "database service is not running (project '$COMPOSE_PROJECT_NAME'). To start it alone, and nobody can enter meanwhile:"
+    log_error "  $(compose_command_line) up --detach --wait database"
     exit 1
   fi
 

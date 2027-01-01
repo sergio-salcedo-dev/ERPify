@@ -144,21 +144,4 @@ final class LostTerminalGateTest extends ProdBackupScriptTestCase
         $this->access('live', [self::ORGANIZATIONS, 'account ' . self::OTHER . ' - ACTIVE']);
         $this->access('of-the-dump', [self::ORGANIZATIONS, 'account ' . self::PERSON . ' - ACTIVE']);
     }
-
-    /** It prints, as the real one does, and like it fails when that cannot be written. */
-    private function plantAMake(): void
-    {
-        $make = $this->directory . '/bin/make';
-        \file_put_contents($make, <<<'SH'
-            #!/usr/bin/env bash
-            echo "$*" >> "$FAKE_CALLS"
-            if [[ "$*" == *"$FAKE_READER_LOST_AT"* ]]; then
-              kill "$(cat "$FAKE_READER")" 2> /dev/null
-              while kill -0 "$(cat "$FAKE_READER")" 2> /dev/null; do sleep 0.05; done
-            fi
-            [[ "$*" != *"$FAKE_MAKE_FAILS_AT"* ]] || exit 2
-            echo done || exit 1
-            SH);
-        \chmod($make, 0o755);
-    }
 }

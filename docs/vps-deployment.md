@@ -462,15 +462,20 @@ keeps the writers stopped when that fails (see gate 3).
 **A restore that lets somebody back in ends with the application closed.** `php`, `messenger_worker` and
 `scheduler_worker` stay stopped, and nobody can enter, when the script lists who is back, when it could not make that
 list, and while the list of an earlier restore is still there. It starts them only when the comparison says that nobody
-is back. A drill is held to the same rule. Closed, the script exits 0 and prints where the list is, how to run a command
+is back, which includes an account secured with `identity:account:secure`, or whose second factor was reset, after the backup. A drill is held to the same rule. Closed, the script exits 0 and prints where the list is, how to run a command
 meanwhile, and the command that opens it:
 
 ```bash
 BACKUP_DIR=<dir> make restore.open      # refuses while an undone-*.txt is there, or the last restore did not finish
 ```
 
-What says that it is closed is `.restore-held`, in `BACKUP_DIR`. `make docker.up`, `docker.restart`,
-`docker.workers.start` and `docker.reset` for the production stack, and `deploy.sh`, refuse while it is there; running
+`restore.open` starts the whole stack, `pwa` too, so it also serves after a `make docker.down`. To work on the list meanwhile, a stack that was
+taken down needs its database and nothing else, and nobody can enter with that:
+`docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml up --detach --wait database`.
+
+What says that it is closed is `.restore-held`, in `BACKUP_DIR`, with the compose project it holds. Two stacks can share a `BACKUP_DIR`
+only while neither is held: the other one starts as always, and is neither opened nor restored until the first is finished. `make docker.up`, `docker.restart`,
+`docker.workers.start` and `docker.reset` for the production stack, and `deploy.sh`, refuse while it is there (`deploy.sh --check-only` says it and ends with an error); running
 the restore again never opens it over a list nobody dealt with. They look in the `BACKUP_DIR` they are given, so a restore
 with another one needs the same one there. **`docker compose up`, `start` or `restart` written by hand opens the
 application**, and so does `up` of the `pwa` alone, which starts `php`. A reboot does not: a container that was stopped stays stopped.
@@ -494,6 +499,7 @@ people that were created since. Nothing reports it as missing. Three things outl
 **What each organization did since is undone in all of them**, and the rows of the trail that recorded it go as well:
 
 - people erased, or removed from an organization, can enter again with the password and the picture they had, and so can suspended ones;
+- an account secured because somebody else had its password has that password again, and a second factor reset since is there again;
 - an ADMIN role taken away is back;
 - a withdrawn invitation works again until it expires, for whoever has the link.
 
@@ -504,7 +510,8 @@ suspension or a change of role.
 **The script lists what differs.** With the writers stopped, and before it empties anything, it reads from the live
 database who may enter: accounts, memberships with their state and roles, invitations and organizations, by id and with no name or address of a
 person. When the restored database is migrated it reads the same again, and prints the difference. The list has
-facts and no command, because two databases say what differs and never why. What to do about it is *After a restore*, below.
+facts and no command, because two databases say what differs and never why. The exception is an account secured, or whose factor was reset, after the
+backup: the trail says what was done, so the command goes with it. What to do about it is *After a restore*, below.
 
 - The list is `undone-<stamp>.txt` in `BACKUP_DIR`, mode 0600, one dated block per restore of that stamp. It holds ids of people who were
   erased. **Whoever restores deletes it when nothing in it is owed**; the nightly backup deletes it after `RETENTION_DAYS`, as it does the
@@ -717,8 +724,18 @@ and not in the replaced database" may only have joined in between. Steps 1 to 3,
 
    The demotion of the only administrator is refused: step 2 comes first. When a stranger is that administrator, follow
    **A mistyped address** in [`deployment-guide.md`](./deployment-guide.md).
-6. **What no list has, from the off-host log** (gate 3, below): `bank-account:gdpr:erase-subject <id> --organization=<org> --force` and
-   `audit:gdpr:erase <id> --force`.
+6. **Take back again the accounts that had been secured**, and **repeat what no list has, from the off-host log** (gate 3, below). The list has the first
+   ones under "Secured, or its second factor reset", unless the live database could not be read: then they are in the log too.
+
+   ```bash
+   identity:account:secure <id> --force                                       # its password is again the one somebody else had
+   identity:second-factor:reset <its address> --force                         # the factor taken away is there again; --confirm-locked if it is locked
+   bank-account:gdpr:erase-subject <id> --organization=<org> --force
+   audit:gdpr:erase <id> --force
+   ```
+
+   The address is `SELECT email FROM identity_user WHERE id = '<id>';`. The first exits 2 for an account that had no password yet at the backup, and the
+   second says so when there is no factor to reset: neither leaves anything to do. An owner who had set a new password since needs the forgotten-password link once more: tell them.
 7. **Delete the list and open.** `undone-<stamp>.txt` can go when nobody in it can enter who should not: each line was done, was confirmed to need nothing, or
    is of somebody suspended who waits for step 8 or 9. **Write those last ones in the off-host log first**, id and organization: nothing else will have them.
 
@@ -787,7 +804,7 @@ Run the whole loop on the `erpify.local` rehearsal (project `erpify-prodlocal`)
 - [ ] **Restore** — `RESTORE_YES=1 STAMP=<stamp> make restore.prod`. Watch the up-front verification pass (PGDMP + full `pg_restore` read-back, then the image archive against the digests of the dump).
 - [ ] **Verify the recovery point** — `GET /api/v1/backoffice/banks/{id}` for the seeded bank → 200; the post-backup mutation is gone.
 - [ ] **Verify the picture's bytes** — sign in again, `GET /api/v1/images/{imageId}` piped to `sha256sum` gives the digest kept before the backup.
-- [ ] **Confirm how it ended** — nobody came back in this loop, so `docker compose … ps` shows `php`/`messenger_worker` running again. To rehearse the other ending, invite and accept somebody after the backup, or remove somebody: it ends closed, `make docker.up` refuses, and after deleting `undone-<stamp>.txt` `make restore.open` opens it.
+- [ ] **Confirm how it ended** — nobody came back in this loop, so `docker compose … ps` shows `php`/`messenger_worker` running again. To rehearse the other ending, invite and accept somebody after the backup, or remove somebody: it ends closed, `BACKUP_DIR=<dir> ENV=prod make docker.up` refuses, and after deleting `undone-<stamp>.txt` `BACKUP_DIR=<dir> make restore.open` opens it.
 - [ ] **(prod dry-run)** Optionally rehearse the production path: with a real `SERVER_NAME`, confirm the run refuses without `ALLOW_PROD_RESTORE=1` and demands the typed `restore <project> <stamp>` phrase.
 
 Only after this loop passes is the backup/restore procedure trusted for real
@@ -863,7 +880,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      `identity:membership:remove <id> --organization=<organization id> --force` for each, in the order of *After a restore*, above: it erases the account
      of somebody who joined another organization since. It says which of its two ends it was: the account stays, or it was erased. **Log two more acts the same way**, each with
      the id of its organization, and repeat them: `identity:membership:demote <id> --organization=<organization id>` and
-     `iam:invitation:revoke <invitation id> --organization=<organization id>`. After a removal, 2 means one of: a
+     `iam:invitation:revoke <invitation id> --organization=<organization id>`. **And two that name no organization**, with the person's id and the date:
+     `identity:account:secure <id>` and the reset of a second factor, from the screen or with `identity:second-factor:reset`, which takes the address. After a removal, 2 means one of: a
      person's id that is malformed, no such account, an organization that holds nothing of the person, a person no
      organization has (erase the account instead), or one who administers it in the backup, from whom the role has to be taken first
      (`identity:membership:demote`; when they are the only administrator there, follow the whole sequence of **A mistyped address** in

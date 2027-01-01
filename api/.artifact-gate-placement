@@ -222,6 +222,7 @@ tests/Unit/Gate/OpenApiGeneratorTest.php :: home
 tests/Unit/Gate/OpenApiOperationReaderTest.php :: home
 tests/Unit/Gate/OpenApiSamplesTest.php :: home
 tests/Unit/Gate/OpenApiSchemaFactoryTest.php :: home
+tests/Unit/Gate/OpenProdGateTest.php :: home
 tests/Unit/Gate/OrmSortDirectionGateTest.php :: home
 tests/Unit/Gate/PersistentTransportPolicyGateTest.php :: home
 tests/Unit/Gate/PersistentTransportRoutingShapeGateTest.php :: home

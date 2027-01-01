@@ -28,24 +28,29 @@ source "$REPO_ROOT/scripts/deploy/lib/common.sh"
 # shellcheck source=scripts/deploy/lib/hold.sh
 source "$REPO_ROOT/scripts/deploy/lib/hold.sh"
 
+# shellcheck source=scripts/deploy/lib/prod-env.sh
+source "$REPO_ROOT/scripts/deploy/lib/prod-env.sh"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(prod_project_name "$ENV_FILE")}"
+held_project="$(restore_hold_project 2>/dev/null)" || held_project=""
+
 if [[ "${1:-}" == --check ]]; then
   if [[ -d "$BACKUP_DIR" && ! -x "$BACKUP_DIR" ]]; then
     log_warn "$BACKUP_DIR cannot be read by this user, so whether a restore holds the application is not known."
+  elif [[ -n "$held_project" && "$held_project" != "$COMPOSE_PROJECT_NAME" ]]; then
+    log_warn "A restore holds another stack closed ($RESTORE_HOLD): project '$held_project', and not '$COMPOSE_PROJECT_NAME'."
   elif [[ -e "$RESTORE_HOLD" ]]; then
-    log_error "A restore holds the application closed ($RESTORE_HOLD), and this would open it."
-    log_error "Finish docs/vps-deployment.md § After a restore, and then: BACKUP_DIR=$BACKUP_DIR make restore.open"
+    log_error "A restore holds the application of project '$COMPOSE_PROJECT_NAME' closed ($RESTORE_HOLD), and this would open it."
+    log_error "Finish docs/vps-deployment.md § After a restore, and then:"
+    log_error "  $(restore_opening_command "$COMPOSE_PROJECT_NAME" "$ENV_FILE")"
     exit 1
   fi
   exit 0
 fi
 
-# shellcheck source=scripts/deploy/lib/prod-env.sh
-source "$REPO_ROOT/scripts/deploy/lib/prod-env.sh"
-export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(prod_project_name "$ENV_FILE")}"
 # shellcheck source=scripts/deploy/lib/terminal.sh
 source "$REPO_ROOT/scripts/deploy/lib/terminal.sh"
 
-require_running_stack
+require_compose
 [[ -d "$BACKUP_DIR" ]] || { log_error "BACKUP_DIR '$BACKUP_DIR' does not exist."; exit 1; }
 # The lock of restore-prod.sh and backup-prod.sh: a restore may be running.
 exec 9>"$BACKUP_DIR/.backup.lock"
@@ -55,7 +60,11 @@ if [[ ! -e "$RESTORE_HOLD" ]]; then
   log_error "No restore holds the application closed in $BACKUP_DIR. Nothing was started."
   exit 1
 fi
-if [[ -e "$RESTORE_LIVE_STATE" ]]; then
+if [[ -n "$held_project" && "$held_project" != "$COMPOSE_PROJECT_NAME" ]]; then
+  log_error "The restore in $BACKUP_DIR is of project '$held_project', and not of '$COMPOSE_PROJECT_NAME'. Nothing was started."
+  exit 1
+fi
+if [[ -e "$RESTORE_LIVE_STATE" ]] || ! restore_hold_is_listed; then
   log_error "The last restore did not finish, so the database may hold keys of erased documents, or not be the dump's."
   log_error "Nothing was started. Run the restore again (it is repeatable)."
   exit 1
@@ -68,12 +77,13 @@ if (( ${#owed[@]} > 0 )); then
   exit 1
 fi
 
-mapfile -t writers < <(restore_writers)
-log_info "Opening the application (${writers[*]}) …"
+log_info "Opening the application (project '$COMPOSE_PROJECT_NAME') …"
 survive_the_terminal
-# `up` and not `start`: it waits for php before the workers, and the stack may have been taken down meanwhile.
-if ! aloud compose up --detach --no-build "${writers[@]}"; then
-  log_error "it did not start, and is still held: correct the cause (it is above) and run this again."
+# The whole stack, and `up` and not `start`: it may have been taken down meanwhile, and `pwa` is nobody's dependency.
+if ! aloud compose up --detach --no-build; then
+  log_error "The stack did not start whole. What is running now, and whoever reaches php can already enter:"
+  compose ps --status running --services | sed 's/^/    /' >&2 || true
+  log_error "$RESTORE_HOLD stays, so the make targets still refuse. Correct the cause (it is above) and run this again."
   exit 1
 fi
 rm -f "$RESTORE_HOLD"

@@ -2969,17 +2969,19 @@ mitigated state. Accepting one means recording who accepted it and against which
       ADMIN roles taken away and invitations withdrawn, together with the loss of the rows that recorded it. `restore-prod.sh`
       compares the database it replaces with the restored one and lists what differs; what to do about it, in an order that
       erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`).
-      **The application stays stopped until that person says it is done** (the owner's decision, 2027-01-01): whenever
-      somebody is back, or nobody can say who is, and until `make restore.open`, which refuses while a list is there. So nobody of the list can enter
+      **The application stays stopped until that person says it is done** (the owner's decision, 2027-01-01). Three readings of it
+      are the implementer's, and nobody has accepted them: that it also stays stopped when nobody can say who is back, that an account
+      secured or whose second factor was reset since the backup counts as somebody who is, and that `make restore.open` refuses while a list is there. So nobody of the list can enter
       meanwhile, and the installation is down for all its organizations as long as that work takes. What stays open:
       **(a)** The hold is a file in `BACKUP_DIR` that the make targets and `deploy.sh` read. `docker compose up`, `start` or `restart` by hand
-      opens the application over the list, and so does a target given another `BACKUP_DIR`; one run by somebody who cannot read that directory warns and goes on.
+      opens the application over the list, and so does a target given another `BACKUP_DIR` or another `COMPOSE_PROJECT_NAME`; one run by somebody who cannot read that directory warns and goes on.
       Nor does anything check the work: whoever deletes a list without doing it opens to everybody in it. What waits for the application to be open (roles
       to correct, people to remove once they accepted elsewhere) is suspended and then lives in the off-host log alone. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
       `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does, and with no limit while the application is held closed; an offsite hook that copies the
       whole directory takes them along. The dumps beside it hold the same people whole for the same time. **(c)** When the live
       database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** The list
-      has accounts, memberships, invitations and organizations. Undone too, and not in it: changes of password, second factors,
+      has accounts, memberships, invitations, organizations, and the accounts taken back with `identity:account:secure` or whose second factor was reset.
+      An account whose owner changed a stolen password alone is not in it, and neither is the rest of what is undone: changes of password, second factors enrolled or disabled,
       recovery secrets, open password resets and sessions, avatars and logos removed or replaced, bank accounts erased, and trails erased with
       `audit:gdpr:erase`. When those are all that came back, the script says that nobody did and opens. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
       backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet.
@@ -4003,8 +4005,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       - Whoever holds the mailbox asks for a new link and sets the password. Only a second factor stands in the way, which is
         why the command keeps it and says whether there is one.
       - A second factor that the intruder enrolled is kept too, and then it is the owner who cannot set the password until the
-        operator runs `identity:second-factor:reset`. An enrolment that was waiting for its first code can still be confirmed
-        by a request that was under way; the factor is then there for the next run to say.
+        operator runs `identity:second-factor:reset`.
+      - **An administrator's act that proved the password just before still ends just after**: a change of roles or of status, a
+        removal, an erasure of an account, of a document or of a series, the reset of somebody's second factor, and an invitation with `ADMIN`. The
+        proof is of the actor and the lock is of the target, so none asks again. Asking would lock two accounts in each act, and two
+        administrators acting on each other would wait in a circle. Nothing of it is a way to stay signed in, and it is the same as an act
+        that ended just before; what it can leave is an invitation or an administrator, which is why the procedure looks at the trail
+        afterwards (`docs/deployment-guide.md` § Securing a compromised account). **Accepted by:** nobody yet.
+      - Realtime updates go on reaching a browser that makes no request, for 15 minutes at most (the Mercure item of this section).
       - The owner is not told by mail, since the one address there is may be the intruder's to read, and the trail names the
         installation and not who ran it.
       - Running it again ends the password the owner had set in between.

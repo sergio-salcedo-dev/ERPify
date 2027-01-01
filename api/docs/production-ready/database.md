@@ -128,11 +128,13 @@ dump and restore, in this order:
    image up on a **new** volume with an empty database, check which project and volume the script will
    address, and keep the document storage volume: its files are in neither artifact of the backup. The
    image store is replaced from `images-<stamp>.tar`. The
-   script ends with `compose start`, so `php`, `messenger_worker` and `scheduler_worker` must already be
-   created and stopped in the target. A second project on the same host also has to resolve the fixed
+   script starts `php`, `messenger_worker` and `scheduler_worker` only when it can say that nobody is back, and with
+   `compose start`, so they must already be created and stopped in the target. With the target empty there is nothing to
+   compare with, so expect it to end closed. A second project on the same host also has to resolve the fixed
    production subnet and be given the document storage volume, which Compose names per project.
-3. Restore. The script verifies the archive, replays the erasure ledger and restarts the writers itself;
-   validate the application before reopening traffic, because that restart is not a validation.
+3. Restore. The script verifies the archive, replays the erasure ledger and starts the writers only when nobody is
+   back; otherwise follow `docs/vps-deployment.md` § After a restore and run `make restore.open`. Validate the
+   application before reopening traffic, because neither start is a validation.
 4. **Run `ANALYZE` and re-check the plans.** A dump carries no optimizer statistics, and the
    `ORDER BY id LIMIT … FOR UPDATE` deletes of `audit_log` and `messenger_messages` are pinned by plan
    gates that read seeded, analysed data only; a first prune on production-sized data is the first look

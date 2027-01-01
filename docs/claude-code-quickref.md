@@ -36,7 +36,7 @@ make deploy.local.down   # Stop the stack deploy.local stood up (rehearsal: erpi
 sudo make deploy.local.trust  # Privileged client-trust steps (hosts + system CA + Chromium NSS); targets $SUDO_USER. Don't `sudo make deploy.local`.
 make backup.prod         # Prod backup: verified pg_dump and the stored images it names (BACKUP_DIR, RETENTION_DAYS, BACKUP_SYNC_CMD). Runbook: docs/vps-deployment.md § Backups.
 STAMP=<s> make restore.prod  # Restore (DESTRUCTIVE) for the drill / pre-prod check; verifies the dump and its image archive, replaces the image store. Prod target needs ALLOW_PROD_RESTORE=1 + typed confirm. Runbook: § Backups.
-make restore.open        # Open the application a restore left closed (somebody is back, or nobody can say). Refuses while a list is there; `docker.up` & co. for prod refuse until then (`restore.hold.check`). Runbook: § After a restore.
+make restore.open        # Open the application a restore left closed (somebody is back, or nobody can say): the whole stack. Refuses while a list is there, over a restore that did not finish, and for another compose project; `docker.up` & co. for prod refuse until then (`restore.hold.check`). Runbook: § After a restore.
 ```
 
 Prod/staging load secrets from a gitignored root `.env.prod.local` (copy from [`.env.prod.example`](../.env.prod.example)) via `--env-file`. Runbook: [`erpify-local-test-deployment.md`](erpify-local-test-deployment.md); security gate: [`../PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md).

@@ -16,8 +16,6 @@ trait RestoresOverALiveDatabase
 {
     private const string PERSON = '019b0000-0000-7000-8000-0000000000a1';
 
-    private const string OTHER = '019b0000-0000-7000-8000-0000000000a2';
-
     private const string FIRST = '019b0000-0000-7000-8000-0000000000f1';
 
     private const string SECOND = '019b0000-0000-7000-8000-0000000000f2';

@@ -158,6 +158,58 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
         yield 'its link lapsed in the meantime' => [[], 'REVOKED', 'EXPIRED', null];
     }
 
+    /**
+     * Neither act leaves a difference in who may enter, and whoever had taken the account is in it again: the password
+     * and the factor of the backup are theirs. What was done is known here, so the command is given.
+     *
+     * @param list<string> $before
+     * @param list<string> $after
+     * @param list<string> $said
+     */
+    #[Test]
+    #[DataProvider('provideAnAccountSecuredSinceIsSomebodyWhoIsBackCases')]
+    public function anAccountSecuredSinceIsSomebodyWhoIsBack(array $before, array $after, array $said): void
+    {
+        $account = 'account ' . self::PERSON . ' - ACTIVE';
+
+        $this->assertSame($said, $this->saidOf([$account, ...$before], [$account, ...$after]));
+
+        if ([] !== $said) {
+            $this->assertNotContains('start php messenger_worker scheduler_worker', $this->calls());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, list<string>, list<string>}>
+     */
+    public static function provideAnAccountSecuredSinceIsSomebodyWhoIsBackCases(): iterable
+    {
+        $secured = 'secured ' . self::PERSON . ' - ';
+        $reset = 'factor-reset ' . self::PERSON . ' - ';
+        $said = 'account ' . self::PERSON . ': ';
+        $secure = $said . 'secured on D2 UTC. Repeat identity:account:secure ' . self::PERSON . ' --force';
+
+        yield 'since the backup' => [[$secured . 'D2'], [], [$secure]];
+        yield 'again since the backup' => [[$secured . 'D2'], [$secured . 'D1'], [$secure]];
+        yield 'before the backup' => [[$secured . 'D1'], [$secured . 'D1'], []];
+        yield 'the trail of the replaced database no longer has it' => [[], [$secured . 'D1'], []];
+        yield 'the older one is the replaced database' => [[$secured . 'D1'], [$secured . 'D2'], []];
+        yield 'its second factor reset since' => [
+            [$reset . 'D2'],
+            [],
+            [$said . 'second factor reset on D2 UTC. Repeat identity:second-factor:reset <its address> --force'],
+        ];
+    }
+
+    #[Test]
+    public function anAccountSecuredSinceThatTheBackupHasNotIsOnlyGone(): void
+    {
+        $this->assertSame(
+            ['account ' . self::PERSON . ': ACTIVE'],
+            $this->saidOf(['account ' . self::PERSON . ' - ACTIVE', 'secured ' . self::PERSON . ' - D2'], []),
+        );
+    }
+
     /** Two databases do not say why they differ, so nothing here may be run on their word. */
     #[Test]
     public function theListHasNoCommandAndSendsToTheProcedure(): void
@@ -316,6 +368,8 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
             'bank-account:gdpr:erase-subject',
             'identity:gdpr:erase-subject',
             'audit:gdpr:erase',
+            'identity:account:secure',
+            'identity:second-factor:reset',
         ];
 
         foreach (['EVERY organization', ...$acts, ...$commands] as $owed) {
