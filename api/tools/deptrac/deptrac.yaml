@@ -758,6 +758,9 @@ deptrac:
         Erpify\Iam\Identity\Application\ResetSecondFactor:
             - Erpify\Iam\Session\Application\RevokeAllSessions
             - Erpify\Organization\Membership\Application\FindMembershipStanding
+        Erpify\Iam\Identity\Application\SecureAccount:
+            - Erpify\Iam\Session\Application\RevokeAllSessions
+            - Erpify\Organization\Membership\Application\FindMembershipStanding
         Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort:
             - Erpify\Iam\Session\Application\CurrentSessionReference
             - Erpify\Iam\Session\Application\RevokeSession

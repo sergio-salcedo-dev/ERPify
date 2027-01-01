@@ -1239,7 +1239,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       subjects with surviving orphan rows; the story is prospective.
 - [x] **`event_store` retains a person's real id past their own erasure.** Every dispatched event is
       appended with its real `aggregate_id`, and no erasure path touches the table. As the `aggregate_id`:
-      `PasswordResetCompleted`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
+      `PasswordResetCompleted`, `PasswordInvalidated`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
       `PasswordResetRequested`, plus `AllSessionsRevoked` and `OtherSessionsRevoked` — those last two are
       coarse facts about the USER, so their `aggregate_id` is the `userId` and their payload is empty, the
       same shape as the leak this entry closes, and so is `InvitationAccepted`, whose envelope names who joined. The other
@@ -1285,7 +1285,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       also why no separate record is owed for the count surviving on the confirmation path. **No longer
       three copies:** `identity:gdpr:erase-subject` and `bank-account:gdpr:erase-subject` inherit the
       sequence from `ConfirmedErasureCommand` and cannot order it wrong (so do `identity:second-factor:reset`,
-      which destroys a factor's key rather than a subject, and `identity:membership:remove`); `audit:gdpr:erase` keeps its own,
+      which destroys a factor's key rather than a subject, `identity:account:secure` and `identity:membership:remove`); `audit:gdpr:erase` keeps its own,
       because it reads the row count between the refusal and the question, and
       `ConfirmationGuardAdjacencyGateTest` holds the union of both routes to the same two guards — a text
       sweep over the shape, which never judges the semantics.
@@ -1819,7 +1819,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:suspend`, `identity:membership:remove` and
+      `identity:second-factor:reset`, `identity:account:secure`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:suspend`, `identity:membership:remove` and
       `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
@@ -3994,12 +3994,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       Writing the lock in each trail would close it and tell each organization of an attack that was perhaps on another; that is the owner's to decide.
       **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
       cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
-      organization ends their sessions in that one and no other; only the person ends all, with a password change.
-      **Nobody but the person can stop an account everywhere.** A compromised account of somebody of several organizations is
-      stopped by each of them for itself. The operator has a command that takes them out of one organization
-      (`identity:membership:remove`) and one that erases them, and none that suspends. A suspension stops neither the link of a
-      forgotten password nor a recovery secret: they open no session for somebody suspended everywhere, but whoever holds the
-      mailbox can change the password of the account, and with it work wherever the person is not suspended.
+      organization ends their sessions in that one and no other; the person ends all with a password change, and the operator
+      with `identity:account:secure`.
+      **Only the operator stops an account everywhere, and not against whoever reads its mail.** An administrator of one of
+      the organizations stops it in theirs; for all of them somebody has to ask the operator, who runs
+      `identity:account:secure <userId>`. It ends every session and makes the password, the reset links already sent and the
+      recovery secret useless, and suspends nobody. What it leaves open:
+      - Whoever holds the mailbox asks for a new link and sets the password. Only a second factor stands in the way, which is
+        why the command keeps it and says whether there is one.
+      - A second factor that the intruder enrolled is kept too, and then it is the owner who cannot set the password until the
+        operator runs `identity:second-factor:reset`. An enrolment that was waiting for its first code can still be confirmed
+        by a request that was under way; the factor is then there for the next run to say.
+      - The owner is not told by mail, since the one address there is may be the intruder's to read, and the trail names the
+        installation and not who ran it.
+      - Running it again ends the password the owner had set in between.
+      Suspending the person everywhere instead would need a state of the account that does not exist; whether to have one is the
+      owner's to decide.
       **The alert to the administrators can reach only some of them.** One that reached somebody when its time ended (5 seconds
       while another organization waits, 15 the whole tick) is done, and the others are not told: a slow mail server is enough.
       They are taken in a fresh order each time, and all of them can read the row of the alert in the trail.

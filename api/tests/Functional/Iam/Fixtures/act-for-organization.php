@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  * Usage: php act-for-organization.php <act>, with
  * {"organization": <id|null>, "subject": <email or id>, "actor": <id|null>} on stdin, where the subject
- * of `switch` is a session and that of `accept` and `accept-with-the-account` is a token.
+ * of `switch` is a session and that of `accept`, `accept-with-the-account` and `complete-reset` is a token.
  * With an actor it acts as a request of that person, and without one as the console. The PHPUnit bootstrap supplies the
  * environment and refuses to go on unless it names a test database.
  *
@@ -17,8 +17,10 @@ declare(strict_types=1);
 
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
+use Erpify\Iam\Identity\Application\CompletePasswordReset;
 use Erpify\Iam\Identity\Application\EraseSubjectByAddress;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\MintRecoverySecret;
 use Erpify\Iam\Identity\Application\RemoveFromOrganization;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
@@ -154,6 +156,14 @@ try {
         'erase-by-address' => $container->service(EraseSubjectByAddress::class)->execute(Email::from($subject)),
         'unlock' => $container->service(UnlockUserAccount::class)->run($subject),
         'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
+        'complete-reset' => $container->service(CompletePasswordReset::class)->complete(
+            $subject,
+            static fn (): HashedPassword => HashedPassword::fromHash('chosen-by-the-intruder'),
+        ),
+        'mint-recovery-secret' => $container->service(MintRecoverySecret::class)->mint(
+            $subject,
+            static fn (HashedPassword $stored): bool => 'a-hash' === $stored->toString(),
+        ),
         'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
         'remove' => $container->service(RemoveFromOrganization::class)->run($subject),
         'resweep' => $container->service(ResweepErasedSubjects::class)->resweep(),

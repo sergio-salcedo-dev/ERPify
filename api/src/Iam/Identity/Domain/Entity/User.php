@@ -11,8 +11,10 @@ use Doctrine\ORM\Mapping as ORM;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Event\PasswordChanged;
+use Erpify\Iam\Identity\Domain\Event\PasswordInvalidated;
 use Erpify\Iam\Identity\Domain\Event\PasswordResetCompleted;
 use Erpify\Iam\Identity\Domain\Event\UserLocked;
+use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidIdentityTransition;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\LockoutAlertPace;
@@ -278,6 +280,33 @@ final class User extends AggregateRoot
         $this->replaceCredential($password);
 
         $this->record(new PasswordChanged($this->id()));
+    }
+
+    /**
+     * Makes the stored password one nobody knows, which takes the account from whoever knew the last one and leaves its
+     * owner the forgotten-password flow. The value is the caller's to generate and to throw away.
+     *
+     * @throws InvalidIdentityTransition when the identity is not `ACTIVE`, and so never had a password
+     */
+    public function invalidatePassword(HashedPassword $unknownToAnybody): void
+    {
+        $this->replaceCredential($unknownToAnybody);
+
+        $this->record(new PasswordInvalidated($this->id()));
+    }
+
+    /**
+     * Refuses an act whose proof matched a password that is no longer the stored one. A proof is read before the act
+     * takes its locks, so whoever replaced the password in between, the owner or the operator securing the account, has
+     * to win over it. Ask it of the identity read under its lock.
+     *
+     * @throws InvalidCurrentPassword when the password was replaced since it was proven
+     */
+    public function ensurePasswordIsStill(HashedPassword $proven): void
+    {
+        if ($this->passwordHash !== $proven->toString()) {
+            throw new InvalidCurrentPassword();
+        }
     }
 
     /**

@@ -218,6 +218,29 @@ final class MintRecoverySecretTest extends TestCase
     }
 
     /**
+     * The proof comes before the locks, so the operator securing the account, or the owner changing the password, can
+     * land in between. What was proven then is no longer the password, and the act has to lose.
+     */
+    #[Test]
+    public function aPasswordReplacedSinceItWasProvenMintsNothing(): void
+    {
+        $user = UserMother::create();
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static function () use ($user): void {
+            $user->invalidatePassword(HashedPassword::fromHash('nobody knows it'));
+        };
+        $secrets = new InMemoryRecoverySecretRepository();
+
+        $this->expectException(InvalidCurrentPassword::class);
+
+        try {
+            $this->useCase($users, $secrets)->mint(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword());
+        } finally {
+            $this->assertSame([], $secrets->saved);
+        }
+    }
+
+    /**
      * Stands in for the hasher comparison the HTTP adapter supplies. It READS the stored credential rather
      * than ignoring it, which is the shape the real closure has: one that took no argument would pass this
      * suite while proving nothing about a use case that stopped handing the credential over.

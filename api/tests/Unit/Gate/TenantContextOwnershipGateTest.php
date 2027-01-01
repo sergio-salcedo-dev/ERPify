@@ -64,6 +64,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the organization the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Identity/Application/ResweepErasedSubjects.php' => 'the scheduled re-sweep of somebody who left it',
+        'Iam/Identity/Application/SecureAccount.php' => 'each membership of the person the operator named',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Organization/Organization/Application/ProvisionOrganization.php' => 'the organization it has just created',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
@@ -192,6 +193,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
         'Iam/Identity/Application/ResetSecondFactor.php' => 'the account the reset holds, asked for among the people '
             . 'of the organization in context by the route, and named by the operator on the console',
+        'Iam/Identity/Application/SecureAccount.php' => 'the account the act holds, named by the operator',
         'Iam/Identity/Application/SwitchOrganization.php' => self::THE_CALLER,
         'Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php' => 'the person the operator named, answered '
             . 'to the operator',

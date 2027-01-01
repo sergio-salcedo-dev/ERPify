@@ -204,13 +204,41 @@ final class GenerateRecoveryCodesTest extends TestCase
         ;
     }
 
-    private function useCase(TotpFactor $factor, ?User $identity = null): GenerateRecoveryCodes
+    /**
+     * The proof comes before the locks, so the operator securing the account, or the owner changing the password, can
+     * land in between. What was proven then is no longer the password, and the act has to lose.
+     */
+    #[Test]
+    public function aPasswordReplacedSinceItWasProvenIssuesNoCodes(): void
     {
+        $factor = $this->enabledFactor();
+        $user = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static function () use ($user): void {
+            $user->invalidatePassword(HashedPassword::fromHash('nobody knows it'));
+        };
+
+        $this->expectException(InvalidCurrentPassword::class);
+
+        try {
+            $this->useCase($factor, users: $users)
+                ->generate(UserMother::DEFAULT_ID, $this->password(true), $this->currentCode())
+            ;
+        } finally {
+            $this->assertSame(0, $factor->recoveryCodesRemaining());
+        }
+    }
+
+    private function useCase(
+        TotpFactor $factor,
+        ?User $identity = null,
+        ?InMemoryUserRepository $users = null,
+    ): GenerateRecoveryCodes {
         $factors = new InMemoryTotpFactorRepository($factor);
         $identity ??= UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
 
         return new GenerateRecoveryCodes(
-            new InMemoryUserRepository($identity),
+            $users ?? new InMemoryUserRepository($identity),
             $factors,
             SecondStepDoubles::proveCurrentPassword($factors, $this->vault),
             new CrockfordRecoveryCodeAlgorithm(),

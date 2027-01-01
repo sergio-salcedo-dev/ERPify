@@ -26,6 +26,7 @@ use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -292,6 +293,41 @@ final class EnrolTotpFactorTest extends TestCase
             $enrolment->encodedSecret(),
             \json_encode($audit->records[0], JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * The proof comes before the locks, so the operator securing the account, or the owner changing the password, can
+     * land in between. What was proven then is no longer the password, and the act has to lose.
+     */
+    #[Test]
+    #[DataProvider('provideAPasswordReplacedSinceItWasProvenEnrolsNothingCases')]
+    public function aPasswordReplacedSinceItWasProvenEnrolsNothing(int $atTheLock): void
+    {
+        $user = UserMother::create();
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static function () use ($user, &$atTheLock): void {
+            if (0 === --$atTheLock) {
+                $user->invalidatePassword(HashedPassword::fromHash('nobody knows it'));
+            }
+        };
+        $factors = new InMemoryTotpFactorRepository();
+
+        $this->expectException(InvalidCurrentPassword::class);
+
+        try {
+            $this->useCase($users, $factors)->enrol(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword());
+        } finally {
+            $this->assertSame([], $factors->saved);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function provideAPasswordReplacedSinceItWasProvenEnrolsNothingCases(): iterable
+    {
+        yield 'before the second step takes the row' => [1];
+        yield 'before the enrolment takes it' => [2];
     }
 
     /**

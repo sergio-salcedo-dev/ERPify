@@ -197,6 +197,10 @@ src/Iam/Identity/Application/RevokeSessionsBestEffort.php => Erpify\Iam\Session\
 # unit of work nests inside the reset's, after the identity row and the factor row are held.
 src/Iam/Identity/Application/ResetSecondFactor.php => Erpify\Iam\Session\Application\RevokeAllSessions
 
+# The operator takes an account back → revoke every session INSIDE that transaction. SecureAccount must not report an
+# account as secured while a session of it is live, so a revoke that fails is its failure too.
+src/Iam/Identity/Application/SecureAccount.php => Erpify\Iam\Session\Application\RevokeAllSessions
+
 # Recovery-secret redemption → revoke the session THIS request minted. RevokeCurrentSessionBestEffort
 # (Iam/Identity Application) is the compensating counterpart of the teardown above, and the radius is the
 # difference: a credential change makes every session of the identity stale, while a redemption that failed to
@@ -311,6 +315,7 @@ src/Iam/Identity/Application/ChangeUserStatus.php => Erpify\Organization\Members
 src/Iam/Identity/Application/AlertedOrganizations.php => Erpify\Organization\Membership\Application\FindMembershipStanding
 src/Iam/Identity/Application/AlertedOrganizations.php => Erpify\Organization\Membership\Domain\MembershipStanding
 src/Iam/Identity/Application/ResetSecondFactor.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Application/SecureAccount.php => Erpify\Organization\Membership\Application\FindMembershipStanding
 src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAdministratorAddressBook.php => Erpify\Organization\Membership\Application\OrganizationAdministrators
 src/Iam/Identity/Infrastructure/Persistence/Doctrine/DoctrineActiveAdministratorDirectory.php => Erpify\Organization\Membership\Application\OrganizationAdministrators
 # The inspection of what the sign-in tolerates silently covers the stored roles, which are the membership's.

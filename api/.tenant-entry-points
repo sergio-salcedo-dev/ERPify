@@ -51,6 +51,7 @@ iam:invitation:revoke                      => tenant-bound :: --organization
 bank-account:gdpr:erase-subject            => tenant-bound :: --organization
 identity:gdpr:erase-subject                => platform :: erases the account of a person, which belongs to no organization
 identity:gdpr:reconcile-subject-references => platform :: compares every reference to a person with the accounts that exist
+identity:account:secure                    => platform :: takes the account of a person back in every organization, from the host
 identity:second-factor:reset               => platform :: acts on the account of a person, from the host
 identity:membership:missing                => platform :: lists the accounts no organization has
 identity:membership:grant                  => tenant-bound :: --organization

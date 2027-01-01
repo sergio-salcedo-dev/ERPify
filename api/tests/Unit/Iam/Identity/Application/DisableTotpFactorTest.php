@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
@@ -209,5 +210,30 @@ final class DisableTotpFactorTest extends TestCase
             ],
             $journal->crossTableOrder(),
         );
+    }
+
+    /**
+     * The proof comes before the locks, so the operator securing the account, or the owner changing the password, can
+     * land in between. What was proven then is no longer the password, and the act has to lose.
+     */
+    #[Test]
+    public function aPasswordReplacedSinceItWasProvenDisablesNothing(): void
+    {
+        $factors = new InMemoryTotpFactorRepository($this->enabledFactor());
+        $user = $this->identity();
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static function () use ($user): void {
+            $user->invalidatePassword(HashedPassword::fromHash('nobody knows it'));
+        };
+
+        $this->expectException(InvalidCurrentPassword::class);
+
+        try {
+            $this->useCase($factors, users: $users)
+                ->disable(UserMother::DEFAULT_ID, $this->password(true), $this->currentCode())
+            ;
+        } finally {
+            $this->assertSame([], $factors->removed);
+        }
     }
 }

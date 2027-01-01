@@ -96,10 +96,13 @@ final readonly class GenerateRecoveryCodes
             throw new SecondFactorNotEnrolled();
         }
 
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
+
         [$owner, $codes] = $this->transactionManager->transactional(
-            function () use ($userId): array {
+            function () use ($userId, $proven): array {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
+                $user->ensurePasswordIsStill($proven);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId);
 

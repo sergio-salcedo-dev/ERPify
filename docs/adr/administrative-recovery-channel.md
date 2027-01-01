@@ -476,3 +476,22 @@ so a malformed or absent id answers `403 invalid-current-password` to a caller w
 
 *Amendment (2026-12-29).* `POST /backoffice/users/{id}/remove` joins it on the same terms: it ends in that erasure when no
 other organization has the person.
+
+## D12 — The operator takes a compromised account back without choosing what its password will be
+
+`identity:account:secure` ends every session of an account and makes its password, its reset links and its recovery secret
+useless, in every organization and in one transaction. Its owner comes back through the forgotten-password link. (Decided by
+the owner on 2027-01-01; the points below by the assistant that built it.)
+
+- **The password is replaced by a random value nobody keeps**, so the account stays `ACTIVE` with a credential that fits
+  nothing. Discarded: a "locked by the operator" state, which is new state on the identity and the owner's to decide; and
+  suspending every membership, which tells each organization something about another and leaves the reset open.
+- **The second factor stays.** The reset asks for it, so it is the one thing between the account and somebody who reads the
+  mail. The command says whether there is one, and the operator has a command to reset a factor that is not the owner's.
+- **No mail, and no link sent by the command.** The only address may be the intruder's to read.
+- **The locks are the account, the recovery secret, then the sessions**, which is the order of a redemption (D10).
+- **A proof has to be of the password that is stored when the act takes its turn.** A request proves the password before it
+  locks the account, so one that was waiting could mint a recovery secret or enrol a factor over a password already gone.
+  Minting, enrolling, disabling, new recovery codes and the change of password ask it again under the lock and answer
+  `403 invalid-current-password`.
+- **One row of the trail per organization of the person**, as `system`; of somebody with none, one that is nobody's.

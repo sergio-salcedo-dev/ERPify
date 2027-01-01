@@ -92,6 +92,7 @@ The consumed events today:
 |-------------|:---:|---------------------|---------|-----------|
 | `erpify.iam.identity.password-reset-completed` | 1 | `CompletePasswordReset` (recorded by `User::resetPassword()`) | *empty* `{}` (user id in envelope — **not** PII-free: the id is the subject) | password-changed email, sent in process |
 | `erpify.iam.identity.password-changed` | 1 | `ChangeMyPassword` (recorded by `User::changePassword()`) | *empty* `{}` (same envelope shape, same subject id) | password-changed email, sent in process |
+| `erpify.iam.identity.password-invalidated` | 1 | `SecureAccount` (recorded by `User::invalidatePassword()`) | *empty* `{}` (same envelope shape, same subject id) | none, and no mail: the address may be the intruder's to read |
 
 Recorded, with no consumer today. They are not a lesser tier: the three recovery-secret lifecycle events in
 particular are the **durable** record of their transitions, and the `audit_log` rows beside them are prunable
@@ -340,11 +341,11 @@ event another open transaction may still commit, and a tick every minute project
 
 ### Iam.Identity
 
-| Consumer | Kind | password-reset-completed | password-changed | Effect |
-|----------|------|:---:|:---:|--------|
-| `RunProjectionsOnDomainEvent` | trigger | ● | ● | No Identity projector, so it touches nothing |
+| Consumer | Kind | password-reset-completed | password-changed | password-invalidated | Effect |
+|----------|------|:---:|:---:|:---:|--------|
+| `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | No Identity projector, so it touches nothing |
 
-The password-changed notification has **no** consumer row: it is not a reactor. Both producers send it
+The password-changed notification has **no** consumer row: it is not a reactor. Its two producers send it
 directly, post-commit and best-effort. Without a persisted transport there is no at-least-once redelivery,
 so the `(eventId, handler)` dedup claim that an async reactor needs has nothing left to guard — delivery moves
 from at-least-once to at-most-once, which is the right trade for a notification and the one

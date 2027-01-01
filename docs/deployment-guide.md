@@ -1084,6 +1084,29 @@ or a run that needs `--force`). It is governance, not the customer's recovery pa
 ([`adr/administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D5): the record names the
 process, never the operator.
 
+### Securing a compromised account
+
+Somebody else has the password of an account, or a session of it. An administrator can suspend the person in their own
+organization; the operator stops the account in all of them at once, by its id (the last part of the address of the
+person's page):
+
+```bash
+ENV=prod make sf c='identity:account:secure <userId>'             # asks; --force skips the question, --dry-run changes nothing
+```
+
+It ends every session and makes the password, the reset links already sent and the recovery secret useless. Roles and
+memberships stay. The owner then sets a new password with the forgotten-password link, so:
+
+1. **The mailbox comes first.** Whoever reads it can ask for that link too. Have the owner secure it before the command, or
+   run the command again after they have.
+2. **Read what it says of the second factor.** It keeps it, because it is what stops somebody who reads the mail. If the
+   owner did not enrol it, or has lost it, run `identity:second-factor:reset`.
+3. **Tell the owner yourself.** It sends no mail.
+
+It records `ACCOUNT_SECURED` as `system` in the trail of each organization of the person. Exit codes: `0` secured; `1` it
+failed, and it says whether nothing changed or that is not known; `2` nothing was attempted (no such account, one that
+never had a password, or a run that needs `--force`).
+
 ## CI/CD
 
 - GitHub Actions workflows under `.github/workflows/`:
