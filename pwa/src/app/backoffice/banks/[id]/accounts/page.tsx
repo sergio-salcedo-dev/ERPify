@@ -50,6 +50,27 @@ function invalidUuidProblem(): ProblemDetails {
   };
 }
 
+/** The page behind a server link, or the first page of the bank's accounts. */
+function readAccounts(bankId: string, link: string | null, pageSize: BankAccountsPageSize) {
+  return link === null
+    ? container
+        .get<SearchBankAccounts>("BackOfficeSearchBankAccounts")
+        .run(bankId, { filters: [], sort: null, limit: pageSize })
+    : container
+        .get<BankAccountSearchNavigator>("BackOfficeBankAccountSearchNavigator")
+        .follow(link);
+}
+
+/** The link out of an emptied page, or null when it leads nowhere new. */
+function untriedLinkOf(
+  links: PageEnvelope["links"],
+  current: string | null,
+  tried: ReadonlySet<string>,
+): string | null {
+  const link = links.prev ?? links.next;
+  return link && link !== current && !tried.has(link) ? link : null;
+}
+
 export default function BankAccountsPage() {
   const t = useTranslations("bankAccounts");
   const routes = useTranslations("routes");
@@ -110,25 +131,14 @@ export default function BankAccountsPage() {
         return;
       }
       try {
-        const result =
-          activeLink === null
-            ? await container
-                .get<SearchBankAccounts>("BackOfficeSearchBankAccounts")
-                .run(id, { filters: [], sort: null, limit: pageSize })
-            : await container
-                .get<BankAccountSearchNavigator>("BackOfficeBankAccountSearchNavigator")
-                .follow(activeLink);
+        const result = await readAccounts(id, activeLink, pageSize);
         if (!mountedRef.current || seq !== seqRef.current) return;
         if (result.accounts.length > 0) {
           recoveryLinksRef.current.clear();
         } else {
           // The last row of a later page is gone: go to a page that still has some.
-          const recoveryLink = result.links.prev ?? result.links.next;
-          if (
-            recoveryLink &&
-            recoveryLink !== activeLink &&
-            !recoveryLinksRef.current.has(recoveryLink)
-          ) {
+          const recoveryLink = untriedLinkOf(result.links, activeLink, recoveryLinksRef.current);
+          if (recoveryLink !== null) {
             recoveryLinksRef.current.add(recoveryLink);
             setActiveLink(recoveryLink);
             return;

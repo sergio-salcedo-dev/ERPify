@@ -151,9 +151,7 @@ export function AuditInvestigationScreen() {
           className="audit-investigation__entry-missing border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm"
           data-testid="audit-investigation__entry-missing"
         >
-          <p className="min-w-0 flex-1 basis-60" role="status">
-            {t("screen.entryMissing")}
-          </p>
+          <output className="min-w-0 flex-1 basis-60">{t("screen.entryMissing")}</output>
           <Button
             type="button"
             variant="outline"
@@ -183,7 +181,7 @@ export function AuditInvestigationScreen() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => focusScreenAnd(() => void reload())}
+            onClick={() => focusScreenAnd(reload)}
             title={t("screen.retry")}
             data-testid="audit-timeline__retry"
           >

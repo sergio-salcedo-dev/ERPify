@@ -44,6 +44,9 @@ const LIVE_REGION_SURFACES: Readonly<Record<string, string>> = {
   "app/backoffice/BackOfficeLayoutClient.tsx":
     "the sign-out window: both menus close over the relabelled entry, so this region is the " +
     "only signal that survives the click",
+  "app/backoffice/audit/_components/AuditInvestigationScreen.tsx":
+    "the result of a user action — the entry a followed link names is not among the rows shown, " +
+    "which the timeline does not say by itself",
   "app/backoffice/_components/GoToPalette.tsx":
     "the result of a user action — how many pages match the query just typed, the only " +
     "signal a screen reader gets that the listbox under the input changed",

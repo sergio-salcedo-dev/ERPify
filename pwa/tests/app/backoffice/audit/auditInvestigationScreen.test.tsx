@@ -85,7 +85,7 @@ describe("AuditInvestigationScreen", () => {
     expect(screen.getByTestId("audit-investigation__entry-missing")).toHaveTextContent(
       "The entry in this link is not on this page of results. It may be on another page, be left out by the filters, or no longer exist.",
     );
-    expect(screen.getByText(/The entry in this link/)).toHaveAttribute("role", "status");
+    expect(screen.getByText(/The entry in this link/).tagName).toBe("OUTPUT");
     expect(screen.queryByTestId("audit-entry-drawer")).toBeNull();
 
     fireEvent.click(screen.getByTestId("audit-investigation__entry-missing-dismiss"));
