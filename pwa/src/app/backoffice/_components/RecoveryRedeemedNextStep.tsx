@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { cn } from "@/components/cn";
 import { useTranslations } from "next-intl";
 import { SLOT, SlottedMessage } from "@/components/erpify";
 import { statusDotVariants } from "@/components/erpify/StatusBadge";
@@ -61,7 +62,7 @@ export function RecoveryRedeemedNextStep() {
       </p>
       <Link
         href={safeHref(Routes.PROFILE)}
-        className={LINK_CLASS}
+        className={cn(LINK_CLASS, "inline-flex items-center any-pointer-coarse:min-h-11")}
         data-testid="dashboard__recovery-next-step-link"
       >
         {t("redeemed.profile")}

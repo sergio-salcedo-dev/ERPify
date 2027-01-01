@@ -381,7 +381,7 @@ export function UsersListView() {
               <dt className="text-muted-foreground text-xs font-medium uppercase">
                 {t("field.email")}
               </dt>
-              <dd className="mt-0.5" data-testid="users-peek__email">
+              <dd className="mt-0.5 break-words" data-testid="users-peek__email">
                 {peekUser.email}
               </dd>
             </div>

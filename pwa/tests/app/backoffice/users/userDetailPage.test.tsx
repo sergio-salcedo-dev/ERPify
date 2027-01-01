@@ -153,6 +153,8 @@ describe("UserDetailPage ready state", () => {
 
     expect(await screen.findByTestId("users-detail__email")).toHaveTextContent(SUBJECT.email);
     expect(screen.getByTestId("users-detail__field-email")).toHaveTextContent(SUBJECT.email);
+    // An address is one long word, which would push the page sideways on a phone.
+    expect(screen.getByTestId("users-detail__field-email")).toHaveClass("break-words");
     expect(screen.getByTestId("users-detail__id")).toHaveTextContent(SUBJECT.id);
     expect(screen.getByTestId("users-detail__field-roles")).toBeInTheDocument();
     expect(screen.getByTestId("users-detail__field-created")).toBeInTheDocument();

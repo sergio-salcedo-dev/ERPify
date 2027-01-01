@@ -480,7 +480,7 @@ export default function BanksListPage() {
               <dt className="text-muted-foreground text-xs font-medium uppercase">
                 {t("fields.name")}
               </dt>
-              <dd className="mt-0.5" data-testid="banks-peek__name">
+              <dd className="mt-0.5 break-words" data-testid="banks-peek__name">
                 {peekBank.name}
               </dd>
             </div>

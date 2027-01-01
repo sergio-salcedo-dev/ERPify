@@ -569,7 +569,7 @@ function Field({
         {label}
       </dt>
       <dd
-        className={cn("text-foreground mt-1 text-sm", valueClassName)}
+        className={cn("text-foreground mt-1 text-sm break-words", valueClassName)}
         title={valueTitle}
         data-testid={testId}
       >
