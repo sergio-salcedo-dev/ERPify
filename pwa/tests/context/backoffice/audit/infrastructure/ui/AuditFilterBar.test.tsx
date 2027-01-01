@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
 import { AuditFilterBar } from "@/context/backoffice/audit/infrastructure/ui/AuditFilterBar";
@@ -71,15 +72,51 @@ describe("AuditFilterBar", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
   });
 
-  it("says nothing about an id while it is being typed", () => {
+  it("keeps the reason while the field is visited, and drops it while it is being typed in", () => {
     renderBar({ actorId: "019f0691-2aeb" });
     const input = screen.getByTestId("audit-filter-bar__actor-id");
 
     fireEvent.focus(input);
+    expect(input).toHaveAccessibleDescription("Not applied: enter a complete ID.");
+
+    fireEvent.change(input, { target: { value: "019f0691-2aeb-7" } });
     expect(input).not.toHaveAttribute("aria-invalid");
 
     fireEvent.blur(input);
     expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("opens the panel over an incomplete id, and does not count it as a filter", () => {
+    renderBar({ actorId: "019f0691-2aeb" });
+
+    const toggle = screen.getByTestId("audit-filter-bar__toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(screen.queryByTestId("audit-filter-bar__count")).toBeNull();
+    expect(screen.getByTestId("audit-filter-bar__reset")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["reset", { level: "security" }],
+    ["correlation-clear", { correlationId: "019f0691-2aeb-7377-ba2d-1c9666c9ab90" }],
+  ] as const)("keeps the focus in the bar when %s takes its own button away", (control, patch) => {
+    function Bar() {
+      const [filter, setFilter] = useState<AuditFilter>({ ...EMPTY_AUDIT_FILTER, ...patch });
+      return (
+        <AuditFilterBar
+          filter={filter}
+          onPatch={(next) => setFilter({ ...filter, ...next })}
+          onReset={() => setFilter(EMPTY_AUDIT_FILTER)}
+        />
+      );
+    }
+    renderWithIntl(<Bar />);
+    const button = screen.getByTestId(`audit-filter-bar__${control}`);
+    button.focus();
+    fireEvent.click(button);
+
+    expect(button).not.toBeInTheDocument();
+    expect(screen.getByTestId("audit-filter-bar")).toHaveFocus();
   });
 
   it("says nothing about a complete id", () => {

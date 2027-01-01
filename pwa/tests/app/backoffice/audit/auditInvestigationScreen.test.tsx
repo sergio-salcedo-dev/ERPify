@@ -83,8 +83,9 @@ describe("AuditInvestigationScreen", () => {
     renderWithIntl(<AuditInvestigationScreen />);
 
     expect(screen.getByTestId("audit-investigation__entry-missing")).toHaveTextContent(
-      "The entry in this link is not on this page of results.",
+      "The entry in this link is not on this page of results. It may be on another page, be left out by the filters, or no longer exist.",
     );
+    expect(screen.getByText(/The entry in this link/)).toHaveAttribute("role", "status");
     expect(screen.queryByTestId("audit-entry-drawer")).toBeNull();
 
     fireEvent.click(screen.getByTestId("audit-investigation__entry-missing-dismiss"));
@@ -144,6 +145,19 @@ describe("AuditInvestigationScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
 
     expect(goNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("audit-investigation")).toHaveFocus();
+  });
+
+  it.each([
+    ["the time header", "Time", {}],
+    ["the clear button of an empty result", "Clear filters", { entries: [] }],
+  ])("moves the focus to the screen from %s, which leaves it", (_what, name, state) => {
+    timelineState = stateWith(state);
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("audit-investigation")).toHaveFocus();
   });
 

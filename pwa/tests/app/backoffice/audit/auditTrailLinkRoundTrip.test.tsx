@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { auditTrailHrefFor } from "@/context/backoffice/audit/application/recordHistory";
 import { useAuditUrlState } from "@/app/backoffice/audit/_lib/auditUrlState";
+import { EMPTY_AUDIT_FILTER } from "@/app/backoffice/audit/_lib/auditFilter";
 import { toAuditFilters } from "@/app/backoffice/audit/_lib/auditSearchCriteria";
 
 const location = vi.hoisted(() => ({ search: "" }));
@@ -34,4 +35,17 @@ describe("the audit-log link of a record's history, read by the audit screen", (
       { field: "resourceId", operator: "eq", value: RECORD.resourceId },
     ]);
   });
+});
+
+describe("an audit link with a value no control can show", () => {
+  it.each(["actorType=robot", "correlationId=019f0691-2aeb", "level=loud"])(
+    "ignores %s instead of filtering by it unseen",
+    (query) => {
+      location.search = query;
+
+      const { result } = renderHook(() => useAuditUrlState());
+
+      expect(result.current.filter).toEqual(EMPTY_AUDIT_FILTER);
+    },
+  );
 });

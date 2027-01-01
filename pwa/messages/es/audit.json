@@ -11,7 +11,7 @@
     "retry": "Reintentar",
     "noMatchHeading": "Sin resultados",
     "noMatchDescription": "Ninguna entrada coincide con estos filtros.",
-    "entryMissing": "La entrada de este enlace no está en esta página de resultados. Se abrirá cuando llegues a su página.",
+    "entryMissing": "La entrada de este enlace no está en esta página de resultados. Puede estar en otra página, quedar fuera de los filtros o haber dejado de existir.",
     "entryMissingDismiss": "Descartar"
   },
   "level": {

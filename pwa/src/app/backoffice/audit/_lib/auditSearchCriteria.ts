@@ -14,8 +14,8 @@ const OCCURRED_ON_FIELD = "occurredOn";
 /**
  * Maps the audit UI filter state to the generic `Filter[]` vocabulary the API understands. Each axis
  * lands on its allow-listed server field/operator (`AuditTimelineFilterApplier`):
- * `level`/`actorType`/`resourceType` → `eq`, `action` → `contains`, the date range → inclusive
- * `gte`/`lte` on `occurredOn`. `actorId`/`resourceId` are UUID-only on the wire, so a half-typed id
+ * `level`/`actorType`/`resourceType` → `eq`, `action` → `contains`, the date range → `gte` its first
+ * midnight and `lt` the midnight after its last day on `occurredOn`, which keeps both days whole. `actorId`/`resourceId` are UUID-only on the wire, so a half-typed id
  * is omitted rather than fired as a guaranteed 422 — the same "no bound for a mid-edit value" stance
  * the bank filters take.
  */
@@ -45,11 +45,11 @@ export function toAuditFilters(filter: AuditFilter): Filter[] {
   const action = filter.action.trim();
   if (action) filters.push({ field: "action", operator: "contains", value: action });
 
-  const from = occurredOnBound(filter.from, "start");
+  const from = midnightBound(filter.from);
   if (from) filters.push({ field: OCCURRED_ON_FIELD, operator: "gte", value: from });
 
-  const to = occurredOnBound(filter.to, "end");
-  if (to) filters.push({ field: OCCURRED_ON_FIELD, operator: "lte", value: to });
+  const to = midnightBound(filter.to, 1);
+  if (to) filters.push({ field: OCCURRED_ON_FIELD, operator: "lt", value: to });
 
   return filters;
 }
@@ -68,14 +68,15 @@ export function toAuditCriteria(
 }
 
 /**
- * Converts a `dd/mm/yyyy` date-field value into an inclusive ISO-8601 bound on `occurred_on`:
- * start-of-day for the lower bound, end-of-day for the upper, both in the viewer's local zone.
+ * The midnight, in the viewer's local zone, that starts the day of a `dd/mm/yyyy` date-field value, or a
+ * day `daysLater`. A bound goes out in whole seconds while an entry holds microseconds, so a range is closed
+ * with the next midnight and never with the last second of its day.
  * Returns null when empty or not a complete, real calendar day (so a half-typed value is "no bound").
  */
-function occurredOnBound(value: string, edge: "start" | "end"): string | null {
+function midnightBound(value: string, daysLater = 0): string | null {
   const date = dateTimeProvider.parseDdMmYyyy(value.trim());
   if (!date) return null;
-  const bounded =
-    edge === "start" ? dateTimeProvider.startOfDay(date) : dateTimeProvider.endOfDay(date);
-  return dateTimeProvider.formatToISO(bounded);
+  return dateTimeProvider.formatToISO(
+    dateTimeProvider.startOfDay(dateTimeProvider.add(date, daysLater, "days")),
+  );
 }
