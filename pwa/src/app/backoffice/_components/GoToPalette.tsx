@@ -66,14 +66,18 @@ export function GoToPalette({
     globalThis.document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
 
-  const handleOpenChange = (next: boolean) => {
-    if (next) {
+  // The owner opens it, by the shortcut or by a button, so the dialog itself reports only that it closes.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
       setQuery("");
       setActiveIndex(0);
-      selectedRef.current = false;
     }
-    onOpenChange(next);
-  };
+  }
+  useEffect(() => {
+    if (open) selectedRef.current = false;
+  }, [open]);
 
   const choose = (destination: GoToDestination) => {
     selectedRef.current = true;
@@ -82,7 +86,8 @@ export function GoToPalette({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (results.length === 0) return;
+    // That Enter ends the character being composed, and the arrows choose among its candidates.
+    if (results.length === 0 || event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((index) => (Math.min(index, results.length - 1) + 1) % results.length);
@@ -98,7 +103,7 @@ export function GoToPalette({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
         initialFocus={inputRef}
