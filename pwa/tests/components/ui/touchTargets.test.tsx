@@ -62,10 +62,13 @@ it.each([
   expect(screen.getByTestId(testId)).not.toHaveClass("size-4");
 });
 
-// Text links and labels have no height of their own, so the class shape is what finds them.
+// A text link or a label has no height of its own, so its class shape is what finds it. These are the shapes
+// that grow; a link inside a sentence, or one of another shape, is not looked at.
 it.each([
   ["a back link or a sort header", "hover:text-foreground inline-flex items-center gap-1", 10],
   ["a role checkbox label", "hover:bg-accent flex items-center gap-2 rounded-md border p-2", 2],
+  ["the toggle of a long change", "self-start text-xs font-medium underline-offset-2", 1],
+  ["the sign-in link after a password change", "change-password-form__sign-in text-foreground", 1],
   ["an audit level segment", "rounded px-3 py-1 text-xs font-medium transition-colors", 1],
 ] as const)("%s is 44px tall on coarse pointers", (_what, shape, atLeast) => {
   const root = path.resolve(__dirname, "../../../src");

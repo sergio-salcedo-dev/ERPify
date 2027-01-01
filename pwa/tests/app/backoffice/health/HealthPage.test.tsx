@@ -151,7 +151,9 @@ describe("what a failed health check reports", () => {
     );
     renderWithIntl(<HealthPage />);
 
-    await waitFor(() => expect(screen.getByTestId("backoffice-health__refresh")).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByTestId("backoffice-health__refresh")).not.toHaveAttribute("aria-disabled"),
+    );
     expect(telemetry.warn).toHaveBeenCalledTimes(warned);
     expect(telemetry.error).toHaveBeenCalledTimes(errored);
   });
@@ -189,7 +191,7 @@ describe("HealthPage in Spanish", () => {
       );
     });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Estado del sistema");
-    expect(screen.getByRole("button", { name: "Actualizar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Actualizar" })).not.toHaveAttribute("aria-disabled");
     expect(misdeclaredWords()).toEqual([]);
   });
 

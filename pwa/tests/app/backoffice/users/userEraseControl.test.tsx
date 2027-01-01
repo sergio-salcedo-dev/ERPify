@@ -149,6 +149,18 @@ describe("UserEraseControl", () => {
     expect(eraseRun).not.toHaveBeenCalled();
   });
 
+  it("accepts the email a phone typed or filled in, with a space after it and nothing capitalised", async () => {
+    renderControl();
+    fireEvent.click(await screen.findByTestId("user-erase__trigger"));
+    const input = await screen.findByTestId("user-erase__confirm-input");
+    expect(input).toHaveAttribute("autocapitalize", "none");
+    expect(input).toHaveAttribute("spellcheck", "false");
+
+    fireEvent.change(input, { target: { value: `${TARGET_EMAIL} ` } });
+
+    expect(screen.getByTestId("user-erase__confirm")).toBeEnabled();
+  });
+
   it("offers no trigger on the operator's own identity, whatever case the id is spelled in", async () => {
     // The API refuses a self-targeted erasure; a trigger that can only fail is not offered.
     me.mockResolvedValue({ ...ADMIN, id: TARGET_ID.toUpperCase() });

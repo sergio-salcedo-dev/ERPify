@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => mocks.navigation);
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => mocks.container);
 vi.mock("@/context/shared/notification/infrastructure/Toast", () => mocks.toast);
 
-const { push, createRun } = mocks;
+const { push, createRun, updateRun } = mocks;
 
 describe("BankForm — feedback", () => {
   beforeEach(() => {
@@ -58,5 +58,16 @@ describe("BankForm — feedback", () => {
     await waitFor(() => expect(push).toHaveBeenCalled());
     expect(screen.getByTestId("bank-form__submit")).toBeDisabled();
     expect(screen.getByTestId("bank-form__submit-spinner")).toBeInTheDocument();
+  });
+
+  it("stays busy after an edit until the page changes, so it is not sent again", async () => {
+    updateRun.mockResolvedValue(ACME);
+    renderWithIntl(<BankForm mode={PersistenceAction.UPDATING} initial={ACME} />);
+
+    fireEvent.change(screen.getByTestId("bank-form__name"), { target: { value: "Acme Bank" } });
+    fireEvent.submit(screen.getByTestId("bank-form"));
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(screen.getByTestId("bank-form__submit")).toBeDisabled();
   });
 });

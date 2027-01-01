@@ -246,6 +246,9 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
       expect.objectContaining({ iban: VALID_IBAN }),
     );
     expect(updateRun.mock.calls[0][1]).not.toHaveProperty("status");
+    // Busy until the page changes, so the edit is not sent again.
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(screen.getByTestId("bank-account-form__submit")).toBeDisabled();
   });
 
   it("sends a canonicalised BIC and a filled alias, and collapses either back to null when cleared", async () => {

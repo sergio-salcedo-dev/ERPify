@@ -118,7 +118,7 @@ export function AuditChangeDiff({
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
-          className="text-foreground hover:text-accent-hover self-start text-xs font-medium underline-offset-2 hover:underline"
+          className="text-foreground hover:text-accent-hover self-start text-xs font-medium underline-offset-2 any-pointer-coarse:min-h-11 hover:underline"
           data-testid={idOf(testId, "toggle")}
           title={expanded ? t("diff.hideFields") : showMore}
         >

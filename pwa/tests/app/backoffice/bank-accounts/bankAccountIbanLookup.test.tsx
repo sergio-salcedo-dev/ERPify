@@ -107,7 +107,40 @@ describe("BankAccountIbanLookup", () => {
     await waitFor(() => expect(input).toHaveAttribute("readonly"));
     expect(input).toBeEnabled();
     expect(input).toHaveFocus();
-    expect(screen.getByTestId("bank-accounts-iban-lookup__submit")).toBeDisabled();
+  });
+
+  it("keeps the focus on the search button while it runs, and ignores a second press", async () => {
+    run.mockReturnValue(new Promise(() => undefined));
+    renderWithIntl(<BankAccountIbanLookup />);
+    const submit = screen.getByTestId("bank-accounts-iban-lookup__submit");
+    fireEvent.change(screen.getByTestId("bank-accounts-iban-lookup__input"), {
+      target: { value: ROW.iban },
+    });
+    submit.focus();
+    fireEvent.click(submit);
+    await waitFor(() => expect(submit).toHaveAttribute("aria-disabled", "true"));
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      fireEvent.click(submit);
+    });
+
+    expect(submit).toBeEnabled();
+    expect(submit).toHaveFocus();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("withdraws the error of the previous search as soon as the IBAN is edited", async () => {
+    run.mockRejectedValue(new HttpError(problemOf(500, "about:blank", "Internal Server Error")));
+    renderWithIntl(<BankAccountIbanLookup />);
+    fillAndSubmit("ES9121000418450200051332");
+    await screen.findByTestId("bank-accounts-iban-lookup__error");
+
+    fireEvent.change(screen.getByTestId("bank-accounts-iban-lookup__input"), {
+      target: { value: "DE89" },
+    });
+
+    expect(screen.queryByTestId("bank-accounts-iban-lookup__error")).toBeNull();
   });
 
   it("shows the mutation-error surface on a genuine failure (non-404), dismissible", async () => {

@@ -100,7 +100,7 @@ export function IrreversibleUserActControl({
   const { session } = useSession();
 
   const outcomeUnknown = problem !== null && isOutcomeUnknown(problem);
-  const confirmed = confirmText === user.email;
+  const confirmed = confirmText.trim() === user.email;
 
   function onOpenChange(next: boolean): void {
     setOpen(next);
@@ -244,6 +244,8 @@ export function IrreversibleUserActControl({
                 id={`${testId}__confirm-input`}
                 type="text"
                 autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 className={INPUT_CLASS}
                 value={confirmText}
                 onChange={(event) => setConfirmText(event.target.value)}
