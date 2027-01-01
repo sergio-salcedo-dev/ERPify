@@ -500,6 +500,8 @@ the owner on 2027-01-01. The points below are the implementer's, and nobody has 
   the one that arrives late gets no session, and a sign-in the uniform `401`. `SecurityUser` keeps that password, because the aggregate it wraps is
   read again by every lock of the same request. *Discarded:* ending sessions again a moment later, which leaves the one minted
   after that; and comparing in each of the six flows, which the next one would forget.
+  Accepted with it: of two sign-ins at the same moment that both have to re-encode the hash (only after its cost changes), the slower
+  gets that `401` and the next try goes in. A lost re-encoding looks the same as a password replaced, so it is not told apart.
 - **What an administrator had already proved is not stopped.** Roles, status, removal, erasure (of accounts and documents), the reset of
   another's factor and an invitation with `ADMIN` lock the target and not the actor. Left open, with what it costs to close it:
   `PRODUCTION_SECURITY_CHECKLIST.md` §7.
