@@ -44,7 +44,7 @@ when@dev:
             # (see SentryEventFilter), then scrub PII on what remains.
             before_send: 'Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend'
             # Transactions are a second event stream `before_send` never sees; their URL, query string and trace
-            # data get the same URI redaction (SentryBeforeSendTransaction).
+            # data get the same URI redaction, and the scope's `extra` the same scrub (SentryBeforeSendTransaction).
             before_send_transaction: 'Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSendTransaction'
             # Never attach a request body. On the evidence PUT the body IS the original (and a raw body of up to
             # 10,000 bytes rides on an error event by default); on the JSON routes the cost is the loss of body
@@ -69,6 +69,8 @@ when@dev:
             console:
                 excluded_commands:
                     - 'messenger:consume'
+                    # Its statements carry each role's password verifier, and a span is named after its SQL.
+                    - 'database:roles:provision'
 
 # Prod: full monitoring — errors + performance tracing + Messenger capture.
 when@prod:
@@ -90,7 +92,7 @@ when@prod:
             # denylisted keys on what remains — parity with RFC 9457.
             before_send: 'Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend'
             # Transactions are a second event stream `before_send` never sees; their URL, query string and trace
-            # data get the same URI redaction (SentryBeforeSendTransaction).
+            # data get the same URI redaction, and the scope's `extra` the same scrub (SentryBeforeSendTransaction).
             before_send_transaction: 'Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSendTransaction'
             # Never attach a request body. On the evidence PUT the body IS the original (and a raw body of up to
             # 10,000 bytes rides on an error event by default); on the JSON routes the cost is the loss of body
@@ -121,3 +123,5 @@ when@prod:
             console:
                 excluded_commands:
                     - 'messenger:consume'
+                    # Its statements carry each role's password verifier, and a span is named after its SQL.
+                    - 'database:roles:provision'

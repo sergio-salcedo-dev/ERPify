@@ -176,11 +176,12 @@ final class ProjectContextVersions
      *
      * `^`, `~`, `>=` and `=` all pin a floor and are read; a bare version and a wildcard are their own
      * floor. Everything else — `<`, `<=`, `>`, `!=`, and any union or range — is refused, because a claim
-     * the gate cannot place is a claim it must not bless.
+     * the gate cannot place is a claim it must not bless. An npm alias, `npm:<package>@<constraint>`, is read as its
+     * constraint.
      */
     private static function lowerBoundOf(string $declared): ?string
     {
-        $declared = \trim($declared);
+        $declared = (string) \preg_replace('/^npm:@?[^@]+@/', '', \trim($declared));
 
         foreach (['||', '|', ',', ' - '] as $alternation) {
             if (\str_contains($declared, $alternation)) {

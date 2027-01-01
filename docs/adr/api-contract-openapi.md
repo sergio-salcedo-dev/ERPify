@@ -95,8 +95,8 @@ violation; and denormalizes every operation's query parameters, as text, into th
 `src/context/shared/http-client/infrastructure/apiContract.generated.ts`: `ApiSchemas`, `ApiOperations`
 keyed by route name, `ApiRequestBody<Id>`, `ApiResponseBody<Id, Status>`. An untyped facet is `unknown`.
 
-The category was weighed, not one package. `openapi-typescript` declares the peer `typescript ^5` and this
-tree is on TypeScript 6. `@hey-api/openapi-ts` (peer `>=5.5.3 || >=6.0.0`) and `swagger-typescript-api`
+The category was weighed, not one package. `openapi-typescript` declares the peer `typescript ^5` and the
+compiler's API here is TypeScript 6. `@hey-api/openapi-ts` (peer `>=5.5.3 || >=6.0.0`) and `swagger-typescript-api`
 (no TypeScript peer) install cleanly, so a peer range is not the argument. The arguments that hold:
 
 - The input is not a general document. It is a closed subset of JSON Schema this repository itself writes,
