@@ -78,6 +78,11 @@ export default function BankAccountsPage() {
   // Monotonic request token: a slow in-flight response whose token is no longer
   // current is discarded, so a fast page click never lets an older result win.
   const seqRef = useRef(0);
+  // True while the reader waits for a load they can see.
+  const awaitedRef = useRef(false);
+  // The links already followed out of an emptied page since the last one with rows: an API that keeps
+  // answering with empty pages is asked once for each.
+  const recoveryLinksRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
   const containerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -93,6 +98,7 @@ export default function BankAccountsPage() {
       // A silent reload (realtime / post-delete reconcile) skips the LOADING flash
       // and keeps the current rows on a transient failure.
       if (!options?.silent) {
+        awaitedRef.current = true;
         setState(ViewStatus.LOADING);
         setProblem(null);
       }
@@ -113,6 +119,22 @@ export default function BankAccountsPage() {
                 .get<BankAccountSearchNavigator>("BackOfficeBankAccountSearchNavigator")
                 .follow(activeLink);
         if (!mountedRef.current || seq !== seqRef.current) return;
+        if (result.accounts.length > 0) {
+          recoveryLinksRef.current.clear();
+        } else {
+          // The last row of a later page is gone: go to a page that still has some.
+          const recoveryLink = result.links.prev ?? result.links.next;
+          if (
+            recoveryLink &&
+            recoveryLink !== activeLink &&
+            !recoveryLinksRef.current.has(recoveryLink)
+          ) {
+            recoveryLinksRef.current.add(recoveryLink);
+            setActiveLink(recoveryLink);
+            return;
+          }
+        }
+        awaitedRef.current = false;
         setAccounts(result.accounts);
         setPagination({
           hasNext: result.hasNext,
@@ -130,7 +152,9 @@ export default function BankAccountsPage() {
           setActiveLink(null);
           return;
         }
-        if (options?.silent) return;
+        // A refresh that took the place of a load the reader is waiting for owes them its outcome.
+        if (!awaitedRef.current) return;
+        awaitedRef.current = false;
         setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }

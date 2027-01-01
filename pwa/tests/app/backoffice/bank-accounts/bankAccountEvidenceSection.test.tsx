@@ -427,6 +427,17 @@ describe("BankAccountEvidenceSection", () => {
     expect(await screen.findByText("certificate.pdf")).toBeInTheDocument();
   });
 
+  it("keeps the focus in the section when a refresh fails and takes the list away", async () => {
+    listRun.mockResolvedValueOnce([READY]).mockRejectedValueOnce(httpError("unhandled", 500));
+    renderSection();
+    const refresh = await screen.findByTestId("bank-accounts-detail__evidence-refresh");
+    refresh.focus();
+    fireEvent.click(refresh);
+
+    await screen.findByTestId("bank-accounts-detail__evidence-retry");
+    expect(screen.getByTestId("bank-accounts-detail__evidence")).toHaveFocus();
+  });
+
   it("shows that a refresh is running until its answer lands", async () => {
     let answer: (items: BankAccountEvidence[]) => void = () => undefined;
     listRun.mockResolvedValueOnce([READY]);

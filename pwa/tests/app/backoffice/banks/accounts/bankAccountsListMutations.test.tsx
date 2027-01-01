@@ -233,6 +233,50 @@ describe("BankAccountsPage — mutations hub", () => {
     expect(screen.queryByTestId("bank-accounts__delete-error")).toBeNull();
   });
 
+  it("shows the failure of a realtime refresh that took the place of the first load", async () => {
+    searchRun
+      .mockReset()
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockRejectedValueOnce(new Error("network down"));
+    renderWithIntl(<BankAccountsPage />);
+
+    act(() => realtime.handlers?.onReconnect?.());
+
+    expect(await screen.findByTestId("bank-accounts__retry")).toBeInTheDocument();
+  });
+
+  it("goes back a page when the only row of a later page is deleted, and asks for it once", async () => {
+    const next = `/api/v1/backoffice/banks/${BANK_ID}/accounts?after=opaque`;
+    const prev = `/api/v1/backoffice/banks/${BANK_ID}/accounts?before=opaque`;
+    const emptied = { ...page([]), hasPrev: true, links: { next: null, prev } };
+    searchRun.mockResolvedValue({ ...page([ACTIVE]), hasNext: true, links: { next, prev: null } });
+    followRun
+      .mockResolvedValueOnce({ ...emptied, accounts: [CLOSED] })
+      .mockResolvedValueOnce(emptied)
+      .mockResolvedValue(page([ACTIVE]));
+    renderWithIntl(<BankAccountsPage />);
+    fireEvent.click(await screen.findByTestId("bank-accounts-pagination__next"));
+    await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
+
+    await openRowDelete(CLOSED.id);
+    fireEvent.click(await screen.findByTestId("bank-accounts-row__delete-confirm"));
+
+    expect(await screen.findByTestId(`bank-accounts-table__row-${ACTIVE.id}`)).toBeInTheDocument();
+    expect(followRun.mock.calls.map(([link]) => link)).toEqual([next, next, prev]);
+  });
+
+  it("does not ask for ever when the page before an empty one is empty too", async () => {
+    const prev = `/api/v1/backoffice/banks/${BANK_ID}/accounts?before=opaque`;
+    const emptied = { ...page([]), hasPrev: true, links: { next: null, prev } };
+    searchRun.mockResolvedValue(emptied);
+    followRun.mockResolvedValue(emptied);
+    renderWithIntl(<BankAccountsPage />);
+
+    await waitFor(() => expect(followRun).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(followRun).toHaveBeenCalledTimes(1);
+  });
+
   it("refetches the list silently on a realtime delta", async () => {
     renderWithIntl(<BankAccountsPage />);
     await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);

@@ -36,6 +36,7 @@ import { documentReadUrl } from "@/context/shared/documents/infrastructure/docum
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
@@ -213,6 +214,8 @@ export function BankAccountEvidenceSection({
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  // A failed refresh puts an error where the list and its button were.
+  const focusFallback = useFocusFallback(sectionRef);
   // How the last erasure ended, read when its dialog closes: a ref, because it is consulted after
   // the render that closed the dialog has committed.
   const eraseOutcome = useRef<
@@ -403,6 +406,7 @@ export function BankAccountEvidenceSection({
           void load();
         }}
         onRefresh={() => {
+          focusFallback.hold();
           setRefreshing(true);
           void load();
         }}
