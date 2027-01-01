@@ -1,9 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 interface FocusFallback {
-  /** Remembers the focused element, before a change that may take it off the screen. */
+  /** Remembers the focused element, and the ones focused after it, until the release. */
   hold: () => void;
   /** Forgets it: whatever leaves the screen from here on is another change's concern. */
   release: () => void;
@@ -19,6 +19,15 @@ interface FocusFallback {
  */
 export function useFocusFallback(fallback: RefObject<HTMLElement | null>): FocusFallback {
   const heldRef = useRef<Element | null>(null);
+
+  // The reader may move on while the change is still running, to a control that leaves with it.
+  useEffect(() => {
+    const follow = (event: FocusEvent): void => {
+      if (heldRef.current && event.target instanceof Element) heldRef.current = event.target;
+    };
+    globalThis.document.addEventListener("focusin", follow);
+    return () => globalThis.document.removeEventListener("focusin", follow);
+  }, []);
 
   useLayoutEffect(() => {
     if (!heldRef.current || heldRef.current.isConnected) return;
