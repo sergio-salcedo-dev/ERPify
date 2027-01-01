@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { MutationError, serverViolationError, languageOfFieldError } from "@/components/erpify";
@@ -40,6 +40,10 @@ function renderable(roles: readonly Role[]): Role[] {
   return ALL_ROLES.filter((role) => roles.includes(role));
 }
 
+function isSameSet(one: readonly Role[], other: readonly Role[]): boolean {
+  return renderable(one).join() === renderable(other).join();
+}
+
 interface UserRolesControlProps {
   user: User;
   /** Hands the re-granted identity back; the detail decides how it refreshes from there. */
@@ -57,6 +61,10 @@ interface UserRolesControlProps {
  * operator's own password, which travels with the write — re-granting authority is not something a borrowed
  * session may do alone. A wrong password stays on that dialog's field and keeps it open.
  *
+ * The detail reads the user again while this stays on screen. Ticks over the same roles survive that. Once the roles
+ * of the server are others the form starts again from them, and says so if it had anything unsaved: the set replaces
+ * the whole, so one built on the old roles would give back what somebody else has just taken away.
+ *
  * On the operator's own identity it offers no form: the API refuses a self-targeted change outright, so the
  * section states that another administrator makes it instead of presenting checkboxes that can only fail.
  */
@@ -67,6 +75,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   // The validated target set waits here while the operator proves who they are in the dialog.
   const [pendingRoles, setPendingRoles] = useState<Role[] | null>(null);
+  const [hasRestarted, setHasRestarted] = useState(false);
   const { session } = useSession();
 
   // Roles this build's vocabulary does not know get no checkbox, and the form's schema would reject them
@@ -89,13 +98,25 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     handleSubmit,
     setError,
     reset,
-    formState: { errors, isSubmitting },
+    getValues,
+    formState: { errors, isSubmitting, isDirty, defaultValues },
   } = useZodForm<ChangeUserRolesFormValues>(ChangeUserRolesSchema, {
     defaultValues: { roles: renderableRoles },
-    // The detail reads the user again while this stays on screen: untouched boxes follow it, touched ones stay.
-    values: { roles: renderableRoles },
-    resetOptions: { keepDirtyValues: true },
   });
+
+  const followServer = useEffectEvent(() => {
+    setProblem(null);
+    const startedFrom = (defaultValues?.roles ?? []).filter((role) => role !== undefined);
+    if (isSameSet(startedFrom, renderableRoles)) return;
+    const hasUnsaved = isDirty || pendingRoles !== null;
+    setHasRestarted(hasUnsaved && !isSameSet(getValues("roles"), renderableRoles));
+    setPendingRoles(null);
+    reset({ roles: renderableRoles });
+  });
+  // Before the paint, so that the old set is never on screen, nor within reach, beside the new user.
+  // An effect, because the form keeps its values outside of the render.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useLayoutEffect(() => followServer(), [user]);
 
   const handleHttpError = (err: HttpError) => {
     const rolesViolation = err.problem.violations?.find(
@@ -112,6 +133,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
   };
 
   const onSubmit = handleSubmit((values) => {
+    setHasRestarted(false);
     setPendingRoles(values.roles);
   });
 
@@ -175,6 +197,16 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
             onDismiss={() => setProblem(null)}
             testId="user-roles__error"
           />
+        ) : null}
+
+        {hasRestarted ? (
+          <p
+            role="alert"
+            className="user-roles__restarted border-warning/40 bg-warning/10 text-foreground rounded-md border p-3 text-sm"
+            data-testid="user-roles__restarted"
+          >
+            {t("roles.restarted")}
+          </p>
         ) : null}
 
         <fieldset

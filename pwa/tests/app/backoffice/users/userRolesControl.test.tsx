@@ -137,6 +137,117 @@ function renderControl(target: User, onChanged: (u: User) => void = vi.fn()) {
   );
 }
 
+/** The detail reads the user again while the control stays on screen. */
+function readAgain(view: ReturnType<typeof renderControl>, roles: Role[]): void {
+  view.rerender(
+    <AuthProvider>
+      <SessionProbe />
+      <UserRolesControl user={user(roles)} onChanged={vi.fn()} />
+    </AuthProvider>,
+  );
+}
+
+const box = (role: Role): HTMLElement => screen.getByTestId(`user-roles__role-${role}`);
+
+describe("UserRolesControl when the user is read again", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    me.mockResolvedValue(ADMIN);
+    changeRun.mockResolvedValue(user());
+  });
+
+  describe.each([
+    ["with users.grantAdmin", ADMIN],
+    ["without users.grantAdmin", DELEGATE],
+  ])("%s", (_, operator) => {
+    beforeEach(() => me.mockResolvedValue(operator));
+
+    it.each([
+      ["removed", [Role.VIEWER, Role.ADMIN], [Role.VIEWER]],
+      ["added", [Role.VIEWER], [Role.VIEWER, Role.ADMIN]],
+    ])(
+      "starts again from the roles of the server when one was %s, and says so",
+      async (_change, before, after) => {
+        const view = renderControl(user(before));
+        await waitFor(() => expect(screen.getByTestId("probe")).toHaveTextContent(operator.email));
+        fireEvent.click(box(Role.MANAGER));
+
+        readAgain(view, after);
+
+        expect(await screen.findByTestId("user-roles__restarted")).toHaveAttribute("role", "alert");
+        expect(box(Role.MANAGER)).not.toBeChecked();
+        expect(hasUnsavedWork()).toBe(false);
+
+        fireEvent.click(box(Role.EDITOR));
+        expect(hasUnsavedWork()).toBe(true);
+        await saveAndConfirm();
+        await waitFor(() => expect(changeRun).toHaveBeenCalledTimes(1));
+        const sent = changeRun.mock.calls[0][1] as Role[];
+        expect([...sent].sort()).toEqual([...after, Role.EDITOR].sort());
+        await waitFor(() => expect(screen.queryByTestId("user-roles__restarted")).toBeNull());
+      },
+    );
+  });
+
+  it("keeps an unsaved tick, and the guard over it, when the roles are the same", async () => {
+    const view = renderControl(user([Role.VIEWER]));
+    fireEvent.click(await screen.findByTestId(`user-roles__role-${Role.MANAGER}`));
+
+    readAgain(view, [Role.VIEWER]);
+
+    expect(box(Role.MANAGER)).toBeChecked();
+    expect(hasUnsavedWork()).toBe(true);
+    expect(screen.queryByTestId("user-roles__restarted")).toBeNull();
+  });
+
+  it("says nothing when nothing of the operator's was lost", async () => {
+    const view = renderControl(user([Role.VIEWER]));
+    await screen.findByTestId("user-roles");
+
+    readAgain(view, [Role.EDITOR]);
+
+    await waitFor(() => expect(box(Role.EDITOR)).toBeChecked());
+    expect(box(Role.VIEWER)).not.toBeChecked();
+    expect(screen.queryByTestId("user-roles__restarted")).toBeNull();
+  });
+
+  it("does not send the set that was waiting for the password", async () => {
+    const view = renderControl(user([Role.VIEWER, Role.ADMIN]));
+    fireEvent.click(await screen.findByTestId(`user-roles__role-${Role.MANAGER}`));
+    fireEvent.submit(screen.getByTestId("user-roles"));
+    await screen.findByTestId("user-roles__password");
+
+    readAgain(view, [Role.VIEWER]);
+
+    await waitFor(() => expect(screen.queryByTestId("user-roles__password")).toBeNull());
+    expect(screen.getByTestId("user-roles__restarted")).toBeInTheDocument();
+    expect(changeRun).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the roles of the server when a saved change was undone by somebody else", async () => {
+    changeRun.mockResolvedValue(user([Role.VIEWER, Role.MANAGER]));
+    const view = renderControl(user([Role.VIEWER]));
+    fireEvent.click(await screen.findByTestId(`user-roles__role-${Role.MANAGER}`));
+    await saveAndConfirm();
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
+
+    readAgain(view, [Role.VIEWER]);
+
+    await waitFor(() => expect(box(Role.MANAGER)).not.toBeChecked());
+  });
+
+  it("forgets a refusal about the user it had before", async () => {
+    changeRun.mockRejectedValue(new HttpError(problem()));
+    const view = renderControl(user());
+    await saveAndConfirm();
+    await screen.findByTestId("user-roles__error");
+
+    readAgain(view, [Role.VIEWER]);
+
+    await waitFor(() => expect(screen.queryByTestId("user-roles__error")).toBeNull());
+  });
+});
+
 describe("UserRolesControl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
