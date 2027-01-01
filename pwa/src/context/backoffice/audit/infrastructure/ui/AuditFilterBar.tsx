@@ -46,7 +46,7 @@ function useLevelSegments(): ReadonlyArray<{ value: string; label: string }> {
   return AUDIT_LEVEL_VALUES.map((value) => ({ value, label: labels[value] ?? t("level.all") }));
 }
 
-/** The debounced text axes (id/text inputs); level and actorType push immediately (click/select). */
+/** The debounced text axes (id/text inputs); a clicked level and actorType push immediately. */
 interface TextDraft {
   from: string;
   to: string;
@@ -133,6 +133,43 @@ function segmentReachedBy(key: string, from: number, count: number): number | nu
   }
 }
 
+interface LevelCommit {
+  /** Filters by the level at once. */
+  now: (level: string) => void;
+  /** Filters by the level once the reader has stopped on it. */
+  whenSettled: (level: string) => void;
+  /** Forgets the level that was waiting. */
+  cancel: () => void;
+}
+
+/**
+ * Each level that is filtered by is a read of the log, and a read that is itself audited: the arrows pass over
+ * levels nobody asked for, so theirs waits. What is waiting is measured against the URL when its time comes.
+ */
+function useLevelCommit(level: string, onPatch: AuditFilterBarProps["onPatch"]): LevelCommit {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latest = useRef({ level, onPatch });
+  useEffect(() => {
+    latest.current = { level, onPatch };
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const cancel = (): void => clearTimeout(timer.current);
+  return {
+    now: (next) => {
+      cancel();
+      onPatch({ level: next });
+    },
+    whenSettled: (next) => {
+      cancel();
+      timer.current = setTimeout(() => {
+        if (latest.current.level !== next) latest.current.onPatch({ level: next });
+      }, FILTER_DEBOUNCE_MS);
+    },
+    cancel,
+  };
+}
+
 /**
  * The level as a radio group: one stop for the Tab key, and the arrows move the choice inside it. Buttons
  * with the radio role bring none of that keyboard themselves.
@@ -140,7 +177,12 @@ function segmentReachedBy(key: string, from: number, count: number): number | nu
 function LevelFilter({
   value,
   onChange,
-}: Readonly<{ value: string; onChange: (level: string) => void }>) {
+  onReach,
+}: Readonly<{
+  value: string;
+  onChange: (level: string) => void;
+  onReach: (level: string) => void;
+}>) {
   const t = useTranslations("audit");
   const segments = useLevelSegments();
   const groupRef = useRef<HTMLDivElement>(null);
@@ -156,7 +198,7 @@ function LevelFilter({
     if (reached === null) return;
     event.preventDefault();
     groupRef.current?.querySelectorAll<HTMLButtonElement>("[role=radio]")[reached]?.focus();
-    if (segments[reached].value !== value) onChange(segments[reached].value);
+    onReach(segments[reached].value);
   };
 
   return (
@@ -199,7 +241,8 @@ function LevelFilter({
  * collapsible-panel toggle with an active-count badge) over a panel holding the lower-frequency axes
  * (actor type/id, resource type/id, action). All state is owned upstream in URL params; this is pure
  * representation. Text axes are debounced so typing stays instant and the cursor only resets once the
- * value settles; level and actor type commit immediately. The collapsible inline panel mirrors the
+ * value settles, and so is a level reached with the arrows; a clicked level and the actor type commit
+ * immediately. The collapsible inline panel mirrors the
  * established list-filter pattern (accessible `aria-expanded`/`inert`), not a portal popover.
  */
 export function AuditFilterBar({
@@ -261,7 +304,10 @@ export function AuditFilterBar({
   };
   const stopEditing = (): void => setEdited(null);
 
+  const commitLevel = useLevelCommit(filter.level, onPatch);
+
   const handleReset = (): void => {
+    commitLevel.cancel();
     holdWhileClearing();
     setDraft(
       textDraftOf({
@@ -298,7 +344,11 @@ export function AuditFilterBar({
           <div className="audit-filter-bar__leading flex items-center">{leading}</div>
         ) : null}
 
-        <LevelFilter value={filter.level} onChange={(level) => onPatch({ level })} />
+        <LevelFilter
+          value={filter.level}
+          onChange={commitLevel.now}
+          onReach={commitLevel.whenSettled}
+        />
 
         <div className="audit-filter-bar__dates flex items-start gap-2">
           <div className={DATE_BOX_CLASS} onBlur={stopEditing}>

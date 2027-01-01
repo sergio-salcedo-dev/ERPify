@@ -13,7 +13,11 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { PageEnvelope } from "@/context/shared/search/domain";
-import type { CrudRepository, ResourceSearchCriteria } from "../domain/CrudRepository";
+import type {
+  CrudRepository,
+  ResourceSearchCriteria,
+  ResourceSearchPage,
+} from "../domain/CrudRepository";
 import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator";
 import type { QueryState } from "./createQueryState";
 import type { ResourceListCopy } from "./ResourceListCopy";
@@ -131,10 +135,26 @@ export function useResourceList<T extends { id: string }, F, TInput>(
 
   const { filter, sort, pageSize } = query;
 
+  const showPage = useCallback((page: ResourceSearchPage<T>): void => {
+    if (!bulkDeleteInFlightRef.current) {
+      deletedIdsRef.current = new Set();
+    }
+    if (page.items.length > 0) recoveryLinksRef.current.clear();
+    setItems(page.items);
+    setPagination({
+      hasNext: page.hasNext,
+      hasPrev: page.hasPrev,
+      count: page.count,
+      links: page.links,
+    });
+    // Selection is scoped to the visible page: ids absent from the new
+    // page drop out, so the bulk count never counts rows the user cannot see.
+    setSelectedIds((prev) => keepListed(prev, page.items));
+  }, []);
+
   const loadItems = useCallback(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
-      const isRetired = (): boolean => !mountedRef.current || seq !== seqRef.current;
       if (!options?.silent) {
         focusFallback.hold();
         setState(ViewStatus.LOADING);
@@ -151,24 +171,11 @@ export function useResourceList<T extends { id: string }, F, TInput>(
           activeLink === null
             ? await repository().search(criteria)
             : await navigator().follow(activeLink);
-        if (isRetired()) return;
-        if (!bulkDeleteInFlightRef.current) {
-          deletedIdsRef.current = new Set();
-        }
-        if (result.items.length > 0) recoveryLinksRef.current.clear();
-        setItems(result.items);
-        setPagination({
-          hasNext: result.hasNext,
-          hasPrev: result.hasPrev,
-          count: result.count,
-          links: result.links,
-        });
-        // Selection is scoped to the visible page: ids absent from the new
-        // result drop out, so the bulk count never counts rows the user cannot see.
-        setSelectedIds((prev) => keepListed(prev, result.items));
+        if (!mountedRef.current || seq !== seqRef.current) return;
+        showPage(result);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (isRetired()) return;
+        if (!mountedRef.current || seq !== seqRef.current) return;
         // A dead cursor is not an error of the list: drop it and let the load effect read the first page
         // of the same query. Only a followed link restarts, so a request that carried no cursor cannot loop.
         if (activeLink !== null && isDeadCursor(err)) {

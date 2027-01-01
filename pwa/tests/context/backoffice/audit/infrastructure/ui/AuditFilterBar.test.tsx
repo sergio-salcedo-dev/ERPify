@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
@@ -19,6 +19,10 @@ function renderBar(filterPatch: Partial<AuditFilter> = {}) {
 }
 
 describe("AuditFilterBar", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("commits a level segment immediately", () => {
     const { onPatch } = renderBar();
     fireEvent.click(screen.getByTestId("audit-filter-bar__level-security"));
@@ -56,6 +60,7 @@ describe("AuditFilterBar", () => {
     ["Home", 0],
     ["End", -1],
   ])("moves the focus and the choice with %s, past either end", (key, target) => {
+    vi.useFakeTimers();
     const { onPatch } = renderBar();
     const radios = screen.getAllByRole("radio");
     radios[0].focus();
@@ -64,11 +69,75 @@ describe("AuditFilterBar", () => {
 
     const reached = radios.at(target);
     expect(reached).toHaveFocus();
+    act(() => vi.advanceTimersByTime(300));
     if (target === 0) expect(onPatch).not.toHaveBeenCalled();
     else
       expect(onPatch).toHaveBeenCalledWith({
         level: reached?.dataset.testid?.replace("audit-filter-bar__level-", ""),
       });
+  });
+
+  describe("when the arrows come faster than the URL", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    /** Presses the key on whichever level has the focus, as a browser does. */
+    const press = (key: string): void => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    };
+    const level = (name: string): HTMLElement =>
+      screen.getByTestId(`audit-filter-bar__level-${name}`);
+
+    it("filters once, by the level the focus stopped on", () => {
+      const { onPatch } = renderBar();
+      level("all").focus();
+
+      press("ArrowRight");
+      press("ArrowRight");
+      const [, , third] = screen.getAllByRole("radio");
+      expect(third).toHaveFocus();
+      expect(onPatch).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(300));
+      expect(onPatch.mock.calls).toEqual([
+        [{ level: third.dataset.testid?.replace("audit-filter-bar__level-", "") }],
+      ]);
+    });
+
+    it("asks for nothing when the focus comes back to the level in force", () => {
+      const { onPatch } = renderBar();
+      level("all").focus();
+
+      press("ArrowRight");
+      press("ArrowLeft");
+      act(() => vi.advanceTimersByTime(300));
+
+      expect(onPatch).not.toHaveBeenCalled();
+    });
+
+    it("drops the level on its way when another one is clicked", () => {
+      const { onPatch } = renderBar();
+      level("all").focus();
+
+      press("ArrowRight");
+      fireEvent.click(level("change"));
+      act(() => vi.advanceTimersByTime(300));
+
+      expect(onPatch.mock.calls).toEqual([[{ level: "change" }]]);
+    });
+
+    it("drops the level on its way when the filters are cleared", () => {
+      const { onPatch, onReset } = renderBar({ level: "security" });
+      level("security").focus();
+
+      press("ArrowRight");
+      fireEvent.click(screen.getByTestId("audit-filter-bar__reset"));
+      act(() => vi.advanceTimersByTime(300));
+
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(onPatch).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves other keys, and an arrow with a modifier, to the browser", () => {
