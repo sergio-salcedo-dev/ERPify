@@ -335,6 +335,33 @@ describe("BankAccountEvidenceSection", () => {
     );
   });
 
+  it("gives the focus back to the attach button after a first filing, without moving the page", async () => {
+    let settle: (item: BankAccountEvidence) => void = () => {};
+    listRun.mockResolvedValueOnce([]).mockResolvedValueOnce([READY]);
+    attachRun.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    renderSection();
+    await screen.findByTestId("bank-accounts-detail__evidence-empty");
+    const button = screen.getByTestId("bank-accounts-detail__evidence-attach-button");
+    button.focus();
+
+    pick(pdf);
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus from a button that is disabled; jsdom leaves it there.
+    button.blur();
+    const focus = vi.spyOn(button, "focus");
+    settle(READY);
+
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(
+      screen.getByTestId(`bank-accounts-detail__evidence-name-${READY.id}`),
+    ).toBeInTheDocument();
+  });
+
   it("does not claim an attach of unknown outcome failed, and reloads the list", async () => {
     listRun.mockResolvedValue([]);
     attachRun.mockRejectedValue(

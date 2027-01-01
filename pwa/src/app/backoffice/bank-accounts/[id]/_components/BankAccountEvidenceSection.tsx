@@ -272,7 +272,9 @@ export function BankAccountEvidenceSection({
     if (busy !== null || !heldFocus.current) return;
     heldFocus.current = false;
     const { activeElement, body } = globalThis.document;
-    if (activeElement === null || activeElement === body) attachButtonRef.current?.focus();
+    if (activeElement === null || activeElement === body) {
+      attachButtonRef.current?.focus({ preventScroll: true });
+    }
   }, [busy]);
 
   /** Runs one filing step, then refreshes the list; a failure lands in the persistent surface. */

@@ -47,6 +47,9 @@ export function BankAccountStatusControl({
   const noteId = useId();
   const isDirty = selected !== account.status;
   useUnsavedWork(isDirty);
+  const outcomeUnknown = problem !== null && isOutcomeUnknown(problem);
+  // While it is being saved, or may have been, nobody can say that the chosen status is not saved.
+  const isKnownUnsaved = isDirty && !saving && !outcomeUnknown;
 
   // Re-seed the pending selection whenever the account prop arrives with a different status from
   // another source (a refetch, a realtime update): the dropdown and `isDirty` track the
@@ -66,7 +69,7 @@ export function BankAccountStatusControl({
     heldFocus.current = false;
     const { activeElement, body } = globalThis.document;
     if (activeElement === null || activeElement === body || activeElement === saveRef.current) {
-      selectRef.current?.focus();
+      selectRef.current?.focus({ preventScroll: true });
     }
   }, [saving]);
 
@@ -104,7 +107,7 @@ export function BankAccountStatusControl({
         <MutationError
           problem={problem}
           words={
-            isOutcomeUnknown(problem)
+            outcomeUnknown
               ? { title: t("lifecycle.unknown"), detail: t("lifecycle.unknownDetail") }
               : undefined
           }
@@ -124,7 +127,7 @@ export function BankAccountStatusControl({
           value={selected}
           onChange={(event) => setSelected(event.target.value as BankAccountStatus)}
           disabled={saving}
-          aria-describedby={isDirty ? noteId : undefined}
+          aria-describedby={isKnownUnsaved ? noteId : undefined}
           data-testid="bank-account-status__select"
         >
           {BANK_ACCOUNT_STATUSES.map((status) => (
@@ -137,7 +140,7 @@ export function BankAccountStatusControl({
           ref={saveRef}
           type="button"
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
-          disabled={!isDirty || saving}
+          disabled={saving || (!isDirty && !outcomeUnknown)}
           onClick={() => void onSubmit()}
           title={t("lifecycle.changeNamed", { name: account.holderName })}
           aria-label={t("lifecycle.change")}
@@ -146,7 +149,7 @@ export function BankAccountStatusControl({
           {saving ? t("form.saving") : t("lifecycle.change")}
         </button>
       </div>
-      {isDirty ? (
+      {isKnownUnsaved ? (
         <p
           id={noteId}
           className="text-muted-foreground text-xs"

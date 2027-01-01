@@ -105,9 +105,12 @@ describe("BankAccountStatusControl", () => {
     fireEvent.click(save);
     expect(select).toBeDisabled();
 
+    const focus = vi.spyOn(select, "focus");
     settle(account("CLOSED"));
 
     await waitFor(() => expect(select).toHaveFocus());
+    // The notice and the message above it may have moved the page: the focus does not move it again.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(save).toBeDisabled();
   });
 
@@ -165,6 +168,41 @@ describe("BankAccountStatusControl", () => {
     expect(await screen.findByTestId("bank-account-status__error")).toHaveTextContent(
       "It is not known whether the status was changed",
     );
+  });
+
+  it("does not call the status unsaved while it is being saved", () => {
+    changeRun.mockReturnValue(new Promise(() => {}));
+    renderWithIntl(<BankAccountStatusControl account={account("ACTIVE")} onChanged={vi.fn()} />);
+    const select = screen.getByTestId("bank-account-status__select");
+    fireEvent.change(select, { target: { value: "INACTIVE" } });
+    fireEvent.click(screen.getByTestId("bank-account-status__save"));
+
+    expect(screen.queryByTestId("bank-account-status__unsaved")).toBeNull();
+    expect(select).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("while the outcome is unknown, does not call it unsaved and lets any status be sent", async () => {
+    const onChanged = vi.fn();
+    changeRun.mockRejectedValueOnce(new HttpError(problem({ status: 0, type: REQUEST_TIMEOUT })));
+    renderWithIntl(<BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />);
+    const select = screen.getByTestId("bank-account-status__select");
+    const save = screen.getByTestId("bank-account-status__save");
+    fireEvent.change(select, { target: { value: "INACTIVE" } });
+    fireEvent.click(save);
+    await screen.findByTestId("bank-account-status__error");
+
+    expect(screen.queryByTestId("bank-account-status__unsaved")).toBeNull();
+    expect(select).not.toHaveAttribute("aria-describedby");
+
+    // The change may have been made, so going back to the first status is a change to send too.
+    fireEvent.change(select, { target: { value: "ACTIVE" } });
+    expect(save).toBeEnabled();
+    changeRun.mockResolvedValueOnce(account("ACTIVE"));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(changeRun).toHaveBeenLastCalledWith("0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5c", "ACTIVE");
+    await waitFor(() => expect(save).toBeDisabled());
   });
 
   it("says that a chosen status is not saved with the rest of the form", () => {
