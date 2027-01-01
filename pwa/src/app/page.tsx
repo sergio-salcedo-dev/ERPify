@@ -12,11 +12,7 @@ export default function LandingPage() {
   const router = useRouter();
   const t = useTranslations("landing");
 
-  const goToBackOffice = () => {
-    setTimeout(() => {
-      router.push(safeHref(Routes.BACKOFFICE));
-    }, 800);
-  };
+  const goToBackOffice = () => router.push(safeHref(Routes.BACKOFFICE));
 
   return (
     <div className="landing-page min-h-screen flex flex-col bg-background font-sans">

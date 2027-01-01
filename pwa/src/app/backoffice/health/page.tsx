@@ -157,7 +157,14 @@ export default function HealthPage() {
 
         {componentViews.map(({ component, check }) =>
           check.problem ? (
-            <ProblemDisplay key={component.key} variant="inline" problem={check.problem} />
+            <div
+              key={component.key}
+              className="health-page__problem space-y-2"
+              data-testid={`backoffice-health__problem-${component.key}`}
+            >
+              <h3 className="text-foreground text-sm font-medium">{names[component.key]}</h3>
+              <ProblemDisplay variant="inline" problem={check.problem} />
+            </div>
           ) : null,
         )}
 

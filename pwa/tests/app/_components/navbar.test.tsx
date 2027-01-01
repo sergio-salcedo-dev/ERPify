@@ -62,6 +62,40 @@ describe("Navbar — Sign in follows the session", () => {
     expect(screen.getByTestId("navbar__go-to-backoffice-button--mobile")).toBeTruthy();
   });
 
+  it("says whether the mobile menu is open, and which part of the page it is", () => {
+    renderNavbar();
+    const toggle = screen.getByTestId("navbar__mobile-menu-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).not.toHaveAttribute("aria-controls");
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("navbar__link-status--mobile").parentElement).toHaveAttribute(
+      "id",
+      toggle.getAttribute("aria-controls"),
+    );
+  });
+
+  it("closes the mobile menu with Escape and gives the focus back to its button", () => {
+    renderNavbar();
+    openMobileMenu();
+    const link = screen.getByTestId("navbar__link-status--mobile");
+    link.focus();
+
+    fireEvent.keyDown(link, { key: "Escape" });
+
+    expect(screen.queryByTestId("navbar__link-status--mobile")).toBeNull();
+    expect(screen.getByTestId("navbar__mobile-menu-toggle")).toHaveFocus();
+  });
+
+  it("gives every link of the footer the height of a finger", () => {
+    renderWithIntl(<Footer />);
+    const links = screen.getAllByRole("link").filter((link) => link.matches(".footer__link"));
+    expect(links).toHaveLength(4);
+    for (const link of links) expect(link).toHaveClass("any-pointer-coarse:min-h-11");
+  });
+
   it("gives every link of the mobile menu the height of a finger", () => {
     renderNavbar();
     openMobileMenu();

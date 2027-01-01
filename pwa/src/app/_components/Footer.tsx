@@ -25,13 +25,17 @@ export function Footer() {
           />
           <div className="footer__links flex flex-wrap justify-center gap-x-6 gap-y-2 text-muted-foreground font-medium">
             {footerLinks.map((link) => (
-              <a key={link.name} href={link.href} className="footer__link hover:text-primary">
+              <a
+                key={link.name}
+                href={link.href}
+                className="footer__link inline-flex items-center any-pointer-coarse:min-h-11 hover:text-primary"
+              >
                 {link.name}
               </a>
             ))}
             <Link
               href={Routes.STATUS}
-              className="footer__link hover:text-primary"
+              className="footer__link inline-flex items-center any-pointer-coarse:min-h-11 hover:text-primary"
               data-testid="footer__link-status"
             >
               {t("footer.status")}

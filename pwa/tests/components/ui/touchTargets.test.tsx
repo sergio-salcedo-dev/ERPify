@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { CopyButton } from "@/components/erpify/CopyButton";
 import { Input } from "@/components/ui/input";
 import { BanksActiveFilters } from "@/app/backoffice/banks/_components/BanksActiveFilters";
 import { BankAccountsActiveFilters } from "@/app/backoffice/bank-accounts/_components/BankAccountsActiveFilters";
@@ -38,6 +39,14 @@ it.each(["app/backoffice/BackOfficeLayoutClient.tsx", "app/_components/Navbar.ts
     expect(button).toContain("any-pointer-coarse:size-11");
   },
 );
+
+it("a copy button with no text is 44px wide as well as tall on coarse pointers", () => {
+  renderWithIntl(<CopyButton value="x" iconOnly className="size-10" />);
+  expect(screen.getByRole("button")).toHaveClass(
+    "any-pointer-coarse:h-11",
+    "any-pointer-coarse:min-w-11",
+  );
+});
 
 it("Input keeps h-8 and grows to 44px on coarse pointers", () => {
   render(<Input aria-label="x" />);
