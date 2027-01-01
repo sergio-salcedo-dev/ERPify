@@ -116,6 +116,7 @@ export default function BankAccountsPage() {
   const loadAccounts = useCallback(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
+      const isSuperseded = (): boolean => !mountedRef.current || seq !== seqRef.current;
       // A silent reload (realtime / post-delete reconcile) skips the LOADING flash
       // and keeps the current rows on a transient failure.
       if (!options?.silent) {
@@ -125,14 +126,13 @@ export default function BankAccountsPage() {
       }
       // A malformed id is a request-target error — never hit the network with it.
       if (!isUuid(id)) {
-        if (!mountedRef.current || seq !== seqRef.current) return;
         setProblem(invalidUuidProblem());
         setState(ViewStatus.ERROR);
         return;
       }
       try {
         const result = await readAccounts(id, activeLink, pageSize);
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        if (isSuperseded()) return;
         if (result.accounts.length > 0) {
           recoveryLinksRef.current.clear();
         } else {
@@ -155,7 +155,7 @@ export default function BankAccountsPage() {
         setProblem(null);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        if (isSuperseded()) return;
         // A dead cursor is not an error of the list: drop it and let the load effect read the first page.
         // Only a followed link restarts, so a request that carried no cursor cannot loop.
         if (activeLink !== null && isDeadCursor(err)) {
