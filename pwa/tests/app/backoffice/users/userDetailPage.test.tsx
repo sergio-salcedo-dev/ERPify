@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 
 const find = vi.hoisted(() => vi.fn());
@@ -19,6 +19,8 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
       if (token === "IdentityRepository") return { me: (...args: unknown[]) => me(...args) };
       if (token === "SessionsRepository") return { revokeCurrent: vi.fn() };
       if (token === "BackOfficeChangeUserStatus") return { run: changeStatus };
+      if (token === "BackOfficeFulfilIdentityErasure") return { run: async () => {} };
+      if (token === "BackOfficeRemoveUserFromOrganization") return { run: async () => {} };
       if (token === "ImageUploader") return { upload, remove };
       throw new Error(`Unexpected container token: ${token}`);
     },
@@ -281,7 +283,9 @@ describe("UserDetailPage after a change", () => {
 
     await suspend();
 
-    expect(await screen.findByTestId("users-detail__stale")).toHaveAttribute("role", "alert");
+    expect(
+      within(screen.getByTestId("users-detail__stale")).getByRole("alert"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("users-detail__email")).toHaveTextContent(SUBJECT.email);
 
     act(() => screen.getByTestId("users-detail__retry").focus());
@@ -293,6 +297,88 @@ describe("UserDetailPage after a change", () => {
       expect(screen.getByTestId("user-status__save")).toHaveTextContent("Reinstate"),
     );
   });
+
+  it("keeps saying so, with the reason of the server, until a read succeeds", async () => {
+    let answer: (user: User) => void = () => {};
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(500, "unhandled-exception")))
+      .mockReturnValueOnce(
+        new Promise<User>((resolve) => {
+          answer = resolve;
+        }),
+      );
+    await suspend();
+    const notice = await screen.findByTestId("users-detail__stale");
+    expect(notice).toHaveTextContent("Something went wrong.");
+    expect(notice).toHaveTextContent("0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61");
+
+    const retry = screen.getByTestId("users-detail__retry");
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+
+    expect(notice).toBeInTheDocument();
+    expect(notice).toHaveTextContent("Something went wrong.");
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    expect(find).toHaveBeenCalledTimes(3);
+
+    await act(async () => answer(SUSPENDED));
+    expect(screen.queryByTestId("users-detail__stale")).toBeNull();
+  });
+
+  it("does not keep a user the operator may no longer see", async () => {
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(403, "forbidden")));
+
+    await suspend();
+
+    expect(await screen.findByTestId("users-detail__error")).toHaveTextContent(
+      "Something went wrong.",
+    );
+    expect(screen.queryByTestId("users-detail__email")).toBeNull();
+  });
+
+  it.each(["erase", "remove"] as const)(
+    "offers nothing else on a user that is gone while the list is on its way: %s",
+    async (gone) => {
+      me.mockResolvedValue({
+        ...ADMIN,
+        permissions: [
+          Permission.USERS_READ,
+          Permission.USERS_CHANGE_ROLES,
+          Permission.USERS_CHANGE_STATUS,
+          Permission.USERS_RESET_SECOND_FACTOR,
+          Permission.USERS_ERASE,
+        ],
+      });
+      find.mockResolvedValue(User.fromPrimitives({ ...SUBJECT, secondFactorEnabled: true }));
+      renderWithIntl(
+        <AuthProvider>
+          <UserDetailPage />
+        </AuthProvider>,
+      );
+      fireEvent.click(await screen.findByTestId(`user-${gone}__trigger`));
+      fireEvent.change(await screen.findByTestId(`user-${gone}__confirm-input`), {
+        target: { value: SUBJECT.email },
+      });
+      fireEvent.click(screen.getByTestId(`user-${gone}__confirm`));
+      fireEvent.change(await screen.findByTestId(`user-${gone}-proof__password`), {
+        target: { value: "the-password" },
+      });
+      fireEvent.click(screen.getByTestId(`user-${gone}-proof__confirm`));
+
+      await waitFor(() => expect(screen.getByTestId("user-erase__trigger")).toBeDisabled());
+      for (const control of [
+        "user-remove__trigger",
+        "user-roles__save",
+        "user-status__save",
+        "user-second-factor__reset",
+      ]) {
+        expect(screen.getByTestId(control)).toBeDisabled();
+      }
+    },
+  );
 
   it("follows roles somebody else changed meanwhile, when none was touched here", async () => {
     find

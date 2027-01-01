@@ -3,10 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 interface FocusFallback {
-  /** Remembers the focused element, and the ones focused after it, until the release. */
+  /** Remembers the focused element, and the ones focused after it, until the change is on screen. */
   hold: () => void;
-  /** Forgets it: whatever leaves the screen from here on is another change's concern. */
-  release: () => void;
 }
 
 /**
@@ -14,10 +12,16 @@ interface FocusFallback {
  * drops the focus to `<body>` and the next Tab starts from the top of the page. An element that stays keeps
  * the focus, and a reader who has moved on meanwhile is left where they are.
  *
+ * `isRunning` says that the change is still on its way, so that the hold outlives the renders before it. The first
+ * render without it is the change itself: whatever leaves the screen after that one is another change's concern.
+ *
  * The component that calls this hook has to be the one that renders the change, because that is when the
  * element is looked for. `fallback` needs a `tabIndex`.
  */
-export function useFocusFallback(fallback: RefObject<HTMLElement | null>): FocusFallback {
+export function useFocusFallback(
+  fallback: RefObject<HTMLElement | null>,
+  isRunning = false,
+): FocusFallback {
   const heldRef = useRef<Element | null>(null);
 
   // The reader may move on while the change is still running, to a control that leaves with it.
@@ -30,8 +34,10 @@ export function useFocusFallback(fallback: RefObject<HTMLElement | null>): Focus
   }, []);
 
   useLayoutEffect(() => {
-    if (!heldRef.current || heldRef.current.isConnected) return;
-    heldRef.current = null;
+    const held = heldRef.current;
+    if (held === null) return;
+    if (!isRunning || !held.isConnected) heldRef.current = null;
+    if (held.isConnected) return;
     const { activeElement, body } = globalThis.document;
     if (activeElement === null || activeElement === body) fallback.current?.focus();
   });
@@ -40,9 +46,6 @@ export function useFocusFallback(fallback: RefObject<HTMLElement | null>): Focus
     () => ({
       hold: () => {
         heldRef.current = globalThis.document.activeElement;
-      },
-      release: () => {
-        heldRef.current = null;
       },
     }),
     [],

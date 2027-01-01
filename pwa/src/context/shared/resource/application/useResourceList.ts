@@ -99,7 +99,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   const listContainerRef = useRef<HTMLDivElement>(null);
   // A control that asks for other rows (a page step, the page size, a column header, a retry) leaves the screen
   // with the current ones; one that stays, in the toolbar or outside the list, keeps the focus.
-  const focusFallback = useFocusFallback(listContainerRef);
+  const focusFallback = useFocusFallback(listContainerRef, state === ViewStatus.LOADING);
   const reloadingRef = useRef(false);
   // True only while a load that replaces the rows with a skeleton runs. A silent refresh leaves the page and its
   // prev/next controls on screen, so it must not make them deaf.
@@ -187,7 +187,6 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         if (seq === seqRef.current) {
           reloadingRef.current = false;
           loadingVisiblyRef.current = false;
-          focusFallback.release();
           // One at most, and only after this load settled, so a burst of triggers collapses into a single
           // follow-up read instead of a queue of them.
           if (pendingSilentReload) {

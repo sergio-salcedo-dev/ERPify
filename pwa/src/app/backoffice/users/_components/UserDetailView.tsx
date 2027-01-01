@@ -1,7 +1,7 @@
 "use client";
 
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -50,13 +50,13 @@ export function UserDetailView() {
     state,
     problem,
     isStale,
+    isReading,
     reload,
   } = useResourceItem<User, UserInput>("BackOfficeUserRepository", id);
   const viewRef = useRef<HTMLDivElement>(null);
-  const focusFallback = useFocusFallback(viewRef);
-
-  // What was held was for the read that has just put this on the screen.
-  useEffect(() => focusFallback.release(), [focusFallback, user, state, isStale]);
+  const focusFallback = useFocusFallback(viewRef, isReading);
+  // Erased or removed: nothing more can be done to them, although this stays until the list arrives.
+  const [goneId, setGoneId] = useState<string | null>(null);
 
   const readAgain = (): void => {
     focusFallback.hold();
@@ -68,19 +68,7 @@ export function UserDetailView() {
   const isMissing = state === ViewStatus.ERROR && problem?.status === HttpStatus.NOT_FOUND;
   const hasFailed = state === ViewStatus.ERROR && !isMissing;
 
-  const retryAction = (
-    <button
-      type="button"
-      onClick={readAgain}
-      className={cn(buttonVariants())}
-      title={t("detail.retryHint")}
-      aria-label={t("list.retry")}
-      data-testid="users-detail__retry"
-    >
-      <RefreshCw className="size-4" aria-hidden="true" />
-      {t("list.retry")}
-    </button>
-  );
+  const retryAction = <RetryAction isReading={isReading} onRetry={readAgain} />;
 
   return (
     <div
@@ -134,16 +122,7 @@ export function UserDetailView() {
 
       {state === ViewStatus.READY && user ? (
         <>
-          {isStale ? (
-            <div
-              role="alert"
-              className="users-detail__stale border-warning/40 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
-              data-testid="users-detail__stale"
-            >
-              <p className="text-foreground min-w-0 flex-1 text-sm">{t("detail.stale")}</p>
-              {retryAction}
-            </div>
-          ) : null}
+          {isStale ? <StaleNotice problem={problem} action={retryAction} /> : null}
 
           <header
             className="users-detail__header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
@@ -245,25 +224,80 @@ export function UserDetailView() {
             </div>
           </dl>
 
-          {user.status === UserStatus.INVITED ? (
-            <p className="text-muted-foreground text-sm" data-testid="users-detail__pending">
-              {t("detail.pending")}
-            </p>
-          ) : (
-            <>
-              <UserRolesControl user={user} onChanged={readAgain} />
+          <fieldset disabled={goneId === user.id} className="min-w-0 space-y-4 sm:space-y-6">
+            {user.status === UserStatus.INVITED ? (
+              <p className="text-muted-foreground text-sm" data-testid="users-detail__pending">
+                {t("detail.pending")}
+              </p>
+            ) : (
+              <>
+                <UserRolesControl user={user} onChanged={readAgain} />
 
-              <UserStatusControl user={user} onChanged={readAgain} />
+                <UserStatusControl user={user} onChanged={readAgain} />
 
-              <UserSecondFactorControl user={user} onChanged={readAgain} />
-            </>
-          )}
+                <UserSecondFactorControl user={user} onChanged={readAgain} />
+              </>
+            )}
 
-          <UserRemoveControl user={user} />
+            <UserRemoveControl user={user} onDone={() => setGoneId(user.id)} />
 
-          <UserEraseControl user={user} />
+            <UserEraseControl user={user} onDone={() => setGoneId(user.id)} />
+          </fieldset>
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** It stays while it asks again, so the focus is not dropped. */
+function RetryAction({
+  isReading,
+  onRetry,
+}: Readonly<{ isReading: boolean; onRetry: () => void }>) {
+  const t = useTranslations("users");
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!isReading) onRetry();
+      }}
+      aria-disabled={isReading}
+      className={cn(buttonVariants(), "aria-disabled:opacity-50")}
+      title={t("detail.retryHint")}
+      aria-label={t("list.retry")}
+      data-testid="users-detail__retry"
+    >
+      <RefreshCw className={cn("size-4", isReading && "animate-spin")} aria-hidden="true" />
+      {t("list.retry")}
+    </button>
+  );
+}
+
+/** What is on screen is the last read that arrived; why the next one did not is the server's to say. */
+function StaleNotice({
+  problem,
+  action,
+}: Readonly<{ problem: ProblemDetails | null; action: ReactNode }>) {
+  const t = useTranslations("users");
+  const title = t("detail.stale");
+  return (
+    <div className="users-detail__stale" data-testid="users-detail__stale">
+      {problem ? (
+        <ProblemDisplay
+          problem={problem}
+          // The title gives way to the headline, so a problem that says no more than its title says it below.
+          words={{ title, detail: problem.detail ? undefined : problem.title }}
+          action={action}
+        />
+      ) : (
+        <div
+          role="alert"
+          className="border-warning/40 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
+        >
+          <p className="text-foreground min-w-0 flex-1 text-sm">{title}</p>
+          {action}
+        </div>
+      )}
     </div>
   );
 }

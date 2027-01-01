@@ -156,6 +156,31 @@ describe("UserSecondFactorControl", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it("believes a new read of the user over the lock it was told about", async () => {
+    resetRun.mockRejectedValueOnce(refusal("second-factor-locked-confirmation-required", 409));
+    const control = (user: User) => (
+      <AuthProvider>
+        <UserSecondFactorControl user={user} onChanged={vi.fn()} />
+      </AuthProvider>
+    );
+    const { rerender } = renderWithIntl(control(target({ enabled: true })));
+    await openAndType();
+    fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+    fireEvent.click(await screen.findByTestId("user-second-factor__confirm-locked"));
+
+    rerender(control(target({ enabled: true })));
+
+    expect(screen.queryByTestId("user-second-factor__locked")).toBeNull();
+    expect(screen.queryByTestId("user-second-factor__error")).toBeNull();
+
+    // What was acknowledged was that lock, not the next one.
+    rerender(control(target({ enabled: true, locked: true })));
+    expect(screen.getByTestId("user-second-factor__confirm-locked")).not.toBeChecked();
+    fireEvent.click(screen.getByTestId("user-second-factor__confirm-locked"));
+    rerender(control(target({ enabled: true, locked: true })));
+    expect(screen.getByTestId("user-second-factor__confirm-locked")).toBeChecked();
+  });
+
   it("asks the caller for their own code, and keeps a refused one on its field", async () => {
     me.mockResolvedValue({ ...ADMIN, secondFactorEnabled: true });
     resetRun

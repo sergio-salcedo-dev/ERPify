@@ -55,6 +55,13 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
   const [asked, setAsked] = useState<UserStatusTransition | null>(null);
   const { session } = useSession();
 
+  // A new read of the user is newer than whatever was refused about the one before.
+  const [seen, setSeen] = useState(user);
+  if (seen !== user) {
+    setSeen(user);
+    setProblem(null);
+  }
+
   const target = TRANSITIONS[user.status];
 
   if (target === undefined) {
@@ -129,7 +136,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
 
         <button
           type="button"
-          className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium"
+          className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
           onClick={() => {
             setAsked(target);
             setConfirming(true);

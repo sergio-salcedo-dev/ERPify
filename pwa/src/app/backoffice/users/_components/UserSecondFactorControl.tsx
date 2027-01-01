@@ -57,6 +57,18 @@ export function UserSecondFactorControl({
   const [lockReported, setLockReported] = useState(false);
   const acknowledgeId = useId();
 
+  // A new read of the user is newer than whatever was refused about the one before.
+  const [seen, setSeen] = useState(user);
+  if (seen !== user) {
+    setSeen(user);
+    setProblem(null);
+    setLockReported(false);
+    // What was acknowledged is the lock both reads speak of, not one that landed since.
+    setLockAcknowledged(
+      (acknowledged) => acknowledged && seen.secondFactorLocked && user.secondFactorLocked,
+    );
+  }
+
   if (!user.secondFactorEnabled) {
     return null;
   }

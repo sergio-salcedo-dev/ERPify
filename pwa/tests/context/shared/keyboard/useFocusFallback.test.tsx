@@ -6,15 +6,22 @@ import { useFocusFallback } from "@/context/shared/keyboard/application/useFocus
 /** A toolbar that leaves when its select goes back to the default, beside rows that are being replaced. */
 function List() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { hold, release } = useFocusFallback(containerRef);
+  const [isRunning, setIsRunning] = useState(false);
+  const { hold } = useFocusFallback(containerRef, isRunning);
   const [hasToolbar, setHasToolbar] = useState(true);
   return (
     <div ref={containerRef} tabIndex={-1} data-testid="list">
-      <button type="button" onClick={hold}>
+      <button
+        type="button"
+        onClick={() => {
+          hold();
+          setIsRunning(true);
+        }}
+      >
         hold
       </button>
-      <button type="button" onClick={release}>
-        release
+      <button type="button" onClick={() => setIsRunning(false)}>
+        settle
       </button>
       {hasToolbar ? <input aria-label="sort" onChange={() => setHasToolbar(false)} /> : null}
     </div>
@@ -36,10 +43,10 @@ describe("useFocusFallback", () => {
     expect(screen.getByTestId("list")).toHaveFocus();
   });
 
-  it("does not catch it once it was released", () => {
+  it("does not catch it once what it was held for is on screen", () => {
     render(<List />);
     fireEvent.click(screen.getByText("hold"));
-    fireEvent.click(screen.getByText("release"));
+    fireEvent.click(screen.getByText("settle"));
 
     leaveToolbar();
 

@@ -284,6 +284,21 @@ describe("UserStatusControl", () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: UserStatus.ACTIVE }));
   });
 
+  it("forgets a refusal about the user it had before", async () => {
+    changeRun.mockRejectedValueOnce(new HttpError(problem()));
+    const { rerender } = renderControl(user());
+    await openAndConfirm();
+    await screen.findByTestId("user-status__error");
+
+    rerender(
+      <AuthProvider>
+        <UserStatusControl user={user()} onChanged={vi.fn()} />
+      </AuthProvider>,
+    );
+
+    expect(screen.queryByTestId("user-status__error")).toBeNull();
+  });
+
   it("offers the way back once the status has moved", async () => {
     const { rerender } = renderControl(user(UserStatus.ACTIVE));
 

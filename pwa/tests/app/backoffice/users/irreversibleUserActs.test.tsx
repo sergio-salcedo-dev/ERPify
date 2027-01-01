@@ -69,11 +69,13 @@ const UNKNOWN = {
   },
 } as const;
 
+const onDone = vi.fn();
+
 function offer(act: "erase" | "remove", locale: Locale, user: User = TARGET) {
   const Control = CONTROLS[act];
   return renderWithIntl(
     <AuthProvider>
-      <Control user={user} />
+      <Control user={user} onDone={onDone} />
     </AuthProvider>,
     locale,
   );
@@ -120,7 +122,7 @@ describe("an irreversible act on a person", () => {
   });
 
   it.each(["erase", "remove"] as const)(
-    "is not offered again once done, while the list is on its way: %s",
+    "says that the person is gone before it leaves for the list: %s",
     async (act) => {
       run.mockResolvedValueOnce(undefined);
       offer(act, Locale.EN);
@@ -128,7 +130,7 @@ describe("an irreversible act on a person", () => {
       await perform(act);
 
       await waitFor(() => expect(push).toHaveBeenCalled());
-      await waitFor(() => expect(screen.getByTestId(`user-${act}__trigger`)).toBeDisabled());
+      expect(onDone).toHaveBeenCalledTimes(1);
     },
   );
 
