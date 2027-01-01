@@ -94,8 +94,8 @@ const ROW_HEIGHTS: Record<ListDensity, string> = {
 };
 
 const HEADER_HEIGHTS: Record<ListDensity, string> = {
-  compact: "h-9",
-  comfortable: "h-10",
+  compact: "h-9 any-pointer-coarse:h-11",
+  comfortable: "h-10 any-pointer-coarse:h-11",
 };
 
 type AriaSort = "ascending" | "descending" | "none" | undefined;

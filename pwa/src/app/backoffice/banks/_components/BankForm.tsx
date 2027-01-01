@@ -26,6 +26,7 @@ import {
   SingleLineTextarea,
   Spinner,
   serverViolationError,
+  type SurfaceWords,
 } from "@/components/erpify";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
@@ -96,6 +97,14 @@ function useBankFieldErrors(
       t("form.codeRequired"),
     ),
   };
+}
+
+/** A new bank may be there already; a save can be repeated with the same values. */
+function useUnknownSaveWords(isCreating: boolean): SurfaceWords {
+  const t = useTranslations("banks");
+  return isCreating
+    ? { title: t("form.createUnknown"), detail: t("form.createUnknownDetail") }
+    : { title: t("form.saveUnknown"), detail: t("form.saveUnknownDetail") };
 }
 
 export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>) {
@@ -199,6 +208,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
   );
 
   const isCreating = mode === PersistenceAction.CREATING;
+  const unknownSaveWords = useUnknownSaveWords(isCreating);
   const submitLabelIdle = isCreating ? t("form.create") : t("form.save");
 
   // Typed recovery lives here (bank-specific component): a stale 404 on an edit
@@ -230,12 +240,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
       {problem ? (
         <MutationError
           problem={problem}
-          words={unknownOutcomeWords(
-            problem,
-            isCreating
-              ? { title: t("form.createUnknown"), detail: t("form.createUnknownDetail") }
-              : { title: t("form.saveUnknown"), detail: t("form.saveUnknownDetail") },
-          )}
+          words={unknownOutcomeWords(problem, unknownSaveWords)}
           onDismiss={() => setProblem(null)}
           action={recoveryAction}
           testId="bank-form__mutation-error"

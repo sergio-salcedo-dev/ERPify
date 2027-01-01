@@ -264,6 +264,8 @@ rounded-full   9999px   chips, filter pills, status tags
 | List row      | 40 px             | 48 px                |
 | Pill          | 22 px             | 26 px                |
 
+On a coarse pointer a compact table row, and the table header at either density, are 44 px too, so the touch area of a checkbox does not hang over the next row.
+
 ### Elevation
 
 Two systems, one for each mode. Both are token-driven; components do not branch on mode. The shadow values live behind mode-agnostic aliases — `--shadow-elevation-0` … `--shadow-elevation-5` plus `--shadow-elevation-inset` (Tailwind `shadow-elevation-*` utilities) — whose underlying `--erpify-shadow-*` values flip in `:root` vs. `.dark`. A component asks for `shadow-elevation-4`; the mode decides whether that renders as a drop shadow (light) or a luminance ring (dark).
@@ -482,7 +484,7 @@ Every API non-2xx response returns:
 
 - **WCAG 2.2 AA** baseline. Body contrast ≥ 4.5:1; UI controls ≥ 3:1.
 - Focus rings always visible in both modes. 2 px solid `--color-focus-ring`, offset 2 px.
-- Hit targets ≥ 24 × 24 px (44 × 44 px on touch). The touch size is applied with Tailwind's `any-pointer-coarse:` variant (`any-pointer-coarse:h-11`, `any-pointer-coarse:min-h-11`, `any-pointer-coarse:min-w-11`), never a width breakpoint: a phone in landscape is wider than `sm`, and a narrow desktop window is not a touch screen. `any-pointer`, not `pointer`, because `pointer` reads only the primary input, and a touch laptop's primary input is its trackpad — so it would keep 28 px targets on a screen the user taps; the cost is that a touchscreen device also shows 44 px to its mouse. Controls still below the touch size are tracked in `deferred-work.md` (DW-72).
+- Hit targets ≥ 24 × 24 px (44 × 44 px on touch). The touch size is applied with Tailwind's `any-pointer-coarse:` variant (`any-pointer-coarse:h-11`, `any-pointer-coarse:min-h-11`, `any-pointer-coarse:min-w-11`), never a width breakpoint: a phone in landscape is wider than `sm`, and a narrow desktop window is not a touch screen. `any-pointer`, not `pointer`, because `pointer` reads only the primary input, and a touch laptop's primary input is its trackpad — so it would keep 28 px targets on a screen the user taps; the cost is that a touchscreen device also shows 44 px to its mouse.
 - Color is never the sole signal. Always pair with icon, label, or position.
 - `prefers-reduced-motion` respected at the token layer.
 - Keyboard-only path through every primary task; `Esc` closes overlays; focus restores after dialogs.

@@ -6,6 +6,7 @@ import { render, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { CopyButton } from "@/components/erpify/CopyButton";
+import { DataTable } from "@/components/erpify/DataTable";
 import { Logo } from "@/components/erpify/Logo";
 import { Input } from "@/components/ui/input";
 import { BanksActiveFilters } from "@/app/backoffice/banks/_components/BanksActiveFilters";
@@ -88,6 +89,25 @@ it.each([
   expect(screen.getByTestId(testId)).toHaveClass("size-6", "any-pointer-coarse:size-11");
   expect(screen.getByTestId(testId)).not.toHaveClass("size-4");
 });
+
+// The select-all area is 44 px on a coarse pointer, so a lower header lets it hang over the first row.
+it.each(["compact", "comfortable"] as const)(
+  "a %s table has a header and rows of 44px on coarse pointers",
+  (density) => {
+    render(
+      <DataTable
+        caption="Rows"
+        columns={[{ id: "name", header: "Name", cell: (row: { id: string }) => row.id }]}
+        data={[{ id: "a" }]}
+        rowKey={(row) => row.id}
+        density={density}
+      />,
+    );
+    const [header, row] = screen.getAllByRole("row");
+    expect(header).toHaveClass("any-pointer-coarse:h-11");
+    expect([...row.classList].some((name) => /(?:^|:)h-11$/.test(name))).toBe(true);
+  },
+);
 
 // A text link or a label has no height of its own, so its class shape is what finds it. These are the shapes
 // that grow; a link inside a sentence, or one of another shape, is not looked at.

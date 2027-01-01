@@ -162,7 +162,9 @@ function AuditEntryDrawerBody({
           <span className="flex flex-col gap-0.5">
             <span lang={action.lang}>{action.text}</span>
             <span className="inline-flex items-center gap-1">
-              <code className="text-text-subtle font-mono text-xs">{entry.action}</code>
+              <code className="text-text-subtle min-w-0 font-mono text-xs wrap-anywhere">
+                {entry.action}
+              </code>
             </span>
           </span>
         </Field>
@@ -276,7 +278,9 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
   if (entry.resourceErased) return <ErasedResource resourceType={entry.resourceType} />;
   return (
     <span className="inline-flex items-center gap-1">
-      {entry.resourceType ? <span>{entry.resourceType}</span> : null}
+      {entry.resourceType ? (
+        <span className="min-w-0 wrap-anywhere">{entry.resourceType}</span>
+      ) : null}
       {entry.resourceId ? (
         <>
           {entry.resourceType ? <span className="text-text-subtle">·</span> : null}

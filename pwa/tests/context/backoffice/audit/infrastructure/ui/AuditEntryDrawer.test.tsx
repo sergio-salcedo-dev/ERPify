@@ -112,6 +112,31 @@ describe("AuditEntryDrawer", () => {
     expect(screen.queryByTestId("audit-entry-drawer__pending")).toBeNull();
   });
 
+  it("gives the focus to Metadata on a retry for an entry that has no Changes section", () => {
+    const onRetryDetail = vi.fn();
+    renderWithIntl(
+      <AuditEntryDrawer
+        entry={ENTRY}
+        open
+        onClose={vi.fn()}
+        detailProblem={{
+          type: "service-unavailable",
+          title: "Service unavailable",
+          status: 503,
+          instance: "i",
+          "correlation-id": "c",
+        }}
+        onRetryDetail={onRetryDetail}
+      />,
+    );
+
+    const retry = screen.getByTestId("audit-entry-drawer__detail-retry");
+    retry.focus();
+    fireEvent.click(retry);
+    expect(onRetryDetail).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("region", { name: "Metadata" })).toHaveFocus();
+  });
+
   it("renders the field-by-field diff for a change entry from a supplied detail", () => {
     const changeEntry: AuditEntry = {
       ...ENTRY,
