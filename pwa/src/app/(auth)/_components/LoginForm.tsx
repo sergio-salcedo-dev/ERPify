@@ -274,7 +274,10 @@ export function LoginForm({
         {t("login.submit")}
       </Button>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <Link href={safeHref(Routes.FORGOT_PASSWORD)} className="text-brand inline-flex items-center any-pointer-coarse:min-h-11">
+        <Link
+          href={safeHref(Routes.FORGOT_PASSWORD)}
+          className="text-brand inline-flex items-center any-pointer-coarse:min-h-11"
+        >
           {t("login.forgotPassword")}
         </Link>
         <Link

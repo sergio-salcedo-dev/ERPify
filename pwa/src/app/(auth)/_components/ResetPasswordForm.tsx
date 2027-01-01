@@ -216,7 +216,7 @@ export function ResetPasswordForm() {
         title={t("reset.unconfirmed.title")}
         body={t("reset.unconfirmed.body")}
         continueText={t("reset.unconfirmed.continue")}
-        onContinue={() => void confirmSession()}
+        onContinue={confirmSession}
       >
         <Link
           href={safeHref(Routes.LOGIN)}
