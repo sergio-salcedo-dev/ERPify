@@ -56,4 +56,7 @@ The three ran on 2026-12-30 over `97782d07`. Isolation held. What they found, al
 One part differs from what was proposed. Every other filter was to go inside each descent: beside a filter that few rows
 meet that takes 1,500 ms where it took 0.2, so several values are read one by one only alone or with dates.
 
-What was changed after them has had no review.
+What was changed after them had a hostile read of its own on 2027-01-01, over `5e8ab3e8`: 1,200 random searches gave the
+rows and order of `IN`, and 360 combinations of table, organization and key the same rows under `up` and `down`. Applied:
+the guide says that the workers may stay stopped when the migration gives up, and names it in one more rollback step; an
+unfinished index is refused; one case reads as the owner; the ADR states what a hundred frequent values cost.

@@ -345,8 +345,8 @@ that gives bank accounts an organization*, below). Then, measured on a database 
   ```
 
   With that done it signs in, lists, counts and creates, with either set of compose files.
-- **Past the release that holds people** (migration `Version20261229015900`) its own `down()` always comes first, whichever
-  compose files are used (§ Operational notes).
+- **Past the release that holds people** (migration `Version20261229015900`) its own `down()` comes first after that of
+  `Version20261230120000`, whichever compose files are used (§ Operational notes).
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
 
@@ -1115,9 +1115,9 @@ process, never the operator.
     ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230120000" --down --no-interaction'
     ```
 
-    If it was skipped, run that and then the same with `--up`. `--up` alone is refused, because the migration is recorded as done. Executed on 2026-12-30 over an empty installation, in the order of the list of *The release that holds memberships, sessions and invitations*: without it the five policies came back in the older text and the index was gone; the two commands put both back; with it first, going forward again needed nothing more.
-  - **It gives way to the application.** It waits 800 ms for each lock and then fails, leaving nothing: the migrations of a release are one transaction. The `php` container exits and `restart: unless-stopped` starts it again until it gets them, so whatever reads the audit trail for longer than that, a `psql` or a backup, holds up the deploy; end it, or wait. By hand, run it again.
-  - It builds the index with the audit trail locked: 2 s and 114 MB for 1.7 million rows. For a much larger one, build it first, as the owner and while everything serves; the migration then finds it. If it is interrupted, drop what it left before trying again, because an unfinished index has the name and is not used.
+    If it was skipped, once forward again run that and then the same with `--up`; while the older policies are down it fails, naming one that does not exist. `--up` alone is refused, because the migration is recorded as done. Executed on 2026-12-30 over an empty installation, in the order of the list of *The release that holds memberships, sessions and invitations*: without it the five policies came back in the older text and the index was gone; the two commands put both back; with it first, going forward again needed nothing more.
+  - **It gives way to the application.** It waits 800 ms for each lock and then fails, leaving nothing: the migrations of a release are one transaction. The `php` container exits and `restart: unless-stopped` starts it again until it gets them, so whatever reads the audit trail for longer than that, a `psql` or a backup, holds up the deploy; end it, or wait. By hand, run it again. **The site is down meanwhile**, because the previous `php` is gone, and `make docker.up` may end in error with both workers stopped: once `php` is healthy run `ENV=prod make docker.up` again, or `deploy.sh`, and check that `messenger_worker` and `scheduler_worker` run. Without them nothing is scanned, mailed or swept.
+  - It builds the index with the audit trail locked: 2 s and 114 MB for 1.7 million rows. For a much larger one, build it first, as the owner and while everything serves; the migration then finds it. If it is interrupted, drop what it left before trying again: an unfinished index has the name and is not used, and the migration refuses it.
 
     ```sql
     CREATE INDEX CONCURRENTLY audit_log_organization_resource_type_idx ON audit_log (organization_id, resource_type, occurred_on, id);

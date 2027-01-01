@@ -26,7 +26,8 @@ use Override;
  * this migration the one that gives way. It then leaves nothing behind and can be run again.
  *
  * The index is built with the table locked, 2 s for 1.7 million rows. Over a large one, build it beforehand with
- * `CREATE INDEX CONCURRENTLY` and the same name and columns, and this finds it there.
+ * `CREATE INDEX CONCURRENTLY` and the same name and columns, and this finds it there. One that was interrupted has the
+ * name too and is never read, so this refuses it.
  */
 final class Version20261230120000 extends AbstractMigration
 {
@@ -48,6 +49,13 @@ final class Version20261230120000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
+        $this->abortIf(
+            false !== $this->connection->fetchOne(
+                "SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('audit_log_organization_resource_type_idx') "
+                . 'AND NOT indisvalid',
+            ),
+            'audit_log_organization_resource_type_idx is unfinished: drop it, then run this again.',
+        );
         $this->giveWayToTheApplication();
         $this->rewrite(static fn (string $condition): string => \sprintf('NULLIF(%s, false) IS NOT NULL', $condition));
         $this->addSql(
@@ -68,8 +76,9 @@ final class Version20261230120000 extends AbstractMigration
 
     /**
      * It waits less for a lock than PostgreSQL does before it looks for a deadlock (1 s), so a request that waits for
-     * this migration is never the one ended, and requests do not queue for long behind it. An automatic vacuum gives
-     * way only to who looks for a deadlock, so this looks sooner, where its role may say so.
+     * this migration is almost never the one ended, and requests do not queue for long behind it. An automatic vacuum
+     * gives way only to who looks for a deadlock, so this looks sooner, where its role may say so. Where it may not, and
+     * in the last moments of that second, the request can still be the one.
      */
     private function giveWayToTheApplication(): void
     {

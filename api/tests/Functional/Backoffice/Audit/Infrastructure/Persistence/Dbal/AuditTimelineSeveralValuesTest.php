@@ -23,6 +23,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -139,6 +140,45 @@ final class AuditTimelineSeveralValuesTest extends KernelTestCase
         }
     }
 
+    /** As the owner, whom no policy holds: one would hide a statement that forgot its organization. */
+    #[Test]
+    public function eachValueIsReadWithinTheOrganization(): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $organizations = [Uuid::generate(), Uuid::generate()];
+
+            foreach ($organizations as $organization) {
+                $owner->executeStatement(
+                    'INSERT INTO organization (id, name, created_at, updated_at) '
+                    . "VALUES (CAST(? AS UUID), 'Functional', NOW(), NOW())",
+                    [$organization],
+                );
+                $this->seed($organization, $owner);
+            }
+
+            $expected = $owner->fetchFirstColumn(
+                "SELECT id FROM audit_log WHERE organization_id = ? AND action IN ('A_0', 'A_1') "
+                . 'ORDER BY occurred_on DESC, id DESC LIMIT ' . self::PAGE_SIZE,
+                [$organizations[0]],
+            );
+            $page = $this->timeline->overSnapshotOf($owner)->search($organizations[0], new SearchCriteria(
+                limit: self::PAGE_SIZE,
+                filters: new Filters(Filter::in('action', ['A_0', 'A_1'])),
+                sort: 'occurredOn',
+                direction: SortDirection::DESC,
+            ));
+
+            $this->assertCount(self::PAGE_SIZE, $expected);
+            $this->assertSame($expected, $this->ids($page));
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
+    }
+
     #[DataProvider('provideSeveralValuesAreLeftToTheCallerWhenAnIndexHoldsEachInOrderCases')]
     #[Test]
     public function severalValuesAreLeftToTheCallerWhenAnIndexHoldsEachInOrder(
@@ -231,9 +271,9 @@ final class AuditTimelineSeveralValuesTest extends KernelTestCase
     }
 
     /** 60 rows over five instants, so each instant is shared by rows of every value, and some rows have no type. */
-    private function seed(string $organizationId): void
+    private function seed(string $organizationId, ?Connection $connection = null): void
     {
-        $this->connection->executeStatement(
+        ($connection ?? $this->connection)->executeStatement(
             'INSERT INTO audit_log (id, organization_id, level, action, actor_type, actor_id, correlation_id, '
             . 'resource_type, metadata, occurred_on) SELECT gen_random_uuid(), CAST(? AS UUID), '
             . "(ARRAY['security', 'change', 'activity'])[1 + g % 3], 'A_' || g % 4, "

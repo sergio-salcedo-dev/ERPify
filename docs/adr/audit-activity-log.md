@@ -1035,6 +1035,9 @@ under the owner's delegation), 2026-12-29.
   none, so `IN` walks the timeline, 330 to 720 ms when the values are rare in a large organization and common elsewhere. One
   descent for each value, no longer than a page, takes 0.2 ms, and 0.5 for a hundred values; twelve frequent actions go from 0.1
   to 0.5. At most 100 values, what one filter of the wire admits; a fragment that names more is asked with `IN`.
+  **A hundred frequent values cost more than `IN` did**: 19 to 23 ms a page against 0.1, over 1.05 million rows of one
+  organization. An export walks its pages twice: for 50,000 rows a walk takes 2 s with twelve actions and 5 s with a
+  hundred, against 0.6 s with no filter, cache warm. It is the price of the rare values, which took 330 to 720 ms a page.
 - **What still walks the trail**, 30 to 45 ms in an organization of 200,000 rows among 2 million and 110 to 370 ms in one of
   1.4 million among 1.7, much as before the policy was rewritten: several values beside a filter that is not a date, when few
   rows meet both; one frequent action beside a second filter few of its rows meet; and one level that is rare in the

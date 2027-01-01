@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Shared\Tenancy;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\Exception\AbortMigration;
 use Doctrine\Migrations\Query\Query;
 use DoctrineMigrations\Version20261230120000;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -94,6 +95,19 @@ final class PolicyEstimatesMigrationFunctionalTest extends KernelTestCase
         }
 
         $this->assertSame($before, $this->policies());
+    }
+
+    #[Test]
+    public function anUnfinishedIndexIsRefused(): void
+    {
+        $this->owner->executeStatement(
+            'UPDATE pg_index SET indisvalid = false '
+            . "WHERE indexrelid = 'audit_log_organization_resource_type_idx'::regclass",
+        );
+
+        $this->expectException(AbortMigration::class);
+
+        $this->statements('up');
     }
 
     /** The migrations of one release share a transaction. */
