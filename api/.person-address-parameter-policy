@@ -96,6 +96,7 @@ Erpify\Iam\Identity\Application\LoginAttemptRegistrar::recordFailure($email) => 
 Erpify\Iam\Identity\Application\LoginAttemptRegistrar::commitUnderLock($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\PasswordRecoveryThrottle::allowRequest($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey::forEmail($email) => sensitive
+Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey::hashed($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\RateLimiterRecoveryThrottleAuditBudget::claimFor($email) => sensitive
 Erpify\Iam\Identity\Application\RecoveryThrottleAuditBudget::claimFor($email) => sensitive
 Erpify\Iam\Identity\Application\RecordRecoveryThrottleAuditBestEffort::record($email) => sensitive

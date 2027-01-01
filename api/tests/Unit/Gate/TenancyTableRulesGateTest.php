@@ -27,6 +27,7 @@ final class TenancyTableRulesGateTest extends TestCase
     #[DataProvider('provideALineAgreesWithTheSchemaOrIsReportedCases')]
     #[DataProvider('providePolicyCases')]
     #[DataProvider('provideScopedLogCases')]
+    #[DataProvider('provideUnheldCases')]
     #[Test]
     public function aLineAgreesWithTheSchemaOrIsReported(
         string $line,
@@ -54,13 +55,11 @@ final class TenancyTableRulesGateTest extends TestCase
         $scoped = new TenancyTableFacts(self::SCOPED, true, true, [], true, true, false);
         $bare = new TenancyTableFacts([], false, false, [], null, false, false);
         $global = new TenancyTableFacts(self::SCOPED, true, true, ['uniq_name'], true, true, false);
-        $log = self::holding('tenant_id', 'uuid', nullable: true, scoped: false);
 
         yield 'a scoped table' => ['tenant-owned', $scoped, null];
         yield 'a scoped raw-DBAL table' => [
             'tenant-owned', new TenancyTableFacts(self::SCOPED, true, true, [], null, true, false), null,
         ];
-        yield 'an unscoped table that is owed' => ['tenant-owned :: unscoped until mt-3', $bare, null];
         yield 'a declared global unique' => ['tenant-owned :: global-unique uniq_name: a reason', $global, null];
         yield 'an identity table' => ['identity', $bare, null];
         yield 'a log with a column that is not the organization' => [
@@ -94,21 +93,55 @@ final class TenancyTableRulesGateTest extends TestCase
         yield 'a mutable entity' => [
             'tenant-owned', new TenancyTableFacts(self::SCOPED, true, true, [], false, true, false), 'no readonly',
         ];
-        yield 'a suffix on a scoped table' => ['tenant-owned :: unscoped until mt-3', $scoped, 'suffix is stale'];
         yield 'a clause for an index that is gone' => [
             'tenant-owned :: global-unique uniq_name: a reason', $scoped, 'drop the clause',
         ];
         yield 'a global unique without a reason' => [
-            'tenant-owned :: global-unique uniq_name :: unscoped until mt-3', $bare, 'unknown clause',
+            'tenant-owned :: global-unique uniq_name', $scoped, 'unknown clause',
         ];
         yield 'an unknown clause' => ['tenant-owned :: a note', $scoped, 'unknown clause'];
-        yield 'a log with no explanation' => ['shared-log', $log, 'states how'];
+        yield 'a log with no explanation' => ['shared-log', $bare, 'states how'];
         yield 'a log without its column' => ['shared-log :: scope_id nullable', $bare, 'no nullable uuid column'];
         yield 'a column clause with a note in it' => [
-            'shared-log :: tenant_id nullable, for now', $log, 'says more than its column',
+            'shared-log :: scope_id nullable, for now',
+            self::holding('scope_id', 'uuid', nullable: true, scoped: false),
+            'says more than its column',
         ];
         yield 'platform without a reason' => ['platform', $bare, 'needs its reason'];
         yield 'an unknown verdict' => ['global', $bare, 'unknown verdict'];
+    }
+
+    /**
+     * @return iterable<string, array{string, TenancyTableFacts, string|null}>
+     */
+    public static function provideUnheldCases(): iterable
+    {
+        $bare = new TenancyTableFacts([], false, false, [], null, false, false);
+        $log = self::holding('tenant_id', 'uuid', nullable: true, scoped: false);
+        $column = self::holding('organization_id', 'uuid', nullable: true, scoped: false);
+
+        yield 'a column nothing holds, with its reason' => [
+            'identity :: organization_id without a policy: a queue', $column, null,
+        ];
+        yield 'an identity table whose column nothing holds' => ['identity', $column, 'nothing holds'];
+        yield 'a platform table whose column nothing holds' => ['platform :: a reason', $column, 'nothing holds'];
+        yield 'a log whose column is not said' => ['shared-log :: keyed by event', $log, 'nothing holds'];
+        yield 'a reason for one column of two' => [
+            'platform :: tenant_id without a policy: a queue',
+            new TenancyTableFacts(
+                [...$column->columns, ...$log->columns],
+                false,
+                false,
+                [],
+                null,
+                false,
+                false,
+            ),
+            'nothing holds its `organization_id`',
+        ];
+        yield 'a reason for a column that is not there' => [
+            'platform :: organization_id without a policy: a queue', $bare, 'drop the clause',
+        ];
     }
 
     /**
@@ -147,28 +180,10 @@ final class TenancyTableRulesGateTest extends TestCase
         yield 'rows of nobody without a reason' => [
             'tenant-owned :: with rows of nobody, shown by proven key id', $scoped, 'unknown clause',
         ];
-        yield 'a table whose policy is owed' => [
-            'tenant-owned :: no policy until mt-8: a reason',
-            $open,
-            null,
-        ];
         yield 'no policy' => [
             'tenant-owned',
             $open,
             'no forced row-level security policy',
-        ];
-        yield 'a scoped table that lacks only its policy' => [
-            'tenant-owned :: unscoped until mt-3',
-            $open,
-            null,
-        ];
-        yield 'a policy still declared owed' => [
-            'tenant-owned :: no policy until mt-8: a reason', $scoped, 'clause is stale',
-        ];
-        yield 'a policy owed without a reason' => [
-            'tenant-owned :: no policy until mt-8 :: unscoped until mt-3',
-            new TenancyTableFacts([], false, false, [], null, false, false),
-            'unknown clause',
         ];
     }
 
@@ -192,11 +207,6 @@ final class TenancyTableRulesGateTest extends TestCase
             'shared-log :: tenant_id nullable :: held by policy',
             new TenancyTableFacts(['tenant_id' => $column['organization_id']], true, false, [], null, false, true),
             'no index led by `tenant_id`',
-        ];
-        yield 'one that is owed' => [
-            'shared-log :: one trail :: unscoped until mt-9',
-            new TenancyTableFacts([], false, false, [], null, false, false),
-            null,
         ];
         yield 'without its foreign key' => [
             $line, new TenancyTableFacts($column, false, true, [], null, false, true), 'no foreign key',
@@ -244,23 +254,12 @@ final class TenancyTableRulesGateTest extends TestCase
     }
 
     #[Test]
-    public function aClauseIsOwedToAStoryThatExistsToo(): void
-    {
-        [$table, $declaration] = TenancyRegistry::parse('thing => tenant-owned :: no policy until mt-99: a reason');
-
-        $this->assertSame(
-            ['thing: owed to mt-99, which is not a story.'],
-            TenancyRegistryRules::owedToNobody([$table => $declaration], ['mt-8']),
-        );
-    }
-
-    #[Test]
     public function anUnclassifiedTableAndAStaleLineAreReported(): void
     {
         [$table, $declaration] = TenancyRegistry::parse('gone => identity');
 
         $this->assertSame(
-            ['new: unclassified.', 'gone: classified, but it does not exist.'],
+            ['new: ' . TenancyRegistryRules::UNCLASSIFIED, 'gone: classified, but it does not exist.'],
             TenancyTableRules::violations(
                 [$table => $declaration],
                 ['new' => new TenancyTableFacts([], false, false, [], null, false, false)],

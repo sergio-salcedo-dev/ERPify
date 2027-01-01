@@ -77,18 +77,22 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (los bancos, sus cuentas, los documentos, las imágenes, los
+- **Aislamiento multi-tenant, hecho:** los bancos, sus cuentas, los documentos, las imágenes, los
   miembros, las sesiones, las invitaciones, la auditoría, los eventos y el tiempo real de
   cada organización están aislados en el código, y sus tablas también en la base de datos
   con seguridad a nivel de fila; las cuentas de las personas, solo en el código; ninguna
   proyección pierde un evento confirmado tarde y se puede restaurar una copia anterior al
   esquema actual; una instalación da de alta más organizaciones con
-  `organization:provision`, desde la consola del servidor, y se niega si queda algo sin
-  aislar; antes de la segunda organización real, lo que comparten las organizaciones de una
+  `organization:provision`, desde la consola del servidor, y se niega si no puede probar que
+  está aislada; una tabla, una ruta o una tarea nueva dice cómo se aísla en el
+  mismo cambio que la añade, o falla la comprobación, y que lo dicho sea cierto lo mira también quien revisa; antes de la segunda organización real, lo que comparten las organizaciones de una
   instalación espera la decisión del responsable del producto; quien
   pertenece a varias organizaciones cambia de una a otra en el backoffice; quien
   administra una puede quitar de ella a una persona, y su cuenta se suprime si no queda
-  en ninguna otra; falta la pantalla del operador para dar de alta organizaciones; el perfil de la organización
+  en ninguna otra.
+- **A medias:** operación multi-tenant (faltan la pantalla del operador para dar de alta
+  organizaciones, que espera la decisión del responsable del producto; restaurar, exportar
+  o borrar una sola organización; y los límites por organización; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias
@@ -106,15 +110,16 @@ agregados, objetos de valor, invariantes y eventos está en
 [`bounded-contexts.md`](bounded-contexts.md); el contexto Media & Document
 (módulo `0.8`) se reparte entre `Shared/Images` y `Documents`.
 
-Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**, del que ya está
-el cambio de organización en el backoffice y no el alta de otra organización
-(Fase H de [`saas-production-roadmap.md`](saas-production-roadmap.md)).
+El aislamiento entre organizaciones, que condicionaba todo lo demás, está hecho. Lo que falta
+para operarlas (Fase H de [`saas-production-roadmap.md`](saas-production-roadmap.md)) no
+bloquea ningún módulo: un módulo nuevo nace aislado siguiendo
+[`rules/database.md`](rules/database.md).
 
 ## Fases
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan offline, métricas y la pantalla de documentos) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |

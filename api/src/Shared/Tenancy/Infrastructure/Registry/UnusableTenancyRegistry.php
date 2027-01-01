@@ -8,7 +8,7 @@ use RuntimeException;
 
 /**
  * A tenancy registry that is not there, is not whole or says something outside its grammar, so nobody can tell what is
- * owed.
+ * isolated.
  */
 final class UnusableTenancyRegistry extends RuntimeException
 {

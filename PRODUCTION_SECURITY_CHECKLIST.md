@@ -2805,6 +2805,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       firewall's own block. Keys stay HMACs, so neither the mailbox nor the client address reaches the cache
       pool in clear. Pinned by `CanonicalLoginRateLimiterTest` (seven spellings of one mailbox share one budget,
       a non-address still spends one, the stored keys name neither the mailbox nor the address) and by
+      `LimiterKeysOfAnAddressTest`, which also reads what the two recovery budgets store: an HMAC, by
+      `RecoveryBudgetKey::hashed()`; and by
       `LoginThrottleSpendFunctionalTest`, which drives the limiter the container wires. **Residuals:**
       the HTTP path itself is not covered end to end, because the test kernel keeps `cache.rate_limiter` on an
       array adapter that the services resetter empties between requests, so a sequence of requests cannot

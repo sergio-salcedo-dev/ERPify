@@ -1,5 +1,6 @@
+import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { z } from "zod";
 import {
   hasUnsavedWork,
@@ -34,6 +35,27 @@ describe("unsaved work", () => {
     expect(hasUnsavedWork()).toBe(true);
     unmount();
     expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it("answers from the moment what it holds is on the page", () => {
+    const answers: boolean[] = [];
+    const Holder = () => {
+      useUnsavedWork(true);
+      return null;
+    };
+    const Asker = () => {
+      useLayoutEffect(() => void answers.push(hasUnsavedWork()), []);
+      return null;
+    };
+
+    render(
+      <>
+        <Holder />
+        <Asker />
+      </>,
+    );
+
+    expect(answers).toEqual([true]);
   });
 
   it("knows a form that was typed into, until it is put back as it was", async () => {

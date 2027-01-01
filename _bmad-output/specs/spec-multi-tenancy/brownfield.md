@@ -39,7 +39,7 @@ point of each story, not targets: a story re-measures on its own branch.
 | `organization` | P | Organization | is the tenant | none | mt-11 |
 | `projection_checkpoint` | P | Shared/Event | no, one row per projector | none | none |
 | `erasure_ledger_override` | P | Documents | no | none | none |
-| `cache_items` | P | framework | no (limiters, scheduler checkpoints) | none | mt-15 |
+| `cache_items` | P | framework | no (scheduler checkpoints, conditions of the scanner) | none | mt-15 |
 | `doctrine_migration_versions` | P | framework | no | none | none |
 
 Totals: 12 tenant-owned (3 already carry the id), 7 identity plane, 5 shared logs, 5 platform.

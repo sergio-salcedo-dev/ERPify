@@ -6,7 +6,7 @@
 # and the queues are raw-DBAL tables no metadata walk returns.
 #
 # Format, one per line:
-#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: read by proven key <column>[, <column>]: <reason>] [:: with rows of nobody, shown by proven key <column>: <reason>] [:: no policy until mt-<n>: <reason>]
+#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: read by proven key <column>[, <column>]: <reason>] [:: with rows of nobody, shown by proven key <column>: <reason>]
 #   <table> => identity [:: <note>]
 #   <table> => shared-log :: <column> nullable | <how its rows reach an organization>
 #   <table> => platform :: <reason>
@@ -17,7 +17,7 @@
 #                 value a client chooses tells one company what another holds); a mapped entity holds
 #                 `$organizationId` readonly, because a row never changes owner; and one forced row-level security
 #                 policy compares the column with the organization of the connection, for the rows read and for those
-#                 written. A `no policy until` clause names the story that owes the policy and why it has to wait.
+#                 written.
 #                 A `read by proven key` clause is the only other policy such a table may have: it shows the rows
 #                 whose named columns equal the id the caller has proven, and it is `FOR SELECT`, so it neither
 #                 writes, deletes nor locks any. The gate compares the clause with the policy's own expression.
@@ -36,16 +36,20 @@
 #                 writer has proven. The gate compares the text of each.
 #   platform      no row belongs to an organization or to a person.
 #
-# ` :: unscoped until mt-<n>` closes the line of a table that is not isolated yet and names the story that owes it,
-# which must exist in `_bmad-output/specs/spec-multi-tenancy/stories.yaml`. It is the only way a `tenant-owned`
-# table may lack any of the above, and a table that has all of it may not keep the suffix.
+# `identity`, `platform` and a `shared-log` that no policy holds may still have an `organization_id` or a `tenant_id`. Then
+# the line owes the clause `<column> without a policy: <reason>`, which says why nothing in the database holds those rows
+# to their organization, and provisioning owes the same.
 #
-# WHAT READS IT IN PRODUCTION. `organization:provision` reads this file and the other two (`.tenant-isolation-policy`,
-# `.tenant-entry-points`) from beside the code, through the parser the gates use, and refuses a second organization while
-# a line of any of them says `unscoped`, `until`, `no policy` or `mt-<n>`, or a file is missing, malformed or cut short:
-# so those words are kept for what is owed, and the last line of each file is `# end`. It also asks the connected
-# database: every table has a line here, every line a table, and the tables of a `tenant-owned` line and of a log with a
-# `<column> nullable` clause are held by a forced policy.
+# A NEW TABLE is isolated in the migration that creates it: `docs/rules/database.md`, "Scoping a context by
+# organization". No line may leave it for later. The parser this file shares with `.tenant-isolation-policy`,
+# `.tenant-entry-points` and `.tenant-shared-state` refuses any that says `unscoped`, `until`, `no policy` or `mt-<n>`, so
+# a reason is written without those words.
+#
+# WHAT READS IT IN PRODUCTION. `organization:provision` reads this file, `.tenant-isolation-policy` and
+# `.tenant-entry-points` from beside the code, through the parser the gates use, and refuses a further organization when a
+# file is missing, malformed or cut short: the last line of each is `# end`. It also asks the connected database: every
+# table has a line here, every line a table, the tables of a `tenant-owned` line and of a log with a `<column> nullable`
+# clause are held by a forced policy, and any other with an `organization_id` or a `tenant_id` says why none holds it.
 #
 # Gate: `make php.lint.tenancy` (TenancyTablePolicyGateTest over the migrated `<dbname>_test`, and
 # TenancyTableRulesGateTest for the falsifiability of each rule; RowSecurityEfficacyGateTest asks each policy to hold,
@@ -55,12 +59,10 @@
 #
 # What a green does NOT prove:
 #   - That a classification is right. `platform` over a business table passes, and review is the only control on
-#     that direction.
+#     that direction. Nor is a table reported whose rows are an organization's and whose column has another name, or none.
 #   - That a query names the organization. The column is its precondition and not its proof.
 #   - That a parent and its child belong to the same organization.
 #   - Anything about a primary key: one that is not a random id (a singleton row, a natural key) is not reported.
-#   - That a `shared-log` or `identity` line owed to a story is still owed; only `tenant-owned` can be read off the
-#     schema.
 #   - Anything about a table a migration creates outside the `public` schema.
 
 # —— tenant-owned ——
@@ -82,8 +84,8 @@ identity_user                   => identity
 identity_password_reset_token   => identity
 identity_recovery_secret        => identity
 identity_totp_factor            => identity
-identity_owed_administrator_alert => identity :: owed about a person, to the administrators of that person's organization
-identity_erasure_resweep        => identity
+identity_owed_administrator_alert => identity :: organization_id without a policy: one queue delivers the alerts of every organization, acting for nobody, and a row may wait before anybody has worked out whose administrators are owed it; no route answers with its rows
+identity_erasure_resweep        => identity :: organization_id without a policy: one sweep reads them all, acting for nobody, and a row of none is of an erased account and means every organization; no route answers with its rows
 iam_user_preferences            => identity
 
 # —— shared logs ——
@@ -97,7 +99,7 @@ dek_keystore                    => shared-log :: keyed by scope, which one row o
 organization                    => platform :: the tenant itself
 projection_checkpoint           => platform :: one row per projector
 erasure_ledger_override         => platform :: one opening for the installation after a restore
-cache_items                     => platform :: limiters and scheduler checkpoints; a limiter row is per person or client address, short-lived, and no key is a tenant-owned id
+cache_items                     => platform :: the checkpoint of each schedule and what the scan sweep left standing about the scanner; each key is a line of .tenant-shared-state
 doctrine_migration_versions     => platform :: the schema's own history
 
 # end

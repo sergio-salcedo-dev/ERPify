@@ -349,6 +349,9 @@ carries `organization_id` and every query names it. Decisions:
 
 #### Scoping a context by organization
 
+The recipe for a new module and for a new table of an existing one. All of it lands in the change that adds the table. For a
+table with no rows yet, step 8 is only its last part: the column is `NOT NULL` from the start and there is nothing to fill.
+
 1. **Row.** The factory takes the organization after the id (`Bank::create($id, $organizationId, …)`) and stores it in
    `private readonly string $organizationId`, guarded by `Uuid::ensure()`. No setter, no `ManyToOne`; the foreign key is
    added by a `postGenerateSchema` listener. On a table another listener adds, that one needs the higher `priority`.
@@ -409,8 +412,8 @@ carries `organization_id` and every query names it. Decisions:
 
    One of these two and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
-   `NO FORCE` and `DISABLE`. `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy` is for a table that owes
-   it to another story.
+   `NO FORCE` and `DISABLE`. The table is created with its policy: no line of
+   `api/.tenancy-table-policy` may leave it for later.
 
    **A row a request learns its organization from** (a session, an invitation, a membership) also gets a second policy,
    `<table>_proven_key … FOR SELECT USING (<column> = (SELECT proven_key()))`, and the clause `read by proven key
@@ -484,8 +487,12 @@ carries `organization_id` and every query names it. Decisions:
     An operation on an aggregate that is gone, an erasure above all, has no row to ask whose it was: ask the event log
     (`BankAccountHistory`), and answer another organization's id as one that never existed, which is an error and never
     "already done".
-12. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
-   `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
+12. **Registries**, in the same pull request: the table in `api/.tenancy-table-policy`, each route with its clauses in
+   `api/.tenant-isolation-policy`, each command, handler and schedule message in `api/.tenant-entry-points`, each rate
+   limiter, cache and static in `api/.tenant-shared-state`, and the column in `api/.person-reference-policy`. None may say
+   that something is isolated later: the parser refuses the words `unscoped`, `until`, `no policy` and `mt-<n>`, because an
+   installation may already hold several organizations. A table that names an organization and that no policy holds says why:
+   `<column> without a policy: <reason>`.
 
 **A trigram index serves nobody behind a policy.** PostgreSQL evaluates the policy before any condition whose operator is
 not leakproof, and `LIKE`, `ILIKE` and the trigram operators are not, so it never uses them to search an index: the index

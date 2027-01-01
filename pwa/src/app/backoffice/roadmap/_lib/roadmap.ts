@@ -169,7 +169,7 @@ export const roadmapPhases: RoadmapPhase[] = [
         complexity: "high",
         boundedContext: "shared",
         submodules: [
-          { id: "tenantContext" },
+          { id: "tenantContext", status: "done" },
           { id: "rbac", status: "done" },
           { id: "abac" },
           { id: "authentication", status: "done" },
@@ -219,7 +219,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           { id: "viewer", status: "done" },
           { id: "filter", status: "done" },
           { id: "timeline", status: "done" },
-          { id: "tenantScope" },
+          { id: "tenantScope", status: "done" },
           { id: "retention" },
           { id: "export", status: "in-progress" },
           { id: "integrity" },

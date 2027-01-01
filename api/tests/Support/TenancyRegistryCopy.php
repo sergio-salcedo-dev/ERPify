@@ -12,9 +12,6 @@ use RuntimeException;
 
 /**
  * A copy of the three tenancy registries that a test may change, read by the reader production uses.
- *
- * {@see settled()} is what they say once nothing is owed: the only state in which a second organization may be created
- * while the committed ones still name a debt.
  */
 final readonly class TenancyRegistryCopy
 {
@@ -40,20 +37,6 @@ final readonly class TenancyRegistryCopy
         }
 
         return new self($directory);
-    }
-
-    /**
-     * Drops what is owed and nothing else.
-     */
-    public static function settled(): self
-    {
-        $copy = self::committed();
-
-        foreach (self::FILES as $file) {
-            $copy->rewrite($file, '/(?: :: unscoped)? until mt-\d+/', '');
-        }
-
-        return $copy;
     }
 
     public function debts(

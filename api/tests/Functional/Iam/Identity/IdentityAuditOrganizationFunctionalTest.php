@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\VerifySecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -104,9 +105,12 @@ final class IdentityAuditOrganizationFunctionalTest extends WebTestCase
     {
         $limiter = self::getContainer()->get('limiter.password_recovery_per_email');
         $this->assertInstanceOf(RateLimiterFactoryInterface::class, $limiter);
-        $limiter->create(self::MEMBER_EMAIL)->reset();
+        $secret = self::getContainer()->getParameter('kernel.secret');
+        $this->assertIsString($secret);
+        $key = RecoveryBudgetKey::hashed(self::MEMBER_EMAIL, $secret);
+        $limiter->create($key)->reset();
 
-        while ($limiter->create(self::MEMBER_EMAIL)->consume()->isAccepted()) {
+        while ($limiter->create($key)->consume()->isAccepted()) {
             // The budget of the address, spent.
         }
 

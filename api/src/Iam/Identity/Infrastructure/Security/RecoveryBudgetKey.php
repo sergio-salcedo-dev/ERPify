@@ -29,4 +29,13 @@ final readonly class RecoveryBudgetKey
     {
         return Email::tryFrom($email)?->toString() ?? \mb_strtolower(\trim($email));
     }
+
+    /**
+     * The same bucket as a key fit to be stored. A limiter keeps its key inside what it stores, in a cache no erasure
+     * reaches, so the address goes there as an HMAC.
+     */
+    public static function hashed(#[SensitiveParameter] string $email, #[SensitiveParameter] string $secret): string
+    {
+        return \hash_hmac('sha256', self::forEmail($email), $secret);
+    }
 }

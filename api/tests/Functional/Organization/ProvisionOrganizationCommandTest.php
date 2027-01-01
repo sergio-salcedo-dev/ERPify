@@ -155,7 +155,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
     public function aRefusalListsWhatTheInstallationHasToSettle(): void
     {
         $this->seatOrganization();
-        $tester = new CommandTester(new ProvisionOrganizationCommand(SettledProvisioning::over(
+        $tester = new CommandTester(new ProvisionOrganizationCommand(ProvisioningWith::replaced(
             self::getContainer(),
             debts: new FixedIsolationDebts('bank is not isolated yet.', 'image is not isolated yet.'),
         ), $this->service(PendingMigrations::class)));
@@ -255,7 +255,7 @@ final class ProvisionOrganizationCommandTest extends KernelTestCase
     {
         $connection = $this->service(Connection::class);
         $tester = new CommandTester(new ProvisionOrganizationCommand(
-            SettledProvisioning::over(
+            ProvisioningWith::replaced(
                 self::getContainer(),
                 firstAdministrator: new AdministratorInvitedAndThenLost(
                     $this->service(FirstAdministrator::class),

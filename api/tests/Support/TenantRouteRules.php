@@ -61,27 +61,6 @@ final class TenantRouteRules
     }
 
     /**
-     * @param array<string, TenancyDeclaration> $registry
-     * @param list<string>                      $storyIds
-     *
-     * @return list<string> one line per clause owed to a story that does not exist
-     */
-    public static function owedToNobody(array $registry, array $storyIds): array
-    {
-        $violations = [];
-
-        foreach ($registry as $name => $declaration) {
-            foreach (self::probes($declaration) as $probe) {
-                if ($probe->isOwed() && !\in_array($probe->owedTo, $storyIds, true)) {
-                    $violations[] = \sprintf('%s: `%s` is owed to no story.', $name, $probe);
-                }
-            }
-        }
-
-        return $violations;
-    }
-
-    /**
      * @return list<TenantRouteProbe> the probes of a `tenant-scoped` line, and the `self` ones of a caller's own
      */
     public static function probes(TenancyDeclaration $declaration): array
@@ -108,10 +87,6 @@ final class TenantRouteRules
             $violations[] = $route->isPublic
                 ? 'api/.public-access-exemptions serves it without a session, so its verdict is `anonymous`.'
                 : '`anonymous`, but no line of api/.public-access-exemptions admits its path.';
-        }
-
-        if ($declaration->isOwed()) {
-            $violations[] = 'here a story owes a clause (`<clause> until mt-<n>`) and never the whole line.';
         }
 
         return $violations;
@@ -154,8 +129,6 @@ final class TenantRouteRules
             ...self::repeated($probes),
             ...self::bodyViolations($probes, $route),
             ...[] === $route->uuidQueryParameters ? [] : ['`identity-scoped`, but its query names a row by id.'],
-            ...\array_any($probes, static fn (TenantRouteProbe $probe): bool => $probe->isOwed())
-                ? ['only a `tenant-scoped` route can be owed to a story.'] : [],
             ...\array_all($probes, static fn (TenantRouteProbe $probe): bool => self::namesTheCaller($probe)
                 || TenantRouteProbe::BODY === $probe->kind)
                 ? [] : ['`identity-scoped` takes only `path <parameter>=self` and `body` clauses.'],

@@ -2,7 +2,7 @@
 title: 'mt-13: Organization switcher in the PWA'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'f562cad7'
 route: 'dispatch'
 context:

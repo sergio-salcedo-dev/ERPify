@@ -2,7 +2,7 @@
 title: 'mt-20: No organization retires an account'
 type: 'bugfix'
 created: '2026-12-30'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c03f5b58'
 route: 'dispatch'
 context:

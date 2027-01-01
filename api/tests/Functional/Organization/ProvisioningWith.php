@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Organization;
 
-use Doctrine\DBAL\Connection;
 use Erpify\Organization\Organization\Application\FirstAdministrator;
 use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
@@ -17,16 +16,15 @@ use Psr\Container\ContainerInterface;
 use RuntimeException;
 
 /**
- * The provisioning use case as the container builds it, except that it reads copies of the registries that owe
- * nothing. The database it asks is the real one.
+ * The provisioning use case as the container builds it, except for the collaborators a test puts in their place.
  *
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") it builds a use case that writes in three contexts
  */
-final class SettledProvisioning
+final class ProvisioningWith
 {
-    public static function over(
+    public static function replaced(
         ContainerInterface $services,
         ?AuditLogger $auditLogger = null,
         ?FirstAdministrator $firstAdministrator = null,
@@ -34,7 +32,7 @@ final class SettledProvisioning
     ): ProvisionOrganization {
         return new ProvisionOrganization(
             self::service($services, OrganizationRepository::class),
-            $debts ?? new SettledIsolationDebts(self::service($services, Connection::class)),
+            $debts ?? self::service($services, IsolationDebts::class),
             $firstAdministrator ?? self::service($services, FirstAdministrator::class),
             self::service($services, OrganizationScope::class),
             $auditLogger ?? self::service($services, AuditLogger::class),

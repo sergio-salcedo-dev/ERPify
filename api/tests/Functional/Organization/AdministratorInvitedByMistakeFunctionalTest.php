@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Infrastructure\Cli\DemoteAdministratorCommand;
 use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
@@ -54,7 +55,7 @@ final class AdministratorInvitedByMistakeFunctionalTest extends KernelTestCase
         $this->owner = OwnerConnection::beside($this->service(Connection::class));
         $this->empty();
         $this->seatOrganization();
-        $this->organizationId = SettledProvisioning::over(self::getContainer())
+        $this->organizationId = $this->service(ProvisionOrganization::class)
             ->provision('Other Corp', 'strangr@erpify.test')->id
         ;
         $this->enterOrganization($this->organizationId);

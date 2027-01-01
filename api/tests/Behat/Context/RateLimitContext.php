@@ -56,6 +56,8 @@ final class RateLimitContext extends AbstractContext implements Context
         private readonly InvitationResendThrottle $invitationResendThrottle,
         private readonly InvitationCreateThrottle $invitationCreateThrottle,
         private readonly InvitationRepository $invitations,
+        #[Autowire(param: 'kernel.secret')]
+        private readonly string $secret,
     ) {
     }
 
@@ -73,13 +75,13 @@ final class RateLimitContext extends AbstractContext implements Context
 
     /**
      * Key derivation mirrors {@see \Erpify\Iam\Identity\Infrastructure\Security\PasswordRecoveryThrottle}:
-     * the bucket is keyed by the case-folded email.
+     * the bucket is keyed by an HMAC of the canonical address.
      */
     #[Given('the password-recovery budget is exhausted for email :email')]
     public function thePasswordRecoveryBudgetIsExhaustedForEmail(string $email): void
     {
         $this->exhaust(
-            $this->perEmailLimiter->create(RecoveryBudgetKey::forEmail($email)),
+            $this->perEmailLimiter->create(RecoveryBudgetKey::hashed($email, $this->secret)),
             'password_recovery_per_email',
         );
     }

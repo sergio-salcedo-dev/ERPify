@@ -24,6 +24,8 @@ final class RateLimiterRecoveryThrottleAuditBudgetTest extends TestCase
 {
     private const string TARGET = 'victim@erpify.test';
 
+    private const string SECRET = 'a-secret-of-the-test';
+
     private const string LIMITER_ID = 'recovery_throttle_audit_per_email';
 
     protected function tearDown(): void
@@ -94,7 +96,7 @@ final class RateLimiterRecoveryThrottleAuditBudgetTest extends TestCase
         RateLimiterClock::advance(0.2);
         $this->assertInstanceOf(
             SlidingWindow::class,
-            $storage->fetch(self::LIMITER_ID . '-' . RecoveryBudgetKey::forEmail(self::TARGET)),
+            $storage->fetch(self::LIMITER_ID . '-' . RecoveryBudgetKey::hashed(self::TARGET, self::SECRET)),
             'The storage entry was evicted before the probe: a grant now is not evidence.',
         );
         $this->assertTrue($budget->claimFor(self::TARGET));
@@ -117,6 +119,6 @@ final class RateLimiterRecoveryThrottleAuditBudgetTest extends TestCase
                 'interval' => $intervalInSeconds . ' seconds',
             ],
             $storage,
-        ));
+        ), self::SECRET);
     }
 }

@@ -235,7 +235,7 @@ final class RedeemRecoverySecretControllerSessionTest extends TestCase
                 new InMemoryTotpFactorRepository(),
                 $this->mintingSecurity(),
             ),
-            new PasswordRecoveryThrottle($unbounded('per_email'), $unbounded('per_selector')),
+            new PasswordRecoveryThrottle($unbounded('per_email'), $unbounded('per_selector'), 'secret'),
             $this->tokenStorage,
         );
     }
