@@ -2,6 +2,7 @@ import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedW
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const changeRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -128,11 +129,15 @@ async function saveAndConfirm(password: string = PASSWORD): Promise<void> {
   fireEvent.click(screen.getByTestId("user-roles__confirm"));
 }
 
-function renderControl(target: User, onChanged: (u: User) => void = vi.fn()) {
+function renderControl(
+  target: User,
+  onChanged: (u: User) => void = vi.fn(),
+  onReload: () => void = vi.fn(),
+) {
   return renderWithIntl(
     <AuthProvider>
       <SessionProbe />
-      <UserRolesControl user={target} onChanged={onChanged} />
+      <UserRolesControl user={target} onChanged={onChanged} onReload={onReload} />
     </AuthProvider>,
   );
 }
@@ -142,7 +147,7 @@ function readAgain(view: ReturnType<typeof renderControl>, roles: Role[]): void 
   view.rerender(
     <AuthProvider>
       <SessionProbe />
-      <UserRolesControl user={user(roles)} onChanged={vi.fn()} />
+      <UserRolesControl user={user(roles)} onChanged={vi.fn()} onReload={vi.fn()} />
     </AuthProvider>,
   );
 }
@@ -338,6 +343,22 @@ describe("UserRolesControl", () => {
     // The failure belongs to the persistent surface, so the dialog closes behind it.
     expect(screen.queryByTestId("user-roles__dialog")).not.toBeInTheDocument();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, says that nobody knows whether the roles changed and offers to read the user again",
+    async (_case, failure) => {
+      const onReload = vi.fn();
+      changeRun.mockRejectedValueOnce(new HttpError(failure));
+      renderControl(user([Role.ADMIN]), vi.fn(), onReload);
+
+      await saveAndConfirm();
+
+      const surface = await screen.findByTestId("user-roles__error");
+      expect(surface).toHaveTextContent("It is not known whether the roles were changed");
+      fireEvent.click(screen.getByTestId("user-roles__reload"));
+      expect(onReload).toHaveBeenCalledOnce();
+    },
+  );
 
   it("asks for the operator's password before any request leaves", async () => {
     renderControl(user([Role.VIEWER]));

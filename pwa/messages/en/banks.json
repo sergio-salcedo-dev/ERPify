@@ -143,7 +143,11 @@
     "saving": "Saving…",
     "created": "Bank created",
     "saved": "Changes saved",
-    "logoName": "Bank logo"
+    "logoName": "Bank logo",
+    "createUnknown": "It is not known whether the bank was created",
+    "createUnknownDetail": "No confirmation arrived, and the bank may already exist. Look for it in the list before you create it again.",
+    "saveUnknown": "It is not known whether the changes were saved",
+    "saveUnknownDetail": "No confirmation arrived, and the changes may have been saved. You can save again: it sends the same values."
   },
   "noun": {
     "one": "bank",

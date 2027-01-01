@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { MutationError } from "@/components/erpify";
+import { unknownOutcomeWords, MutationError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserStatus } from "@/context/backoffice/user/application/ChangeUserStatus";
 import type { UserStatusTransition } from "@/context/backoffice/user/domain/ChangeUserStatusRepository";
@@ -12,6 +12,7 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -21,6 +22,7 @@ import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { ReloadUserButton } from "./ReloadUserButton";
 
 /** The one status each may be moved to from here: a member is suspended and reinstated, and nothing else. */
 const TRANSITIONS: Partial<Record<UserStatus, UserStatusTransition>> = {
@@ -32,6 +34,8 @@ interface UserStatusControlProps {
   user: User;
   /** Hands the freshly transitioned identity back so the detail reflects the new status in place. */
   onChanged: (user: User) => void;
+  /** Reads the user again, which is what settles a change whose outcome is unknown. */
+  onReload: () => void;
 }
 
 /**
@@ -46,7 +50,7 @@ interface UserStatusControlProps {
  * On the operator's own identity it offers no control either: the API refuses a self-targeted transition, so
  * the section says another administrator makes it.
  */
-export function UserStatusControl({ user, onChanged }: Readonly<UserStatusControlProps>) {
+export function UserStatusControl({ user, onChanged, onReload }: Readonly<UserStatusControlProps>) {
   const t = useTranslations("users");
   const labels = useUserLabels();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
@@ -129,6 +133,15 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
         {problem ? (
           <MutationError
             problem={problem}
+            words={unknownOutcomeWords(problem, {
+              title: t("transition.unknown"),
+              detail: t("transition.unknownDetail"),
+            })}
+            action={
+              isOutcomeUnknown(problem) ? (
+                <ReloadUserButton onReload={onReload} testId="user-status__reload" />
+              ) : undefined
+            }
             onDismiss={() => setProblem(null)}
             testId="user-status__error"
           />

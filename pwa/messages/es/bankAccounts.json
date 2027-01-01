@@ -166,7 +166,11 @@
     "saveName": "Guardar cambios de la cuenta",
     "saving": "Guardando…",
     "created": "Cuenta creada",
-    "saved": "Cambios guardados"
+    "saved": "Cambios guardados",
+    "createUnknown": "No se sabe si se ha creado la cuenta",
+    "createUnknownDetail": "No ha llegado ninguna confirmación, y puede que la cuenta ya exista. Búscala en la lista antes de volver a crearla.",
+    "saveUnknown": "No se sabe si se han guardado los cambios",
+    "saveUnknownDetail": "No ha llegado ninguna confirmación, y puede que los cambios se hayan guardado. Puedes volver a guardar: se envían los mismos valores."
   },
   "lifecycle": {
     "description": "Cambia el estado de la cuenta. Solo se puede eliminar una cuenta cerrada.",

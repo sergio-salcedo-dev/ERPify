@@ -15,7 +15,7 @@ import { cn } from "@/components/cn";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { useCan } from "@/context/shared/access/application/useCan";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { OnInvitationActionFailed } from "../_lib/invitationActs";
 import { ResendInvitationButton } from "./ResendInvitationButton";
 import { RevokeInvitationButton } from "./RevokeInvitationButton";
 
@@ -46,7 +46,7 @@ interface UserRowActionsProps {
   /** Runs after a successful resend or revocation; the list re-reads the register. */
   onInvitationChanged: () => void;
   /** Failed resend or revocation → the list anchors the problem in its persistent error surface. */
-  onInvitationActionFailed: (problem: ProblemDetails) => void;
+  onInvitationActionFailed: OnInvitationActionFailed;
   /** Takes the focus after a revocation: the row it was confirmed on leaves the list. */
   focusOnRevoked: RefObject<HTMLElement | null>;
   className?: string;
@@ -165,7 +165,7 @@ export function UserRowActions({
               open={resendOpen}
               onOpenChange={setResendOpen}
               onResent={onInvitationChanged}
-              onError={onInvitationActionFailed}
+              onError={(problem) => onInvitationActionFailed(problem, "resend")}
               focusOnResent={clusterRef}
             />
           ) : null}
@@ -176,7 +176,7 @@ export function UserRowActions({
               open={revokeOpen}
               onOpenChange={setRevokeOpen}
               onRevoked={onInvitationChanged}
-              onError={onInvitationActionFailed}
+              onError={(problem) => onInvitationActionFailed(problem, "revoke")}
               focusOnRevoked={focusOnRevoked}
             />
           ) : null}

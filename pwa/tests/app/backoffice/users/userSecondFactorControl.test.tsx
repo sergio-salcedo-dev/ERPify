@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const resetRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -25,6 +26,7 @@ import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { Role } from "@/context/shared/access/domain/Role";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 
 const TARGET_ID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
@@ -139,6 +141,26 @@ describe("UserSecondFactorControl", () => {
       }),
     );
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, says that nobody knows whether the factor was reset and offers to read the user again",
+    async (_case, failure) => {
+      resetRun.mockRejectedValueOnce(new HttpError(failure));
+      const onChanged = renderControl(target({ enabled: true }));
+
+      await openAndType();
+      fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+
+      const surface = await screen.findByTestId("user-second-factor__error");
+      expect(surface).toHaveTextContent("It is not known whether the second factor was reset");
+      expect(toastNotifier.error).toHaveBeenCalledWith(
+        "It is not known whether the second factor was reset",
+      );
+      expect(onChanged).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("user-second-factor__reload"));
+      expect(onChanged).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps a lock the detail did not know about on the banner and asks for the confirmation", async () => {
     resetRun.mockRejectedValueOnce(refusal("second-factor-locked-confirmation-required", 409));

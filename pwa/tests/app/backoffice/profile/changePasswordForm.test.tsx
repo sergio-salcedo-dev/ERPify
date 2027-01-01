@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Component, type ReactNode } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import { PasswordChange } from "@/context/shared/access/domain/IdentityRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
@@ -162,6 +163,20 @@ describe("<ChangePasswordForm>", () => {
       expect(screen.getByTestId("change-password-form__current-password")).toHaveFocus(),
     );
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, says that the new password may already be the valid one",
+    async (_case, failure) => {
+      changePassword.mockRejectedValue(new HttpError(failure));
+
+      renderWithIntl(<ChangePasswordForm />);
+      fillAndSubmit();
+
+      const banner = await screen.findByTestId("change-password-form__mutation-error");
+      expect(banner).toHaveTextContent("It is not known whether your password was changed");
+      expect(banner).toHaveTextContent("if your current password is refused, the change was made");
+    },
+  );
 
   it("lets the user dismiss the persistent banner without leaving the form", async () => {
     changePassword.mockRejectedValue(

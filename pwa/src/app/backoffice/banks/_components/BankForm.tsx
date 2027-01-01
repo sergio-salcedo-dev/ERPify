@@ -21,6 +21,7 @@ import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState"
 import {
   FormField,
   MutationError,
+  unknownOutcomeWords,
   SERVER_ISSUE,
   SingleLineTextarea,
   Spinner,
@@ -229,6 +230,12 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
       {problem ? (
         <MutationError
           problem={problem}
+          words={unknownOutcomeWords(
+            problem,
+            isCreating
+              ? { title: t("form.createUnknown"), detail: t("form.createUnknownDetail") }
+              : { title: t("form.saveUnknown"), detail: t("form.saveUnknownDetail") },
+          )}
           onDismiss={() => setProblem(null)}
           action={recoveryAction}
           testId="bank-form__mutation-error"

@@ -231,9 +231,9 @@ export function UserDetailView() {
               </p>
             ) : (
               <>
-                <UserRolesControl user={user} onChanged={readAgain} />
+                <UserRolesControl user={user} onChanged={readAgain} onReload={readAgain} />
 
-                <UserStatusControl user={user} onChanged={readAgain} />
+                <UserStatusControl user={user} onChanged={readAgain} onReload={readAgain} />
 
                 <UserSecondFactorControl user={user} onChanged={readAgain} />
               </>

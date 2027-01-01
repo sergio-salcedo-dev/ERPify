@@ -143,7 +143,11 @@
     "saving": "Guardando…",
     "created": "Banco creado",
     "saved": "Cambios guardados",
-    "logoName": "Logotipo del banco"
+    "logoName": "Logotipo del banco",
+    "createUnknown": "No se sabe si se ha creado el banco",
+    "createUnknownDetail": "No ha llegado ninguna confirmación, y puede que el banco ya exista. Búscalo en la lista antes de volver a crearlo.",
+    "saveUnknown": "No se sabe si se han guardado los cambios",
+    "saveUnknownDetail": "No ha llegado ninguna confirmación, y puede que los cambios se hayan guardado. Puedes volver a guardar: se envían los mismos valores."
   },
   "noun": {
     "one": "banco",

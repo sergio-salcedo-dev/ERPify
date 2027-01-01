@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
 import { copies } from "../../../_copies";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -427,6 +428,39 @@ describe("<RecoverySecretPanel> — what it says when there is nothing, or one a
     // Above the refusal, in reading order: the note precedes the MutationError in the document.
     expect(note.compareDocumentPosition(refusal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, says that a secret nobody has seen may exist",
+    async (_case, failure) => {
+      read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
+      mint.mockRejectedValue(new HttpError(failure));
+
+      renderWithIntl(<RecoverySecretPanel />);
+      fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
+        target: { value: PASSWORD },
+      });
+      fireEvent.submit(screen.getByTestId("mint-recovery-secret"));
+
+      const surface = await screen.findByTestId("recovery-secret__mint-error");
+      expect(surface).toHaveTextContent("It is not known whether the recovery secret was created");
+      expect(surface).toHaveTextContent("revoke it in your profile and create another");
+    },
+  );
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not say that the revocation failed",
+    async (_case, failure) => {
+      revoke.mockRejectedValue(new HttpError(failure));
+
+      renderWithIntl(<RecoverySecretPanel />);
+      typePassword(await openRevokeDialog(), PASSWORD);
+      fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
+
+      const surface = await screen.findByTestId("recovery-secret__revoke-error");
+      expect(surface).toHaveTextContent("It is not known whether the recovery secret was revoked");
+      expect(surface).toHaveTextContent("Reload the page");
+    },
+  );
 
   it("says nothing about an existing secret for a refusal of another kind", async () => {
     read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });

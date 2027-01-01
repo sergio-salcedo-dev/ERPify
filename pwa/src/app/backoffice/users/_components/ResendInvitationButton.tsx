@@ -17,6 +17,7 @@ import {
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ResendInvitation } from "@/context/backoffice/user/application/ResendInvitation";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
@@ -86,7 +87,7 @@ export function ResendInvitationButton({
       resentRef.current = false;
       onOpenChange(false);
       onError(err.problem);
-      toastNotifier.error(t("resend.failed"));
+      toastNotifier.error(isOutcomeUnknown(err.problem) ? t("resend.unknown") : t("resend.failed"));
     } finally {
       inFlightRef.current = false;
       setResending(false);

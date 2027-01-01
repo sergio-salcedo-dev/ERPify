@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { LifeBuoy } from "lucide-react";
-import { MutationError } from "@/components/erpify";
+import { unknownOutcomeWords, MutationError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useCanRole } from "@/context/shared/access/application/useCan";
 import { useRecoveryReadiness } from "@/context/shared/access/application/useRecoveryReadiness";
@@ -156,6 +156,10 @@ function EnrolmentStep({
       {problem ? (
         <MutationError
           problem={problem}
+          words={unknownOutcomeWords(problem, {
+            title: t("secret.unknown"),
+            detail: t("secret.unknownDetail"),
+          })}
           onDismiss={() => setProblem(null)}
           testId="recovery-enrolment__mint-error"
         />

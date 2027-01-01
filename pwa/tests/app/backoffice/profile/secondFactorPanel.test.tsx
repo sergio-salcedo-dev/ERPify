@@ -10,6 +10,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { endHeldMove, noteSessionGone } from "@/context/shared/navigation/application/heldMove";
 import { copies } from "../../../_copies";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const me = vi.hoisted(() => vi.fn());
 const factors = vi.hoisted(() => ({
@@ -318,6 +319,24 @@ describe("<SecondFactorPanel>", () => {
     expect(factors.enrol).toHaveBeenLastCalledWith({ currentPassword: PASSWORD, code: "123456" });
     expect(screen.queryByTestId("second-factor__enrolment-closed")).not.toBeInTheDocument();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not say that turning it off failed",
+    async (_case, failure) => {
+      me.mockResolvedValue({ ...ME, secondFactorEnabled: true });
+      factors.disable.mockRejectedValueOnce(new HttpError(failure));
+      renderPanel();
+
+      fireEvent.click(await screen.findByTestId("second-factor__disable"));
+      await prove("disable", "123456");
+
+      const surface = await screen.findByTestId("second-factor__error");
+      expect(surface).toHaveTextContent(
+        "It is not known whether two-step verification was changed",
+      );
+      expect(surface).toHaveTextContent("Reload the page to see whether it is on");
+    },
+  );
 
   it("does not call a missing factor a closed setup when turning it off", async () => {
     me.mockResolvedValue({ ...ME, secondFactorEnabled: true });

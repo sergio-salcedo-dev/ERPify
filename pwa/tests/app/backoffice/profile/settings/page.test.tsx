@@ -84,7 +84,10 @@ describe("Backoffice profile settings page", () => {
     [ThemeSaveState.IDLE, ""],
     [ThemeSaveState.SAVING, "Saving…"],
     [ThemeSaveState.SAVED, "Saved to your account."],
-    [ThemeSaveState.FAILED, "Not saved. Your previous theme was restored."],
+    [
+      ThemeSaveState.FAILED,
+      "We couldn't confirm that it was saved. Your previous theme was restored.",
+    ],
   ])("says how a change made on this page ended (%s)", (state, copy) => {
     const view = renderWithIntl(<SettingsPage />);
     fireEvent.click(screen.getByTestId("profile-settings__theme--light"));

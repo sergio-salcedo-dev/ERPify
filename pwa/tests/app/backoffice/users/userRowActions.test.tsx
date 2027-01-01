@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const search = vi.hoisted(() => vi.fn());
 const follow = vi.hoisted(() => vi.fn());
@@ -262,6 +263,25 @@ describe("Users row revoke-invitation action", () => {
     await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(screen.queryByTestId(SECOND_INVITED_ROW)).not.toBeInTheDocument());
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not claim the revoke failed and says how to find out",
+    async (_case, failure) => {
+      revoke.mockRejectedValue(new HttpError(failure));
+      renderList();
+      await screen.findByTestId(INVITED_ROW);
+
+      fireEvent.click(await openRowMenuItem("users-table", "revoke", INVITED_USER.id));
+      fireEvent.click(await screen.findByTestId("user-revoke-invitation__confirm"));
+
+      const surface = await screen.findByTestId("users-list__invitation-error");
+      expect(surface).toHaveTextContent("It is not known whether the invitation was revoked");
+      expect(surface).toHaveTextContent("if they are not there, it was revoked");
+      expect(toastNotifier.error).toHaveBeenCalledWith(
+        "It is not known whether the invitation was revoked",
+      );
+    },
+  );
 
   it("closes the dialog and anchors a failure in the list-level error surface", async () => {
     revoke.mockRejectedValue(nothingRevocable());

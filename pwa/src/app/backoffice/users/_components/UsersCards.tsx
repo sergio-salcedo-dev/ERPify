@@ -10,8 +10,8 @@ import { cn } from "@/components/cn";
 import { useIsTruncated, TouchTarget } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
+import type { OnInvitationActionFailed } from "../_lib/invitationActs";
 import { userRoutes } from "../_lib/userRoutes";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { RolesBadges } from "./RolesBadges";
@@ -23,7 +23,7 @@ interface UsersCardsProps {
   onToggleSelect?: (id: string) => void;
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
-  onInvitationActionFailed: (problem: ProblemDetails) => void;
+  onInvitationActionFailed: OnInvitationActionFailed;
   /** Takes the focus after a revocation, whose row is gone. */
   focusOnRevoked: RefObject<HTMLElement | null>;
 }

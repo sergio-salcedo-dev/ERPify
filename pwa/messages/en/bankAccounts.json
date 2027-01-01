@@ -166,7 +166,11 @@
     "saveName": "Save account changes",
     "saving": "Saving…",
     "created": "Account created",
-    "saved": "Changes saved"
+    "saved": "Changes saved",
+    "createUnknown": "It is not known whether the account was created",
+    "createUnknownDetail": "No confirmation arrived, and the account may already exist. Look for it in the list before you create it again.",
+    "saveUnknown": "It is not known whether the changes were saved",
+    "saveUnknownDetail": "No confirmation arrived, and the changes may have been saved. You can save again: it sends the same values."
   },
   "lifecycle": {
     "description": "Transition the account's lifecycle. Only a CLOSED account can be deleted.",

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../../_unknownOutcomes";
 import { BankAccountForm } from "@/app/backoffice/banks/[id]/accounts/_components/BankAccountForm";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -99,6 +100,31 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
     await screen.findByTestId("bank-account-form__mutation-error");
     expect(screen.getByTestId("bank-account-form__submit")).toBeEnabled();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not say that a new record failed, nor that a save did",
+    async (_case, failure) => {
+      createRun.mockRejectedValue(new HttpError(failure));
+      updateRun.mockRejectedValue(new HttpError(failure));
+      const view = renderWithIntl(
+        <BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />,
+      );
+      fillValid();
+      submit();
+      const created = await screen.findByTestId("bank-account-form__mutation-error");
+      expect(created).toHaveTextContent("It is not known whether the account was created");
+      expect(created).toHaveTextContent("Look for it in the list");
+      view.unmount();
+
+      renderWithIntl(
+        <BankAccountForm mode={PersistenceAction.UPDATING} bankId={BANK_ID} initial={INITIAL} />,
+      );
+      submit();
+      const saved = await screen.findByTestId("bank-account-form__mutation-error");
+      expect(saved).toHaveTextContent("It is not known whether the changes were saved");
+      expect(saved).toHaveTextContent("You can save again");
+    },
+  );
 
   it("shows MutationError on a 500 and takes focus", async () => {
     createRun.mockRejectedValue(new HttpError(problem()));

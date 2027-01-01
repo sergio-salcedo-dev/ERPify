@@ -98,7 +98,9 @@
     "stale": "We couldn't load this user again. What you see may be out of date.",
     "failedHint": "The request did not complete. The user has not been changed.",
     "avatar": "Avatar",
-    "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users."
+    "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users.",
+    "reload": "Reload user",
+    "reloadLabel": "Reload this user"
   },
   "invite": {
     "title": "Invite user",
@@ -117,7 +119,9 @@
     "cancelLabel": "Cancel and go back to users",
     "submit": "Send invitation",
     "sending": "Sending…",
-    "sent": "Invitation sent"
+    "sent": "Invitation sent",
+    "unknown": "It is not known whether the invitation was sent",
+    "unknownDetail": "No confirmation arrived, and the person may already be invited. Look for them in the list of users before you send it again."
   },
   "resend": {
     "action": "Resend invitation",
@@ -127,7 +131,9 @@
     "confirmHint": "Confirm resending the invitation of {email}",
     "sending": "Resending…",
     "done": "Invitation resent",
-    "failed": "Couldn't resend the invitation — see error details"
+    "failed": "Couldn't resend the invitation — see error details",
+    "unknown": "It is not known whether the invitation was resent",
+    "unknownDetail": "No confirmation arrived, and the email may have been sent. Ask the person whether they have received it before you send another: a new link stops the previous one from working."
   },
   "revoke": {
     "action": "Revoke invitation",
@@ -138,7 +144,9 @@
     "confirmHint": "Confirm revocation of the invitation of {email}",
     "revoking": "Revoking…",
     "done": "Invitation revoked",
-    "failed": "Couldn't revoke the invitation — see error details"
+    "failed": "Couldn't revoke the invitation — see error details",
+    "unknown": "It is not known whether the invitation was revoked",
+    "unknownDetail": "No confirmation arrived, and the invitation may have been revoked. Look for the person in the list before you try again: if they are not there, it was revoked."
   },
   "remove": {
     "title": "Remove from the organization",
@@ -202,7 +210,9 @@
     "saving": "Saving…",
     "proofTitle": "Confirm role change",
     "proofBody": "Saving replaces the whole role set of {email} and signs them out of every device. Enter your password to confirm.",
-    "done": "Roles updated"
+    "done": "Roles updated",
+    "unknown": "It is not known whether the roles were changed",
+    "unknownDetail": "No confirmation arrived, and the change may have been made. Reload this user, and check their roles before you try again."
   },
   "transition": {
     "self": "You cannot suspend your own access. Another administrator has to make this change.",
@@ -218,7 +228,9 @@
       "name": "Suspend",
       "title": "Suspend this member",
       "body": "Enter your password to suspend {email} in this organization. Their sessions here are closed and they cannot work here until the suspension is lifted. Their account, and any other organization they belong to, are not affected."
-    }
+    },
+    "unknown": "It is not known whether the status was changed",
+    "unknownDetail": "No confirmation arrived, and the change may have been made. Reload this user, and check their status before you try again."
   },
   "factor": {
     "title": "Two-step verification",
@@ -227,14 +239,14 @@
     "locked": "Their second step is locked after ten wrong codes.",
     "lockedWhy": "Whoever entered those codes knew the password, so somebody else very likely knows it. Resetting leaves the account protected by that password alone until they change it; they are told to change it now.",
     "acknowledge": "I understand, and I have confirmed with this member that they lost access to their authenticator.",
-    "reload": "Reload user",
-    "reloadLabel": "Reload this user",
     "reset": "Reset second factor",
     "resetHint": "Reset the second factor of {email}",
     "proofTitle": "Reset this member's second factor",
     "proofBody": "Enter your password to reset the second factor of {email}. Their recovery codes stop working and every session they have open is ended.",
     "passwordHint": "Resetting another member's second factor asks for your password, so a borrowed session cannot do it.",
     "done": "Second factor reset",
-    "failed": "Couldn't reset the second factor — see error details"
+    "failed": "Couldn't reset the second factor — see error details",
+    "unknown": "It is not known whether the second factor was reset",
+    "unknownDetail": "No confirmation arrived, and the reset may have been done. Reload this user: if this section is no longer here, their second factor was reset."
   }
 }
