@@ -109,6 +109,40 @@ describe("DocumentPreviewView", () => {
       expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
 
+    it("says it at the top of the page, which is all a short screen shows", () => {
+      renderWithIntl(<DocumentPreviewView />);
+      act(() => vi.advanceTimersByTime(1000));
+
+      const placeholder = screen.getByTestId("document-preview__page-image__placeholder");
+      expect(placeholder.firstElementChild).toHaveClass("self-start");
+    });
+
+    it("says it once on the screen when it is asked for again", () => {
+      renderWithIntl(<DocumentPreviewView />);
+      fireEvent.error(image());
+      fireEvent.click(screen.getByTestId("document-preview__retry"));
+
+      act(() => vi.advanceTimersByTime(1000));
+
+      expect(screen.getByRole("status")).toHaveTextContent("Preparing page 1…");
+      expect(screen.getByTestId("document-preview__page-image__placeholder")).not.toHaveTextContent(
+        "Preparing",
+      );
+    });
+
+    it("waits again before saying it of a page that was slow the last time", () => {
+      const view = renderWithIntl(<DocumentPreviewView />);
+      act(() => vi.advanceTimersByTime(1000));
+      search = "page=2";
+      view.rerender(<DocumentPreviewView />);
+      search = "";
+      view.rerender(<DocumentPreviewView />);
+
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByRole("status")).toHaveTextContent("Preparing page 1…");
+    });
+
     it("says nothing of a page that arrived at once", () => {
       renderWithIntl(<DocumentPreviewView />);
       fireEvent.load(image());

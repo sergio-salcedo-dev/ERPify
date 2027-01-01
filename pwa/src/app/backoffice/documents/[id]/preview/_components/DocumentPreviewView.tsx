@@ -25,7 +25,11 @@ function useSlowLoad(src: string | null, loading: boolean): boolean {
   useEffect(() => {
     if (!loading) return;
     const timer = setTimeout(() => setSlowSrc(src), SLOW_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // Or a page that was slow once would be called slow the moment it is asked for again.
+      setSlowSrc(null);
+    };
   }, [loading, src]);
   return loading && slowSrc === src;
 }
@@ -153,8 +157,10 @@ export function DocumentPreviewView() {
         src={src}
         alt={t("preview.image", { page })}
         placeholder={
-          wait === null ? undefined : (
-            <span className="flex items-center gap-2 text-sm">
+          // The notice above says it while it is on screen. Here it goes at the top of the page, because the middle
+          // of a sheet is below the fold of a phone on its side.
+          wait === null || noticed ? undefined : (
+            <span className="flex items-center gap-2 self-start pt-8 text-sm">
               <Spinner />
               {wait}
             </span>
