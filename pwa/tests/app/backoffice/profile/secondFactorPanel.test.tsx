@@ -93,7 +93,15 @@ async function enrolAndConfirm(): Promise<void> {
   fireEvent.change(await screen.findByTestId("second-factor__confirm-code"), {
     target: { value: "123456" },
   });
-  fireEvent.click(screen.getByTestId("second-factor__confirm-submit"));
+  // The closing dialog gives the focus back first.
+  await waitFor(() => expect(screen.getByTestId("second-factor__title")).toHaveFocus());
+  press("second-factor__confirm-submit");
+}
+
+/** A click as a browser does it: what is pressed takes the focus first. */
+function press(testId: string): void {
+  act(() => screen.getByTestId(testId).focus());
+  fireEvent.click(screen.getByTestId(testId));
 }
 
 describe("<SecondFactorPanel>", () => {
@@ -141,6 +149,32 @@ describe("<SecondFactorPanel>", () => {
     // The secret is gone the moment the factor is on, and the session now says it is.
     expect(screen.queryByTestId("second-factor__secret")).not.toBeInTheDocument();
     expect(screen.getByTestId("second-factor__state")).toHaveTextContent("On");
+  });
+
+  it("keeps the focus on the panel when the setup is left, finished or cannot be read", async () => {
+    renderPanel();
+    const title = screen.getByTestId("second-factor__title");
+
+    fireEvent.click(await screen.findByTestId("second-factor__enable"));
+    await prove("enrol");
+    await screen.findByTestId("second-factor__cancel-enrolment");
+    await waitFor(() => expect(title).toHaveFocus());
+    press("second-factor__cancel-enrolment");
+    expect(title).toHaveFocus();
+
+    factors.confirm.mockRejectedValueOnce(new SecondFactorActivationUnreadable());
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__activation-unreadable");
+    expect(title).toHaveFocus();
+  });
+
+  it("keeps the focus on the panel when the codes take the place of the setup", async () => {
+    renderPanel();
+
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes");
+
+    expect(screen.getByTestId("second-factor__title")).toHaveFocus();
   });
 
   it("shows the recovery codes once: acknowledging removes them for good", async () => {

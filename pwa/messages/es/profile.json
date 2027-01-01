@@ -83,6 +83,8 @@
       "passwordHint": "Revocar pide tu contraseña, para que nadie pueda destruir la forma de volver a entrar en esta cuenta solo con tener tu sesión abierta.",
       "cancel": "Cancelar",
       "cancelLabel": "Cancelar y conservar el secreto de recuperación",
+      "revoking": "Revocando…",
+      "done": "Secreto de recuperación revocado",
       "confirm": "Revocarlo"
     }
   },
