@@ -118,7 +118,7 @@ function SidebarSubItem<TAction extends string>({
       isCurrent={subItem.isActive}
       testId={subItem.testId}
       className={cn(
-        "sidebar-item__sub-item w-full flex items-center gap-2.5 p-2 rounded-md text-xs font-medium transition-all",
+        "sidebar-item__sub-item w-full flex items-center gap-2.5 p-2 any-pointer-coarse:min-h-11 rounded-md text-xs font-medium transition-all",
         subItem.isActive
           ? "text-primary bg-primary/10"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -171,7 +171,7 @@ export function SidebarItem<TAction extends string = never>({
   const togglesSubItems = hasSubItems && !isCompact;
 
   const className = cn(
-    "sidebar-item w-full flex items-center justify-between gap-2 p-2.5 rounded-md font-semibold transition-all group",
+    "sidebar-item w-full flex items-center justify-between gap-2 p-2.5 any-pointer-coarse:min-h-11 rounded-md font-semibold transition-all group",
     isActive
       ? "sidebar-item--active bg-primary/15 text-primary shadow-sm"
       : "text-muted-foreground hover:bg-accent hover:text-foreground",

@@ -684,7 +684,7 @@ origin: revisión de tres capas de #1141, 2026-10-27
 location: pwa/src/components/ui, pwa/src/components/erpify, pwa/src/app/backoffice, pwa/src/context/backoffice/audit
 reason: #1141 lleva a 44 px (`any-pointer-coarse:`) la paginación keyset y los controles principales de las barras de filtros. El resto no se toca, porque arreglarlo en las variantes de `Button` o de `Input` afecta a todos los formularios y pide decisión de diseño.
 status: done 2026-11-22
-resolution: any-pointer-coarse 44px in button-variants/input and the h-9 selects; chip-remove buttons 24px (44px on coarse). Class-string tests only: the Playwright touch-profile measurement was NOT done.
+resolution: any-pointer-coarse 44px in button-variants/input and the h-9 selects; chip-remove buttons 24px (44px on coarse). A Playwright case with a touch profile measures 44px on the buttons of the back-office top bar only; the filter bars, rows, chips and forms are held by class-string tests.
 severity: medium
 
 **Inventario medido el 2026-10-27 (alto en táctil, sin cambios respecto a escritorio):**
@@ -697,7 +697,9 @@ severity: medium
 - Decidir si el tamaño táctil va en las variantes (`button-variants.ts`, `input.tsx`) o control a control. En las variantes llega a todo con un solo cambio, pero cambia la densidad de cada formulario en dispositivos con pantalla táctil.
 - Medir en Playwright con un perfil de dispositivo táctil, no solo por clase: jsdom no evalúa media queries.
 
-**Follow-up 2026-11-28 (review leftover of #1294's handoff, item 5):** the h-9 half of `pwa/tests/components/ui/touchTargets.test.tsx` no longer lists nine files by hand. It reads every class string under `src/` from the TypeScript AST, treats one as a control when it carries an interaction-state variant or is the `className` of an intrinsic interactive element, and asserts its own universe (file floor, sentinel, a floor of 9 control strings against the 11 found); a bare `h-9` planted in `UsersFilters.tsx` reds it. The touch-profile measurement is still not done.
+**Follow-up 2026-11-28 (review leftover of #1294's handoff, item 5):** the h-9 half of `pwa/tests/components/ui/touchTargets.test.tsx` no longer lists nine files by hand. It reads every class string under `src/` from the TypeScript AST, treats one as a control when it carries an interaction-state variant or is the `className` of an intrinsic interactive element, and asserts its own universe (file floor, sentinel, a floor of 9 control strings against the 11 found); a bare `h-9` planted in `UsersFilters.tsx` reds it.
+
+**Follow-up 2027-01-01 (touch profile):** `pwa/tests/e2e/shared/organization-switcher.spec.ts`, "on a touch screen", opens the banks list in Chromium with `hasTouch` at 375, 768 and 820 px, the sidebar open and a long organization name. It proves no sideways scroll, 44 px on every button of the top bar at 768 and 820 px, and a way to the notifications at the three widths. It measures nothing else of the inventory above.
 
 ### DW-73: El bloqueo de cuenta confirma la contraseña correcta mientras está en vigor
 

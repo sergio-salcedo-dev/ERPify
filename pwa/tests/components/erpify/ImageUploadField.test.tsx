@@ -78,6 +78,38 @@ describe("ImageUploadField", () => {
     expect(onUpload).toHaveBeenCalledWith(file);
   });
 
+  it("says that the image is on its way, and keeps the focus on the field once it is", async () => {
+    let settle: (answer: { imageId: string }) => void = () => {};
+    const onUpload = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    setup({ onUpload });
+    const pickButton = screen.getByTestId(`${PREFIX}__pick`);
+    act(() => pickButton.focus());
+
+    pick(png());
+    // Where a browser leaves the focus of a control that is disabled while it has it.
+    act(() => pickButton.blur());
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-live-announcer]")).toHaveTextContent("Uploading…"),
+    );
+    await act(async () => settle({ imageId: "img-new" }));
+    await waitFor(() => expect(pickButton).toHaveFocus());
+  });
+
+  it("does not take the focus from somebody who was not on the field", async () => {
+    const { onImageChange } = setup();
+
+    pick(png());
+
+    await waitFor(() => expect(onImageChange).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId(`${PREFIX}__pick`)).toBeEnabled());
+    expect(document.body).toHaveFocus();
+  });
+
   it("removes the image and reports that none is held", async () => {
     const { onRemove, onImageChange } = setup({ imageId: "img-1" });
 

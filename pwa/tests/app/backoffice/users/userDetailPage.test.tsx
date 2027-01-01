@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 
 const find = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
+const changeStatus = vi.hoisted(() => vi.fn());
 
 // The page reads its item through `useResourceItem`, which resolves the repository from the container; the
 // `Can` gate hydrates the session from `/me` through the same container. Dispatch by token, and throw on an
@@ -17,6 +18,9 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
       if (token === "BackOfficeUserRepository") return { find };
       if (token === "IdentityRepository") return { me: (...args: unknown[]) => me(...args) };
       if (token === "SessionsRepository") return { revokeCurrent: vi.fn() };
+      if (token === "BackOfficeChangeUserStatus") return { run: changeStatus };
+      if (token === "BackOfficeFulfilIdentityErasure") return { run: async () => {} };
+      if (token === "BackOfficeRemoveUserFromOrganization") return { run: async () => {} };
       if (token === "ImageUploader") return { upload, remove };
       throw new Error(`Unexpected container token: ${token}`);
     },
@@ -151,6 +155,8 @@ describe("UserDetailPage ready state", () => {
 
     expect(await screen.findByTestId("users-detail__email")).toHaveTextContent(SUBJECT.email);
     expect(screen.getByTestId("users-detail__field-email")).toHaveTextContent(SUBJECT.email);
+    // An address is one long word, which would push the page sideways on a phone.
+    expect(screen.getByTestId("users-detail__field-email")).toHaveClass("break-words");
     expect(screen.getByTestId("users-detail__id")).toHaveTextContent(SUBJECT.id);
     expect(screen.getByTestId("users-detail__field-roles")).toBeInTheDocument();
     expect(screen.getByTestId("users-detail__field-created")).toBeInTheDocument();
@@ -205,6 +211,206 @@ describe("UserDetailPage ready state", () => {
 
     expect(await screen.findByTestId("users-detail__email")).toHaveTextContent(SUBJECT.email);
     expect(find).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("UserDetailPage after a change", () => {
+  const SUSPENDED = new User(
+    SUBJECT.id,
+    SUBJECT.email,
+    UserStatus.SUSPENDED,
+    [Role.VIEWER],
+    SUBJECT.createdAt,
+    SUBJECT.updatedAt,
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    find.mockReset();
+    me.mockResolvedValue({
+      ...ADMIN,
+      permissions: [
+        Permission.USERS_READ,
+        Permission.USERS_CHANGE_ROLES,
+        Permission.USERS_CHANGE_STATUS,
+      ],
+    });
+    changeStatus.mockResolvedValue(SUSPENDED);
+  });
+
+  async function suspend({ isTicking = true } = {}): Promise<void> {
+    renderWithIntl(
+      <AuthProvider>
+        <UserDetailPage />
+      </AuthProvider>,
+    );
+    const manager = await screen.findByTestId(`user-roles__role-${Role.MANAGER}`);
+    if (isTicking) fireEvent.click(manager);
+    fireEvent.click(screen.getByTestId("user-status__save"));
+    fireEvent.change(await screen.findByTestId("user-status__password"), {
+      target: { value: "the-password" },
+    });
+    fireEvent.click(screen.getByTestId("user-status__confirm"));
+    await waitFor(() => expect(find).toHaveBeenCalledTimes(2));
+  }
+
+  it("keeps the page, and the roles ticked and not saved, while it reads the user again", async () => {
+    let answer: (user: User) => void = () => {};
+    find.mockResolvedValueOnce(SUBJECT).mockReturnValueOnce(
+      new Promise<User>((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    await suspend();
+
+    expect(screen.queryByTestId("users-detail__loading")).toBeNull();
+    expect(screen.getByTestId(`user-roles__role-${Role.MANAGER}`)).toBeChecked();
+
+    answer(SUSPENDED);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("user-status__save")).toHaveTextContent("Reinstate"),
+    );
+    expect(screen.getByTestId(`user-roles__role-${Role.MANAGER}`)).toBeChecked();
+  });
+
+  it("says that what it shows may be old when the new read fails, and lets the reader try again", async () => {
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(500, "unhandled-exception")))
+      .mockResolvedValueOnce(SUSPENDED);
+
+    await suspend();
+
+    expect(
+      within(screen.getByTestId("users-detail__stale")).getByRole("alert"),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("users-detail__email")).toHaveTextContent(SUBJECT.email);
+
+    act(() => screen.getByTestId("users-detail__retry").focus());
+    fireEvent.click(screen.getByTestId("users-detail__retry"));
+
+    await waitFor(() => expect(screen.queryByTestId("users-detail__stale")).toBeNull());
+    expect(screen.getByTestId("users-detail")).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByTestId("user-status__save")).toHaveTextContent("Reinstate"),
+    );
+  });
+
+  it("keeps saying so, with the reason of the server, until a read succeeds", async () => {
+    let answer: (user: User) => void = () => {};
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(500, "unhandled-exception")))
+      .mockReturnValueOnce(
+        new Promise<User>((resolve) => {
+          answer = resolve;
+        }),
+      );
+    await suspend();
+    const notice = await screen.findByTestId("users-detail__stale");
+    expect(notice).toHaveTextContent("Something went wrong.");
+    expect(notice).toHaveTextContent("0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61");
+
+    const retry = screen.getByTestId("users-detail__retry");
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+
+    expect(notice).toBeInTheDocument();
+    expect(notice).toHaveTextContent("Something went wrong.");
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    expect(find).toHaveBeenCalledTimes(3);
+
+    await act(async () => answer(SUSPENDED));
+    expect(screen.queryByTestId("users-detail__stale")).toBeNull();
+  });
+
+  it("does not keep a user the operator may no longer see", async () => {
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(403, "forbidden")));
+
+    await suspend();
+
+    expect(await screen.findByTestId("users-detail__error")).toHaveTextContent(
+      "Something went wrong.",
+    );
+    expect(screen.queryByTestId("users-detail__email")).toBeNull();
+  });
+
+  it.each(["erase", "remove"] as const)(
+    "offers nothing else on a user that is gone while the list is on its way: %s",
+    async (gone) => {
+      me.mockResolvedValue({
+        ...ADMIN,
+        permissions: [
+          Permission.USERS_READ,
+          Permission.USERS_CHANGE_ROLES,
+          Permission.USERS_CHANGE_STATUS,
+          Permission.USERS_RESET_SECOND_FACTOR,
+          Permission.USERS_ERASE,
+        ],
+      });
+      find.mockResolvedValue(User.fromPrimitives({ ...SUBJECT, secondFactorEnabled: true }));
+      renderWithIntl(
+        <AuthProvider>
+          <UserDetailPage />
+        </AuthProvider>,
+      );
+      fireEvent.click(await screen.findByTestId(`user-${gone}__trigger`));
+      fireEvent.change(await screen.findByTestId(`user-${gone}__confirm-input`), {
+        target: { value: SUBJECT.email },
+      });
+      fireEvent.click(screen.getByTestId(`user-${gone}__confirm`));
+      fireEvent.change(await screen.findByTestId(`user-${gone}-proof__password`), {
+        target: { value: "the-password" },
+      });
+      fireEvent.click(screen.getByTestId(`user-${gone}-proof__confirm`));
+
+      await waitFor(() => expect(screen.getByTestId("user-erase__trigger")).toBeDisabled());
+      for (const control of [
+        "user-remove__trigger",
+        "user-roles__save",
+        "user-status__save",
+        "user-second-factor__reset",
+      ]) {
+        expect(screen.getByTestId(control)).toBeDisabled();
+      }
+    },
+  );
+
+  it("follows roles somebody else changed meanwhile, when none was touched here", async () => {
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockResolvedValueOnce(
+        new User(
+          SUBJECT.id,
+          SUBJECT.email,
+          UserStatus.SUSPENDED,
+          [Role.EDITOR],
+          SUBJECT.createdAt,
+          SUBJECT.updatedAt,
+        ),
+      );
+
+    await suspend({ isTicking: false });
+
+    await waitFor(() =>
+      expect(screen.getByTestId(`user-roles__role-${Role.EDITOR}`)).toBeChecked(),
+    );
+    expect(screen.getByTestId(`user-roles__role-${Role.VIEWER}`)).not.toBeChecked();
+  });
+
+  it("does not keep a user the new read no longer finds", async () => {
+    find
+      .mockResolvedValueOnce(SUBJECT)
+      .mockRejectedValueOnce(new HttpError(problem(404, "user-not-found")));
+
+    await suspend();
+
+    expect(await screen.findByTestId("users-detail__not-found")).toBeInTheDocument();
+    expect(screen.queryByTestId("users-detail__email")).toBeNull();
   });
 });
 

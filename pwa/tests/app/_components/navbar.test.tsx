@@ -62,6 +62,15 @@ describe("Navbar — Sign in follows the session", () => {
     expect(screen.getByTestId("navbar__go-to-backoffice-button--mobile")).toBeTruthy();
   });
 
+  it("gives every link of the mobile menu the height of a finger", () => {
+    renderNavbar();
+    openMobileMenu();
+
+    for (const link of ["navbar__link-status--mobile", MOBILE_SIGN_IN]) {
+      expect(screen.getByTestId(link)).toHaveClass("any-pointer-coarse:min-h-11");
+    }
+  });
+
   it("offers neither Sign in nor the Backoffice entry while the session is unavailable, on desktop or mobile", () => {
     status = AuthStatus.UNAVAILABLE;
     renderNavbar();

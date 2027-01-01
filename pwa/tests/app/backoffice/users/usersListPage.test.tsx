@@ -166,7 +166,9 @@ describe("UsersListPage authorization gate", () => {
 
     fireEvent.keyDown(screen.getByTestId(`users-stacked__row-${LISTED_USER.id}`), { key: "o" });
 
-    expect(await screen.findByTestId("users-peek__email")).toHaveTextContent(LISTED_USER.email);
+    const email = await screen.findByTestId("users-peek__email");
+    expect(email).toHaveTextContent(LISTED_USER.email);
+    expect(email).toHaveClass("break-words");
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 

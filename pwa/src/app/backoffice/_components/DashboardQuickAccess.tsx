@@ -73,7 +73,7 @@ export function DashboardQuickAccess() {
                   <Link
                     href={destination.path}
                     title={t("dashboard.open", { name: destination.name })}
-                    className="dashboard__quick-access-link text-foreground hover:bg-accent focus-visible:ring-ring flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2"
+                    className="dashboard__quick-access-link text-foreground hover:bg-accent focus-visible:ring-ring flex items-center justify-between gap-2 rounded-md px-2 py-1.5 any-pointer-coarse:min-h-11 text-sm font-medium outline-none focus-visible:ring-2"
                     data-testid={`dashboard__quick-access-link-${destination.path}`}
                   >
                     <span className="truncate">{destination.name}</span>

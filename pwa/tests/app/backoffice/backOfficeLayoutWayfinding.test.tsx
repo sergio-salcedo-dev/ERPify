@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const { push, nav, auth } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -249,6 +249,53 @@ describe("BackOfficeLayoutClient go-to palette", () => {
 
     expect(push).toHaveBeenCalledWith(`${Routes.BACKOFFICE}/bank-accounts`);
     await vi.waitFor(() => expect(screen.queryByTestId("go-to-palette")).toBeNull());
+  });
+
+  it("starts afresh each time it opens, and gives the focus back to whoever opened it", async () => {
+    renderLayout();
+    const opener = screen.getByTestId("bo-layout__topbar-search");
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    fireEvent.change(await screen.findByTestId("go-to-palette__input"), {
+      target: { value: "bank" },
+    });
+    fireEvent.keyDown(screen.getByTestId("go-to-palette__input"), { key: "Enter" });
+    await waitFor(() => expect(screen.queryByTestId("go-to-palette")).toBeNull());
+
+    act(() => opener.focus());
+    fireEvent.click(opener);
+    expect(await screen.findByTestId("go-to-palette__input")).toHaveValue("");
+
+    fireEvent.keyDown(screen.getByTestId("go-to-palette__input"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("go-to-palette")).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it("leaves Escape to whoever is still composing a character", async () => {
+    renderLayout();
+    fireEvent.click(screen.getByTestId("bo-layout__topbar-search"));
+    const input = await screen.findByTestId("go-to-palette__input");
+
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(screen.getByTestId("go-to-palette")).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("go-to-palette")).toBeNull());
+  });
+
+  // Safari says that the composition ended before it sends the Enter that ended it, and marks it only with this code.
+  it.each([
+    ["while it lasts", { isComposing: true }],
+    ["in Safari", { keyCode: 229 }],
+  ])("leaves Enter to whoever is still composing a character: %s", async (_, composing) => {
+    renderLayout();
+    fireEvent.click(screen.getByTestId("bo-layout__topbar-search"));
+    const input = await screen.findByTestId("go-to-palette__input");
+
+    fireEvent.keyDown(input, { key: "Enter", ...composing });
+
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByTestId("go-to-palette")).toBeInTheDocument();
   });
 
   it("offers planned modules as coming soon rather than hiding them", async () => {

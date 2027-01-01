@@ -41,6 +41,7 @@
     "active": "Sesiones activas",
     "revoke": "Cerrar las demás sesiones",
     "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
+    "revoked": "Se ha cerrado la sesión en los demás dispositivos",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
     "retry": "Reintentar",
@@ -83,6 +84,8 @@
       "passwordHint": "Revocar pide tu contraseña, para que nadie pueda destruir la forma de volver a entrar en esta cuenta solo con tener tu sesión abierta.",
       "cancel": "Cancelar",
       "cancelLabel": "Cancelar y conservar el secreto de recuperación",
+      "revoking": "Revocando…",
+      "done": "Secreto de recuperación revocado",
       "confirm": "Revocarlo"
     }
   },

@@ -214,8 +214,9 @@ export function BankAccountEvidenceSection({
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const [refreshing, setRefreshing] = useState(false);
   // A failed refresh puts an error where the list and its button were.
-  const focusFallback = useFocusFallback(sectionRef);
+  const focusFallback = useFocusFallback(sectionRef, refreshing);
   // How the last erasure ended, read when its dialog closes: a ref, because it is consulted after
   // the render that closed the dialog has committed.
   const eraseOutcome = useRef<
@@ -236,7 +237,6 @@ export function BankAccountEvidenceSection({
   // reload after an attach can overlap, and an older answer arriving last would otherwise show a
   // list that is no longer true. Unmounting bumps it too, so nothing writes after the section left.
   const loadSequence = useRef(0);
-  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     loadSequence.current += 1;

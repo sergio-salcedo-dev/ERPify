@@ -114,7 +114,7 @@ async function eraseWith(password?: string): Promise<void> {
 function renderControl(subject: User = user()) {
   return renderWithIntl(
     <AuthProvider>
-      <UserEraseControl user={subject} />
+      <UserEraseControl user={subject} onDone={vi.fn()} />
     </AuthProvider>,
   );
 }

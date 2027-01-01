@@ -610,7 +610,7 @@ export default function BackOfficeLayoutClient({
                         <button
                           type="button"
                           aria-label={t("navigation.open")}
-                          className="bo-layout__toggle-mobile p-2 text-foreground"
+                          className="bo-layout__toggle-mobile inline-flex items-center justify-center any-pointer-coarse:size-11 p-2 text-foreground"
                         >
                           <Menu className="w-6 h-6" aria-hidden />
                         </button>
@@ -688,6 +688,9 @@ export default function BackOfficeLayoutClient({
 
               {/* Main column: desktop top bar + scrollable content */}
               <div className="bo-layout__column flex min-w-0 flex-1 flex-col">
+                {/* On a tablet the touch-sized controls do not all fit beside the open sidebar, and the row
+                would push the page sideways. What leaves is said elsewhere: the page has its own heading,
+                and the account menu lists the notifications. */}
                 <header className="bo-layout__topbar hidden md:flex items-center gap-3 bg-card border-b border-border h-16 px-4">
                   <Button
                     type="button"
@@ -713,7 +716,7 @@ export default function BackOfficeLayoutClient({
                   <span
                     data-testid="bo-layout__topbar-title"
                     title={sectionTitle}
-                    className="bo-layout__topbar-title text-foreground text-sm font-semibold truncate"
+                    className="bo-layout__topbar-title max-lg:any-pointer-coarse:hidden text-foreground text-sm font-semibold truncate"
                   >
                     {sectionTitle}
                   </span>
@@ -748,7 +751,7 @@ export default function BackOfficeLayoutClient({
                       aria-label={routes("notifications")}
                       title={routes("notifications")}
                       data-testid="bo-layout__topbar-notifications"
-                      className="bo-layout__topbar-notifications"
+                      className="bo-layout__topbar-notifications max-lg:any-pointer-coarse:hidden"
                       onClick={() => handleNavigation(PlannedModules.NOTIFICATIONS.path)}
                     >
                       <Bell className="size-4" aria-hidden />

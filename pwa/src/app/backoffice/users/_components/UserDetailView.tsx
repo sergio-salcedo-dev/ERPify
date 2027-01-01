@@ -1,15 +1,17 @@
 "use client";
 
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
-import { type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, Clock, RefreshCw } from "lucide-react";
 import type { User } from "@/context/backoffice/user/domain/User";
 import type { UserInput } from "@/context/backoffice/user/domain/UserRepository";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { useResourceItem } from "@/context/shared/resource/application/useResourceItem";
 import { CopyButton, EmptyState, ProblemDisplay } from "@/components/erpify";
+import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -47,30 +49,31 @@ export function UserDetailView() {
     item: user,
     state,
     problem,
+    isStale,
+    isReading,
     reload,
   } = useResourceItem<User, UserInput>("BackOfficeUserRepository", id);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const focusFallback = useFocusFallback(viewRef, isReading);
+  // Erased or removed: nothing more can be done to them, although this stays until the list arrives.
+  const [goneId, setGoneId] = useState<string | null>(null);
+
+  const readAgain = (): void => {
+    focusFallback.hold();
+    reload();
+  };
 
   // Only a 404 means the identity is gone. Any other failure — a transport blip after a successful
   // mutation, a 500, a revoked permission — must not be reported as a deletion the operator did not cause.
   const isMissing = state === ViewStatus.ERROR && problem?.status === HttpStatus.NOT_FOUND;
   const hasFailed = state === ViewStatus.ERROR && !isMissing;
 
-  const retryAction = (
-    <button
-      type="button"
-      onClick={() => void reload()}
-      className={cn(buttonVariants())}
-      title={t("detail.retryHint")}
-      aria-label={t("list.retry")}
-      data-testid="users-detail__retry"
-    >
-      <RefreshCw className="size-4" aria-hidden="true" />
-      {t("list.retry")}
-    </button>
-  );
+  const retryAction = <RetryAction isReading={isReading} onRetry={readAgain} />;
 
   return (
     <div
+      ref={viewRef}
+      tabIndex={-1}
       className="users-detail mx-auto w-full max-w-screen-2xl space-y-4 outline-none sm:space-y-6"
       data-testid="users-detail"
       data-state={state}
@@ -87,14 +90,9 @@ export function UserDetailView() {
       </Link>
 
       {state === ViewStatus.LOADING ? (
-        <p
-          className="text-muted-foreground text-sm"
-          role="status"
-          aria-live="polite"
-          data-testid="users-detail__loading"
-        >
+        <output className="text-muted-foreground block text-sm" data-testid="users-detail__loading">
           {t("detail.loading")}
-        </p>
+        </output>
       ) : null}
 
       {isMissing ? (
@@ -118,21 +116,14 @@ export function UserDetailView() {
 
       {hasFailed ? (
         <div data-testid="users-detail__error">
-          {problem ? (
-            <ProblemDisplay problem={problem} action={retryAction} />
-          ) : (
-            <EmptyState
-              variant="first-run"
-              heading={t("detail.failed")}
-              description={t("detail.failedHint")}
-              action={retryAction}
-            />
-          )}
+          <ReadFailure problem={problem} action={retryAction} />
         </div>
       ) : null}
 
       {state === ViewStatus.READY && user ? (
         <>
+          {isStale ? <StaleNotice problem={problem} action={retryAction} /> : null}
+
           <header
             className="users-detail__header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
             data-testid="users-detail__header"
@@ -233,26 +224,97 @@ export function UserDetailView() {
             </div>
           </dl>
 
-          {user.status === UserStatus.INVITED ? (
-            <p className="text-muted-foreground text-sm" data-testid="users-detail__pending">
-              {t("detail.pending")}
-            </p>
-          ) : (
-            <>
-              <UserRolesControl user={user} onChanged={() => void reload()} />
+          <fieldset disabled={goneId === user.id} className="min-w-0 space-y-4 sm:space-y-6">
+            {user.status === UserStatus.INVITED ? (
+              <p className="text-muted-foreground text-sm" data-testid="users-detail__pending">
+                {t("detail.pending")}
+              </p>
+            ) : (
+              <>
+                <UserRolesControl user={user} onChanged={readAgain} />
 
-              <UserStatusControl user={user} onChanged={() => void reload()} />
+                <UserStatusControl user={user} onChanged={readAgain} />
 
-              <UserSecondFactorControl user={user} onChanged={() => void reload()} />
-            </>
-          )}
+                <UserSecondFactorControl user={user} onChanged={readAgain} />
+              </>
+            )}
 
-          <UserRemoveControl user={user} />
+            <UserRemoveControl user={user} onDone={() => setGoneId(user.id)} />
 
-          <UserEraseControl user={user} />
+            <UserEraseControl user={user} onDone={() => setGoneId(user.id)} />
+          </fieldset>
         </>
       ) : null}
     </div>
+  );
+}
+
+/** It stays while it asks again, so the focus is not dropped. */
+function RetryAction({
+  isReading,
+  onRetry,
+}: Readonly<{ isReading: boolean; onRetry: () => void }>) {
+  const t = useTranslations("users");
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!isReading) onRetry();
+      }}
+      aria-disabled={isReading}
+      className={cn(buttonVariants(), "aria-disabled:opacity-50")}
+      title={t("detail.retryHint")}
+      aria-label={t("list.retry")}
+      data-testid="users-detail__retry"
+    >
+      <RefreshCw className={cn("size-4", isReading && "animate-spin")} aria-hidden="true" />
+      {t("list.retry")}
+    </button>
+  );
+}
+
+/** What is on screen is the last read that arrived; why the next one did not is the server's to say. */
+function StaleNotice({
+  problem,
+  action,
+}: Readonly<{ problem: ProblemDetails | null; action: ReactNode }>) {
+  const t = useTranslations("users");
+  const title = t("detail.stale");
+  return (
+    <div className="users-detail__stale" data-testid="users-detail__stale">
+      {problem ? (
+        <ProblemDisplay
+          problem={problem}
+          // The title gives way to the headline, so a problem that says no more than its title says it below.
+          words={{ title, detail: problem.detail ? undefined : problem.title }}
+          action={action}
+        />
+      ) : (
+        <div
+          role="alert"
+          className="border-warning/40 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
+        >
+          <p className="text-foreground min-w-0 flex-1 text-sm">{title}</p>
+          {action}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReadFailure({
+  problem,
+  action,
+}: Readonly<{ problem: ProblemDetails | null; action: ReactNode }>) {
+  const t = useTranslations("users");
+  if (problem) return <ProblemDisplay problem={problem} action={action} />;
+  return (
+    <EmptyState
+      variant="first-run"
+      heading={t("detail.failed")}
+      description={t("detail.failedHint")}
+      action={action}
+    />
   );
 }
 
@@ -278,7 +340,7 @@ function Field({
         {label}
       </dt>
       <dd
-        className={cn("text-foreground mt-1 text-sm", valueClassName)}
+        className={cn("text-foreground mt-1 text-sm break-words", valueClassName)}
         title={valueTitle}
         data-testid={testId}
       >

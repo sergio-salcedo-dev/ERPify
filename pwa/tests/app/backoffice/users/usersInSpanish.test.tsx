@@ -63,7 +63,7 @@ describe("the administrative acts over a user, in Spanish", () => {
   });
 
   it("states what an erasure destroys, and asks for the address before the password", async () => {
-    renderInSpanish(<UserEraseControl user={MEMBER} />);
+    renderInSpanish(<UserEraseControl user={MEMBER} onDone={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Suprimir (RGPD) a este usuario" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Suprimir esta identidad" });

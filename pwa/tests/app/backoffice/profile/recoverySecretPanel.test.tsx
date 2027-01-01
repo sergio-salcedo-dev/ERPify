@@ -23,6 +23,11 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   },
 }));
 
+vi.mock("@/context/shared/notification/infrastructure/Toast", () => ({
+  toastNotifier: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}));
+
+import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { RecoverySecretPanel } from "@/app/backoffice/profile/_components/RecoverySecretPanel";
 
 const PASSWORD = "correct-horse-battery";
@@ -180,6 +185,51 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
       expect(screen.queryByTestId("recovery-secret__revoke-dialog")).not.toBeInTheDocument(),
     );
     expect(revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that it is working, and cannot be closed, until the answer arrives", async () => {
+    let settle: () => void = () => {};
+    revoke.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve;
+        }),
+    );
+    renderWithIntl(<RecoverySecretPanel />);
+    typePassword(await openRevokeDialog(), PASSWORD);
+
+    fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
+    await waitFor(() =>
+      expect(screen.getByTestId("recovery-secret__revoke-confirm")).toHaveTextContent("Revoking…"),
+    );
+    fireEvent.keyDown(screen.getByTestId("recovery-secret__revoke-dialog"), { key: "Escape" });
+
+    expect(screen.getByTestId("recovery-secret__revoke-dialog")).toBeInTheDocument();
+    settle();
+    await waitFor(() => expect(screen.queryByTestId("recovery-secret__revoke-dialog")).toBeNull());
+  });
+
+  it("says that the secret is revoked, and takes the focus to the panel", async () => {
+    renderWithIntl(<RecoverySecretPanel />);
+    typePassword(await openRevokeDialog(), PASSWORD);
+
+    fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
+
+    await screen.findByTestId("recovery-secret__empty");
+    expect(toastNotifier.success).toHaveBeenCalledWith("Recovery secret revoked");
+    await waitFor(() => expect(screen.getByTestId("recovery-secret__title")).toHaveFocus());
+  });
+
+  it("takes the focus to the panel when the read is asked for again", async () => {
+    read.mockRejectedValueOnce(
+      new HttpError(problem(HttpStatus.INTERNAL_SERVER_ERROR, "unhandled-exception", "No.")),
+    );
+    renderWithIntl(<RecoverySecretPanel />);
+
+    fireEvent.click(await screen.findByTestId("recovery-secret__retry"));
+
+    expect(await screen.findByTestId("recovery-secret__existing")).toBeInTheDocument();
+    expect(screen.getByTestId("recovery-secret__title")).toHaveFocus();
   });
 
   it("keeps the typed password masked until the reveal toggle is pressed", async () => {
@@ -438,8 +488,11 @@ describe("<RecoverySecretPanel> — the instants that bound the secret's life", 
     await screen.findByTestId("recovery-secret__minted");
 
     expect(hasUnsavedWork()).toBe(true);
+    expect(screen.getByTestId("recovery-secret__title")).toHaveFocus();
+    act(() => screen.getByTestId("recovery-secret__acknowledge").focus());
     fireEvent.click(screen.getByTestId("recovery-secret__acknowledge"));
     await waitFor(() => expect(hasUnsavedWork()).toBe(false));
+    expect(screen.getByTestId("recovery-secret__title")).toHaveFocus();
   });
 
   it("puts the secret out of sight once the session is gone, and gives it back whole when asked", async () => {

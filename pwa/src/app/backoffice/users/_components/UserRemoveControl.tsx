@@ -10,6 +10,7 @@ import { IrreversibleUserActControl } from "./IrreversibleUserActControl";
 
 interface UserRemoveControlProps {
   user: User;
+  onDone: () => void;
 }
 
 /**
@@ -19,7 +20,7 @@ interface UserRemoveControlProps {
  *
  * It offers nothing on a pending row: nobody has joined yet, and withdrawing the invitation is the act for that.
  */
-export function UserRemoveControl({ user }: Readonly<UserRemoveControlProps>) {
+export function UserRemoveControl({ user, onDone }: Readonly<UserRemoveControlProps>) {
   const t = useTranslations("users");
 
   if (user.status === UserStatus.INVITED) return null;
@@ -51,6 +52,7 @@ export function UserRemoveControl({ user }: Readonly<UserRemoveControlProps>) {
         back: t("back"),
       }}
       user={user}
+      onDone={onDone}
       run={(id, proof) =>
         container
           .get<RemoveUserFromOrganization>("BackOfficeRemoveUserFromOrganization")

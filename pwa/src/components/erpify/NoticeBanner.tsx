@@ -49,7 +49,7 @@ export function NoticeBanner({
       <p className="notice-banner__text min-w-0 flex-1">{text}</p>
       <Link
         href={safeHref(link.href)}
-        className="notice-banner__link text-foreground font-medium underline underline-offset-4"
+        className="notice-banner__link text-foreground font-medium underline underline-offset-4 inline-flex items-center any-pointer-coarse:min-h-11"
         data-testid={linkTestId}
       >
         {link.label}

@@ -51,6 +51,7 @@ function renderControl(locale: Locale = Locale.EN, status: UserStatus = UserStat
   return renderWithIntl(
     <AuthProvider>
       <UserRemoveControl
+        onDone={vi.fn()}
         user={User.fromPrimitives({
           id: TARGET_ID,
           email: TARGET_EMAIL,

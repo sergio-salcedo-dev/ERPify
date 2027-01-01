@@ -42,6 +42,7 @@ describe("BanksListPage — record peek (`o`)", () => {
 
     expect(screen.getByTestId("banks-peek__id")).toHaveTextContent(ACME.id);
     expect(screen.getByTestId("banks-peek__name")).toHaveTextContent(ACME.name);
+    expect(screen.getByTestId("banks-peek__name")).toHaveClass("break-words");
     expect(screen.getByTestId("banks-peek__shortname")).toHaveTextContent(ACME.shortName);
     expect(screen.getByTestId("banks-peek__created-at")).toHaveTextContent(
       dateTimeProvider.formatIsoToLocalDateTime(ACME.createdAt),

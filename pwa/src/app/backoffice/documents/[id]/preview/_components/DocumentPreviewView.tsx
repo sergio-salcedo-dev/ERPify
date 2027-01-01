@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { ImageDisplay, type ImageState } from "@/components/erpify";
+import { ImageDisplay, Spinner, type ImageState } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -15,6 +15,24 @@ import {
   LAST_PREVIEW_PAGE,
   previewPageOf,
 } from "@/context/shared/documents/infrastructure/documentPreviewUrl";
+
+/** How long a page may take before the wait is worth words: one rendered before arrives well within it. */
+const SLOW_AFTER_MS = 1000;
+
+/** Whether `src` has been loading for longer than {@link SLOW_AFTER_MS}. */
+function useSlowLoad(src: string | null, loading: boolean): boolean {
+  const [slowSrc, setSlowSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlowSrc(src), SLOW_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      // Or a page that was slow once would be called slow the moment it is asked for again.
+      setSlowSrc(null);
+    };
+  }, [loading, src]);
+  return loading && slowSrc === src;
+}
 
 /**
  * One page of a filed document as an image. Mounted only by the `document.download` gate, which
@@ -50,6 +68,8 @@ export function DocumentPreviewView() {
   const unavailable = state === "placeholder";
   const retrying = attempt > 0 && state === "loading";
   const noticed = unavailable || retrying;
+  const isSlow = useSlowLoad(src, state === "loading");
+  const wait = isSlow ? t("preview.preparing", { page }) : null;
 
   const titleRef = useRef<HTMLHeadingElement>(null);
   const retryHadFocus = useRef(false);
@@ -111,7 +131,7 @@ export function DocumentPreviewView() {
         data-testid={noticed ? "document-preview__unavailable" : undefined}
       >
         <output className="text-foreground text-sm">
-          {unavailable ? t("preview.unavailable") : null}
+          {unavailable ? t("preview.unavailable") : wait}
         </output>
         {noticed ? (
           <Button
@@ -136,6 +156,16 @@ export function DocumentPreviewView() {
       <ImageDisplay
         src={src}
         alt={t("preview.image", { page })}
+        placeholder={
+          // The notice above says it while it is on screen. Here it goes at the top of the page, because the middle
+          // of a sheet is below the fold of a phone on its side.
+          wait === null || noticed ? undefined : (
+            <span className="flex items-center gap-2 self-start pt-8 text-sm">
+              <Spinner />
+              {wait}
+            </span>
+          )
+        }
         className={cn(
           "border-border aspect-[210/297] size-auto w-full rounded-md border [&>img]:object-contain",
           unavailable ? "hidden" : null,

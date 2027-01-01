@@ -39,6 +39,9 @@ describe("<RecoveryRedeemedNextStep>", () => {
       "href",
       "/backoffice/profile",
     );
+    expect(within(notice).getByTestId("dashboard__recovery-next-step-link")).toHaveClass(
+      "any-pointer-coarse:min-h-11",
+    );
     // Changing the password from the profile needs the current one; Forgot password does not.
     const forgot = within(notice).getByTestId("dashboard__recovery-next-step-forgot-link");
     expect(forgot).toHaveTextContent("Forgot password");

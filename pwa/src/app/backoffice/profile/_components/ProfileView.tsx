@@ -170,7 +170,7 @@ function Field({
         {icon}
         {label}
       </dt>
-      <dd className="text-foreground mt-1 min-w-0 text-sm" data-testid={testId}>
+      <dd className="text-foreground mt-1 min-w-0 text-sm break-words" data-testid={testId}>
         {children}
       </dd>
     </div>

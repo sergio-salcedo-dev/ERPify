@@ -95,6 +95,7 @@
     "missing": "User not found",
     "missingHint": "We could not find a user with that id. It may have been deleted.",
     "failed": "We couldn't load this user",
+    "stale": "We couldn't load this user again. What you see may be out of date.",
     "failedHint": "The request did not complete. The user has not been changed.",
     "avatar": "Avatar",
     "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users."
@@ -193,6 +194,7 @@
     }
   },
   "roles": {
+    "restarted": "These roles changed while you were editing them. Your unsaved changes were discarded, and these are the current roles.",
     "self": "You cannot change your own roles. Another administrator has to make this change.",
     "purpose": "Grant what this member may do. Saving replaces their whole role set and signs the member out of every device, so they sign back in with the new roles.",
     "save": "Change roles",

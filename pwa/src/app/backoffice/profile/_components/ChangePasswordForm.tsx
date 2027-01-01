@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -70,6 +70,8 @@ function baseField(field: string): string {
   return field.split(/[.[]/)[0];
 }
 
+const focusOnMount = (node: HTMLElement | null): void => node?.focus();
+
 // Stable no-op subscribe: the "has the client hydrated" flag never changes after the
 // hydration commit, so `useSyncExternalStore` needs only its server (`false`) vs client
 // (`true`) snapshots to expose it.
@@ -135,7 +137,7 @@ export function ChangePasswordForm() {
     for (const violation of entries) {
       const field = baseField(violation.field);
       if (isChangePasswordField(field)) {
-        setError(field, serverViolationError(violation));
+        setError(field, serverViolationError(violation), { shouldFocus: !mappedAny });
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -171,6 +173,13 @@ export function ChangePasswordForm() {
 
   const focusCode = useCallback(() => setFocus("code"), [setFocus]);
   useFocusCodeWhenAsked(asksForCode, focusCode);
+
+  // The form and its confirmation take each other's place, with whatever had the focus.
+  const wasChanged = useRef(false);
+  useEffect(() => {
+    if (wasChanged.current && changed === null) setFocus("currentPassword");
+    wasChanged.current = changed !== null;
+  }, [changed, setFocus]);
 
   const onSubmit = handleSubmit(async ({ currentPassword, newPassword, code }) => {
     if (asksForCode && !code?.trim()) {
@@ -219,7 +228,9 @@ export function ChangePasswordForm() {
     const suspended = changed === PasswordChange.ACCESS_SUSPENDED;
     return (
       <div
-        className="change-password-form__success border-border bg-card space-y-3 rounded-lg border p-4"
+        ref={focusOnMount}
+        tabIndex={-1}
+        className="change-password-form__success border-border bg-card space-y-3 rounded-lg border p-4 outline-none"
         data-testid="change-password-form__success"
       >
         <output className="change-password-form__success-title text-foreground flex items-center gap-2 text-sm font-medium">

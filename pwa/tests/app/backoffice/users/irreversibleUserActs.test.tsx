@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { renderWithIntl } from "../../../_intl";
 
@@ -69,11 +69,13 @@ const UNKNOWN = {
   },
 } as const;
 
+const onDone = vi.fn();
+
 function offer(act: "erase" | "remove", locale: Locale, user: User = TARGET) {
   const Control = CONTROLS[act];
   return renderWithIntl(
     <AuthProvider>
-      <Control user={user} />
+      <Control user={user} onDone={onDone} />
     </AuthProvider>,
     locale,
   );
@@ -118,6 +120,19 @@ describe("an irreversible act on a person", () => {
       permissions: [Permission.USERS_READ, Permission.USERS_ERASE],
     });
   });
+
+  it.each(["erase", "remove"] as const)(
+    "says that the person is gone before it leaves for the list: %s",
+    async (act) => {
+      run.mockResolvedValueOnce(undefined);
+      offer(act, Locale.EN);
+
+      await perform(act);
+
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      expect(onDone).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each(
     ACTS.flatMap((each) =>

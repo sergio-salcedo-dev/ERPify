@@ -62,9 +62,12 @@ export function RevokeInvitationButton({
   // Read once, when the closing dialog restores focus — a ref, not state, because the value is consulted
   // after the render that closed the dialog has already committed.
   const revokedRef = useRef(false);
+  // Set synchronously, where state waits for a render: it stops a second confirm, and holds the dialog meanwhile.
+  const inFlightRef = useRef(false);
 
   const onConfirm = async (): Promise<void> => {
-    if (revoking) return;
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setRevoking(true);
     try {
       await container.get<RevokeInvitation>("BackOfficeRevokeInvitation").run(userId);
@@ -79,12 +82,19 @@ export function RevokeInvitationButton({
       onError(err.problem);
       toastNotifier.error(t("revoke.failed"));
     } finally {
+      inFlightRef.current = false;
       setRevoking(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && inFlightRef.current) return;
+        onOpenChange(next);
+      }}
+    >
       <DialogContent
         className="sm:max-w-md"
         finalFocus={() => (revokedRef.current ? focusOnRevoked.current : true)}

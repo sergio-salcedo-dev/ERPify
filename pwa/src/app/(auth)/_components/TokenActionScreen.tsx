@@ -178,7 +178,7 @@ export function TokenActionScreen() {
       >
         <Link
           href={safeHref(Routes.LOGIN)}
-          className="block text-sm underline underline-offset-2"
+          className="text-sm underline underline-offset-2 inline-flex items-center any-pointer-coarse:min-h-11"
           aria-label={t("wall.signIn")}
           title={t("wall.signInHint")}
           data-testid="accept-invitation__sign-in"

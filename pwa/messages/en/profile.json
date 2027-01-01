@@ -41,6 +41,7 @@
     "active": "Active sessions",
     "revoke": "Sign out other devices",
     "revokeHint": "Sign out every other device, keeping this one signed in",
+    "revoked": "The other devices are signed out",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
     "retry": "Retry",
@@ -83,6 +84,8 @@
       "passwordHint": "Revoking asks for your password, so a borrowed session cannot destroy the way back into this account.",
       "cancel": "Cancel",
       "cancelLabel": "Keep the recovery secret",
+      "revoking": "Revoking…",
+      "done": "Recovery secret revoked",
       "confirm": "Revoke it"
     }
   },

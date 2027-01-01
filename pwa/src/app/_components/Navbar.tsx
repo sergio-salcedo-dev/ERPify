@@ -116,7 +116,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
             <button
               type="button"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 text-muted-foreground"
+              className="inline-flex items-center justify-center any-pointer-coarse:size-11 p-2 text-muted-foreground"
               aria-label={isMenuOpen ? t("navbar.close") : t("navbar.open")}
               data-testid="navbar__mobile-menu-toggle"
             >
@@ -131,7 +131,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
         <div className="navbar__mobile-menu md:hidden bg-card border-b border-border px-4 pt-2 pb-6 space-y-4 animate-in fade-in-0 slide-in-from-top-2 duration-200">
           <Link
             href={safeHref(Routes.STATUS)}
-            className="navbar__link block text-muted-foreground font-medium"
+            className="navbar__link flex items-center any-pointer-coarse:min-h-11 text-muted-foreground font-medium"
             data-testid="navbar__link-status--mobile"
           >
             {t("navbar.status")}
@@ -139,7 +139,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
           {showDevTools ? (
             <Link
               href={safeHref(Routes.DEV_TOOLS)}
-              className="navbar__link navbar__link--dev-tools text-warning-strong hover:text-warning-strong/80 font-medium inline-flex items-center gap-1.5"
+              className="navbar__link navbar__link--dev-tools text-warning-strong hover:text-warning-strong/80 font-medium flex items-center any-pointer-coarse:min-h-11 gap-1.5"
               title={t("navbar.devToolsHint")}
               data-testid="navbar__mobile-dev-tools-link"
             >
@@ -150,7 +150,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
           {showSignIn ? (
             <Link
               href={safeHref(Routes.LOGIN)}
-              className="navbar__link navbar__link--login block text-foreground font-medium"
+              className="navbar__link navbar__link--login flex items-center any-pointer-coarse:min-h-11 text-foreground font-medium"
               data-testid="navbar__link-login--mobile"
             >
               {t("navbar.signIn")}

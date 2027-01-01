@@ -10,6 +10,7 @@ import { IrreversibleUserActControl } from "./IrreversibleUserActControl";
 
 interface UserEraseControlProps {
   user: User;
+  onDone: () => void;
 }
 
 /**
@@ -18,7 +19,7 @@ interface UserEraseControlProps {
  * Of a pending row it says what goes: the invitation of this organization, and no account. The register does not say
  * whether the address has one.
  */
-export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
+export function UserEraseControl({ user, onDone }: Readonly<UserEraseControlProps>) {
   const t = useTranslations("users");
   const pending = user.status === UserStatus.INVITED;
   const email = user.email;
@@ -54,6 +55,7 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         back: t("back"),
       }}
       user={user}
+      onDone={onDone}
       run={(id, proof) =>
         container.get<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure").run(id, proof)
       }

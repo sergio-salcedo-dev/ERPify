@@ -133,9 +133,10 @@ export function SecondFactorPanel() {
   const [activationUnreadable, setActivationUnreadable] = useState(false);
   // The organization suspended the person while they enrolled: this device holds no session any more.
   const [signedOut, setSignedOut] = useState(false);
-  // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the codes'
-  // acknowledgement once the codes are hidden.
+  // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the setup once it
+  // is left or finished, the codes' acknowledgement once the codes are hidden.
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = (): void => headingRef.current?.focus();
   // Held from the moment a code is sent, so that a request refused meanwhile cannot take the page away before the codes
   // it brings are on it; from there on they hold it themselves.
   const releaseConfirmation = useRef<(() => void) | null>(null);
@@ -215,6 +216,7 @@ export function SecondFactorPanel() {
     if (accessSuspended) noteSessionGone();
     setRecoveryCodes(codes);
     markEnabled(true);
+    focusHeading();
     toastNotifier.success(t("factor.enrol.done"));
   };
 
@@ -223,6 +225,7 @@ export function SecondFactorPanel() {
     setProblem(null);
     setActivationUnreadable(true);
     markEnabled(true);
+    focusHeading();
   };
 
   const handleEnrolmentProblem = (details: ProblemDetails): void => {
@@ -247,7 +250,7 @@ export function SecondFactorPanel() {
           onShown={endConfirmation}
           onAcknowledge={() => {
             setRecoveryCodes(null);
-            headingRef.current?.focus();
+            focusHeading();
           }}
         />
       );
@@ -262,7 +265,10 @@ export function SecondFactorPanel() {
           onFailed={endConfirmation}
           onUnreadable={handleActivationUnreadable}
           onProblem={handleEnrolmentProblem}
-          onCancel={() => setEnrolment(null)}
+          onCancel={() => {
+            setEnrolment(null);
+            focusHeading();
+          }}
         />
       );
     }
@@ -363,7 +369,7 @@ export function SecondFactorPanel() {
           </p>
           <Link
             href={safeHref(Routes.LOGIN)}
-            className="text-foreground text-sm font-medium underline underline-offset-4"
+            className="text-foreground text-sm font-medium underline underline-offset-4 inline-flex items-center any-pointer-coarse:min-h-11"
             aria-label={t("password.signIn")}
             title={t("password.signIn")}
             data-testid="second-factor__sign-in"

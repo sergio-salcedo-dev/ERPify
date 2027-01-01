@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
@@ -110,11 +110,23 @@ export function ImageUploadField({
   const t = useSurfaceTranslations("components");
   const copy = useImageCopy();
   const inputRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const pickRef = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
+  const heldFocus = useRef(false);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   useUnsavedWork(busy !== null);
   const [refusal, setRefusal] = useState<ImageFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+
+  // Every action is disabled while one runs, and the one that started it may be gone after it: both drop the focus.
+  // A failure needs none of this, because its message takes the focus.
+  useEffect(() => {
+    if (busy !== null || !heldFocus.current) return;
+    heldFocus.current = false;
+    const { activeElement, body } = globalThis.document;
+    if (activeElement === null || activeElement === body) pickRef.current?.focus();
+  }, [busy]);
 
   const failureWords = useFailureWords(failure);
   const name = label.toLowerCase();
@@ -124,7 +136,9 @@ export function ImageUploadField({
   async function run(attempt: Attempt): Promise<void> {
     if (inFlight.current) return;
     inFlight.current = true;
+    heldFocus.current = fieldRef.current?.contains(globalThis.document.activeElement) ?? false;
     setBusy(attempt.kind);
+    announce(attempt.kind === "upload" ? t("image.uploading") : t("image.removing"));
     setRefusal(null);
     setFailure(null);
     try {
@@ -163,6 +177,7 @@ export function ImageUploadField({
 
   return (
     <div
+      ref={fieldRef}
       className={cn("image-upload-field flex flex-col gap-3", className)}
       data-testid={testIdPrefix}
       aria-busy={busy !== null}
@@ -187,6 +202,7 @@ export function ImageUploadField({
           data-testid={`${testIdPrefix}__input`}
         />
         <Button
+          ref={pickRef}
           type="button"
           variant="outline"
           size="sm"

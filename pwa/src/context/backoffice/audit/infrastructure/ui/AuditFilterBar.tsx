@@ -139,8 +139,14 @@ export function AuditFilterBar({
     panelCount > 0 || Boolean(filter.actorId || filter.resourceId),
   );
   const barRef = useRef<HTMLElement>(null);
-  // "Clear filters" and the button of the correlation leave the screen with what they clear.
-  const focusFallback = useFocusFallback(barRef);
+  // "Clear filters" and the button of the correlation leave the screen with what they clear, once the URL says so.
+  const filterKey = JSON.stringify(filter);
+  const [clearingKey, setClearingKey] = useState<string | null>(null);
+  const focusFallback = useFocusFallback(barRef, clearingKey === filterKey);
+  const holdWhileClearing = (): void => {
+    focusFallback.hold();
+    setClearingKey(filterKey);
+  };
 
   // Local mirror of the text axes: typing stays instant while the URL write (and cursor reset) is
   // debounced. Re-seeded via the getDerivedState-during-render idiom when the URL changes externally
@@ -178,7 +184,7 @@ export function AuditFilterBar({
   const stopEditing = (): void => setEdited(null);
 
   const handleReset = (): void => {
-    focusFallback.hold();
+    holdWhileClearing();
     setDraft(
       textDraftOf({
         ...filter,
@@ -303,7 +309,7 @@ export function AuditFilterBar({
               variant="ghost"
               size="sm"
               onClick={() => {
-                focusFallback.hold();
+                holdWhileClearing();
                 onPatch({ correlationId: "" });
               }}
               aria-label={t("filter.clearCorrelation")}

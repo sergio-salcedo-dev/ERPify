@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { LifeBuoy, TriangleAlert } from "lucide-react";
 import {
@@ -8,6 +8,7 @@ import {
   CopyButton,
   FormField,
   MutationError,
+  Spinner,
   StatusBadge,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useRecoverySecret } from "@/context/shared/access/application/useRecoverySecret";
@@ -74,10 +76,24 @@ export function RecoverySecretPanel() {
   const [minted, setMinted] = useState<MintedRecoverySecret | null>(null);
   const [mintProblem, setMintProblem] = useState<ProblemDetails | null>(null);
 
+  // Each of these acts takes its own button off the screen, so the focus goes to the panel it was in.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = (): void => headingRef.current?.focus();
+
+  const handleRevoke = async (proof: PasswordProof): Promise<ProblemDetails | null> => {
+    const refusal = await revoke(proof);
+    if (refusal === null) {
+      toastNotifier.success(t("secret.revoke.done"));
+      focusHeading();
+    }
+    return refusal;
+  };
+
   const handleMinted = (value: MintedRecoverySecret): void => {
     setMintProblem(null);
     setMinted(value);
     applyMinted(value);
+    focusHeading();
   };
 
   // A 409 means the account already holds a secret and this surface's read is simply behind —
@@ -90,7 +106,15 @@ export function RecoverySecretPanel() {
 
   const renderCurrent = (current: RecoverySecretStatus): ReactNode => {
     if (minted) {
-      return <MintedSecretNotice minted={minted} onAcknowledge={() => setMinted(null)} />;
+      return (
+        <MintedSecretNotice
+          minted={minted}
+          onAcknowledge={() => {
+            setMinted(null);
+            focusHeading();
+          }}
+        />
+      );
     }
     if (current.exists) {
       return (
@@ -99,7 +123,7 @@ export function RecoverySecretPanel() {
           mintedAt={current.mintedAt}
           expiresAt={current.expiresAt}
           revoking={revoking}
-          onRevoke={revoke}
+          onRevoke={handleRevoke}
         />
       );
     }
@@ -121,7 +145,9 @@ export function RecoverySecretPanel() {
     >
       <h2
         id="recovery-secret__title"
-        className="text-foreground flex items-center gap-2 text-lg font-semibold"
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-foreground flex items-center gap-2 text-lg font-semibold outline-none"
         data-testid="recovery-secret__title"
       >
         <LifeBuoy className="size-4" aria-hidden="true" />
@@ -164,7 +190,10 @@ export function RecoverySecretPanel() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={reload}
+            onClick={() => {
+              focusHeading();
+              reload();
+            }}
             aria-label={t("secret.retryHint")}
             title={t("secret.retryHint")}
             data-testid="recovery-secret__retry"
@@ -385,7 +414,14 @@ function RevokeRecoverySecretDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={(next: boolean) => (next ? setOpen(true) : close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next: boolean) => {
+        // Dismissing mid-flight would hide whether the secret still works, so the dialog holds until the answer.
+        if (next) setOpen(true);
+        else if (!busy) close();
+      }}
+    >
       <DialogTrigger
         render={
           <Button
@@ -463,11 +499,19 @@ function RevokeRecoverySecretDialog({
               type="submit"
               variant="destructive"
               disabled={busy}
+              data-icon={busy ? "inline-start" : undefined}
               aria-label={t("secret.revoke.confirm")}
               title={t("secret.revoke.confirm")}
               data-testid="recovery-secret__revoke-confirm"
             >
-              {t("secret.revoke.confirm")}
+              {busy ? (
+                <>
+                  <Spinner className="size-4" testId="recovery-secret__revoke-spinner" />
+                  {t("secret.revoke.revoking")}
+                </>
+              ) : (
+                t("secret.revoke.confirm")
+              )}
             </Button>
           </DialogFooter>
         </form>

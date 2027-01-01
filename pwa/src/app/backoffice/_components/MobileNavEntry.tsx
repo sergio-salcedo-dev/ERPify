@@ -76,7 +76,7 @@ export function MobileNavEntry({
               title={subItem.isPlanned ? t("soon.title", { name: subItem.name }) : subItem.name}
               isCurrent={subItem.isActive}
               testId={subItem.testId ? `${subItem.testId}--mobile` : undefined}
-              className={`w-full flex items-center gap-2.5 p-2 rounded-md text-xs font-semibold transition-all ${
+              className={`w-full flex items-center gap-2.5 p-2 any-pointer-coarse:min-h-11 rounded-md text-xs font-semibold transition-all ${
                 subItem.isActive
                   ? "text-primary bg-primary/10"
                   : "text-muted-foreground hover:bg-accent"

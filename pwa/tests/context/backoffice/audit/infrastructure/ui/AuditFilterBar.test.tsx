@@ -119,6 +119,30 @@ describe("AuditFilterBar", () => {
     expect(screen.getByTestId("audit-filter-bar")).toHaveFocus();
   });
 
+  it("waits for the URL to take the button away, and leaves the focus alone from then on", () => {
+    const bar = (level: AuditFilter["level"]) => (
+      <AuditFilterBar
+        filter={{ ...EMPTY_AUDIT_FILTER, level }}
+        onPatch={vi.fn()}
+        onReset={vi.fn()}
+      />
+    );
+    const { rerender } = renderWithIntl(bar("security"));
+    const reset = (): HTMLElement => screen.getByTestId("audit-filter-bar__reset");
+    reset().focus();
+    fireEvent.click(reset());
+    expect(reset()).toHaveFocus();
+
+    rerender(bar(EMPTY_AUDIT_FILTER.level));
+    expect(screen.getByTestId("audit-filter-bar")).toHaveFocus();
+
+    // The browser goes back and forth: nobody asked this bar for anything.
+    rerender(bar("security"));
+    reset().focus();
+    rerender(bar(EMPTY_AUDIT_FILTER.level));
+    expect(document.body).toHaveFocus();
+  });
+
   it("says nothing about a complete id", () => {
     renderBar({ actorId: "019f0427-61f7-71d6-ae8f-b91d41227c29" });
     expect(screen.getByTestId("audit-filter-bar__actor-id")).not.toHaveAttribute("aria-invalid");

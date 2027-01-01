@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 import { HealthCheck } from "@/context/frontoffice/health/domain/HealthCheck";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -71,7 +71,7 @@ describe("StatusPage", () => {
       "Operational",
     );
     expect(screen.getByTestId("status-page__refresh")).toHaveTextContent("Refresh");
-    expect(screen.getByTestId("status-page__refresh")).toBeEnabled();
+    expect(screen.getByTestId("status-page__refresh")).toHaveAttribute("aria-disabled", "false");
     expect(telemetry.warn).not.toHaveBeenCalled();
   });
 
@@ -88,10 +88,10 @@ describe("StatusPage", () => {
       scope: "api:frontoffice-health",
       cause: failure,
     });
-    expect(screen.getByTestId("status-page__refresh")).toBeEnabled();
+    expect(screen.getByTestId("status-page__refresh")).toHaveAttribute("aria-disabled", "false");
   });
 
-  it("re-runs the check on Refresh, showing Checking… and disabling the button while it runs", async () => {
+  it("re-runs the check on Refresh, showing Checking… and keeping the focus on the button while it runs", async () => {
     run.mockRejectedValueOnce(new Error("down"));
     renderWithIntl(<StatusPage />);
     await waitFor(() =>
@@ -100,11 +100,15 @@ describe("StatusPage", () => {
 
     const pending = deferred<HealthCheck>();
     run.mockReturnValueOnce(pending.promise);
-    fireEvent.click(screen.getByTestId("status-page__refresh"));
-
     const refresh = screen.getByTestId("status-page__refresh");
+    act(() => refresh.focus());
+    fireEvent.click(refresh);
+
     await waitFor(() => expect(refresh).toHaveTextContent("Checking…"));
-    expect(refresh).toBeDisabled();
+    expect(refresh).toHaveAttribute("aria-disabled", "true");
+    expect(refresh).toBeEnabled();
+    fireEvent.click(refresh);
+    expect(refresh).toHaveFocus();
     expect(run).toHaveBeenCalledTimes(2);
 
     pending.resolve(HEALTHY);
@@ -115,7 +119,7 @@ describe("StatusPage", () => {
       ),
     );
     expect(refresh).toHaveTextContent("Refresh");
-    expect(refresh).toBeEnabled();
+    expect(refresh).toHaveAttribute("aria-disabled", "false");
   });
 
   it("sends the navbar's back-office action to the back-office route", async () => {

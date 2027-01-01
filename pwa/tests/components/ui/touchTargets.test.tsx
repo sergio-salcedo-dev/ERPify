@@ -30,6 +30,15 @@ it.each([
   },
 );
 
+it.each(["app/backoffice/BackOfficeLayoutClient.tsx", "app/_components/Navbar.tsx"])(
+  "the menu button of %s is 44px on coarse pointers",
+  (file) => {
+    const source = readFileSync(path.resolve(__dirname, "../../../src", file), "utf8");
+    const button = source.split("\n").find((line) => /className="[^"]*\bp-2 text-/.test(line));
+    expect(button).toContain("any-pointer-coarse:size-11");
+  },
+);
+
 it("Input keeps h-8 and grows to 44px on coarse pointers", () => {
   render(<Input aria-label="x" />);
   expect(screen.getByLabelText("x")).toHaveClass("h-8", "any-pointer-coarse:h-11");
@@ -70,6 +79,14 @@ it.each([
   ["the toggle of a long change", "self-start text-xs font-medium underline-offset-2", 1],
   ["the sign-in link after a password change", "change-password-form__sign-in text-foreground", 1],
   ["an audit level segment", "rounded px-3 py-1 text-xs font-medium transition-colors", 1],
+  ["a link under a sign-in or recovery form", 'className="text-brand', 4],
+  ["a link on a line of its own", "text-sm underline underline-offset-2", 2],
+  ["the link of a standing notice", "notice-banner__link", 1],
+  ["the way out of an expired session", "text-primary text-sm font-medium underline", 1],
+  ["the sign-in link after a second factor", "text-foreground text-sm font-medium underline", 1],
+  ["a page the dashboard offers", "dashboard__quick-access-link text-foreground", 1],
+  ["a section of the sidebar", "sidebar-item w-full", 1],
+  ["a page under a section", "w-full flex items-center gap-2.5 p-2", 2],
 ] as const)("%s is 44px tall on coarse pointers", (_what, shape, atLeast) => {
   const root = path.resolve(__dirname, "../../../src");
   const lines = readdirSync(root, { recursive: true, encoding: "utf8" })

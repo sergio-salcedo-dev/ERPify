@@ -69,6 +69,8 @@ interface IrreversibleUserActControlProps {
   words: IrreversibleUserActWords;
   user: User;
   run: (id: string, proof: PasswordProof) => Promise<void>;
+  /** The person is gone, although the page that names them stays until the list arrives. */
+  onDone: () => void;
 }
 
 /**
@@ -89,6 +91,7 @@ export function IrreversibleUserActControl({
   words,
   user,
   run,
+  onDone,
 }: Readonly<IrreversibleUserActControlProps>) {
   const testId = `user-${act}`;
   const router = useRouter();
@@ -127,6 +130,7 @@ export function IrreversibleUserActControl({
     try {
       await run(user.id, proof);
       setProblem(null);
+      onDone();
       toastNotifier.success(words.done, { description: user.email });
       router.push(safeHref(userRoutes.list));
     } catch (err) {

@@ -150,6 +150,19 @@ describe("<ChangePasswordForm>", () => {
     expect(screen.getByTestId("change-password-form__new-password")).toHaveValue("");
   });
 
+  it("takes the focus to the confirmation, and back to the form when it is asked for again", async () => {
+    changePassword.mockResolvedValue(PasswordChange.SIGNED_IN);
+    renderWithIntl(<ChangePasswordForm />);
+    fillAndSubmit();
+
+    expect(await screen.findByTestId("change-password-form__success")).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId("change-password-form__change-again"));
+    await waitFor(() =>
+      expect(screen.getByTestId("change-password-form__current-password")).toHaveFocus(),
+    );
+  });
+
   it("lets the user dismiss the persistent banner without leaving the form", async () => {
     changePassword.mockRejectedValue(
       new HttpError(problem(HttpStatus.INTERNAL_SERVER_ERROR, "server-error")),
@@ -260,6 +273,7 @@ describe("<ChangePasswordForm>", () => {
     fillAndSubmit();
 
     expect(await screen.findByText("This value is too long.")).toBeInTheDocument();
+    expect(screen.getByTestId("change-password-form__new-password")).toHaveFocus();
     expect(screen.queryByTestId("change-password-form__mutation-error")).not.toBeInTheDocument();
   });
 
