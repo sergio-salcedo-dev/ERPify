@@ -27,6 +27,7 @@ import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { isRecentlyCreated } from "../_lib/bankRecency";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -70,15 +71,19 @@ export default function BankDetailPage() {
   // container — dismissing the surface must never strand focus on <body>.
   const containerRef = useRef<HTMLDivElement>(null);
   const pendingRefreshFocusRef = useRef(false);
-  // The id the page shows now: an answer that arrives for a bank the reader has left is dropped.
-  const currentIdRef = useRef(id);
-  useEffect(() => {
-    currentIdRef.current = id;
-  }, [id]);
+  // Every load takes the next number, and only the latest may write: a retry and a realtime refresh can
+  // overlap, and the older answer may arrive last. Leaving the bank takes one too.
+  const loadSequenceRef = useRef(0);
+  // True while the reader waits for a load they can see.
+  const awaitedRef = useRef(false);
+  const focusFallback = useFocusFallback(containerRef);
   // Set once a delete succeeds: suppress the detail UI (so the now-deleted id
   // never refetches into a "Bank not found" flash) while we redirect cleanly
   // to the list, where the success toast lands.
   const [redirecting, setRedirecting] = useState(false);
+  // The same fact for the handlers, which a render has not reached yet: one deletion can be learnt twice,
+  // from the answer to the reader's own request and from the event it raises, and is told once.
+  const redirectingRef = useRef(false);
 
   // Reset state when ID changes to avoid synchronous setState in useEffect
   const [prevId, setPrevId] = useState(id);
@@ -91,17 +96,20 @@ export default function BankDetailPage() {
   }
 
   function redirectToList(): void {
+    redirectingRef.current = true;
     setRedirecting(true);
     setDeleteProblem(null);
     router.push(bankRoutes.list);
   }
 
   function handleDeleted(): void {
+    if (redirectingRef.current) return;
     toastNotifier.success(t("list.deleted"), bank ? { description: bank.name } : undefined);
     redirectToList();
   }
 
   function handleDeletedElsewhere(): void {
+    if (redirectingRef.current) return;
     toastNotifier.info(
       t("list.deleted"),
       bank ? { description: t("detail.deletedElsewhere", { name: bank.name }) } : undefined,
@@ -109,30 +117,41 @@ export default function BankDetailPage() {
     redirectToList();
   }
 
-  // Loads the bank by id. `silent` skips the LOADING flash and keeps the current
-  // bank on a transient failure (used for the realtime reconnect reconcile);
-  // `isCancelled` lets a superseded load (id changed mid-flight) drop its result.
+  // Loads the bank by id. `silent` skips the LOADING flash and keeps the current bank on a transient
+  // failure: a realtime refresh nobody asked for.
   const loadBank = useCallback(
-    async (options?: { silent?: boolean; isCancelled?: () => boolean }): Promise<void> => {
-      if (!id || redirecting) return;
+    async (options?: { silent?: boolean }): Promise<void> => {
+      if (!id || redirectingRef.current) return;
+      loadSequenceRef.current += 1;
+      const sequence = loadSequenceRef.current;
+      const isStale = (): boolean => sequence !== loadSequenceRef.current || redirectingRef.current;
+      if (!options?.silent) awaitedRef.current = true;
       try {
-        const useCase = container.get<FindBank>("BackOfficeFindBank");
-        const result = await useCase.run(id);
-        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
+        const result = await container.get<FindBank>("BackOfficeFindBank").run(id);
+        if (isStale()) return;
         setBank(result);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
+        if (isStale()) return;
         const failed = problemOf(err);
-        const isGone = failed.status === HttpStatus.NOT_FOUND;
-        // A silent reconcile hides a transient failure, but a record that no longer exists must not
-        // stay on screen as if it did.
-        if (options?.silent && !isGone) return;
+        // A refresh that took the place of a load the reader is waiting for owes them its outcome.
+        if (awaitedRef.current) {
+          setState(
+            failed.status === HttpStatus.NOT_FOUND ? ViewStatus.NOT_FOUND : ViewStatus.ERROR,
+          );
+        } else if (failed.type === BankProblemType.NOT_FOUND) {
+          // A record that no longer exists must not stay on screen as if it did. Only the API's own answer
+          // says so: a proxy answers 404 too while the API restarts.
+          focusFallback.hold();
+          setState(ViewStatus.NOT_FOUND);
+        } else {
+          return;
+        }
         setProblem(failed);
-        setState(isGone ? ViewStatus.NOT_FOUND : ViewStatus.ERROR);
       }
+      awaitedRef.current = false;
     },
-    [id, redirecting],
+    [id, focusFallback],
   );
 
   // Real-time sync from OTHER clients (Mercure): reflect remote edits live, and
@@ -145,7 +164,7 @@ export default function BankDetailPage() {
       }
     },
     onDeleted: (deletedId) => {
-      if (deletedId === id && !redirecting) {
+      if (deletedId === id) {
         handleDeletedElsewhere();
       }
     },
@@ -170,13 +189,13 @@ export default function BankDetailPage() {
     // loadBank only setState()s after an `await` (or not at all on the guard
     // path), so it cannot cascade renders synchronously — the rule can't see
     // through the stable useCallback boundary. Mirrors the list page's loadBanks.
-    let cancelled = false;
+    const sequence = loadSequenceRef;
     // Fire-and-forget: loadBank handles its own errors, so the floating promise is
     // intentional.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadBank({ isCancelled: () => cancelled });
+    loadBank();
     return () => {
-      cancelled = true;
+      sequence.current += 1;
     };
   }, [loadBank]);
 

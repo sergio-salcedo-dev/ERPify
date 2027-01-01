@@ -134,7 +134,7 @@
     "errorId": "Error ID:",
     "retryHint": "Retry loading this account",
     "viewBank": "View bank",
-    "deletedElsewhere": "It was removed and is no longer available."
+    "deletedElsewhere": "{name} was removed and is no longer available."
   },
   "liveEvidence": {
     "unknown": "This account still holds evidence documents that are not erased. Each document must be erased before the account can be deleted.",

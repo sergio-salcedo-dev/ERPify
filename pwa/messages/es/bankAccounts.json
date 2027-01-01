@@ -134,7 +134,7 @@
     "errorId": "ID del error:",
     "retryHint": "Reintentar la carga de esta cuenta",
     "viewBank": "Ver banco",
-    "deletedElsewhere": "Se ha eliminado y ya no está disponible."
+    "deletedElsewhere": "{name} se ha eliminado y ya no está disponible."
   },
   "liveEvidence": {
     "unknown": "Esta cuenta aún tiene documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.",

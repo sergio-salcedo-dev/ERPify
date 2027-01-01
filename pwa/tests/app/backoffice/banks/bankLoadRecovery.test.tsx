@@ -31,9 +31,11 @@ vi.mock("@/context/shared/access/application/useCan", async () =>
 );
 
 const findRun = vi.hoisted(() => vi.fn());
+const deleteRun = vi.hoisted(() => vi.fn());
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", async () =>
   (await import("./_mocks")).containerMock({
     BackOfficeFindBank: { run: findRun },
+    BackOfficeDeleteBank: { run: deleteRun },
     BackOfficeUpdateBank: { run: vi.fn() },
     ImageUploader: { upload: vi.fn(), remove: vi.fn() },
   }),
@@ -50,9 +52,12 @@ vi.mock("@/context/backoffice/bank/infrastructure/bankRealtime", async () =>
   }),
 );
 
-function failure(status: number): HttpError {
+function failure(
+  status: number,
+  type = status === 404 ? "bank-not-found" : "unhandled-exception",
+): HttpError {
   const problem: ProblemDetails = {
-    type: status === 404 ? "bank-not-found" : "unhandled-exception",
+    type,
     title: status === 404 ? "Bank not found" : "Something went wrong.",
     status,
     instance: "01926e7e-7b8a-7c4e-9f31-000000000500",
@@ -102,6 +107,68 @@ describe("Bank detail — a read that did not answer with the bank", () => {
     expect(screen.getByTestId("banks-detail__name")).toBeInTheDocument();
   });
 
+  it("keeps the record when a reconnect gets a 404 that is not the API's own", async () => {
+    findRun.mockResolvedValueOnce(BANK).mockRejectedValueOnce(failure(404, "unhandled-exception"));
+    renderWithIntl(<BankDetailPage />);
+    await screen.findByTestId("banks-detail__name");
+
+    await act(async () => realtime.handlers?.onReconnect?.());
+
+    expect(findRun).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("banks-detail__name")).toBeInTheDocument();
+  });
+
+  it("moves the focus to the page when the record under it is gone", async () => {
+    findRun.mockResolvedValueOnce(BANK).mockRejectedValueOnce(failure(404));
+    renderWithIntl(<BankDetailPage />);
+    (await screen.findByTestId("banks-detail__edit-button")).focus();
+
+    act(() => realtime.handlers?.onReconnect?.());
+
+    await screen.findByTestId("banks-detail__not-found");
+    expect(screen.getByTestId("banks-detail")).toHaveFocus();
+  });
+
+  it("moves the focus to the page when the delete dialog goes with the record", async () => {
+    findRun.mockResolvedValueOnce(BANK).mockRejectedValueOnce(failure(404));
+    renderWithIntl(<BankDetailPage />);
+    fireEvent.click(await screen.findByTestId("banks-detail__delete-button"));
+    const dialog = await screen.findByTestId("banks-detail__delete-dialog");
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    act(() => realtime.handlers?.onReconnect?.());
+
+    await screen.findByTestId("banks-detail__not-found");
+    await waitFor(() => expect(screen.getByTestId("banks-detail")).toHaveFocus());
+  });
+
+  it("keeps what a reconnect read when the retry before it fails late", async () => {
+    let failLate: (reason: unknown) => void = () => {};
+    findRun
+      .mockRejectedValueOnce(failure(500))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (failLate = reject)))
+      .mockResolvedValueOnce(BANK);
+    renderWithIntl(<BankDetailPage />);
+    fireEvent.click(await screen.findByTestId("banks-detail__retry"));
+
+    act(() => realtime.handlers?.onReconnect?.());
+    await screen.findByTestId("banks-detail__name");
+    await act(async () => failLate(failure(500)));
+
+    expect(screen.getByTestId("banks-detail__name")).toBeInTheDocument();
+  });
+
+  it("shows the failure of a reconnect read that took the place of the first load", async () => {
+    findRun
+      .mockImplementationOnce(() => new Promise(() => undefined))
+      .mockRejectedValueOnce(failure(500));
+    renderWithIntl(<BankDetailPage />);
+
+    act(() => realtime.handlers?.onReconnect?.());
+
+    expect(await screen.findByTestId("banks-detail__retry")).toBeInTheDocument();
+  });
+
   it("drops the late answer of the bank the reader has left", async () => {
     let answerLate: (bank: Bank) => void = () => {};
     findRun
@@ -134,6 +201,49 @@ describe("Bank detail — a read that did not answer with the bank", () => {
     expect(toastNotifier.info).toHaveBeenCalledWith("Bank deleted", {
       description: "Acme Savings was removed and is no longer available.",
     });
+  });
+});
+
+describe("Bank detail — one deletion, told once", () => {
+  async function confirmDelete(): Promise<void> {
+    fireEvent.click(await screen.findByTestId("banks-detail__delete-button"));
+    fireEvent.click(await screen.findByTestId("banks-detail__delete-confirm"));
+  }
+
+  it.each(["before", "after"])(
+    "says it once when the event arrives %s the answer",
+    async (when) => {
+      let answer: () => void = () => {};
+      findRun.mockResolvedValue(BANK);
+      deleteRun.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)));
+      renderWithIntl(<BankDetailPage />);
+      await confirmDelete();
+      const event = () => act(() => realtime.handlers?.onDeleted?.(BANK.id));
+
+      if (when === "before") event();
+      await act(async () => answer());
+      if (when === "after") event();
+
+      const told =
+        vi.mocked(toastNotifier.success).mock.calls.length +
+        vi.mocked(toastNotifier.info).mock.calls.length;
+      expect(told).toBe(1);
+      expect(push).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("does not report a failed delete of a bank someone else has already deleted", async () => {
+    let fail: (reason: unknown) => void = () => {};
+    findRun.mockResolvedValue(BANK);
+    deleteRun.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+    renderWithIntl(<BankDetailPage />);
+    await confirmDelete();
+
+    act(() => realtime.handlers?.onDeleted?.(BANK.id));
+    await act(async () => fail(failure(404)));
+
+    expect(toastNotifier.info).toHaveBeenCalledTimes(1);
+    expect(toastNotifier.error).not.toHaveBeenCalled();
   });
 });
 
