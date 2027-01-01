@@ -26,6 +26,7 @@ import {
   DeleteResourceButton,
   EmptyState,
   MutationError,
+  useUnknownDeleteWords,
   ProblemDisplay,
   SLOT,
   SlottedMessage,
@@ -197,7 +198,7 @@ export default function BankAccountDetailPage() {
   }, [loadAccount]);
 
   function retryLoad(): void {
-    // The retry button leaves with the error, so the focus moves to the page first.
+    // The button that asked leaves with the error, so the focus moves to the page first.
     containerRef.current?.focus();
     setState(ViewStatus.LOADING);
     // Fire-and-forget: loadAccount handles its own errors.
@@ -286,6 +287,7 @@ export default function BankAccountDetailPage() {
           onReveal={() => setRevealed(true)}
           onHide={() => setRevealed(false)}
           onDeleted={handleDeleted}
+          onRefresh={retryLoad}
         />
       ) : null}
     </div>
@@ -298,6 +300,7 @@ function BankAccountDetailReady({
   onReveal,
   onHide,
   onDeleted,
+  onRefresh,
 }: Readonly<{
   account: BankAccount;
   revealed: boolean;
@@ -305,6 +308,8 @@ function BankAccountDetailReady({
   onHide: () => void;
   /** Runs after a successful delete — the owner says so, suppresses the UI and redirects. */
   onDeleted: () => void;
+  /** Loads the account again in full view, which drops the error that asked for it. */
+  onRefresh: () => void;
 }>) {
   const t = useTranslations("bankAccounts");
   const statusLabels = useBankAccountStatusLabels();
@@ -322,6 +327,7 @@ function BankAccountDetailReady({
   const canDownloadEvidence = useCan(Permission.DOCUMENT_DOWNLOAD);
   const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
   const deleteRefusalWords = useDeleteRefusalWords(deleteProblem);
+  const unknownDeleteWords = useUnknownDeleteWords(deleteProblem, { noun: t("noun.one") });
 
   return (
     <>
@@ -408,7 +414,22 @@ function BankAccountDetailReady({
       {deleteProblem ? (
         <MutationError
           problem={deleteProblem}
-          words={deleteRefusalWords}
+          words={unknownDeleteWords ?? deleteRefusalWords}
+          action={
+            unknownDeleteWords ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRefresh}
+                aria-label={t("actions.refresh")}
+                title={t("actions.refreshHint")}
+                data-testid="bank-accounts-detail__delete-error-refresh"
+              >
+                {t("actions.refresh")}
+              </Button>
+            ) : undefined
+          }
           onDismiss={() => setDeleteProblem(null)}
           testId="bank-accounts-detail__delete-error"
         />

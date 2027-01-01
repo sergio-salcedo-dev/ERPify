@@ -86,7 +86,12 @@
     "confirmHint": "Confirm delete of {noun} {name}",
     "deleting": "Deleting…",
     "failed": "Couldn't delete {noun} — see error details",
-    "unknown": "It is not known whether the {noun} was deleted — see error details"
+    "unknown": "It is not known whether the {noun} was deleted — see error details",
+    "unknownTitle": "It is not known whether the {noun} was deleted",
+    "unknownDetail": "No confirmation arrived, and the deletion may have finished. Refresh, and check whether it is still there before you try again.",
+    "unknownMany": "It is not known whether every deletion was carried out",
+    "unknownManyDetail": "No confirmation arrived for at least one of them. Refresh the list, and check which ones are still there before you try again.",
+    "failedElsewhere": "Couldn't delete {noun}"
   },
   "bulk": {
     "label": "Bulk actions",

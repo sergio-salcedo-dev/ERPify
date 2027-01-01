@@ -65,6 +65,38 @@ describe("DeleteResourceButton", () => {
     expect(onError).toHaveBeenCalledWith(problem);
   });
 
+  it.each([
+    ["request-timeout", 0, "It is not known whether the bank was deleted"],
+    ["service-unavailable", 503, "Couldn't delete bank"],
+  ])(
+    "after a %s that arrives once the screen is gone, names the record and points nowhere",
+    async (type, status, notice) => {
+      let fail: (reason: unknown) => void = () => undefined;
+      const problem = { type, title: "t", status, instance: "i", "correlation-id": "c" };
+      const { unmount } = renderWithIntl(
+        <DeleteResourceButton
+          id="bank-1"
+          resourceLabel="Acme Bank"
+          entityNoun="bank"
+          testIdPrefix="banks-table"
+          onConfirmDelete={() =>
+            new Promise((_, reject) => {
+              fail = reject;
+            })
+          }
+          onError={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTestId("banks-table__delete-button"));
+      fireEvent.click(await screen.findByTestId("banks-table__delete-confirm"));
+      unmount();
+
+      await act(async () => fail(new HttpError(problem)));
+
+      expect(toast.error).toHaveBeenLastCalledWith(notice, { description: "Acme Bank" });
+    },
+  );
+
   it("asks once when the confirmation is pressed twice in the same instant", async () => {
     const onConfirmDelete = vi.fn().mockReturnValue(new Promise(() => {}));
     renderWithIntl(

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -124,6 +125,25 @@ describe("BankDetailPage — failed delete lands in the persistent error surface
     expect(toastNotifier.success).not.toHaveBeenCalled();
     expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete bank — see error details");
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "%s: says the outcome is unknown and offers the refresh",
+    async (_, failure) => {
+      deleteRun.mockRejectedValue(new HttpError(failure));
+      renderWithIntl(<BankDetailPage />);
+      await screen.findByTestId("banks-detail__name");
+      fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
+      fireEvent.click(await screen.findByTestId("banks-detail__delete-confirm"));
+
+      const surface = await screen.findByTestId("banks-detail__delete-error");
+      expect(surface).toHaveTextContent("It is not known whether the bank was deleted");
+      expect(surface).toHaveTextContent("check whether it is still there");
+
+      fireEvent.click(screen.getByTestId("banks-detail__delete-error-refresh"));
+      await waitFor(() => expect(findRun).toHaveBeenCalledTimes(2));
+      expect(screen.queryByTestId("banks-detail__delete-error")).toBeNull();
+    },
+  );
 
   it("404 stale: Refresh re-fetches and lands on the not-found empty state", async () => {
     deleteRun.mockRejectedValue(new HttpError(STALE_PROBLEM));

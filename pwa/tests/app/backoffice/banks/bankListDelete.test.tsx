@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { BankRealtimeHandlers } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -153,6 +154,25 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
     // The surface owns focus so the closing dialog never strands it on <body>.
     expect(surface).toHaveFocus();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "%s: says the outcome is unknown and offers the refresh",
+    async (_, failure) => {
+      deleteRun.mockRejectedValue(new HttpError(failure));
+      renderWithIntl(<BanksListPage />);
+      await screen.findByTestId(`banks-table__row-${ACME.id}`);
+      await confirmDeleteOf(ACME.id);
+
+      const surface = await screen.findByTestId("banks-list__delete-error");
+      expect(surface).toHaveTextContent("It is not known whether the bank was deleted");
+      expect(surface).toHaveTextContent("check whether it is still there");
+
+      searchRun.mockResolvedValue(searchPage([BETA]));
+      fireEvent.click(screen.getByTestId("banks-list__delete-error-refresh"));
+      await waitFor(() => expect(screen.queryByTestId(`banks-table__row-${ACME.id}`)).toBeNull());
+      expect(screen.queryByTestId("banks-list__delete-error")).toBeNull();
+    },
+  );
 
   it("404 stale row: Refresh list clears the error, drops the row, and focuses its neighbor", async () => {
     deleteRun.mockRejectedValue(new HttpError(STALE_PROBLEM));

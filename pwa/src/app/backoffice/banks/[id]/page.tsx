@@ -9,6 +9,7 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import { FindBank } from "@/context/backoffice/bank/application/FindBank";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import {
@@ -17,6 +18,7 @@ import {
   EmptyState,
   ImageDisplay,
   MutationError,
+  useUnknownDeleteWords,
   ProblemDisplay,
   StatusBadge,
 } from "@/components/erpify";
@@ -486,44 +488,46 @@ function DeleteErrorPanel({
   onRefresh: () => void;
 }>) {
   const t = useTranslations("banks");
+  const unknownDeleteWords = useUnknownDeleteWords(problem, { noun: t("noun.one") });
   // Typed recovery for a failed detail-page delete: a stale `bank-not-found`
   // heals by re-fetching; a `bank-in-use` (the count raced the backend) routes
-  // to the accounts surface. Other types carry no action.
+  // to the accounts surface. A delete nobody can
+  // say finished offers the refresh too. Other types carry no action.
   const recovery = ((): ReactNode => {
-    switch (problem.type) {
-      case BankProblemType.NOT_FOUND:
-        return (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            aria-label={t("actions.refresh")}
-            title={t("actions.refreshHint")}
-            data-testid="banks-detail__delete-error-refresh"
-          >
-            {t("actions.refresh")}
-          </Button>
-        );
-      case BankProblemType.IN_USE:
-        return (
-          <Link
-            href={safeHref(bankRoutes.accounts(bankId))}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label={t("accounts.viewName")}
-            title={t("accounts.viewHint")}
-            data-testid="banks-detail__delete-error-view-accounts"
-          >
-            {t("accounts.view")}
-          </Link>
-        );
-      default:
-        return undefined;
+    if (problem.type === BankProblemType.NOT_FOUND || isOutcomeUnknown(problem)) {
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRefresh}
+          aria-label={t("actions.refresh")}
+          title={t("actions.refreshHint")}
+          data-testid="banks-detail__delete-error-refresh"
+        >
+          {t("actions.refresh")}
+        </Button>
+      );
     }
+    if (problem.type === BankProblemType.IN_USE) {
+      return (
+        <Link
+          href={safeHref(bankRoutes.accounts(bankId))}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          aria-label={t("accounts.viewName")}
+          title={t("accounts.viewHint")}
+          data-testid="banks-detail__delete-error-view-accounts"
+        >
+          {t("accounts.view")}
+        </Link>
+      );
+    }
+    return undefined;
   })();
   return (
     <MutationError
       problem={problem}
+      words={unknownDeleteWords}
       onDismiss={onDismiss}
       action={recovery}
       testId="banks-detail__delete-error"

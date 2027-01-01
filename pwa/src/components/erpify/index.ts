@@ -60,3 +60,4 @@ export { TruncatedText } from "./TruncatedText";
 export type { TruncatedTextLines, TruncatedTextProps } from "./TruncatedText";
 export { useIsTruncated } from "./useIsTruncated";
 export type { SurfaceWords } from "./useProblemText";
+export { useUnknownDeleteWords } from "./useUnknownDeleteWords";

@@ -118,6 +118,25 @@ export function DeleteResourceButton({
     }
   }
 
+  function notifyFailure(problem: ProblemDetails): void {
+    const unknown = isOutcomeUnknown(problem);
+    if (mountedRef.current) {
+      toastNotifier.error(
+        unknown
+          ? t("delete.unknown", { noun: entityNoun })
+          : t("delete.failed", { noun: entityNoun }),
+      );
+      return;
+    }
+    // Whoever left has no error details to look at, so the notice says which record it speaks of.
+    toastNotifier.error(
+      unknown
+        ? t("delete.unknownTitle", { noun: entityNoun })
+        : t("delete.failedElsewhere", { noun: entityNoun }),
+      { description: resourceLabel },
+    );
+  }
+
   async function handleConfirm(): Promise<void> {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -136,11 +155,7 @@ export function DeleteResourceButton({
         if (!mountedRef.current && err.problem.status === HttpStatus.NOT_FOUND) return;
         setOpen(false);
         onError(err.problem);
-        toastNotifier.error(
-          isOutcomeUnknown(err.problem)
-            ? t("delete.unknown", { noun: entityNoun })
-            : t("delete.failed", { noun: entityNoun }),
-        );
+        notifyFailure(err.problem);
         return;
       }
       throw err;

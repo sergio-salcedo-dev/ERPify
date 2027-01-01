@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -133,6 +134,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   const loadItems = useCallback(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
+      const isRetired = (): boolean => !mountedRef.current || seq !== seqRef.current;
       if (!options?.silent) {
         focusFallback.hold();
         setState(ViewStatus.LOADING);
@@ -149,7 +151,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
           activeLink === null
             ? await repository().search(criteria)
             : await navigator().follow(activeLink);
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        if (isRetired()) return;
         if (!bulkDeleteInFlightRef.current) {
           deletedIdsRef.current = new Set();
         }
@@ -166,7 +168,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         setSelectedIds((prev) => keepListed(prev, result.items));
         setState(ViewStatus.READY);
       } catch (err) {
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        if (isRetired()) return;
         // A dead cursor is not an error of the list: drop it and let the load effect read the first page
         // of the same query. Only a followed link restarts, so a request that carried no cursor cannot loop.
         if (activeLink !== null && isDeadCursor(err)) {
@@ -467,7 +469,9 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     const rejections = ids.flatMap((id, index) => {
       const result = results[index];
       if (result.status === "fulfilled") deletedIdsRef.current.add(id);
-      return result.status === "rejected" ? [{ id, reason: result.reason as unknown }] : [];
+      if (result.status === "fulfilled") return [];
+      const reason = result.reason as unknown;
+      return [{ id, reason, problem: problemOf(reason) }];
     });
     const succeeded = ids.length - rejections.length;
     if (succeeded > 0) {
@@ -477,15 +481,17 @@ export function useResourceList<T extends { id: string }, F, TInput>(
       setDeleteError(null);
       return;
     }
-    const first = rejections[0];
-    setDeleteError({
-      problem: problemOf(first.reason),
-      itemId: first.id,
-      scope: "bulk",
-    });
-    toastNotifier.error(copy.bulkPartial(), {
-      description: copy.bulkPartialDetail(rejections.length, ids.length),
-    });
+    // A row nobody can say was deleted comes first: the count of failures would claim it is still there.
+    const unknown = rejections.find((rejection) => isOutcomeUnknown(rejection.problem));
+    const shown = unknown ?? rejections[0];
+    setDeleteError({ problem: shown.problem, itemId: shown.id, scope: "bulk" });
+    if (unknown) {
+      toastNotifier.error(copy.bulkUnknown());
+    } else {
+      toastNotifier.error(copy.bulkPartial(), {
+        description: copy.bulkPartialDetail(rejections.length, ids.length),
+      });
+    }
 
     const restorableIds = rejections
       .filter(({ reason }) => !isNotFoundError(reason))

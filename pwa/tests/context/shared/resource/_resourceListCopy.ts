@@ -21,6 +21,7 @@ export function englishResourceListCopy({
     bulkPartial: () => `Some ${entityPlural} could not be deleted`,
     bulkPartialDetail: (failed, total) =>
       `${failed} of ${total} could not be deleted. See error details.`,
+    bulkUnknown: () => "It is not known whether every deletion was carried out",
     selected: (count) => `${count} selected`,
     selectionCleared: () => "Selection cleared",
     refreshed: () => "List refreshed",
