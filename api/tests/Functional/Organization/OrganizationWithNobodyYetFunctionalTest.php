@@ -61,7 +61,7 @@ final class OrganizationWithNobodyYetFunctionalTest extends KernelTestCase
         $this->owner = OwnerConnection::beside($this->service(Connection::class));
         $this->empty();
         $this->seatOrganization();
-        $this->organization = SettledProvisioning::over(self::getContainer())->provision('Other Corp', self::ADDRESS);
+        $this->organization = $this->service(ProvisionOrganization::class)->provision('Other Corp', self::ADDRESS);
     }
 
     protected function tearDown(): void

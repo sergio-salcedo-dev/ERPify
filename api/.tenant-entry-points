@@ -13,14 +13,12 @@
 #   <key> => tenant-bound :: stamp            a handler carrying #[TenantBound]; the organization comes from the
 #                                             stamp the message was published with, and a delivery without one
 #                                             goes to the failure queue before any handler runs
-#   <key> => tenant-bound :: unscoped until mt-<n>   it acts for one organization and has no way to know which yet
 #   <key> => platform :: <reason>             it acts for no organization: installation-wide work, or work over
 #                                             rows that carry their own. It never takes one row's organization as
 #                                             its own to then act for a user
 #
-# ` :: unscoped until mt-<n>` may close any line. After a mechanism it says the organization is in context and the
-# code behind it does not read it yet; after a reason it says the reason holds only until that story lands. The
-# story must exist in `_bmad-output/specs/spec-multi-tenancy/stories.yaml`.
+# A NEW ENTRY POINT gets its organization, or its reason, in the change that adds it: `docs/rules/database.md`, "Scoping
+# a context by organization", step 10. The parser refuses a line that says `unscoped`, `until`, `no policy` or `mt-<n>`.
 #
 # HOW TO DECIDE for the line you are about to add: would the second organization's owner accept this run touching
 # their rows? If it is somebody's act on one company's data, it is `tenant-bound`. If it is housekeeping that must
@@ -38,9 +36,7 @@
 #   - That a `platform` entry point is entitled to the tenant-owned tables it reads. `api/.tenant-bypass-allowlist`
 #     holds each statement without an organization to a reason, for the tables that are isolated already.
 #   - Which organization a `platform` line's report names. `identity:gdpr:reconcile-subject-references` says in
-#     whose rows a stray reference is; that is a detail of its report and not a debt of isolation, so it owes nothing.
-#   - That an owed line is still owed: a story that lands without removing its suffix leaves it here, readable and
-#     stale, because nothing in the code says "this now reads its tenant".
+#     whose rows a stray reference is, which is a detail of its report.
 #   - Anything about an entry point registered without one of the attributes read here (a service tag, a command or
 #     handler of a vendor bundle).
 

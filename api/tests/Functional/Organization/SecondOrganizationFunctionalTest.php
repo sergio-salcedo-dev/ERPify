@@ -10,6 +10,7 @@ use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Doctrine\TestDebugDataHolder;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
+use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +31,8 @@ use Symfony\Component\Mime\Email;
 #[CoversClass(InvitedFirstAdministrator::class)]
 final class SecondOrganizationFunctionalTest extends WebTestCase
 {
+    use ResolvesContainerServices;
+
     private const string ADDRESS = 'their-first-admin@erpify.test';
 
     private const string PASSWORD = 'a-valid-password';
@@ -60,7 +63,7 @@ final class SecondOrganizationFunctionalTest extends WebTestCase
         $others = (new TwoOrganizations(self::getContainer(), $this->rows))->seed();
         $before = $this->rows->snapshot(...$others);
 
-        $organization = SettledProvisioning::over(self::getContainer())->provision('Third Corp', self::ADDRESS);
+        $organization = $this->service(ProvisionOrganization::class)->provision('Third Corp', self::ADDRESS);
         $token = $this->mailedToken();
         $this->post('/api/v1/backoffice/invitations/accept', ['token' => $token, 'password' => self::PASSWORD]);
         self::assertResponseStatusCodeSame(204);
@@ -99,7 +102,7 @@ final class SecondOrganizationFunctionalTest extends WebTestCase
     #[Test]
     public function theInvitationOfTheFirstAdministratorIsOneOfItsRegister(): void
     {
-        $organization = SettledProvisioning::over(self::getContainer())->provision('Third Corp', self::ADDRESS);
+        $organization = $this->service(ProvisionOrganization::class)->provision('Third Corp', self::ADDRESS);
         $host = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))
             ->find('organization:administrator:create'));
         $context = self::getContainer()->get(ScopedTenantContext::class);

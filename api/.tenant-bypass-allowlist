@@ -25,9 +25,9 @@
 #
 # Gate: `make php.lint.tenancy` (TenantPredicateGateTest over the tree, TenantPredicateRulesGateTest and
 # TenantPredicateConditionRulesGateTest for the falsifiability of each rule). Its subject is every table
-# `api/.tenancy-table-policy` calls `tenant-owned` with no `unscoped until` suffix, or a `shared-log` `held by policy`, so a
-# table joins by being isolated.
-# A line whose method no longer needs it fails.
+# `api/.tenancy-table-policy` calls `tenant-owned`, or a `shared-log` `held by policy`.
+# A line whose method no longer needs it fails, and so does one without a reason or whose reason puts the predicate off:
+# `unscoped`, `until`, `no policy` and `mt-<n>` are refused here as in the tenancy registries (TenantBypassAllowlistGateTest).
 #
 # What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that
 # source's alias; and an entity or a table named literally wherever a query or a load takes one.
@@ -44,7 +44,7 @@
 #   - A load through a variable, `find($class, $id)`, in a file that names no entity manager, because `find` is a name
 #     our own ports use too; and a method called by a name held in a variable.
 #   - Anything about an entity already loaded: `lock()`, `refresh()` and `remove()` act on a row somebody read.
-# Nor anything about a table still owed to a story, about SQL outside `api/src`, or, when a file declares two classes
+# Nor anything about SQL outside `api/src`, or, when a file declares two classes
 # with a method of the same name, which of the two a line exempts.
 
 Documents/Document/Infrastructure/Messenger/Maintenance/ReportDocumentNamesHandler.php::sweep connection => reads only: an alarm over the keys of every organization's document names
@@ -89,7 +89,7 @@ Iam/Identity/Infrastructure/Persistence/Doctrine/DbalPeopleOfEveryOrganization.p
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalExpiredInvitations.php::endLapsedBefore => housekeeping by date over the invitations of every organization, one nobody signs in to any more included
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalExpiredInvitations.php::sweep connection => housekeeping by date over the invitations of every organization, in one statement
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReferences.php::sweep connection => the reconciler compares the people of every organization's invitations with the identities left, and an organization it could not see would hide a person never erased
-Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
+Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing before its secret verifies
 Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationsThatInvited => lists the organizations that invited a person, so the erasure can act for each
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalOrganizationSessions.php::lastOpenedBy => tells where a person who has just signed in was working, before there is an organization to name
 Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::deleteRetired => housekeeping by date over the sessions of every organization, one nobody signs in to any more included

@@ -24,6 +24,17 @@ use SensitiveParameter;
 final readonly class Email
 {
     /**
+     * What no new address may hold: a line end or a control character. Other characters that show nothing, a zero-width
+     * space or a direction mark, are removed at the ends and admitted inside. The RFC grammar admits a line break
+     * inside a quoted string, a comment and a domain literal, and a mail server reads what follows it as the next
+     * command. PostgreSQL's client cuts a value at NUL, so `alice@x.test\0y` would resolve to alice's account under a
+     * second spelling.
+     *
+     * Public because the boundary refuses the same characters with a violation rather than an exception.
+     */
+    public const string LINE_BREAK_OR_CONTROL = '/[\p{Cc}\p{Zl}\p{Zp}]/u';
+
+    /**
      * Whitespace is removed at the ENDS ONLY, and that is a correctness boundary rather than a preference: a
      * quoted local part is RFC-valid and the aggregate's `#[Assert\Email]` runs in strict mode, so sweeping
      * the interior would canonicalise `"john doe"@x` and `"johndoe"@x` — two distinct mailboxes — onto one
@@ -47,11 +58,30 @@ final readonly class Email
     }
 
     /**
-     * @throws InvalidEmail when the value is blank, or is not valid UTF-8
+     * @throws InvalidEmail when the value is blank, is not valid UTF-8, or holds a line break or a control
+     *                      character
      */
     public static function from(#[SensitiveParameter] string $raw): self
     {
         $canonical = self::canonicalise($raw);
+
+        if ('' === $canonical || 1 === \preg_match(self::LINE_BREAK_OR_CONTROL, $canonical)) {
+            throw new InvalidEmail();
+        }
+
+        return new self($canonical);
+    }
+
+    /**
+     * The address of a row, which was judged when it was written and is not judged again: somebody whose address holds
+     * a character this refuses today can still be erased or removed. It is canonicalised like any other, so it equals
+     * and locks what {@see from()} would. Never for what a request or a command names.
+     *
+     * @throws InvalidEmail when the value is blank, or is not valid UTF-8
+     */
+    public static function stored(#[SensitiveParameter] string $address): self
+    {
+        $canonical = self::canonicalise($address);
 
         if ('' === $canonical) {
             throw new InvalidEmail();
@@ -61,7 +91,7 @@ final readonly class Email
     }
 
     /**
-     * The lenient twin of {@see from()} for flows whose contract is silence, not an error: a blank value
+     * The lenient twin of {@see from()} for flows whose contract is silence, not an error: a refused value
      * yields null instead of an exception, so the caller folds it into its uniform outcome with no try/catch.
      */
     public static function tryFrom(#[SensitiveParameter] string $raw): ?self

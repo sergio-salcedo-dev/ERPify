@@ -30,12 +30,12 @@ projection_checkpoint    => platform :: one row per projector
   index that omits it unless the line says `global-unique <index>: <reason>`; a `shared-log` line stating
   a nullable column has it, and one stating `organization_id nullable` owes `held by policy`: the foreign key, an index led
   by the column and one forced policy whose text the gate compares (`event_store`, whose column is `tenant_id`, has three,
-  one per command, compared by text too); an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
-  column. A `tenant-owned` line that says
+  one per command, compared by text too). A `tenant-owned` line that says
   `with rows of nobody, shown by proven key <column>: <reason>` (`image`) has the column nullable instead, and still owes the
   foreign key, the index and the policies of that shape; without the clause a nullable column is refused, and with it a column
   that is `NOT NULL` or a table whose policies are not of that shape is.
-  `no policy until mt-<n>: <reason>` is the only way it may lack its policy. mt-15 asserts none of either remains.
+  No line may leave its column or its policy for later: the parser of the three registries refuses the words `unscoped`, `until`,
+  `no policy` and `mt-<n>` to the right of ` => `, not the idea in other words (mt-15).
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
   property, and the property is constructor-set with no setter (an organization never changes).
 - **Blind:** it never judges a classification. `platform` over a business table passes, and review is the only
@@ -66,14 +66,13 @@ Proves behaviour, route by route, and covers a new route by construction.
 
 - **Registry** `api/.tenant-isolation-policy`, one line per route name of `api/.route-manifest.json`:
   `tenant-scoped :: <clause>...`, `identity-scoped` (acts only on the caller: `/me`, sessions, the caller's avatar),
-  `anonymous` (must also match `api/.public-access-exemptions`) or `platform`. Each clause is one probe, and one that
-  does not pass yet ends in ` until mt-N`. Completeness and staleness are checked against the manifest, so a new route
+  `anonymous` (must also match `api/.public-access-exemptions`) or `platform`. Each clause is one probe, and all have to pass.
+  Completeness and staleness are checked against the manifest, so a new route
   fails until it is classified. The clause grammar, and how a story settles a clause, are in the registry's header and
   nowhere else.
-- **Each clause is judged alone:** a settled one must pass and an owed one must fail, so a clause that an earlier
-  story settles loses its mark then. What a run shows able to fail is therefore the owed clauses; a settled one was
-  shown so once, by breaking production, and the story file records it. The kernel-free half, registry against
-  manifest, OpenAPI, sort maps and field maps, is `TenantIsolationPolicyGateTest` in `make php.lint.tenancy`.
+- **Each clause is judged alone** and has to pass. That its probe can fail was shown once, by breaking production, and the story
+  file of its context records it. The kernel-free half, registry against manifest, OpenAPI, sort maps and field maps, is
+  `TenantIsolationPolicyGateTest` in `make php.lint.tenancy`.
 - **Every probe starts with a control:** the same request, sent by the organization that owns what it names, has to
   succeed. A read has to show something of its own and a write has to change its own rows, and the row the other
   organization then names has to be there to compare. A `5xx` or a `429` is a failure and never a refusal.
@@ -136,7 +135,7 @@ As built, all in `make php.lint.tenancy`:
   column.
   Nothing in `public` reads a table as its owner: no view without `security_invoker`, no materialized view, no `SECURITY
   DEFINER` function.
-  A line may owe the policy alone: `no policy until mt-<n>: <reason>`. The role is asked of the server at every boot
+  The role is asked of the server at every boot
   (`database:roles:assert`) and in `RowSecurityEfficacyGateTest`, since a role declared in compose and a role connected are
   different claims.
 - **Estimate** (`RowSecurityEstimateGateTest`, the same provider): over 200 organizations the planner expects the rows an

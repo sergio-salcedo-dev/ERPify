@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Tenancy;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey;
 use Erpify\Iam\Session\Infrastructure\Security\AdmittedTenantListener;
 use Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
@@ -119,7 +120,11 @@ final class TenantRequestScopeFunctionalTest extends WebTestCase
         $limiter = self::getContainer()->get('limiter.password_recovery_per_email');
         $this->assertInstanceOf(RateLimiterFactoryInterface::class, $limiter);
 
-        while ($limiter->create($email)->consume()->isAccepted()) {
+        $secret = self::getContainer()->getParameter('kernel.secret');
+        $this->assertIsString($secret);
+        $key = RecoveryBudgetKey::hashed($email, $secret);
+
+        while ($limiter->create($key)->consume()->isAccepted()) {
             // The budget of the address, spent.
         }
 

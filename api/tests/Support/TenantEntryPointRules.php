@@ -104,11 +104,9 @@ final class TenantEntryPointRules
         }
 
         if ([] === $declaration->clauses) {
-            return match (true) {
-                $entryPoint->declaresTenant => \sprintf('its code says so; the line must say `%s`.', $expected),
-                !$declaration->isOwed() => \sprintf('say how it gets its tenant (`%s`) or who owes it.', $expected),
-                default => null,
-            };
+            return $entryPoint->declaresTenant
+                ? \sprintf('its code says so; the line must say `%s`.', $expected)
+                : \sprintf('say how it gets its tenant (`%s`), in the line and in its code.', $expected);
         }
 
         if ([$expected] !== $declaration->clauses) {

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * The other side of a race between two provisions: runs the real use case, over registries that owe nothing, from a
- * SEPARATE PROCESS on its own connection, and prints how it ended.
+ * The other side of a race between two provisions: runs the real use case from a SEPARATE PROCESS on its
+ * own connection, and prints how it ended.
  *
  * Usage: php provision-organization.php, with {"name": <name>, "address": <email or null>} on stdin. The PHPUnit
  * bootstrap supplies the environment and refuses to go on unless it names a test database.
@@ -13,8 +13,8 @@ declare(strict_types=1);
  */
 
 use Erpify\Kernel;
+use Erpify\Organization\Organization\Application\ProvisionOrganization;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
-use Erpify\Tests\Functional\Organization\SettledProvisioning;
 use Psr\Container\ContainerInterface;
 
 require dirname(__DIR__, 4) . '/tools/phpunit/bootstrap.php';
@@ -34,9 +34,11 @@ $kernel->boot();
 
 $services = $kernel->getContainer()->get('test.service_container');
 assert($services instanceof ContainerInterface);
+$provisioning = $services->get(ProvisionOrganization::class);
+assert($provisioning instanceof ProvisionOrganization);
 
 try {
-    SettledProvisioning::over($services)->provision($name, $address);
+    $provisioning->provision($name, $address);
 
     fwrite(STDOUT, "done\n");
 } catch (DomainException $refusal) {

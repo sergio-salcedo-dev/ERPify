@@ -66,8 +66,9 @@ without a stack, and every cold container would pay the first image build before
   a new container is the proof; if it fails, read `~/.local/state/erpify-cloud-session/dockerd.log`.
 - **Host Node is 22** and `pwa/package.json` asks for 24 or 26. Vitest, ESLint, dependency-cruiser and `tsc` run on it,
   but CI is the arbiter. `make docker.up.wait` builds and starts the PWA container, which has the right version.
-- **`make composer.check.advisories` cannot run**: its checker image is started outside Compose and trusts no session
-  CA. CI's static job runs it.
+- **`make deps.audit` cannot run** (it answers "no verdict"): its containers trust no session CA. The same two questions
+  are `make composer c='audit --locked'` and `npm audit --package-lock-only` in `pwa/` on the host; CI's
+  `dependency-audit.yml` runs the target.
 - **The bootstrap does not exercise** Playwright, `make php.scanner.integration`, `make php.renderer.integration` or a
   production image build. A green says nothing about them.
 - **`ConstantTimeAuthBranchingBenchmarkTest` measures timing** and can red while other suites share the CPUs. Run it

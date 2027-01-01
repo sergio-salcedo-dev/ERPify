@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Persistence\Infrastructure\Migration\MigrationsNotShipped;
 use Erpify\Shared\Persistence\Infrastructure\Migration\PendingMigrations;
@@ -19,7 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * {@see IsolationDebts} read from the three tenancy registries this code ships with, and from the database it is
  * connected to.
  *
- * The registries say what the code owes, and the gates hold them to it before they ship. They cannot say that the
+ * The registries say what the code isolates, and the gates hold them to it before they ship. They cannot say that the
  * database behind this image is the one they were checked against, so it is asked: whether it has the tables they
  * classify and no other, whether those that hold an organization's rows have the policies that keep them apart, whether
  * the connection is one a policy applies to, whether it ran every migration of this code, and whether it refuses an
@@ -44,6 +45,14 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
         SELECT relname FROM pg_class
         WHERE relnamespace = CAST('public' AS regnamespace) AND relkind IN ('r', 'p')
         ORDER BY relname
+        SQL;
+
+    private const string NAMED_ORGANIZATIONS = <<<'SQL'
+        SELECT c.relname AS table_name, a.attname AS column_name
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid AND c.relkind IN ('r', 'p')
+        WHERE c.relnamespace = CAST('public' AS regnamespace) AND NOT a.attisdropped AND a.attname IN (:columns)
+        ORDER BY 1, 2
         SQL;
 
     /** What stops an older release from moving a projection past events it cannot see. */
@@ -86,15 +95,13 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
             foreach ($declarations as $key => $declaration) {
                 if (!\in_array($declaration->verdict, $verdicts, true)) {
                     $debts[] = \sprintf('%s: %s has the unknown verdict "%s".', $file, $key, $declaration->verdict);
-                } elseif ($declaration->owesSomething()) {
-                    $debts[] = \sprintf('%s: %s is not isolated yet.', $file, $key);
                 }
             }
         }
 
         return [
             ...$debts,
-            ...(null === $tables ? [] : $this->unheld($tables)),
+            ...(null === $tables ? [] : [...$this->unheld($tables), ...$this->unexplained($tables)]),
             ...$this->unheldConnection(),
             ...$this->schemaBehind(),
         ];
@@ -127,15 +134,62 @@ final readonly class RegistryIsolationDebts implements IsolationDebts
         return $debts;
     }
 
+    /**
+     * A table no policy is asked of may name an organization, and then its line says why nothing holds it.
+     *
+     * @param array<string, TenancyDeclaration> $declarations
+     *
+     * @return list<string>
+     */
+    private function unexplained(array $declarations): array
+    {
+        /** @var list<array{table_name: string, column_name: string}> $named */
+        $named = $this->connection->fetchAllAssociative(
+            self::NAMED_ORGANIZATIONS,
+            ['columns' => TenancyPolicyClauses::ORGANIZATION_COLUMNS],
+            ['columns' => ArrayParameterType::STRING],
+        );
+        $debts = [];
+
+        foreach ($named as ['table_name' => $table, 'column_name' => $column]) {
+            $declaration = $declarations[$table] ?? null;
+
+            if (
+                null !== $declaration
+                && !self::owesAPolicy($declaration)
+                && !\in_array($column, TenancyPolicyClauses::columnsWithoutAPolicy($declaration), true)
+            ) {
+                $debts[] = \sprintf(
+                    'Nothing holds the %s of %s, and %s does not say why.',
+                    $column,
+                    $table,
+                    self::TABLES,
+                );
+            }
+        }
+
+        return $debts;
+    }
+
+    private static function owesAPolicy(TenancyDeclaration $declaration): bool
+    {
+        return 'tenant-owned' === $declaration->verdict || self::isALogOfOrganizations($declaration);
+    }
+
+    private static function isALogOfOrganizations(TenancyDeclaration $declaration): bool
+    {
+        return 'shared-log' === $declaration->verdict && \array_any(
+            $declaration->clauses,
+            static fn (string $clause): bool => 1 === \preg_match(self::NAMES_AN_ORGANIZATION, $clause),
+        );
+    }
+
     /** Whether the rows an organization has there are its own to read and to write, and what holds them says so. */
     private static function areHeld(TenancyDeclaration $declaration, RowSecurityPolicies $policies): bool
     {
         return match (true) {
             'tenant-owned' === $declaration->verdict => self::areAsDeclared($declaration, $policies),
-            'shared-log' === $declaration->verdict && \array_any(
-                $declaration->clauses,
-                static fn (string $clause): bool => 1 === \preg_match(self::NAMES_AN_ORGANIZATION, $clause),
-            ) => $policies->holdRowsOfALog(),
+            self::isALogOfOrganizations($declaration) => $policies->holdRowsOfALog(),
             default => true,
         };
     }

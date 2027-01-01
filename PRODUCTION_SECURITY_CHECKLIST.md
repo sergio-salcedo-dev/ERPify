@@ -1446,22 +1446,23 @@ mitigated state. Accepting one means recording who accepted it and against which
       customer deployment:** land the catch-up as one consolidated batch (`/deps-update`, which
       re-resolves the ranges in a single install and reads every claimed version back out of the
       lock) and re-run `composer audit`.
-- [ ] **`npm audit` reports 25 advisories in `pwa/` (2 low, 23 moderate), and none has a fix inside
-      its consumers' ranges.** Measured 2026-11-02 with npm 12.0.1; they reduce to three roots, the
-      rest being the cascade npm lists per dependent. **`minimatch` <11.0.1** (DoS via glob-pattern
-      amplification): 3.1.5 under `eslint-plugin-react`/`eslint-plugin-jsx-a11y`, 10.2.6 under
-      `eslint`, `typescript-eslint`, `ts-morph` and `glob` — every one matches patterns this repo
-      writes, never a caller's. **`glob` 13.0.6** (AbortSignal cancellation bypass) under
-      `@sentry/bundler-plugins`, which pins `^13.0.6`; it is the one path `npm audit --omit=dev`
-      still reports, and it is build-time only — `@sentry/nextjs` imports it from its `config/`
-      loaders and nowhere in its runtime. **`deepmerge` 4.3.1** (prototype poisoning) under the
-      `shadcn` CLI, where no fixed release exists. The fixes are majors (`minimatch` 11, `glob` 14,
-      first published 2026-10-27) no consumer has adopted; npm's own `audit fix --force` would
-      **downgrade** the plugins, and an `overrides` entry forcing `minimatch` 11 breaks
-      `eslint-plugin-react`, which calls the 3.x default export where 11 exports `{ minimatch }`. The high (`systeminformation` <5.33.16, Windows command
-      injection, under `shadcn` → `@dotenvx/dotenvx`) was closed in #1166 by a lock-only move to
-      5.33.16. **Before a customer deployment:** re-run `npm audit --omit=dev`; the build-time
-      `glob` path closes when `@sentry/bundler-plugins` takes `glob` ≥14.0.2.
+- [ ] **An address stored before control characters were refused cannot sign in.** `Email::from()` refuses a line break or a
+      control character, and the sign-in reads the address through it. Erasing, removing and moving the person work: those
+      read it with `Email::stored()`. Nothing looks for such rows; there is no live deployment to hold one.
+- [ ] **The advisory audit of the lock files sees less than "no vulnerable package".** `make deps.audit` reads Packagist
+      for `api/composer.lock` and the npm registry for `pwa/package-lock.json`
+      (`.github/workflows/dependency-audit.yml`: on a change of either lock, and daily, opening an issue). On 2026-12-30
+      neither held a package under a published advisory. The check it replaced read FriendsOfPHP/security-advisories,
+      which held neither of the two `egulias/email-validator` advisories of 2026-12-28; npm was audited by nothing.
+      What a green does not cover:
+      **Up to a day passes** between an advisory and the run, and an advisory nobody published to the registry is not
+      seen. **An npm advisory below HIGH is printed and does not fail** when the package's only fix is a new major, or
+      when npm offers none but moving the package that asks for it.
+      **It does not stop a merge by itself:** it is outside `CI Status`. `/merge-when-green` waits for every check of the
+      pull request and so does stop on it; the merge button does not, and a pull request that touches no lock file never
+      runs it.
+      **What is no lock file is not read:** the images (the entry on the supply-chain scans covers them, and records the
+      60-day limit this schedule shares) and the GitHub Actions.
 - [ ] **The invitation emails are sent after the commit, best-effort and in no guaranteed order — narrowed
       2026-11-25, not closed.** `SendInvitation` and `ResendInvitation` commit the token rotation and then mail the
       link synchronously, outside the transaction (`SendInvitationEmailBestEffort`). Two consequences. Two concurrent
@@ -2789,6 +2790,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       firewall's own block. Keys stay HMACs, so neither the mailbox nor the client address reaches the cache
       pool in clear. Pinned by `CanonicalLoginRateLimiterTest` (seven spellings of one mailbox share one budget,
       a non-address still spends one, the stored keys name neither the mailbox nor the address) and by
+      `LimiterKeysOfAnAddressTest`, which also reads what the two recovery budgets store: an HMAC, by
+      `RecoveryBudgetKey::hashed()`; and by
       `LoginThrottleSpendFunctionalTest`, which drives the limiter the container wires. **Residuals:**
       the HTTP path itself is not covered end to end, because the test kernel keeps `cache.rate_limiter` on an
       array adapter that the services resetter empties between requests, so a sequence of requests cannot

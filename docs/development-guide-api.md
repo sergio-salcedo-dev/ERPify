@@ -34,7 +34,7 @@ Other seeded users exercise the auth walls (`victor` VIEWER, `edith` EDITOR, `tr
 
 **A command that acts for one organization asks which**, because there are two: `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50` is `ERPify`, `--organization=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab0` is `Nordwind`. `make pwa.test.e2e` adds a third of its own, and its accounts belong to that one.
 
-`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` holds an owed line ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
+`make sf c='organization:provision …'` creates one more, and refuses while `api/.tenancy-table-policy`, `api/.tenant-isolation-policy` or `api/.tenant-entry-points` is missing, cut short or says anything it may not, or the database does not hold what they say ([`adr/tenancy-model.md`](./adr/tenancy-model.md) D23).
 
 ### Bootstrap the first administrator (fresh install — staging/prod, or dev without fixtures)
 
@@ -148,7 +148,8 @@ make composer c='req symfony/uid'     # install a package
 make composer c='require --dev ...'   # dev dependency
 make composer c='update'              # respect allow-plugins + bump-after-update
 make composer.check.all               # composer-unused + composer-require-checker + platform reqs
-make composer.check.advisories        # api/composer.lock against known advisories (docker + network; CI: the Static job)
+make deps.audit                       # both lock files against published advisories (docker + network; CI: dependency-audit.yml)
+                                      # fails on a finding and on NO VERDICT; read which in the text, make's exit code is 2 for both
 ```
 
 **Never** add `symfony/symfony` (it is in `conflict`) to `api/composer.json`.

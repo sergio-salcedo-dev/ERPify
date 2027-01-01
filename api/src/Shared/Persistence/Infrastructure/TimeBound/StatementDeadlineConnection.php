@@ -13,7 +13,8 @@ use Override;
 
 /**
  * Tells PostgreSQL, ahead of a statement, how long it may wait and run under {@see StatementDeadline}. Every statement
- * is told, because a pass of an erasure is several of them and a bound told once would be granted again to each.
+ * that does work is told, because a pass of an erasure is several of them and a bound told once would be granted again
+ * to each.
  *
  * The settings are the transaction's (`SET LOCAL`) and end with it, so no later work of a worker inherits them. Without
  * a bound nothing is sent.
@@ -22,6 +23,13 @@ final class StatementDeadlineConnection extends AbstractConnectionMiddleware
 {
     /** The one kind of statement an aborted transaction accepts, so nothing may be sent ahead of it. */
     private const string UNWINDS = '/^\s*ROLLBACK\b/i';
+
+    /**
+     * What opens and closes a nested transaction, and the settings the row-level security sends ahead of them. DBAL
+     * counts the level before it sends the savepoint, so refusing any of these for want of time leaves open a level
+     * nobody undoes. None waits or touches a row, and the next statement that does, or the commit, is refused.
+     */
+    private const string PREPARES = '/^\s*(?:(?:SAVEPOINT|RELEASE|SET)\b[^;]*(?:;\s*|$))+$/i';
 
     /** @var array<string, int> what the transaction is known to hold */
     private array $held = [];
@@ -85,6 +93,10 @@ final class StatementDeadlineConnection extends AbstractConnectionMiddleware
             // A rollback to a savepoint undoes the settings sent after it.
             $this->held = [];
 
+            return;
+        }
+
+        if (1 === \preg_match(self::PREPARES, $sql)) {
             return;
         }
 

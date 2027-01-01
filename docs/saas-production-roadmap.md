@@ -52,8 +52,8 @@ the foundation this roadmap builds on. Do **not** re-plan these:
   [`docs/erpify-local-test-deployment.md`](erpify-local-test-deployment.md).
 - **CI and security checks** — [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs
   quality + tests on push/PR (Docker bake build, PHPUnit/Behat/Vitest/Playwright,
-  Composer advisories, SonarQube); `codeql.yml` and `accepted-risk-live-state.yml`
-  run beside it, with repository-owned Semgrep rules and the architecture gate
+  SonarQube); `codeql.yml`, `accepted-risk-live-state.yml` and `dependency-audit.yml`
+  (both lock files against published advisories, also daily) run beside it, with repository-owned Semgrep rules and the architecture gate
   tests. It does **not** publish images or deploy.
 - **Backups and disaster recovery** — `make backup.prod` / `restore.prod`
   ([`scripts/deploy/`](../scripts/deploy/)), a restore drill, retention and an
@@ -97,14 +97,14 @@ These gate the later phases — answers change the implementation:
    carries none, because it can belong to several.
    Decided on 2026-12-28 ([`adr/tenancy-model.md`](adr/tenancy-model.md)): one
    shared application and schema, an `organization_id` column on every business
-   row, named by every query and backed by row-level security. Phase H is planned
-   in `_bmad-output/specs/spec-multi-tenancy/`.
+   row, named by every query and backed by row-level security. Phase H below says
+   what is delivered.
 
 ---
 
 ## Phase A — Supply chain & image publishing
 
-**Status:** partial — Dependabot (`dependabot.yaml`) and the scan gates (gitleaks in `ci.yml`, Trivy in `image-scan.yml`) shipped; `release.yml`, publishing, SBOM and signing not started.
+**Status:** partial — Dependabot (`dependabot.yaml`) and the scan gates (gitleaks in `ci.yml`, Trivy in `image-scan.yml`, both lock files in `dependency-audit.yml`) shipped; `release.yml`, publishing, SBOM and signing not started.
 
 **Goal:** every merge to `main` and every `vX.Y.Z` tag produces immutable,
 scanned, signed prod images in the registry, addressable by Git SHA.
@@ -250,50 +250,49 @@ from the same image built once.
 
 ## Phase H — Multi-tenant foundation (`organization_id`)
 
-**Status:** in progress — banks, accounts, documents, images, memberships, sessions, invitations, `audit_log`, the event log and realtime are isolated in the code, and their tables in the database, where row-level security holds the application's role to one organization. The accounts of people (`identity_user`) are isolated by the code alone. `organization:provision` creates further organizations and refuses while anything is owed, which nothing is. A person may belong to several. The screen of the platform operator is not built (`_bmad-output/specs/spec-multi-tenancy/`).
+**Status:** the isolation is delivered; operating the organizations is not. The decisions are in [`adr/tenancy-model.md`](adr/tenancy-model.md).
 
-**Goal:** every tenant-owned row is scoped to an organization, enforced at the
-query level, so two customers can never see each other's data.
+**Goal:** every tenant-owned row is scoped to an organization, in the code and in
+the database, so two customers can never see each other's data.
 
-> **Scope note:** unlike Phases A–G this is an **application/data phase** — it
-> deliberately touches `api/src` and ships migrations, so the carried-forward
-> "don't touch application code" constraint (which binds the *infra* phases)
-> does not apply here. It still follows the expand/contract migration policy
-> from Phase C.
+**Delivered:**
 
-- **Tenant aggregate** — already in place: `Organization` and `Membership`
-  in the `Organization/` context, referenced by id from the identity plane
-  (see [`adr/identity-invitation-lifecycle.md`](./adr/identity-invitation-lifecycle.md)
-  D1–D2). What remains is operating more than one: `membership.user_id` is
-  `UNIQUE` today, so a user belongs to exactly one organization, and the
-  member lifecycle per organization (removing a member while the identity
-  survives) is listed in D2 as owed by the tenancy ADR.
-- **Schema** — `organization_id UUID NOT NULL` FK on every tenant-owned table,
-  added expand/contract: (1) nullable column + backfill, (2) `NOT NULL` +
-  FK constraint one release later. Shared/global tables (`event_store`,
-  `audit_log`) carry it too so audit queries are tenant-scopable.
-- **Indexes** — composite indexes **led by the tenant**:
-  `(organization_id, created_at, id)` and tenant-led variants of every column
-  exposed in a `SearchFieldMap`/`SortFieldMap`. A bare single-column index on
-  a tenant-owned table is a smell once `organization_id` exists (every query is
-  tenant-scoped, so the planner needs the composite). Verify with
-  `EXPLAIN ANALYZE` per `docs/rules/database.md`.
-- **Enforcement** — tenant scoping applied at the query level (Doctrine
-  filter or a mandatory scope on the shared search/repository seam), never
-  left to per-repository discipline; voters only authorize the individual
-  resource. Collections are pre-filtered in SQL (OWASP API1/BOLA).
-- **Pagination interplay** — keyset cursors must be bound to the tenant via
-  the fingerprint sealed inside the cursor so a cursor minted under one organization is
-  rejected under another (see the keyset-pagination ADR in
-  [`adr/keyset-pagination.md`](./adr/keyset-pagination.md)).
+- **Every business row carries its organization**, and every query names it: banks,
+  accounts, documents, images, memberships, sessions, invitations, the audit trail
+  and the event log. Indexes are led by it and a list cursor of one organization is
+  invalid in another.
+- **The database holds the application's role to one organization** with row-level
+  security on those tables. The accounts of people are isolated by the code alone,
+  because a person may belong to several organizations.
+- **Queues, schedules, commands and realtime** act for a declared organization or for
+  none.
+- **A person may belong to several organizations**, with their roles in each, changes
+  from one to another in the back office, and can be removed from one.
+- **`organization:provision` creates further organizations** from the server's console,
+  and refuses when the installation cannot prove that it is isolated.
+- **Nothing is left for later:** a new table, route, command, handler, schedule or rate
+  limiter says how it is isolated in the change that adds it, or `make php.lint.tenancy`
+  fails. The gate compares what is said with the code and the database; that a business
+  table is not called something else is for review. The recipe is in [`rules/database.md`](rules/database.md), "Scoping a context by
+  organization".
 
-**Commit slices:** `feat(shared): tenant column expand` ·
-`feat(shared): tenant-led composite indexes` · `feat(shared): query-level
-tenant scoping` · `feat(shared): contract migration (NOT NULL + FK)`.
+**Not delivered:**
 
-**Acceptance:** an integration test proves a tenant-scoped query cannot
-return another organization's rows even when a repository forgets an explicit
-filter; every search-exposed column has a tenant-led composite index.
+- **The screen of the platform operator**, to list and register organizations. It waits
+  for the owner's answer on who that operator is and how they sign in.
+- **One organization restored, exported or deleted on its own.** A backup is of the
+  whole installation, and an organization cannot be renamed or suspended either.
+- **Limits per organization** on storage, requests or people. One can fill the disk of
+  all.
+
+What sharing one installation leaves open is in
+[`PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md) §7, to be put to
+the owner before a second real organization is created.
+
+**Acceptance:** two organizations are seeded and every route is asked, as one of them,
+for the other's rows (`TenantIsolationHarnessTest`); each policy is asked through the
+application's own connection, with no predicate in the statement
+(`RowSecurityEfficacyGateTest`).
 
 ---
 
@@ -301,10 +300,10 @@ filter; every search-exposed column has a tenant-led composite index.
 
 A → B → C → D → E unlock the core "ship safely, never go down, auto-recover"
 loop. F (staging split) can run in parallel after B. G is opportunistic.
-H (multi-tenant foundation) is independent of the delivery-pipeline phases
-and is a **prerequisite for onboarding a second customer**; sequence it
-against product needs, and land it before (or together with) the
-keyset-pagination ADR's tenant-led indexes so the indexes are built once.
+H (multi-tenant foundation) is independent of the delivery-pipeline phases.
+Its isolation is delivered. Before a second real customer shares an
+installation, the owner still has to decide on what sharing leaves open
+([`PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md) §7).
 
 Keep each phase one short-lived branch; one cohesive concern per commit; update
 [`PRODUCTION_SECURITY_CHECKLIST.md`](../PRODUCTION_SECURITY_CHECKLIST.md) and

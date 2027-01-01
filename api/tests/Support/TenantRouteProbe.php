@@ -60,14 +60,13 @@ final readonly class TenantRouteProbe implements Stringable
         . '|(?<collection>collection) (?<resources>\w+(?:,\w+)*) by (?<sorts>\w+(?:,\w+)*)'
         . '|(?<bare>count|cursor)'
         . '|(?<method>method) (?<name>\w+)'
-        . ')(?: until (?<owed>mt-\d+))?$/';
+        . ')$/';
 
     /**
      * @param string       $subject   the parameter, the payload property or the assertion; empty for a collection
      * @param list<string> $resources the rows named there, or a collection must show; a `fixed` value
      * @param list<string> $sorts     every sort a collection accepts
      * @param string|null  $unowned   the table where its owner's request files a row that no organization owns
-     * @param string|null  $owedTo    the story that has yet to make the probe pass
      */
     private function __construct(
         public string $kind,
@@ -76,7 +75,6 @@ final readonly class TenantRouteProbe implements Stringable
         public int $refusal,
         public array $sorts,
         public ?string $unowned,
-        public ?string $owedTo,
         private string $clause,
     ) {
     }
@@ -104,7 +102,6 @@ final readonly class TenantRouteProbe implements Stringable
             null === $status ? self::NOT_FOUND : (int) $status,
             self::listed($fields['sorts'] ?? null),
             $fields['unowned'] ?? null,
-            $fields['owed'] ?? null,
             $clause,
         );
 
@@ -125,11 +122,6 @@ final readonly class TenantRouteProbe implements Stringable
     public function resource(): string
     {
         return $this->resources[0] ?? '';
-    }
-
-    public function isOwed(): bool
-    {
-        return null !== $this->owedTo;
     }
 
     /**

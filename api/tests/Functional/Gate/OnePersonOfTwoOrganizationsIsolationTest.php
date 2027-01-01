@@ -119,11 +119,7 @@ final class OnePersonOfTwoOrganizationsIsolationTest extends WebTestCase
                 $this->exchange->seed();
             }
 
-            $violations = $judges->violations($route, $probe);
-
-            if (!$probe->isOwed()) {
-                \array_push($complaints, ...$violations);
-            }
+            \array_push($complaints, ...$judges->violations($route, $probe));
         }
 
         $this->assertSame([], $complaints, \sprintf("%s\n  %s", $route, \implode("\n  ", $complaints)));

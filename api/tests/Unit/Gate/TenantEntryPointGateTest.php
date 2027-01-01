@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
-use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenantEntryPoint;
 use Erpify\Tests\Support\TenantEntryPointRules;
 use Erpify\Tests\Support\TenantEntryPoints;
@@ -48,12 +47,6 @@ final class TenantEntryPointGateTest extends TestCase
             "api/.tenant-entry-points and api/src disagree. The registry's header says how to decide:\n  %s",
             \implode("\n  ", $violations),
         ));
-    }
-
-    #[Test]
-    public function everyOwedLineNamesAStory(): void
-    {
-        $this->assertSame([], TenancyRegistryRules::owedToNobody($this->registry(), TenancyRegistryRules::storyIds()));
     }
 
     /**

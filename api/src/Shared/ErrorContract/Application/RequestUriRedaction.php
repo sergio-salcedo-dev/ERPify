@@ -94,9 +94,6 @@ enum RequestUriRedaction
     private const string WHOLE_QUERY_PATH
         = '~(?:^|//[^/]*)(?:/index\.php)?/api/v1/documents/uploads/[^/]+/content/?$~i';
 
-    /** Any run of bracketed sub-keys closing a parameter name: `[]`, `[0]`, `[a][b]`. */
-    private const string ARRAY_SUFFIX = '/(?:\[[^\]]*\])+\z/';
-
     /**
      * The value axis of the positional search grammar. The index is permissive — empty, negative, any
      * width — and so is the array suffix, which the wire spells `[]`, `[0]`, `[12]` depending on whether
@@ -343,13 +340,37 @@ enum RequestUriRedaction
     private static function namesASensitiveAxis(string $key): bool
     {
         return \in_array($key, self::IDENTITY_KEYS, true)
-            || \in_array(\preg_replace(self::ARRAY_SUFFIX, '', $key), self::CURSOR_KEYS, true)
+            || \in_array(self::withoutArraySuffix($key), self::CURSOR_KEYS, true)
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))
             || \array_any(
                 RedactionDenylist::KEYS,
                 static fn (string $deniedKey): bool => \str_contains($key, $deniedKey),
             );
+    }
+
+    /**
+     * The key before the bracketed sub-keys that close it: `[]`, `[0]`, `[a][b]`. Read from the end rather
+     * than matched: a suffix pattern exhausts PCRE's JIT stack on a long enough key, and a match that fails
+     * must not read as "not a cursor". Mirrored by the PWA.
+     */
+    private static function withoutArraySuffix(string $key): string
+    {
+        $end = \strlen($key);
+
+        while ($end > 1 && ']' === $key[$end - 1]) {
+            // A `]` further left, at or before `end - 2`, bounds how far back its `[` may be.
+            $previousClose = \strrpos($key, ']', $end - 2 - \strlen($key));
+            $open = \strpos($key, '[', false === $previousClose ? 0 : $previousClose + 1);
+
+            if (false === $open || $open >= $end - 1) {
+                break;
+            }
+
+            $end = $open;
+        }
+
+        return \substr($key, 0, $end);
     }
 
     /**

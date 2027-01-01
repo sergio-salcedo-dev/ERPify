@@ -133,6 +133,9 @@ tests/Unit/Gate/DatabaseRoleBootGateTest.php :: home
 tests/Unit/Gate/DatabaseRoleHoldersGateTest.php :: home
 tests/Unit/Gate/TenancyRegistriesShipGateTest.php :: home
 tests/Unit/Gate/TenancyTableRulesGateTest.php :: home
+tests/Unit/Gate/TenancyRegistryGrammarGateTest.php :: home
+tests/Unit/Gate/SharedStateRulesGateTest.php :: home
+tests/Unit/Gate/DumpedContainerGateTest.php :: home
 tests/Unit/Gate/TenantContextOwnershipGateTest.php :: home
 tests/Unit/Gate/RealtimeOwnershipGateTest.php :: home
 tests/Unit/Gate/TenantEntryPointGateTest.php :: home
@@ -140,6 +143,7 @@ tests/Unit/Gate/TenantEntryPointRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationUniverseGateTest.php :: home
+tests/Unit/Gate/TenantBypassAllowlistGateTest.php :: home
 tests/Unit/Gate/TenantPredicateGateTest.php :: home
 tests/Unit/Gate/TenantPredicateRulesGateTest.php :: home
 tests/Unit/Gate/TenantPredicateConditionRulesGateTest.php :: home
@@ -315,6 +319,7 @@ tests/Unit/Gate/ProdDebugPinGateTest.php :: home
 tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
 tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
 tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
+tests/Unit/Gate/DependencyAuditGateTest.php :: home
 tests/Unit/Gate/RestoreProdComparisonGateTest.php :: home
 tests/Unit/Gate/RestoreProdLiveStateGateTest.php :: home
 tests/Unit/Gate/TranslationCoverageGateTest.php :: home

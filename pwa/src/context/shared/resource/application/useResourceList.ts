@@ -16,6 +16,16 @@ import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator"
 import type { QueryState } from "./createQueryState";
 import type { ResourceListCopy } from "./ResourceListCopy";
 
+/** The selection narrowed to the listed rows; the same set when nothing dropped out, so React skips the render. */
+function keepListed(selected: Set<string>, items: readonly { id: string }[]): Set<string> {
+  if (selected.size === 0) return selected;
+
+  const listed = new Set(items.map((item) => item.id));
+  const kept = new Set([...selected].filter((id) => listed.has(id)));
+
+  return kept.size === selected.size ? selected : kept;
+}
+
 /**
  * Persistent delete-error state for the list (one error per mutation origin): a
  * new attempt's failure replaces it, a success clears it, a dismiss closes it.
@@ -147,12 +157,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         });
         // Selection is scoped to the visible page: ids absent from the new
         // result drop out, so the bulk count never counts rows the user cannot see.
-        setSelectedIds((prev) => {
-          if (prev.size === 0) return prev;
-          const live = new Set(result.items.map((item) => item.id));
-          const next = new Set([...prev].filter((id) => live.has(id)));
-          return next.size === prev.size ? prev : next;
-        });
+        setSelectedIds((prev) => keepListed(prev, result.items));
         setState(ViewStatus.READY);
       } catch (err) {
         if (!mountedRef.current || seq !== seqRef.current) return;

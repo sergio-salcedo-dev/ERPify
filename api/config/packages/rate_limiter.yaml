@@ -61,8 +61,9 @@ framework:
             interval: '%env(RATE_LIMIT_ANONYMOUS_API_INTERVAL)%'
             lock_factory: null
 
-        # `password_recovery_per_email` — per-target budget on POST /forgot-password, keyed by the requested
-        # email. Exhaustion is deliberately INVISIBLE to the caller: the endpoint still answers the uniform
+        # `password_recovery_per_email` — per-target budget on POST /forgot-password, keyed by an HMAC of
+        # the requested address (RecoveryBudgetKey), because a limiter keeps its key inside what it stores and no
+        # erasure reaches that store. Exhaustion is deliberately INVISIBLE to the caller: the endpoint still answers the uniform
         # 202 and only the work (token mint + email) is silenced — a per-account 429 would announce which
         # accounts are under attack (an existence oracle) and let an attacker keep superseding a victim's
         # legitimate token. Consumed by PasswordRecoveryThrottle at the controller edge, mirroring where
@@ -74,7 +75,7 @@ framework:
             lock_factory: null
 
         # `recovery_throttle_audit_per_email` — a budget over the AUDIT of the budget above, keyed by the same
-        # case-folded address. It is NOT a second throttle on the endpoint: nothing about the response depends
+        # HMAC. It is NOT a second throttle on the endpoint: nothing about the response depends
         # on it, and the caller that consumes it has already decided to answer 202.
         #
         # SPENDING IT IS THE SUPPRESSION, NOT A LOST ROW. Read as a rate limiter it looks like rows are being

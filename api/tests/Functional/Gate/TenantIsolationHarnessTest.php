@@ -25,9 +25,6 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * A probe first sends the very request it is about to judge as the organization that owns what it names, and that
  * request has to succeed: an answer that reveals nothing because the request was never good proves nothing.
  *
- * A clause owed to a story (`until mt-<n>`) runs the same probe, which must still fail, and any other must pass. So
- * the day a clause is settled is the day its mark has to go, and no story can settle it by losing the probe.
- *
  * @internal
  */
 #[CoversNothing]
@@ -51,9 +48,9 @@ final class TenantIsolationHarnessTest extends WebTestCase
         parent::tearDown();
     }
 
-    #[DataProvider('provideEveryClauseIsSettledOrStillOwedCases')]
+    #[DataProvider('provideEveryClauseHoldsCases')]
     #[Test]
-    public function everyClauseIsSettledOrStillOwed(string $route): void
+    public function everyClauseHolds(string $route): void
     {
         $complaints = [];
         $judges = new TenantRouteJudges($this->exchange);
@@ -63,13 +60,7 @@ final class TenantIsolationHarnessTest extends WebTestCase
                 $this->exchange->seed();
             }
 
-            $violations = $judges->violations($route, $probe);
-
-            if (!$probe->isOwed()) {
-                \array_push($complaints, ...$violations);
-            } elseif ([] === $violations) {
-                $complaints[] = \sprintf('`%s` passes, so nothing is owed: remove its `until`.', $probe);
-            }
+            \array_push($complaints, ...$judges->violations($route, $probe));
         }
 
         $this->assertSame([], $complaints, \sprintf("%s\n  %s", $route, \implode("\n  ", $complaints)));
@@ -78,7 +69,7 @@ final class TenantIsolationHarnessTest extends WebTestCase
     /**
      * @return iterable<string, array{string}>
      */
-    public static function provideEveryClauseIsSettledOrStillOwedCases(): iterable
+    public static function provideEveryClauseHoldsCases(): iterable
     {
         foreach (self::registry() as $route => $declaration) {
             if ([] !== TenantRouteRules::probes($declaration)) {

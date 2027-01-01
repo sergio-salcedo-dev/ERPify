@@ -313,6 +313,15 @@ final class RequestUriRedactionTest extends TestCase
         yield 'a nested URI with an empty query' => ['/login?next=%2Fbackoffice%2Fbanks%3F'];
     }
 
+    /** A suffix pattern gives up on a key like this, and a match that fails must not read as "not a cursor". */
+    #[Test]
+    public function itRedactsACursorKeyHoweverManyArraySuffixesItCarries(): void
+    {
+        $key = 'after' . \str_repeat('[]', 50_000);
+
+        $this->assertSame('/users?' . $key . '=REDACTED', RequestUriRedaction::redact('/users?' . $key . '=b3BhcXVl'));
+    }
+
     /**
      * The path is what an operator reads first, and a redactor that mangled it would make the log line
      * useless in exactly the case it is written for.

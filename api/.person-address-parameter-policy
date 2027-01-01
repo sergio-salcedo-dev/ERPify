@@ -80,6 +80,7 @@ Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice::reauthenticate
 Erpify\Iam\Identity\Domain\Email::__construct($value) => sensitive
 Erpify\Iam\Identity\Domain\Email::from($raw) => sensitive
 Erpify\Iam\Identity\Domain\Email::tryFrom($raw) => sensitive
+Erpify\Iam\Identity\Domain\Email::stored($address) => sensitive
 Erpify\Iam\Identity\Domain\Email::canonicalise($raw) => sensitive
 Erpify\Iam\Identity\Domain\Email::equals($other) => sensitive
 Erpify\Iam\Identity\Domain\Repository\UserRepository::findByEmail($email) => sensitive
@@ -95,6 +96,7 @@ Erpify\Iam\Identity\Application\LoginAttemptRegistrar::recordFailure($email) => 
 Erpify\Iam\Identity\Application\LoginAttemptRegistrar::commitUnderLock($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\PasswordRecoveryThrottle::allowRequest($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey::forEmail($email) => sensitive
+Erpify\Iam\Identity\Infrastructure\Security\RecoveryBudgetKey::hashed($email) => sensitive
 Erpify\Iam\Identity\Infrastructure\Security\RateLimiterRecoveryThrottleAuditBudget::claimFor($email) => sensitive
 Erpify\Iam\Identity\Application\RecoveryThrottleAuditBudget::claimFor($email) => sensitive
 Erpify\Iam\Identity\Application\RecordRecoveryThrottleAuditBestEffort::record($email) => sensitive

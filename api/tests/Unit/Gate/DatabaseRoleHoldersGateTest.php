@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\PhpSource;
 use Erpify\Tests\Support\RepositoryRoot;
+use Erpify\Tests\Support\TenantBypassAllowlist;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -55,17 +55,10 @@ final class DatabaseRoleHoldersGateTest extends TestCase
     #[Test]
     public function everyHolderOfTheSweepConnectionIsListedWithItsReasonAndNoLineIsStale(): void
     {
-        $listed = [];
-
-        foreach (AllowlistFile::entries(RepositoryRoot::path() . '/api/.tenant-bypass-allowlist') as $line) {
-            if (1 === \preg_match('/^(\S+)::sweep connection\s+=>\s+\S/', $line, $match)) {
-                $listed[] = $match[1];
-            }
-        }
-
-        \sort($listed);
-
-        $this->assertSame($listed, $this->filesMatching(self::HOLDS_THE_SWEEP_CONNECTION));
+        $this->assertSame(
+            TenantBypassAllowlist::holdersOfTheSweepConnection(),
+            $this->filesMatching(self::HOLDS_THE_SWEEP_CONNECTION),
+        );
     }
 
     #[Test]

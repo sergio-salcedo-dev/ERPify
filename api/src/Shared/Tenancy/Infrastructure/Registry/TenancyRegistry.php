@@ -5,20 +5,25 @@ declare(strict_types=1);
 namespace Erpify\Shared\Tenancy\Infrastructure\Registry;
 
 /**
- * The only reader of the three tenancy registries at the api root, which share one line grammar:
+ * The only reader of the tenancy registries at the api root, which share one line grammar:
  *
- *   <key> => <verdict> [:: <clause>]... [:: unscoped until mt-<n>]
+ *   <key> => <verdict> [:: <clause>]...
  *
  * It answers with every line or throws. A malformed or repeated line is not skipped: a line nobody parsed classifies
  * nothing while reading as if it did, and last-wins would let a second line quietly replace the first. Neither is a
- * file that was cut short: each one ends with {@see END}.
+ * file that was cut short: each one ends with {@see END}. Nor is a line that leaves something to isolate later:
+ * whatever is added is isolated in the same change, because an installation may already hold several organizations.
  */
 final class TenancyRegistry
 {
     /** The last line of each file. A copy that stops earlier parses, and lacks lines nobody would miss. */
     public const string END = '# end';
 
-    private const string OWED = '/^unscoped until (mt-\d+)$/';
+    /**
+     * The words that would put it off, in a verdict or in a clause. No reason may use them for anything else. It is the
+     * words that are refused and not the idea: a line that says it in others is read by whoever reviews it.
+     */
+    private const string PUTS_IT_OFF = '/unscoped|\buntil\b|\bno[\s_-]+(?:\w+\s+)?policy\b|\bmt-?\d+/i';
 
     /**
      * @return non-empty-array<string, TenancyDeclaration> by key
@@ -80,20 +85,21 @@ final class TenancyRegistry
             );
         }
 
-        $owedTo = null;
+        self::ensureNothingIsPutOff($sides[1] ?? '', $line);
 
-        if (1 === \preg_match(self::OWED, $fields[\count($fields) - 1], $owed)) {
-            $owedTo = $owed[1];
-            \array_pop($fields);
+        return [$sides[0], new TenancyDeclaration($fields[0], \array_slice($fields, 1))];
+    }
+
+    public static function ensureNothingIsPutOff(string $said, string $line): void
+    {
+        if (1 === \preg_match(self::PUTS_IT_OFF, $said, $match)) {
+            throw new UnusableTenancyRegistry(\sprintf(
+                '`%s` puts an isolation off. Whatever is added is isolated in the same change: a table, a route, an '
+                    . 'entry point, a limiter, a cache or a static (docs/rules/database.md, "Scoping a context by '
+                    . 'organization"): %s',
+                $match[0],
+                $line,
+            ));
         }
-
-        $verdict = \array_shift($fields);
-
-        // The suffix anywhere but last, or misspelt, would otherwise pass as an ordinary clause.
-        if (null === $verdict || \str_contains(\implode(' ', [$verdict, ...$fields]), 'unscoped')) {
-            throw new UnusableTenancyRegistry('`unscoped until mt-<n>` is the last field, after a verdict: ' . $line);
-        }
-
-        return [$sides[0], new TenancyDeclaration($verdict, $fields, $owedTo)];
     }
 }

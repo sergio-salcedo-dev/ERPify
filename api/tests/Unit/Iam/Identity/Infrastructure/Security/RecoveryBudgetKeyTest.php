@@ -55,11 +55,48 @@ final class RecoveryBudgetKeyTest extends TestCase
         $this->assertSame($canonical->toString(), RecoveryBudgetKey::forEmail("\u{00A0}NORA@Erpify.TEST "));
     }
 
+    /**
+     * A second bucket for one mailbox needs a spelling with a key of its own that still names the mailbox.
+     */
+    #[DataProvider('provideASpellingWithAKeyOfItsOwnNamesNoMailboxCases')]
+    public function testASpellingWithAKeyOfItsOwnNamesNoMailbox(string $spelling): void
+    {
+        $this->assertNotSame(self::CANONICAL, RecoveryBudgetKey::forEmail($spelling));
+        $this->assertNotInstanceOf(Email::class, Email::tryFrom($spelling));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideASpellingWithAKeyOfItsOwnNamesNoMailboxCases(): iterable
+    {
+        yield 'text after a NUL, which PostgreSQL would drop' => [self::CANONICAL . "\0x"];
+        yield 'other text after a NUL' => [self::CANONICAL . "\0y"];
+        yield 'a line separator inside' => ["nora@\u{2028}erpify.test"];
+    }
+
     public function testAnAddressTheValueObjectRefusesStillYieldsAKey(): void
     {
         // A limiter that declined to charge for malformed input would answer, by its own behaviour, which
         // spellings denote a real mailbox. So the fallback must key it rather than refuse.
         $this->assertSame('not-an-address', RecoveryBudgetKey::forEmail('  Not-An-Address '));
+    }
+
+    #[DataProvider('provideEverySpellingOfOneMailboxSharesOneBucketCases')]
+    public function testEverySpellingOfOneMailboxSharesOneHashedBucket(string $spelling): void
+    {
+        $this->assertSame(
+            RecoveryBudgetKey::hashed(self::CANONICAL, 'one'),
+            RecoveryBudgetKey::hashed($spelling, 'one'),
+        );
+    }
+
+    public function testTheHashedKeyTakesTheSecretAndIsAnothersForAnotherMailbox(): void
+    {
+        $key = RecoveryBudgetKey::hashed(self::CANONICAL, 'one');
+
+        $this->assertNotSame($key, RecoveryBudgetKey::hashed(self::CANONICAL, 'another'));
+        $this->assertNotSame($key, RecoveryBudgetKey::hashed('other@erpify.test', 'one'));
     }
 
     public function testTwoDifferentMailboxesDoNotCollide(): void
