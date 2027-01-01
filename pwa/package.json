@@ -94,6 +94,7 @@
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.25"
     },
+    "glob": "^15.0.14",
     "postcss": "$postcss",
     "@babel/plugin-transform-runtime": "^7.29.0",
     "@hono/node-server": "^2.0.5",
