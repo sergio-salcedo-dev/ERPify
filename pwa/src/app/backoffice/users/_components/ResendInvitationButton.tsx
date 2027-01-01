@@ -68,7 +68,7 @@ export function ResendInvitationButton({
   const resentRef = useRef(false);
   // Every confirm rotates the invitee's token and mails it, so a second click landing before the re-render
   // that disables the button would kill the link the first one sent. State is only read on that re-render;
-  // the ref is set synchronously.
+  // the ref is set synchronously. It also holds the dialog, which is where the send is seen to go on.
   const inFlightRef = useRef(false);
 
   const onConfirm = async (): Promise<void> => {
@@ -94,7 +94,13 @@ export function ResendInvitationButton({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && inFlightRef.current) return;
+        onOpenChange(next);
+      }}
+    >
       <DialogContent
         className="sm:max-w-md"
         finalFocus={() => (resentRef.current ? focusOnResent.current : true)}

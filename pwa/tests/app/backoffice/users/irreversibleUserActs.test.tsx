@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { renderWithIntl } from "../../../_intl";
 
@@ -118,6 +118,19 @@ describe("an irreversible act on a person", () => {
       permissions: [Permission.USERS_READ, Permission.USERS_ERASE],
     });
   });
+
+  it.each(["erase", "remove"] as const)(
+    "is not offered again once done, while the list is on its way: %s",
+    async (act) => {
+      run.mockResolvedValueOnce(undefined);
+      offer(act, Locale.EN);
+
+      await perform(act);
+
+      await waitFor(() => expect(push).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByTestId(`user-${act}__trigger`)).toBeDisabled());
+    },
+  );
 
   it.each(
     ACTS.flatMap((each) =>

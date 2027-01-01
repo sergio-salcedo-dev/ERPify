@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 
 const search = vi.hoisted(() => vi.fn());
@@ -179,6 +179,30 @@ describe("Users row revoke-invitation action", () => {
     await waitFor(() => expect(screen.queryByTestId(INVITED_ROW)).not.toBeInTheDocument());
     expect(screen.getByTestId(`users-table__row-${ACTIVE_USER.id}`)).toBeInTheDocument();
     expect(screen.queryByTestId("users-list__invitation-error")).not.toBeInTheDocument();
+  });
+
+  it("sends one withdrawal for two confirms, and holds the dialog until it settles", async () => {
+    let settle: () => void = () => {};
+    revoke.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        settle = resolve;
+      }),
+    );
+    renderList();
+
+    await screen.findByTestId(INVITED_ROW);
+    fireEvent.click(await openRowMenuItem("users-table", "revoke", INVITED_USER.id));
+    const confirm = await screen.findByTestId("user-revoke-invitation__confirm");
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    fireEvent.keyDown(screen.getByTestId("user-revoke-invitation__dialog"), { key: "Escape" });
+
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("user-revoke-invitation__dialog")).toBeInTheDocument();
+    settle();
+    await waitFor(() => expect(screen.queryByTestId("user-revoke-invitation__dialog")).toBeNull());
   });
 
   it("lands focus on the list, because the row it acted on is gone", async () => {

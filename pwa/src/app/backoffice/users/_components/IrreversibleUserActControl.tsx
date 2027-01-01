@@ -96,6 +96,8 @@ export function IrreversibleUserActControl({
   const [confirmText, setConfirmText] = useState("");
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [proving, setProving] = useState(false);
+  // The person is gone although the page that names them stays until the list arrives.
+  const [done, setDone] = useState(false);
 
   const { session } = useSession();
 
@@ -127,6 +129,7 @@ export function IrreversibleUserActControl({
     try {
       await run(user.id, proof);
       setProblem(null);
+      setDone(true);
       toastNotifier.success(words.done, { description: user.email });
       router.push(safeHref(userRoutes.list));
     } catch (err) {
@@ -196,6 +199,7 @@ export function IrreversibleUserActControl({
               <Button
                 variant="destructive"
                 size="sm"
+                disabled={done}
                 data-icon="inline-start"
                 data-testid={`${testId}__trigger`}
                 aria-label={words.action}

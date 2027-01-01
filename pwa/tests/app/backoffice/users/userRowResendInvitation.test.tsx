@@ -199,6 +199,30 @@ describe("Users row resend-invitation action", () => {
     expect(resend).toHaveBeenCalledTimes(1);
   });
 
+  it("holds the dialog until the send settles", async () => {
+    let settle: () => void = () => {};
+    resend.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        settle = resolve;
+      }),
+    );
+    renderList();
+
+    await screen.findByTestId(INVITED_ROW);
+    fireEvent.click(await openRowMenuItem("users-table", "resend", INVITED_USER.id));
+    const confirm = await screen.findByTestId("user-resend-invitation__confirm");
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    fireEvent.keyDown(screen.getByTestId("user-resend-invitation__dialog"), { key: "Escape" });
+
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("user-resend-invitation__dialog")).toBeInTheDocument();
+    settle();
+    await waitFor(() => expect(screen.queryByTestId("user-resend-invitation__dialog")).toBeNull());
+  });
+
   it("does not resend when the operator cancels", async () => {
     renderList();
     await screen.findByTestId(INVITED_ROW);
