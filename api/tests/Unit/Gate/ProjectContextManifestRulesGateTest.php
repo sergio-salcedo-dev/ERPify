@@ -47,6 +47,8 @@ final class ProjectContextManifestRulesGateTest extends TestCase
         yield 'exact' => ['3.9.6', '3.9'];
         yield 'tilde' => ['~0.2.2', '0.2'];
         yield 'inclusive lower bound, which is still a floor' => ['>=26.0.0', '26'];
+        yield 'npm alias' => ['npm:typescript@^7.1.2', '7'];
+        yield 'npm alias of a scoped package' => ['npm:@typescript/typescript6@^6.0.2', '6'];
     }
 
     #[Test]
@@ -73,6 +75,8 @@ final class ProjectContextManifestRulesGateTest extends TestCase
         yield 'inclusive upper bound' => ['<=2.0', '2.0'];
         yield 'exclusive lower bound, which excludes the version it names' => ['>2', '2'];
         yield 'negation' => ['!=3.0', '3.0'];
+        yield 'upper bound under an npm alias' => ['npm:typescript@<7.0', '7.0'];
+        yield 'npm alias with no version, whose name ends in one' => ['npm:@typescript/typescript6', '6'];
         // A union has no single floor. Reading the first alternative is what blessed "Node 24" against
         // the manifest of a container running 26.
         yield 'union, first alternative' => ['^1.0.0 || ^2.0.0', '1.0'];

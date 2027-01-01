@@ -7,7 +7,8 @@
 # Browser traffic: FrankenPHP on php:80/443 reverse_proxies to pwa:3000.
 # https://nextjs.org/docs/app/building-your-application/deploying#docker-image
 
-FROM node@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS node_upstream
+# With its tag, as every image here: Dependabot compares a bare digest with another reference's tag and its lane fails.
+FROM node:26-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS node_upstream
 
 # Shared dependencies (dev + build)
 FROM node_upstream AS base
@@ -116,7 +117,7 @@ RUN find .next/standalone -type f -name '*.map' -delete
 #
 # The slim variant of the Node release `node_upstream` is: the server needs Node and glibc, while the full image carries a
 # compiler and the development packages of every library npm might build against, each with its own vulnerabilities. The
-# tag stays beside the digest because Dependabot reads the variant from it; a bare digest would be moved to the full image.
+# tag stays beside the digest because Dependabot reads the variant from it; a bare digest would be moved to `latest`.
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS prod
 
 WORKDIR /app/pwa

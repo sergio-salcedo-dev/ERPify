@@ -2,7 +2,7 @@
 
 ## Executive summary
 
-The `pwa/` deployable is a Next.js 16 (App Router) + React 19 + TypeScript 6 application styled with Tailwind 4 (CSS-first config) and Shadcn primitives. Business logic is wired through **Inversify 8** for runtime DI and organised by **bounded context** under `src/context/`, mirroring the API's DDD layering (`domain / application / infrastructure`). Tests split between Vitest (unit) and Playwright (E2E).
+The `pwa/` deployable is a Next.js 16 (App Router) + React 19 + TypeScript 7 application styled with Tailwind 4 (CSS-first config) and Shadcn primitives. Business logic is wired through **Inversify 8** for runtime DI and organised by **bounded context** under `src/context/`, mirroring the API's DDD layering (`domain / application / infrastructure`). Tests split between Vitest (unit) and Playwright (E2E).
 
 ## Technology stack
 

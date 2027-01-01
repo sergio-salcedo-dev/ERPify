@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify;
 
 use Erpify\Shared\Event\Infrastructure\DependencyInjection\RegisterDomainEventsPass;
+use Erpify\Shared\Monitoring\Infrastructure\DependencyInjection\ReportHandlerFailureFirstPass;
 use Override;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -23,6 +24,7 @@ class Kernel extends BaseKernel
         // Builds the (eventName, eventVersion) ⇒ class map for the event store from a compile-time scan
         // of every concrete DomainEvent, failing the build on an eventName collision.
         $container->addCompilerPass(new RegisterDomainEventsPass());
+        $container->addCompilerPass(new ReportHandlerFailureFirstPass());
     }
 
     #[Override]

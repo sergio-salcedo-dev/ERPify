@@ -1096,8 +1096,9 @@ process, never the operator.
   (`make images.build.scan`, `make images.scan`), on pull requests that touch what they are built from, and every Monday. It is outside `CI Status`; a red Monday run
   opens an issue. Nothing is published. Exceptions: `.gitleaks.toml` and `.trivyignore.yaml`.
 - Advisories: `dependency-audit.yml` asks Packagist about `api/composer.lock` and the npm registry about
-  `pwa/package-lock.json` (`make deps.audit`), on pull requests that touch either and every day. It is outside `CI Status`
-  too, and a red daily run opens an issue. A Composer exception goes in `config.audit.ignore` of `api/composer.json`.
+  `pwa/package-lock.json` (`make deps.audit`), on pull requests that touch either and every day. The daily run
+  also fails when a Dependabot lane failed the last time it ran. It is outside `CI Status` too, and a red daily run opens
+  an issue. A Composer exception goes in `config.audit.ignore` of `api/composer.json`.
 - Dependabot tracks Docker digests at `/api`, `/pwa` and `/renderer`, the images of the root compose files and of `tools/supply-chain`,
   and composer/npm dependency updates.
 
