@@ -107,7 +107,7 @@ it.each([
   ["a text field that grows with its text", "min-h-8 w-full min-w-0 resize-none", 1],
   ["the link of a member of the organization", "text-foreground min-w-0 underline-offset-2", 1],
   ["a link from one record to another", "text-[var(--erpify-brand)]", 3],
-  ["the link of a bank account on a card", "bank-accounts-cards__holder", 1],
+  ["the link of a bank account on a card", "bank-accounts-cards__holder text-foreground", 1],
   ["the link of a bank account in a stacked row", "bank-accounts-stacked__link", 1],
   ["a section of the sidebar", "sidebar-item w-full", 1],
   ["a page under a section", "w-full flex items-center gap-2.5 p-2", 2],
