@@ -42,6 +42,8 @@
     "revoke": "Cerrar las demás sesiones",
     "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
     "revoked": "Se ha cerrado la sesión en los demás dispositivos",
+    "unknown": "No se sabe si se ha cerrado la sesión en los demás dispositivos",
+    "unknownDetail": "No ha llegado ninguna confirmación. Comprueba la lista de abajo antes de volver a intentarlo.",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
     "retry": "Reintentar",

@@ -6,6 +6,7 @@ import { AsyncBoundary, MutationError, StatusBadge } from "@/components/erpify";
 import { announce } from "@/components/erpify/liveAnnouncer";
 import { Button } from "@/components/ui/button";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { useMySessions } from "../../application/useMySessions";
 import type { SessionSummary } from "../../domain/SessionSummary";
 
@@ -15,8 +16,6 @@ import type { SessionSummary } from "../../domain/SessionSummary";
  * bulk "Sign out other devices", which never closes the current session. After a
  * successful revoke the list simply refreshes — a calm signal, no toast — and a screen reader, which the shorter
  * list tells nothing, is told in words.
- *
- * Not wired into a route/menu here; a follow-up can place it.
  */
 export function MySessions() {
   const {
@@ -72,6 +71,11 @@ export function MySessions() {
       {revokeProblem ? (
         <MutationError
           problem={revokeProblem}
+          words={
+            isOutcomeUnknown(revokeProblem)
+              ? { title: t("sessions.unknown"), detail: t("sessions.unknownDetail") }
+              : undefined
+          }
           onDismiss={dismissRevokeProblem}
           testId="my-sessions__revoke-error"
         />
@@ -121,7 +125,7 @@ function SessionRow({ session }: Readonly<{ session: SessionSummary }>) {
       data-testid={`my-sessions__row-${session.id}`}
     >
       <div className="my-sessions__row-info min-w-0 space-y-0.5">
-        <p className="my-sessions__device text-foreground truncate text-sm font-medium">
+        <p className="my-sessions__device text-foreground text-sm font-medium wrap-anywhere">
           {session.device}
         </p>
         <p

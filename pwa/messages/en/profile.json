@@ -42,6 +42,8 @@
     "revoke": "Sign out other devices",
     "revokeHint": "Sign out every other device, keeping this one signed in",
     "revoked": "The other devices are signed out",
+    "unknown": "It is not known whether the other devices were signed out",
+    "unknownDetail": "No confirmation arrived. Check the list below before you try again.",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
     "retry": "Retry",

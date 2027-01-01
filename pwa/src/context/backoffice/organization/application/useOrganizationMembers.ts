@@ -15,6 +15,8 @@ import {
 
 export interface OrganizationMembersState {
   state: ViewStatus;
+  /** True while the rows on screen are the ones another page is about to replace. */
+  turning: boolean;
   members: OrganizationMember[];
   problem: ProblemDetails | null;
   pageSize: number;
@@ -50,6 +52,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [links, setLinks] = useState<PaginationLinks>(NO_LINKS);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const [turning, setTurning] = useState(false);
   const [pageSize, setPageSize] = useState(initialPageSize);
   // The link that produced the current view, or null for the first page.
   const [activeLink, setActiveLink] = useState<string | null>(null);
@@ -60,6 +63,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
     const seq = ++seqRef.current;
     setState((current) => (current === ViewStatus.READY ? ViewStatus.READY : ViewStatus.LOADING));
     setProblem(null);
+    setTurning(true);
     try {
       const repository = container.get<OrganizationRepository>(ORGANIZATION_REPOSITORY_KEY);
       const page =
@@ -72,6 +76,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
         setActiveLink(null);
         return;
       }
+      setTurning(false);
       setMembers(page.items);
       setLinks(page.links);
       setState(page.items.length === 0 && !leadsSomewhere ? ViewStatus.EMPTY : ViewStatus.READY);
@@ -81,6 +86,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
         setActiveLink(null);
         return;
       }
+      setTurning(false);
       setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     }
@@ -97,6 +103,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
 
   return {
     state,
+    turning,
     members,
     problem,
     pageSize,
