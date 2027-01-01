@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/components/cn";
 import { Input } from "@/components/ui/input";
@@ -115,6 +115,85 @@ function textDraftOf(filter: AuditFilter): TextDraft {
   };
 }
 
+/** The segment a key leads to, or null for a key that is not the group's. Either end leads to the other. */
+function segmentReachedBy(key: string, from: number, count: number): number | null {
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return (from + 1) % count;
+    case "ArrowLeft":
+    case "ArrowUp":
+      return (from - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The level as a radio group: one stop for the Tab key, and the arrows move the choice inside it. Buttons
+ * with the radio role bring none of that keyboard themselves.
+ */
+function LevelFilter({
+  value,
+  onChange,
+}: Readonly<{ value: string; onChange: (level: string) => void }>) {
+  const t = useTranslations("audit");
+  const segments = useLevelSegments();
+  const groupRef = useRef<HTMLDivElement>(null);
+  // The URL may hold a level that no segment stands for; the group still needs a way in.
+  const tabStop = Math.max(
+    0,
+    segments.findIndex((segment) => segment.value === value),
+  );
+
+  const onKeyDown = (event: KeyboardEvent, index: number): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const reached = segmentReachedBy(event.key, index, segments.length);
+    if (reached === null) return;
+    event.preventDefault();
+    groupRef.current?.querySelectorAll<HTMLButtonElement>("[role=radio]")[reached]?.focus();
+    if (segments[reached].value !== value) onChange(segments[reached].value);
+  };
+
+  return (
+    <div
+      ref={groupRef}
+      role="radiogroup"
+      aria-label={t("level.name")}
+      className="audit-filter-bar__level border-border inline-flex rounded-md border p-0.5"
+      data-testid="audit-filter-bar__level"
+    >
+      {segments.map((segment, index) => {
+        const active = value === segment.value;
+        return (
+          <button
+            key={segment.value || "all"}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={index === tabStop ? 0 : -1}
+            onClick={() => onChange(segment.value)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            className={cn(
+              "rounded px-3 py-1 text-xs font-medium transition-colors any-pointer-coarse:min-h-11",
+              active
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            data-testid={`audit-filter-bar__level-${segment.value || "all"}`}
+          >
+            {segment.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * The audit filter surface: an always-visible bar (segmented level + inclusive date range + a
  * collapsible-panel toggle with an active-count badge) over a panel holding the lower-frequency axes
@@ -131,7 +210,6 @@ export function AuditFilterBar({
 }: Readonly<AuditFilterBarProps>) {
   const t = useTranslations("audit");
   const labels = useAuditLabels();
-  const levelSegments = useLevelSegments();
   const panelId = useId();
   const panelCount = countPanelFilters(filter);
   // An incomplete id opens the panel too, or its reason would be hidden.
@@ -220,34 +298,7 @@ export function AuditFilterBar({
           <div className="audit-filter-bar__leading flex items-center">{leading}</div>
         ) : null}
 
-        <div
-          role="radiogroup"
-          aria-label={t("level.name")}
-          className="audit-filter-bar__level border-border inline-flex rounded-md border p-0.5"
-          data-testid="audit-filter-bar__level"
-        >
-          {levelSegments.map((segment) => {
-            const active = filter.level === segment.value;
-            return (
-              <button
-                key={segment.value || "all"}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => onPatch({ level: segment.value })}
-                className={cn(
-                  "rounded px-3 py-1 text-xs font-medium transition-colors any-pointer-coarse:min-h-11",
-                  active
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-                data-testid={`audit-filter-bar__level-${segment.value || "all"}`}
-              >
-                {segment.label}
-              </button>
-            );
-          })}
-        </div>
+        <LevelFilter value={filter.level} onChange={(level) => onPatch({ level })} />
 
         <div className="audit-filter-bar__dates flex items-start gap-2">
           <div className={DATE_BOX_CLASS} onBlur={stopEditing}>

@@ -457,6 +457,7 @@ const SAME_IN_EVERY_LOCALE = [
   "errors.signInRequired.status",
   "errors.unexpected.status",
   "errors.rateLimited.status",
+  "history.diff.no",
   "history.field.iban",
   "history.field.bic",
   "history.field.alias",

@@ -26,10 +26,13 @@ describe("AuditEntryDrawer", () => {
     expect(screen.getAllByText("ACCESS_DENIED").length).toBeGreaterThan(0);
   });
 
-  it("keeps the PII detail sections dormant when no detail is supplied (4.2a deferred)", () => {
+  it("says the detail is loading while it is read, and that the IP and the user agent are not shown", () => {
     renderWithIntl(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
-    // IP, user agent and metadata each show the dormant note.
-    expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(3);
+
+    expect(screen.getByTestId("audit-entry-drawer__pending")).toHaveTextContent("Loading…");
+    const withheld = screen.getAllByTestId("audit-entry-drawer__withheld");
+    expect(withheld).toHaveLength(2);
+    for (const note of withheld) expect(note).toHaveTextContent("Not shown in this view");
     expect(screen.queryByText("[REDACTED]")).toBeNull();
   });
 
@@ -77,11 +80,16 @@ describe("AuditEntryDrawer", () => {
       />,
     );
 
-    // Said once, where the diff would be; IP, user agent and metadata keep their dormant note.
+    // Explained once, where the diff would be; the metadata says it is missing and never that it is on its way.
     expect(screen.getAllByTestId("audit-entry-drawer__detail--failed")).toHaveLength(1);
-    expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(3);
-    fireEvent.click(screen.getByTestId("audit-entry-drawer__detail-retry"));
+    expect(screen.getByTestId("audit-entry-drawer__unread")).toHaveTextContent("Could not be read");
+    expect(screen.queryByTestId("audit-entry-drawer__pending")).toBeNull();
+    const retry = screen.getByTestId("audit-entry-drawer__detail-retry");
+    retry.focus();
+    fireEvent.click(retry);
     expect(onRetryDetail).toHaveBeenCalledTimes(1);
+    // The button leaves with the failure, so the section it was in takes the focus.
+    expect(screen.getByRole("region", { name: "Changes" })).toHaveFocus();
   });
 
   it("shows a failed detail under Metadata for an entry that has no Changes section", () => {
@@ -101,7 +109,7 @@ describe("AuditEntryDrawer", () => {
     );
 
     expect(screen.getByTestId("audit-entry-drawer__detail--gone")).toBeInTheDocument();
-    expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(2);
+    expect(screen.queryByTestId("audit-entry-drawer__pending")).toBeNull();
   });
 
   it("renders the field-by-field diff for a change entry from a supplied detail", () => {

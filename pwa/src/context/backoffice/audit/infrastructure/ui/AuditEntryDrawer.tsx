@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, useRef, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { Footprints, GitBranch, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,11 +22,11 @@ interface AuditEntryDrawerProps {
   onClose: () => void;
   /**
    * The fetched event detail (`/audit/events/{id}`): carries the decoded `metadata` (with the diff
-   * for a `change` row). Optional — until it loads, the diff/metadata sections render dormant.
-   * `ip`/`userAgent` are NOT part of the E1 diff-only payload, so those rows stay dormant by design.
+   * for a `change` row). Optional — until it loads, the diff/metadata sections say they are loading.
+   * `ip`/`userAgent` are NOT part of the payload, so those rows say that this view does not show them.
    */
   detail?: AuditEventDetail;
-  /** Why the detail could not be read. Shown where the detail would be, in place of the dormant slot. */
+  /** Why the detail could not be read. Shown where the detail would be, in place of the loading note. */
   detailProblem?: ProblemDetails;
   onRetryDetail?: () => void;
   onFollowActor?: (entry: AuditEntry) => void;
@@ -91,6 +91,9 @@ function AuditEntryDrawerBody({
   const t = useTranslations("audit");
   const dates = useDateTimeProvider();
   const action = useAuditLabels().action(entry.action);
+  const changesRef = useRef<HTMLElement>(null);
+  const metadataRef = useRef<HTMLElement>(null);
+  const isChange = entry.level === AuditLevel.Change;
   const followActor = onFollowActor && entry.actorId !== null && !entry.actorErased;
   // Symmetrical to the actor guard above, and for the same reason: once an axis is erased its id is an
   // anonymisation pseudonym, so following it filters the trail by an identity that denotes nobody while
@@ -100,18 +103,26 @@ function AuditEntryDrawerBody({
     (entry.resourceType !== null || entry.resourceId !== null) &&
     !entry.resourceErased;
 
-  // A failed read is said once, in the first section that waits on the detail; the other keeps
-  // the dormant slot rather than repeating the same problem.
+  // The button leaves with the failure it answers, so the section it is in takes the focus first.
+  const retryDetail = (): void => {
+    (isChange ? changesRef : metadataRef).current?.focus();
+    onRetryDetail?.();
+  };
+
+  // A failed read is explained once, in the first section that waits on the detail; the other only says
+  // that it has nothing to show.
   const failure = detailProblem ? (
     <AuditChangesFailure
       problem={detailProblem}
-      onRetry={() => onRetryDetail?.()}
+      onRetry={retryDetail}
       testId="audit-entry-drawer__detail"
     />
   ) : null;
-  const pendingDetail = failure ?? <DormantDetail />;
-  const metadataPendingDetail =
-    failure !== null && entry.level !== AuditLevel.Change ? failure : <DormantDetail />;
+  const pending = <Note testId="audit-entry-drawer__pending">{t("entry.loading")}</Note>;
+  const unread = <Note testId="audit-entry-drawer__unread">{t("entry.unread")}</Note>;
+  const withheld = <Note testId="audit-entry-drawer__withheld">{t("entry.withheld")}</Note>;
+  const missingChanges = failure ?? pending;
+  const missingMetadata = failure !== null && isChange ? unread : missingChanges;
 
   return (
     <div className="audit-entry-drawer flex flex-col gap-4">
@@ -201,12 +212,8 @@ function AuditEntryDrawerBody({
             actorErased={entry.actorErased}
           />
         </Field>
-        <Field label={t("entry.ip")}>
-          <DormantDetail />
-        </Field>
-        <Field label={t("entry.userAgent")}>
-          <DormantDetail />
-        </Field>
+        <Field label={t("entry.ip")}>{withheld}</Field>
+        <Field label={t("entry.userAgent")}>{withheld}</Field>
       </Section>
 
       <Section title={t("entry.onWhat")}>
@@ -221,21 +228,21 @@ function AuditEntryDrawerBody({
         </Field>
       </Section>
 
-      {entry.level === AuditLevel.Change ? (
-        <Section title={t("entry.changes")}>
+      {isChange ? (
+        <Section title={t("entry.changes")} focusRef={changesRef}>
           {detail ? (
             <AuditChangesBody detail={detail} testId="audit-entry-drawer__diff" />
           ) : (
-            pendingDetail
+            missingChanges
           )}
         </Section>
       ) : null}
 
-      <Section title={t("entry.metadata")}>
-        {entry.level !== AuditLevel.Change && detail?.changesUnreadable ? (
+      <Section title={t("entry.metadata")} focusRef={metadataRef}>
+        {!isChange && detail?.changesUnreadable ? (
           <UnreadableAuditChanges testId="audit-entry-drawer__diff--unreadable" />
         ) : null}
-        {detail ? <MetadataBlock value={nonDiffMetadata(detail)} /> : metadataPendingDetail}
+        {detail ? <MetadataBlock value={nonDiffMetadata(detail)} /> : missingMetadata}
       </Section>
     </div>
   );
@@ -314,23 +321,32 @@ function CorrelationValue({ id }: Readonly<{ id: string | null }>) {
   return <CorrelationIdChip id={id} />;
 }
 
-/**
- * Placeholder for the still-dormant `ip`/`user_agent` fields: the E1 detail payload is diff-only, so
- * those (PII) values arrive with a later auth-gated read model, not here.
- */
-function DormantDetail() {
-  const t = useTranslations("audit");
+/** Where a value would be, why there is none. */
+function Note({ testId, children }: Readonly<{ testId: string; children: string }>) {
   return (
-    <span className="text-text-subtle text-xs italic" data-testid="audit-entry-drawer__dormant">
-      {t("entry.dormant")}
+    <span className="text-text-subtle text-xs italic" data-testid={testId}>
+      {children}
     </span>
   );
 }
 
-function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
+/** `focusRef` is for a section that takes the focus when a control inside it leaves; only then is it a landmark. */
+function Section({
+  title,
+  focusRef,
+  children,
+}: Readonly<{ title: string; focusRef?: Ref<HTMLElement>; children: ReactNode }>) {
+  const headingId = useId();
   return (
-    <section className="audit-entry-drawer__section flex flex-col gap-2">
-      <h3 className="text-text-subtle text-xs font-semibold tracking-wide uppercase">{title}</h3>
+    <section
+      ref={focusRef}
+      tabIndex={focusRef ? -1 : undefined}
+      aria-labelledby={focusRef ? headingId : undefined}
+      className="audit-entry-drawer__section flex flex-col gap-2 outline-none"
+    >
+      <h3 id={headingId} className="text-text-subtle text-xs font-semibold tracking-wide uppercase">
+        {title}
+      </h3>
       <dl className="flex flex-col gap-2">{children}</dl>
     </section>
   );

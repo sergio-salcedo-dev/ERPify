@@ -37,6 +37,49 @@ describe("AuditFilterBar", () => {
     );
   });
 
+  it("is one stop for the Tab key: the chosen level, or the first one when the URL holds another", () => {
+    renderBar({ level: "security" });
+    const stops = screen.getAllByRole("radio").filter((radio) => radio.tabIndex === 0);
+    expect(stops).toEqual([screen.getByTestId("audit-filter-bar__level-security")]);
+  });
+
+  it("keeps a Tab stop when the level is not one of the segments", () => {
+    renderBar({ level: "nonsense" });
+    expect(screen.getByTestId("audit-filter-bar__level-all")).toHaveAttribute("tabindex", "0");
+  });
+
+  it.each([
+    ["ArrowRight", 1],
+    ["ArrowDown", 1],
+    ["ArrowLeft", -1],
+    ["ArrowUp", -1],
+    ["Home", 0],
+    ["End", -1],
+  ])("moves the focus and the choice with %s, past either end", (key, target) => {
+    const { onPatch } = renderBar();
+    const radios = screen.getAllByRole("radio");
+    radios[0].focus();
+
+    fireEvent.keyDown(radios[0], { key });
+
+    const reached = radios.at(target);
+    expect(reached).toHaveFocus();
+    if (target === 0) expect(onPatch).not.toHaveBeenCalled();
+    else
+      expect(onPatch).toHaveBeenCalledWith({
+        level: reached?.dataset.testid?.replace("audit-filter-bar__level-", ""),
+      });
+  });
+
+  it("leaves other keys, and an arrow with a modifier, to the browser", () => {
+    const { onPatch } = renderBar();
+    const [first] = screen.getAllByRole("radio");
+
+    expect(fireEvent.keyDown(first, { key: "a" })).toBe(true);
+    expect(fireEvent.keyDown(first, { key: "ArrowLeft", altKey: true })).toBe(true);
+    expect(onPatch).not.toHaveBeenCalled();
+  });
+
   it("shows the panel badge counting only panel-hosted filters", () => {
     renderBar({ actorType: "user", action: "BANK" });
     expect(screen.getByTestId("audit-filter-bar__count")).toHaveTextContent("2");

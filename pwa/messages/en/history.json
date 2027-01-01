@@ -99,6 +99,8 @@
     "sealed": "encrypted (not available)",
     "empty": "— (empty)",
     "emptyString": "(empty string)",
+    "yes": "Yes",
+    "no": "No",
     "copyValue": "Copy value",
     "type": {
       "text": "text",
