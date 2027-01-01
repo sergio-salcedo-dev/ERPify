@@ -345,8 +345,8 @@ that gives bank accounts an organization*, below). Then, measured on a database 
   ```
 
   With that done it signs in, lists, counts and creates, with either set of compose files.
-- **Past the release that holds people** (migration `Version20261229015900`) its own `down()` always comes first, whichever
-  compose files are used (§ Operational notes).
+- **Past the release that holds people** (migration `Version20261229015900`) its own `down()` comes first after that of
+  `Version20261230120000`, whichever compose files are used (§ Operational notes).
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
 
@@ -360,6 +360,7 @@ that gives bank accounts an organization*, below). Then, measured on a database 
   schedule), and the request goes on without it; the retention prune deletes nothing and reports success; and **an erasure
   rewrites only the rows of the organization it was asked from**, leaving the person in the rest while it answers that
   they are gone.
+  `down()` of `Version20261230120000` comes first (*The release that rewrites five policies*, below).
 
   ```bash
   ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229014252" --down --no-interaction'
@@ -455,11 +456,12 @@ It also lists an avatar stored whose attach failed, which still has its bytes, s
 tells the two apart: it exits non-zero counting the live rows without bytes, and names them with `BACKUP_SHOW_LOST=1`. Delete by
 id only the rows both of them name.
 
-**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start the
-previous image:
+**Rolling back**, the image alone or the whole release: stop the workers, run the `down()` of `Version20261230120000` and then
+this migration's, and only then start the previous image:
 
 ```bash
 ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230120000" --down --no-interaction'
 ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229053000" --down --no-interaction'
 ```
 
@@ -1109,6 +1111,21 @@ process, never the operator.
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) asks for the person's memberships — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it. `Version20261229110000` drops `identity_user.roles` with the same effect, on purpose (§ *The release that puts roles and suspension on the membership*).
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
   - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
+- **The release that rewrites five policies** (migration `Version20261230120000`: `audit_log`, `membership`, `iam_session`, `iam_invitation`, `image`, and an index of the audit trail):
+  - It admits the same rows, so the image just before it reads and writes as it did, with or without `down()`. That image does refuse to create another organization (`organization:provision`), because it does not recognise their text.
+  - **Going back further, its `down()` is the first of all.** Three earlier migrations hold these policies (`Version20261229014252`, `Version20261229015900`, `Version20261229053000`). Taken down and up again they write the older text, and the first takes the index too, while this migration stays recorded as done and does not run again. `organization:provision` then refuses, saying that no policy in force holds those tables, though each still shows an organization its own rows alone.
+
+    ```bash
+    ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261230120000" --down --no-interaction'
+    ```
+
+    If it was skipped, once forward again run that and then the same with `--up`; while the older policies are down it fails, naming one that does not exist. `--up` alone is refused, because the migration is recorded as done. Executed on 2026-12-30 over an empty installation, in the order of the list of *The release that holds memberships, sessions and invitations*: without it the five policies came back in the older text and the index was gone; the two commands put both back; with it first, going forward again needed nothing more.
+  - **It gives way to the application.** It waits 800 ms for each lock and then fails, leaving nothing: the migrations of a release are one transaction. The `php` container exits and `restart: unless-stopped` starts it again until it gets them, so whatever reads the audit trail for longer than that, a `psql` or a backup, holds up the deploy; end it, or wait. By hand, run it again. **The site is down meanwhile**, because the previous `php` is gone, and `make docker.up` may end in error with both workers stopped: once `php` is healthy run `ENV=prod make docker.up` again, or `deploy.sh`, and check that `messenger_worker` and `scheduler_worker` run. Without them nothing is scanned, mailed or swept.
+  - It builds the index with the audit trail locked: 2 s and 114 MB for 1.7 million rows. For a much larger one, build it first, as the owner and while everything serves; the migration then finds it. If it is interrupted, drop what it left before trying again: an unfinished index has the name and is not used, and the migration refuses it.
+
+    ```sql
+    CREATE INDEX CONCURRENTLY audit_log_organization_resource_type_idx ON audit_log (organization_id, resource_type, occurred_on, id);
+    ```
 - **With more than one organization, no older image runs: go forward with a fix, or restore.** Older is any image from before `Version20261230090000`, the release that allows a second one. What each would do differs: from before `Version20261229110000` it reads the roles from a column that is gone and serves nobody; from before `Version20261229130000` it answers 500 to whoever belongs to two; from before `Version20261229075429` it also sees part of the event log and would move a projection's checkpoint past the rest, which is then lost to every total with no error.
   - **What the database stops** is that last step and no other. `Version20261230090000` puts a trigger on `projection_checkpoint`: over more than one organization, a session that never named the events it projects cannot advance it. Measured with the release before both over three organizations: without the trigger its worker moved the checkpoint, with it the message failed with `SQLSTATE[55000] … this release may not run over more than one organization` and the checkpoint stayed.
   - **What people see is the intent**: whatever has an event to project fails, a message by going to retry and then to the dead letter, a request that projects in its own transaction with a 500 and nothing written. Signing in already answered 500 there. Deploy the current release again: messages still waiting are handled, those in `failed` are retried, and no total is wrong.
@@ -1296,7 +1313,7 @@ Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), 
       ids still held with no account behind them, and `identity:gdpr:erase-subject <userId>`, which accepts an account
       that is gone, removes the rest of each.
 
-    Run `down()` before starting it:
+    Run `down()` before starting it, and that of `Version20261230120000` before this one:
 
     ```bash
     ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229015900" --down --no-interaction'
@@ -1304,8 +1321,9 @@ Run on 2026-12-29 over the schemas just before `Version20261228190000` (banks), 
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: the guard of the projections' checkpoint
-    (`Version20261230090000`), the organization of a re-sweep (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
+    Coming back from a later release, the order is newest first: the text of five policies
+    (`Version20261230120000`), the guard of the projections' checkpoint (`Version20261230090000`), the retired accounts
+    (`Version20261230051300`), the organization of a re-sweep (`Version20261229224500`), what a security notice needs (`Version20261229170702`), the address of an invitation
     (`Version20261229170000`), several memberships for one person (`Version20261229130000`), roles on the membership (`Version20261229110000`), the
     event log (`Version20261229075429`), images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts
     (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.

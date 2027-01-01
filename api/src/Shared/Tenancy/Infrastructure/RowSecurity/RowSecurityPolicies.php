@@ -15,6 +15,10 @@ namespace Erpify\Shared\Tenancy\Infrastructure\RowSecurity;
  *
  * A table some rows of which belong to nobody has both in a shape of their own: the first also accepts a row of nobody
  * from a connection that acts for nobody, and the second shows such a row, and never one of an organization.
+ *
+ * What a policy admits beside the rows of the organization is held by `NULLIF(…, false) IS NOT NULL`, which is the
+ * condition itself where a policy is concerned: without it the planner divides the rows of an organization by the
+ * number of organizations.
  */
 final readonly class RowSecurityPolicies
 {
@@ -32,11 +36,12 @@ final readonly class RowSecurityPolicies
      * by none. The arm after it is the one way past the organization, the rows that name a person whose identity is
      * being erased.
      */
-    private const string LOG_READ = '(' . self::ORGANIZATION . self::OF_THE_ERASED . ')';
+    private const string LOG_READ = '(' . self::ORGANIZATION . ' OR (NULLIF((' . self::OF_THE_ERASED
+        . '), false) IS NOT NULL))';
 
-    private const string LOG_WRITTEN = '(' . self::ORGANIZATION_OR_NOBODY . self::OF_THE_ERASED . ')';
+    private const string LOG_WRITTEN = '(' . self::ORGANIZATION_OR_NOBODY . ' OR ' . self::OF_THE_ERASED . ')';
 
-    private const string OF_THE_ERASED = ' OR (actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
+    private const string OF_THE_ERASED = '(actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
         . '::uuid[])) OR (resource_id = ANY (( SELECT people_being_erased() AS people_being_erased)::uuid[]))';
 
     /**
@@ -61,7 +66,11 @@ final readonly class RowSecurityPolicies
 
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
 
-    private const string PROVEN_OF_NOBODY = '/^\(\(organization_id IS NULL\) AND ' . self::PROVEN . '\)$/';
+    private const string PROVEN_KEYS = '/^\(NULLIF\((?:' . self::PROVEN . '|\(' . self::PROVEN . '(?: OR '
+        . self::PROVEN . ')+\)), false\) IS NOT NULL\)$/';
+
+    private const string PROVEN_OF_NOBODY = '/^\(NULLIF\(\(\(organization_id IS NULL\) AND '
+        . self::PROVEN . '\), false\) IS NOT NULL\)$/';
 
     /**
      * @param list<array{permissive: bool, command: string, roles: string, using: ?string, check: ?string}> $policies
@@ -205,7 +214,7 @@ final readonly class RowSecurityPolicies
 
         if (
             !self::isReadOnly($policy)
-            || 1 !== \preg_match(\sprintf('/^(?:%1$s|\(%1$s(?: OR %1$s)+\))$/', self::PROVEN), $using)
+            || 1 !== \preg_match(self::PROVEN_KEYS, $using)
         ) {
             return [];
         }

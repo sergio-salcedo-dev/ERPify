@@ -112,6 +112,12 @@ final class AuditLogSchemaListenerTest extends TestCase
                 'occurred_on',
                 'id',
             ),
+            'audit_log_organization_resource_type_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'resource_type',
+                'occurred_on',
+                'id',
+            ),
             'audit_log_organization_timeline_idx' => SchemaShape::regularIndex(
                 'organization_id',
                 'occurred_on',

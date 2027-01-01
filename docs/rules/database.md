@@ -411,12 +411,14 @@ table with no rows yet, step 8 is only its last part: the column is `NOT NULL` f
    until a deploy stops them and cannot be patched.
 
    One of these two and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
-   subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
-   `NO FORCE` and `DISABLE`. The table is created with its policy: no line of
-   `api/.tenancy-table-policy` may leave it for later.
+   subquery is what makes it run once per statement. Whatever a policy admits **beside** the organization's rows, in a
+   second policy or after an `OR`, goes inside `NULLIF(…, false) IS NOT NULL`: bare, the planner divides the rows of an
+   organization by the number of organizations and sorts them all to show a page (`RowSecurityEstimateGateTest`).
+   `down()` drops the policy **before** the column, then `NO FORCE` and `DISABLE`. The table is created with its policy:
+   no line of `api/.tenancy-table-policy` may leave it for later.
 
    **A row a request learns its organization from** (a session, an invitation, a membership) also gets a second policy,
-   `<table>_proven_key … FOR SELECT USING (<column> = (SELECT proven_key()))`, and the clause `read by proven key
+   `<table>_proven_key … FOR SELECT USING (NULLIF(<column> = (SELECT proven_key()), false) IS NOT NULL)`, and the clause `read by proven key
    <column>: <reason>`. The adapter reads by it inside `RowSecurityOrganization::provenBy($id, …)`, each method listed in
    `TenantContextOwnershipGateTest`. It only reads: to lock, write or delete, read the row's `organization_id` that way,
    then do it inside `actingFor()` with the predicate in the statement, and **check again under the lock** what the first
@@ -426,14 +428,14 @@ table with no rows yet, step 8 is only its last part: the column is `NOT NULL` f
 
    **A table some rows of which belong to nobody** (`image`: a person's avatar beside a company's logos) keeps the column
    nullable, writes `WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))`, and shows such a
-   row by its key alone: `<table>_proven_key … FOR SELECT USING (organization_id IS NULL AND <column> = (SELECT
-   proven_key()))`, with the clause `with rows of nobody, shown by proven key <column>: <reason>`. The adapter inserts one
+   row by its key alone: `<table>_proven_key … FOR SELECT USING (NULLIF(organization_id IS NULL AND <column> = (SELECT
+   proven_key()), false) IS NOT NULL)`, with the clause `with rows of nobody, shown by proven key <column>: <reason>`. The adapter inserts one
    inside `RowSecurityOrganization::actingForNobody()`, so an insert that forgot its organization in a request is refused.
    **Only that insert goes inside**: there an `UPDATE` of an organization's row changes nothing or is refused, so an ORM
    flush checks first that nothing else is waiting to be written (`DoctrineImageRepository`). Each caller is listed in
    `TenantContextOwnershipGateTest`.
    A **log that also holds rows of nobody** keeps the column nullable and says `held by policy` in that registry, whose gate
-   holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
+   holds the text of its policy (`Version20261229014252` is the worked example, with the condition `Version20261230120000` gave it). Its writer takes the organization from
    `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to
    read the row, and a row of nobody is readable by nobody.
    A log whose erasure finds a person **through an index** needs one policy per command (`event_store`,

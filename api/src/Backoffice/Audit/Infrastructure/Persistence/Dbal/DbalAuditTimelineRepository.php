@@ -78,8 +78,8 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
 
         /** @phpstan-var Page<AuditTimelineEntry> */
         return $this->paginator->paginate(
+            $this->connection,
             $queryBuilder,
-            'a',
             $organizationId,
             $criteria,
             $this->searchFieldMap(),

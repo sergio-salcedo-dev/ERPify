@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-29 (D5.3 — a row belongs to an organization or to nobody; 2026-12-25: D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-30 (D5.3 — how each filter is read; 2026-12-29: D5.3 — a row belongs to an organization or to nobody; 2026-12-25: D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -1023,8 +1023,27 @@ under the owner's delegation), 2026-12-29.
 - **Indexes led by the organization** for what a page is read by: the timeline, the action, the level and the kind of
   actor. The actor, the resource and the correlation keep theirs, whose values name a few rows whoever holds them. Over
   1.5 million rows, beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+  That population has few organizations. With hundreds the policy's `OR` made the planner sort the whole trail, up to
+  85 ms for a plain page of 70,000 rows among 1,000 organizations; written as [`tenancy-model.md`](./tenancy-model.md) D15 says, a
+  page with no filter, or of one action, takes under 0.8 ms at 1, 10, 200 and 1,000 organizations over 700,000 rows.
   A level an organization rarely has took 200 to 240 ms by the timeline, and takes under 0.1 ms.
-  The one by level replaces `(level, occurred_on)`: kept beside it, the planner took the old one for the timeline
+- **The type of record has one too**, led like the others, since the screen filters by it alone: a type that is rare in an
+  organization of 1.4 million rows and common elsewhere took 280 to 320 ms by the timeline and takes 0.1. It costs 114 MB for
+  1.7 million rows and 5 µs a row written, on 90.
+- **Several values of one column are read one by one** (`SeveralValues`): a list of actions, levels, kinds of actor or types of
+  record, or a fragment that names several actions. The index holds the rows of each value in order and those of several in
+  none, so `IN` walks the timeline, 330 to 720 ms when the values are rare in a large organization and common elsewhere. One
+  descent for each value, no longer than a page, takes 0.2 ms, and 0.5 for a hundred values; twelve frequent actions go from 0.1
+  to 0.5. At most 100 values, what one filter of the wire admits; a fragment that names more is asked with `IN`.
+  **A hundred frequent values cost more than `IN` did**: 19 to 23 ms a page against 0.1, over 1.05 million rows of one
+  organization. An export walks its pages twice: for 50,000 rows a walk takes 2 s with twelve actions and 5 s with a
+  hundred, against 0.6 s with no filter, cache warm. It is the price of the rare values, which took 330 to 720 ms a page.
+- **What still walks the trail**, 30 to 45 ms in an organization of 200,000 rows among 2 million and 110 to 370 ms in one of
+  1.4 million among 1.7, much as before the policy was rewritten: several values beside a filter that is not a date, when few
+  rows meet both; one frequent action beside a second filter few of its rows meet; and one level that is rare in the
+  organization and nearly all there is elsewhere. Discarded: reading the values one by one there as well. It repairs some of
+  these, and makes others that take 0.1 ms walk every row of every value: twelve frequent actions of a rare level, 1,500 ms.
+- **Of the level**: the one by level replaces `(level, occurred_on)`: kept beside it, the planner took the old one for the timeline
   and discarded the rows of the others. The prune reads the new one, one descent for each organization: at most 15 ms a
   batch over 500 of them, against 0.5 to 7 ms.
 - **One export at a time for each organization**, under the two of the whole deployment (D5.2), so one cannot keep the

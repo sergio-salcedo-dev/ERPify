@@ -123,7 +123,7 @@ iam:invitation:create                      => tenant-bound :: --organization
 
 ## G5. Database enforcement (mt-4)
 
-As built, all three in `make php.lint.tenancy`:
+As built, all in `make php.lint.tenancy`:
 
 - **Presence** (`TenancyTablePolicyGateTest`, with G1's rules; `TenancyPolicyShapeGateTest` shows each wider policy refused): every `tenant-owned` table G1 does not owe has row security
   forced and exactly one policy, permissive, for every command, whose `USING` and `WITH CHECK` are the recipe's expression.
@@ -138,6 +138,10 @@ As built, all three in `make php.lint.tenancy`:
   The role is asked of the server at every boot
   (`database:roles:assert`) and in `RowSecurityEfficacyGateTest`, since a role declared in compose and a role connected are
   different claims.
+- **Estimate** (`RowSecurityEstimateGateTest`, the same provider): over 200 organizations the planner expects the rows an
+  organization has in each table within an order of magnitude, through the policies' own text on a table without indexes. The same text written bare is shown to
+  fail, and the event names of `event_store` are as many as the code declares. The
+  plans of the real statements have their own tests.
 - **Efficacy** (`RowSecurityEfficacyGateTest`, provider fed by G1): through the runtime connection, a `SELECT` with no
   predicate returns only the context's organization and no rows with none, and an `INSERT` or an `UPDATE` that stamps another
   organization is refused.

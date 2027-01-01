@@ -42,4 +42,30 @@ trait ExplainsTimelineStatements
 
         return $plan;
     }
+
+    /** The plan PostgreSQL keeps for a prepared statement, which no value takes part in. */
+    private function genericPlanOf(Connection $connection, RecordedStatement $statement): string
+    {
+        $position = 0;
+        $sql = \preg_replace_callback(
+            '/(?<!:):([a-z]\w*)/i',
+            static function (array $placeholder) use ($statement, &$position): string {
+                $value = $statement->params[$placeholder[1]] ?? null;
+                $first = $position + 1;
+                $position += \is_array($value) ? \count($value) : 1;
+
+                return '$' . \implode(', $', \range($first, $position));
+            },
+            $statement->sql,
+        );
+        $connection->executeStatement('SET LOCAL plan_cache_mode = force_generic_plan');
+        $connection->executeStatement('PREPARE timeline_page AS ' . $sql);
+        $arguments = \implode(', ', \array_fill(0, $position, 'NULL'));
+        $plan = $connection->fetchOne(\sprintf('EXPLAIN (FORMAT JSON) EXECUTE timeline_page(%s)', $arguments));
+        $connection->executeStatement('DEALLOCATE timeline_page');
+        $connection->executeStatement('SET LOCAL plan_cache_mode = auto');
+        $this->assertIsString($plan);
+
+        return $plan;
+    }
 }

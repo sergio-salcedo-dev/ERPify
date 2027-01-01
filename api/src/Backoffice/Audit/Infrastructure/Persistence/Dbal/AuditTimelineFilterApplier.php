@@ -19,6 +19,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\FieldMapping;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * Translates the generic {@see Filters} into DBAL `andWhere` conditions over the raw `audit_log`
@@ -34,6 +35,11 @@ final readonly class AuditTimelineFilterApplier
 {
     private const string ACTION = 'a.action';
 
+    /** Each leads, after the organization, an index in the order of the timeline. */
+    private const array READ_VALUE_BY_VALUE = [self::ACTION, 'a.level', 'a.actor_type', 'a.resource_type'];
+
+    private const array RANGE = [FilterOperator::Gt, FilterOperator::Gte, FilterOperator::Lt, FilterOperator::Lte];
+
     public function __construct(private AuditActions $actions)
     {
     }
@@ -44,13 +50,18 @@ final readonly class AuditTimelineFilterApplier
         return new self(new RememberedAuditActions(new OrganizationActions($connection)));
     }
 
+    /**
+     * @return SeveralValues|null the one filter that was not applied, for the caller to read the page by
+     */
     public function apply(
         QueryBuilder $queryBuilder,
         Filters $filters,
         SearchFieldMap $fieldMap,
         string $organizationId,
-    ): void {
+    ): ?SeveralValues {
         $index = 0;
+        $several = null;
+        $isOnlyOne = $this->isOnlyOneBesideDates($filters);
 
         foreach ($filters as $filter) {
             $mapping = $fieldMap->mappingFor($filter->field)
@@ -64,9 +75,59 @@ final readonly class AuditTimelineFilterApplier
                 $this->ensureUuidValues($filter);
             }
 
-            $this->applyFilter($queryBuilder, $mapping, $filter, 'f' . $index, $organizationId);
+            $values = $this->listedValues($mapping, $filter, $organizationId);
+
+            if ($isOnlyOne && null !== $values && $this->isReadValueByValue($mapping, $values)) {
+                $several = new SeveralValues($mapping->dqlPath, $values);
+
+                continue;
+            }
+
+            null === $values
+                ? $this->applyFilter($queryBuilder, $mapping, $filter, 'f' . $index)
+                : $this->anyOf($queryBuilder, $mapping, $values, 'f' . $index);
             ++$index;
         }
+
+        return $several;
+    }
+
+    /**
+     * Beside another condition, the values one by one can cost far more than they save: when it is the other that few
+     * rows meet, each value is walked to its end. Over 1.4 million rows, twelve frequent actions of a rare level take
+     * 0.2 ms by the level and 1,500 by the actions.
+     */
+    private function isOnlyOneBesideDates(Filters $filters): bool
+    {
+        $count = 0;
+
+        foreach ($filters as $filter) {
+            $count += \in_array($filter->operator, self::RANGE, true) ? 0 : 1;
+        }
+
+        return 1 === $count;
+    }
+
+    /**
+     * @param list<string> $values
+     */
+    private function isReadValueByValue(FieldMapping $mapping, array $values): bool
+    {
+        return \in_array($mapping->dqlPath, self::READ_VALUE_BY_VALUE, true)
+            && \count($values) > 1
+            && \count($values) <= SeveralValues::MAX;
+    }
+
+    /**
+     * @return list<string>|null the values the field may have, each once, or null when the filter does not list them
+     */
+    private function listedValues(FieldMapping $mapping, Filter $filter, string $organizationId): ?array
+    {
+        return match ($filter->operator) {
+            FilterOperator::In => $this->in($filter),
+            FilterOperator::Contains => $this->containing($mapping, $filter, $organizationId),
+            default => null,
+        };
     }
 
     private function applyFilter(
@@ -74,16 +135,14 @@ final readonly class AuditTimelineFilterApplier
         FieldMapping $mapping,
         Filter $filter,
         string $name,
-        string $organizationId,
     ): void {
         match ($filter->operator) {
             FilterOperator::Eq => $this->eq($queryBuilder, $mapping, $filter, $name),
-            FilterOperator::In => $this->in($queryBuilder, $mapping, $filter, $name),
-            FilterOperator::Contains => $this->contains($queryBuilder, $mapping, $filter, $name, $organizationId),
             FilterOperator::Gt => $this->range($queryBuilder, $mapping, $filter, $name, '>'),
             FilterOperator::Gte => $this->range($queryBuilder, $mapping, $filter, $name, '>='),
             FilterOperator::Lt => $this->range($queryBuilder, $mapping, $filter, $name, '<'),
             FilterOperator::Lte => $this->range($queryBuilder, $mapping, $filter, $name, '<='),
+            FilterOperator::In, FilterOperator::Contains => throw new LogicException('A list is applied by anyOf().'),
         };
     }
 
@@ -98,39 +157,40 @@ final readonly class AuditTimelineFilterApplier
         $queryBuilder->andWhere($condition)->setParameter($name, $this->scalarValue($filter));
     }
 
-    private function in(QueryBuilder $queryBuilder, FieldMapping $mapping, Filter $filter, string $name): void
+    /**
+     * @return list<string>
+     */
+    private function in(Filter $filter): array
     {
-        $values = $filter->value;
-
-        if (!\is_array($values) || [] === $values) {
+        if (!\is_array($filter->value) || [] === $filter->value) {
             // Unreachable from the wire (shape validation rejects empty lists): fail loudly.
             throw new InvalidArgumentException('IN filter requires a non-empty list of values.');
         }
 
-        $queryBuilder
-            ->andWhere(\sprintf('%s IN (:%s)', $mapping->dqlPath, $name))
-            ->setParameter($name, $values, ArrayParameterType::STRING)
-        ;
+        return \array_values(\array_unique($filter->value));
     }
 
     /**
      * The text is resolved to the names it matches, and the rows are read by equality with them
      * ({@see OrganizationActions}). Only the action has a vocabulary to resolve it in.
+     *
+     * @return list<string>
      */
-    private function contains(
-        QueryBuilder $queryBuilder,
-        FieldMapping $mapping,
-        Filter $filter,
-        string $name,
-        string $organizationId,
-    ): void {
+    private function containing(FieldMapping $mapping, Filter $filter, string $organizationId): array
+    {
         if (self::ACTION !== $mapping->dqlPath) {
             throw new InvalidArgumentException('CONTAINS is answered for the action only.');
         }
 
-        $matching = $this->actions->containing($organizationId, $this->scalarValue($filter));
+        return $this->actions->containing($organizationId, $this->scalarValue($filter));
+    }
 
-        if ([] === $matching) {
+    /**
+     * @param list<string> $values
+     */
+    private function anyOf(QueryBuilder $queryBuilder, FieldMapping $mapping, array $values, string $name): void
+    {
+        if ([] === $values) {
             $queryBuilder->andWhere('1 = 0');
 
             return;
@@ -138,7 +198,7 @@ final readonly class AuditTimelineFilterApplier
 
         $queryBuilder
             ->andWhere(\sprintf('%s IN (:%s)', $mapping->dqlPath, $name))
-            ->setParameter($name, $matching, ArrayParameterType::STRING)
+            ->setParameter($name, $values, ArrayParameterType::STRING)
         ;
     }
 

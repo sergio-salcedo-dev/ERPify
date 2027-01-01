@@ -83,20 +83,27 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
 
     public function testInBindsAListParameterTypedAsAStringArray(): void
     {
-        $queryBuilder = $this->apply(Filter::in('level', ['security', 'activity']));
+        $queryBuilder = $this->apply(
+            Filter::in('level', ['security', 'activity', 'security']),
+            Filter::eq('action', 'ROUTE'),
+        );
 
         $this->assertStringContainsString('a.level IN (:f0)', $queryBuilder->getSQL());
-        $this->assertSame(['f0' => ['security', 'activity']], $queryBuilder->getParameters());
-        $this->assertSame(['f0' => ArrayParameterType::STRING], $queryBuilder->getParameterTypes());
+        $this->assertSame(['f0' => ['security', 'activity'], 'f1' => 'ROUTE'], $queryBuilder->getParameters());
+        $this->assertSame(ArrayParameterType::STRING, $queryBuilder->getParameterTypes()['f0'] ?? null);
     }
 
     public function testContainsReadsTheRowsByTheActionsItFindsWhateverTheirCase(): void
     {
-        $queryBuilder = $this->applyOver(['ROUTE_ONE', 'ROUTE_TWO', 'LOGIN'], Filter::contains('action', 'route'));
+        $queryBuilder = $this->applyOver(
+            ['ROUTE_ONE', 'ROUTE_TWO', 'LOGIN'],
+            Filter::contains('action', 'route'),
+            Filter::eq('level', 'activity'),
+        );
 
         $this->assertStringContainsString('a.action IN (:f0)', $queryBuilder->getSQL());
-        $this->assertSame(['f0' => ['ROUTE_ONE', 'ROUTE_TWO']], $queryBuilder->getParameters());
-        $this->assertSame(['f0' => ArrayParameterType::STRING], $queryBuilder->getParameterTypes());
+        $this->assertSame(['ROUTE_ONE', 'ROUTE_TWO'], $queryBuilder->getParameters()['f0'] ?? null);
+        $this->assertSame(ArrayParameterType::STRING, $queryBuilder->getParameterTypes()['f0'] ?? null);
     }
 
     public function testContainsThatNamesNoActionMatchesNoRow(): void
@@ -299,7 +306,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
     /**
      * @param list<string> $recorded the actions the organization's trail holds
      */
-    private function applyOver(array $recorded, Filter $filter): QueryBuilder
+    private function applyOver(array $recorded, Filter ...$filters): QueryBuilder
     {
         $this->connection->beginTransaction();
 
@@ -313,7 +320,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
             $queryBuilder = $this->queryBuilder();
             $this->filterApplier->apply(
                 $queryBuilder,
-                Filters::fromList([$filter]),
+                new Filters(...$filters),
                 $this->fieldMap(),
                 $organizationId,
             );
@@ -324,12 +331,12 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         }
     }
 
-    private function apply(Filter $filter): QueryBuilder
+    private function apply(Filter ...$filters): QueryBuilder
     {
         $queryBuilder = $this->queryBuilder();
         $this->filterApplier->apply(
             $queryBuilder,
-            Filters::fromList([$filter]),
+            new Filters(...$filters),
             $this->fieldMap(),
             FixedTenantContext::ORGANIZATION_ID,
         );

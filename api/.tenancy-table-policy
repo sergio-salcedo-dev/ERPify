@@ -53,7 +53,8 @@
 #
 # Gate: `make php.lint.tenancy` (TenancyTablePolicyGateTest over the migrated `<dbname>_test`, and
 # TenancyTableRulesGateTest for the falsifiability of each rule; RowSecurityEfficacyGateTest asks each policy to hold,
-# as the role the application connects as). The first needs the database and FAILS without
+# as the role the application connects as, and RowSecurityEstimateGateTest that it does not mislead the planner about how
+# many rows an organization has). The first needs the database and FAILS without
 # one: a skipped table gate reads as a green one. It runs wherever `php.lint.*` does with the stack up, CI's lint
 # job included, and again in the PHPUnit lane.
 #

@@ -194,8 +194,8 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): Page {
         return $this->paginator->paginate(
+            $this->connection,
             $baseQuery,
-            'a',
             $organizationId,
             new SearchCriteria(cursor: $cursor, limit: self::PAGE_LIMIT),
             new SearchFieldMap([]),

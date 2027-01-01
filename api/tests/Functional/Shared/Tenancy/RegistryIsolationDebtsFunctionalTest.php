@@ -251,7 +251,8 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
         ];
         yield 'an image that shows everything' => ['image', 'ALTER POLICY image_organization ON image USING (true)'];
         yield 'one that a key the line does not name gets past' => [
-            'bank', 'CREATE POLICY arm ON bank FOR SELECT USING (id = (SELECT proven_key()))',
+            'bank', 'CREATE POLICY arm ON bank FOR SELECT '
+                . 'USING (NULLIF(id = (SELECT proven_key()), false) IS NOT NULL)',
         ];
         yield 'one without the key its line names' => [
             'membership', 'DROP POLICY membership_proven_key ON membership',
@@ -260,7 +261,8 @@ final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
             DROP POLICY bank_organization ON bank;
             CREATE POLICY bank_organization ON bank USING (organization_id = (SELECT required_organization()))
                 WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()));
-            CREATE POLICY arm ON bank FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))
+            CREATE POLICY arm ON bank FOR SELECT
+                USING (NULLIF(organization_id IS NULL AND id = (SELECT proven_key()), false) IS NOT NULL)
             SQL];
         yield 'no policy at all' => ['bank', <<<'SQL'
             DO $$ DECLARE held name; BEGIN
