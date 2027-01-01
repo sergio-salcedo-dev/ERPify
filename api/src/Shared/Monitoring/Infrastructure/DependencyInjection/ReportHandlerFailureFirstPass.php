@@ -15,8 +15,9 @@ use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
  * Reports a handler's exception to Sentry before Messenger moves the message to the failure transport.
  *
  * The bundle listens at -128 and Messenger writes to `failed` at -100. When that write throws, the listeners after it
- * never run: Sentry is told about the transport and never about the handler, and {@see \Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter} may drop the
- * transport's exception as worker teardown.
+ * never run: Sentry is told about the transport and never about the handler, and
+ * {@see \Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter} may drop the transport's exception as worker
+ * teardown.
  */
 final readonly class ReportHandlerFailureFirstPass implements CompilerPassInterface
 {

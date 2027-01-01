@@ -139,10 +139,11 @@ updates:
         patterns:
           - "github/codeql-action*"
 
-  # An aliased package is skipped, so this lane never moves TypeScript: `typescript` and `@typescript/native` are both
-  # aliases in pwa/package.json. /deps-update moves them, `make deps.audit` reads their advisories (this lane would open nothing for one), and
-  # pwa/tests/typescript-versions.test.ts says when to go back
-  # to one package that this lane watches.
+  # An aliased package is skipped, so this lane never moves TypeScript: `typescript`
+  # and `@typescript/native` are both aliases in pwa/package.json. /deps-update moves
+  # them, `make deps.audit` reads their advisories (this lane would open nothing for
+  # one), and pwa/tests/typescript-versions.test.ts says when to go back to one package
+  # that this lane watches.
   - package-ecosystem: npm
     directory: /pwa
     schedule:

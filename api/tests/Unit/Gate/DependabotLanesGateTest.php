@@ -13,8 +13,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
 /**
- * What keeps a lane of `.github/dependabot.yaml` from being down in silence: the spelling that breaks the docker one, and
- * what `tools/supply-chain/dependabot-lanes.sh` concludes from the runs GitHub lists, with a fake `gh` on PATH.
+ * What keeps a lane of `.github/dependabot.yaml` from being down in silence: the spelling that breaks the docker one,
+ * and what `tools/supply-chain/dependabot-lanes.sh` concludes from the runs GitHub lists, with a fake `gh` on PATH.
  *
  * A green does not prove that GitHub still names its runs this way: a list with no lane in it is no verdict, in the
  * daily run.

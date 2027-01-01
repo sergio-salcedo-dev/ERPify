@@ -76,7 +76,7 @@ Work the bumps asked for: ESLint 10.17 types the answer of `calculateConfigForFi
 | `npx vitest run` (4 473 passed, 1 skipped) | 0 |
 | `next build`; with a planted type error | 0; 1 |
 | `docker build --target prod` of `pwa/`, then `GET /login` in it | 0; 200 |
-@@ROWS@@
+| PHPUnit, Behat, the PHP quality sweep, Playwright and the image scans | the CI of the pull request, at its head |
 
 ## Where the review layers ran
 
