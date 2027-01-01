@@ -78,6 +78,28 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
     vi.clearAllMocks();
   });
 
+  it("stays busy after a save until the page changes, so the account is not sent again", async () => {
+    createRun.mockResolvedValue(undefined);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+
+    fillValid();
+    submit();
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(screen.getByTestId("bank-account-form__submit")).toBeDisabled();
+  });
+
+  it("is ready for another attempt after a failed save", async () => {
+    createRun.mockRejectedValue(new HttpError(problem()));
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+
+    fillValid();
+    submit();
+
+    await screen.findByTestId("bank-account-form__mutation-error");
+    expect(screen.getByTestId("bank-account-form__submit")).toBeEnabled();
+  });
+
   it("shows MutationError on a 500 and takes focus", async () => {
     createRun.mockRejectedValue(new HttpError(problem()));
     renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);

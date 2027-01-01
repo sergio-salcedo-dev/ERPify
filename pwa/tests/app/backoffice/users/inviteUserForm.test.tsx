@@ -225,7 +225,7 @@ describe("InviteUserForm", () => {
     expect(screen.queryByTestId("invite-user-form__conflict-retry")).not.toBeInTheDocument();
   });
 
-  it("disables the submit button while an invitation is in flight, blocking a second submit", async () => {
+  it("keeps the submit disabled from the send until the page changes, blocking a second submit", async () => {
     let resolveInvite: () => void = () => {};
     mocks.inviteRun.mockReturnValue(
       new Promise<void>((resolve) => {
@@ -238,14 +238,14 @@ describe("InviteUserForm", () => {
     const submit = screen.getByTestId("invite-user-form__submit");
     fireEvent.submit(screen.getByTestId("invite-user-form"));
 
-    // The disabled submit is the sole double-submit guard: while the first invitation is in flight the
-    // button is disabled, so neither a second click nor Enter can fire another one.
+    // A disabled submit takes neither a second click nor Enter.
     expect(await screen.findByTestId("invite-user-form__submit-spinner")).toBeInTheDocument();
     expect(submit).toBeDisabled();
     expect(mocks.inviteRun).toHaveBeenCalledTimes(1);
 
     resolveInvite();
-    await waitFor(() => expect(submit).toBeEnabled());
+    await waitFor(() => expect(mocks.push).toHaveBeenCalled());
+    expect(submit).toBeDisabled();
     expect(mocks.inviteRun).toHaveBeenCalledTimes(1);
   });
 });

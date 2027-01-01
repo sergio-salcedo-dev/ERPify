@@ -101,6 +101,9 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
   const t = useTranslations("banks");
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  // Set by a save that succeeded. The form stays busy until the next page replaces it: enabled again,
+  // the button would take a second click and send the same bank twice.
+  const [saved, setSaved] = useState(false);
 
   // Hydration marker: until React attaches the submit handler, a click on
   // the submit button performs a NATIVE GET submission that leaks the form
@@ -125,7 +128,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
   });
 
   const fieldErrors = useBankFieldErrors(errors);
-  const submitting = isSubmitting;
+  const submitting = isSubmitting || saved;
   const nameLength = (watch("name") ?? "").length;
 
   const handleHttpError = (err: HttpError) => {
@@ -164,6 +167,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         const useCase = container.get<CreateBank>("BackOfficeCreateBank");
         const created = await useCase.run(values);
         setProblem(null);
+        setSaved(true);
         toastNotifier.success(t("form.created"), { description: created.name });
         router.push(safeHref(bankRoutes.detail(created.id)));
         router.refresh();
@@ -177,6 +181,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
       const useCase = container.get<UpdateBank>("BackOfficeUpdateBank");
       const updated = await useCase.run(initial.id, values);
       setProblem(null);
+      setSaved(true);
       toastNotifier.success(t("form.saved"), { description: updated.name });
       router.push(safeHref(bankRoutes.detail(updated.id)));
       router.refresh();
