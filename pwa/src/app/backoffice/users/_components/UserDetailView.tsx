@@ -1,13 +1,14 @@
 "use client";
 
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
-import { type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, Clock, RefreshCw } from "lucide-react";
 import type { User } from "@/context/backoffice/user/domain/User";
 import type { UserInput } from "@/context/backoffice/user/domain/UserRepository";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { useResourceItem } from "@/context/shared/resource/application/useResourceItem";
 import { CopyButton, EmptyState, ProblemDisplay } from "@/components/erpify";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
@@ -47,8 +48,19 @@ export function UserDetailView() {
     item: user,
     state,
     problem,
+    isStale,
     reload,
   } = useResourceItem<User, UserInput>("BackOfficeUserRepository", id);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const focusFallback = useFocusFallback(viewRef);
+
+  // What was held was for the read that has just put this on the screen.
+  useEffect(() => focusFallback.release(), [focusFallback, user, state, isStale]);
+
+  const readAgain = (): void => {
+    focusFallback.hold();
+    reload();
+  };
 
   // Only a 404 means the identity is gone. Any other failure — a transport blip after a successful
   // mutation, a 500, a revoked permission — must not be reported as a deletion the operator did not cause.
@@ -58,7 +70,7 @@ export function UserDetailView() {
   const retryAction = (
     <button
       type="button"
-      onClick={() => void reload()}
+      onClick={readAgain}
       className={cn(buttonVariants())}
       title={t("detail.retryHint")}
       aria-label={t("list.retry")}
@@ -71,6 +83,8 @@ export function UserDetailView() {
 
   return (
     <div
+      ref={viewRef}
+      tabIndex={-1}
       className="users-detail mx-auto w-full max-w-screen-2xl space-y-4 outline-none sm:space-y-6"
       data-testid="users-detail"
       data-state={state}
@@ -87,14 +101,9 @@ export function UserDetailView() {
       </Link>
 
       {state === ViewStatus.LOADING ? (
-        <p
-          className="text-muted-foreground text-sm"
-          role="status"
-          aria-live="polite"
-          data-testid="users-detail__loading"
-        >
+        <output className="text-muted-foreground block text-sm" data-testid="users-detail__loading">
           {t("detail.loading")}
-        </p>
+        </output>
       ) : null}
 
       {isMissing ? (
@@ -133,6 +142,17 @@ export function UserDetailView() {
 
       {state === ViewStatus.READY && user ? (
         <>
+          {isStale ? (
+            <div
+              role="alert"
+              className="users-detail__stale border-warning/40 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
+              data-testid="users-detail__stale"
+            >
+              <p className="text-foreground min-w-0 flex-1 text-sm">{t("detail.stale")}</p>
+              {retryAction}
+            </div>
+          ) : null}
+
           <header
             className="users-detail__header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
             data-testid="users-detail__header"
@@ -239,11 +259,11 @@ export function UserDetailView() {
             </p>
           ) : (
             <>
-              <UserRolesControl user={user} onChanged={() => void reload()} />
+              <UserRolesControl user={user} onChanged={readAgain} />
 
-              <UserStatusControl user={user} onChanged={() => void reload()} />
+              <UserStatusControl user={user} onChanged={readAgain} />
 
-              <UserSecondFactorControl user={user} onChanged={() => void reload()} />
+              <UserSecondFactorControl user={user} onChanged={readAgain} />
             </>
           )}
 

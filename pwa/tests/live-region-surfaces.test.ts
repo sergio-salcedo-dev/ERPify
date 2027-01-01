@@ -64,6 +64,9 @@ const LIVE_REGION_SURFACES: Readonly<Record<string, string>> = {
   "app/backoffice/documents/[id]/preview/_components/DocumentPreviewView.tsx":
     "the result of a user action — the page asked for, or asked for again, could not be shown, " +
     "which a failed image does not say by itself",
+  "app/backoffice/users/_components/UserDetailView.tsx":
+    "the result of a user action — the user just opened is being read, and nothing else is on the " +
+    "page meanwhile; it leaves when the detail arrives",
   "app/backoffice/profile/_components/ChangePasswordForm.tsx":
     "the result of a user action — the success confirmation replacing the submitted form",
   "app/backoffice/profile/_components/SecondFactorPanel.tsx":

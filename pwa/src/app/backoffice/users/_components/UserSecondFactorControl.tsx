@@ -41,7 +41,6 @@ interface UserSecondFactorControlProps {
  * account to that password until the owner changes it. The confirmation travels as `confirmLockedFactor: true`; if the
  * lock lands after the detail was read, the API answers 409 `second-factor-locked-confirmation-required`, which stays
  * on the persistent banner while the control states the lock it was just told about and asks for the confirmation.
- * Re-reading the detail there instead would unmount this control and the banner with it.
  *
  * On the operator's own identity it offers nothing: one's own factor is turned off from the profile, with a code.
  */
@@ -86,6 +85,7 @@ export function UserSecondFactorControl({
         .run(user.id, { proof, confirmLockedFactor: locked && lockAcknowledged });
       setProblem(null);
       setLockAcknowledged(false);
+      setLockReported(false);
       toastNotifier.success(t("factor.done"), { description: user.email });
       onChanged();
     } catch (err) {

@@ -92,6 +92,9 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     formState: { errors, isSubmitting },
   } = useZodForm<ChangeUserRolesFormValues>(ChangeUserRolesSchema, {
     defaultValues: { roles: renderableRoles },
+    // The detail reads the user again while this stays on screen: untouched boxes follow it, touched ones stay.
+    values: { roles: renderableRoles },
+    resetOptions: { keepDirtyValues: true },
   });
 
   const handleHttpError = (err: HttpError) => {

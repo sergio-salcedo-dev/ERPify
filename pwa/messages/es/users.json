@@ -95,6 +95,7 @@
     "missing": "Usuario no encontrado",
     "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya suprimido.",
     "failed": "No hemos podido cargar este usuario",
+    "stale": "No hemos podido volver a leer este usuario. Puede que lo que ves no esté al día.",
     "failedHint": "La solicitud no se ha completado. El usuario no ha cambiado.",
     "avatar": "Avatar",
     "pending": "Esta persona todavía no ha aceptado la invitación. Podrás cambiar sus roles y su acceso cuando lo haga. Para retirar la invitación o volver a enviarla, usa la lista de usuarios."

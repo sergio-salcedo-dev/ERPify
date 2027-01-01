@@ -95,6 +95,7 @@
     "missing": "User not found",
     "missingHint": "We could not find a user with that id. It may have been deleted.",
     "failed": "We couldn't load this user",
+    "stale": "We couldn't read this user again. What you see may be out of date.",
     "failedHint": "The request did not complete. The user has not been changed.",
     "avatar": "Avatar",
     "pending": "This person has not accepted the invitation yet. You can change their roles and access once they do. To take the invitation back or send it again, use the list of users."
