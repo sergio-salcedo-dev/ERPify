@@ -86,7 +86,7 @@ function AccountsCell({ row }: Readonly<{ row: Bank }>) {
   return row.accountCount > 0 ? (
     <Link
       href={safeHref(bankRoutes.accounts(row.id))}
-      className="text-[var(--erpify-brand)] tabular-nums text-xs hover:underline"
+      className="text-[var(--erpify-brand)] inline-flex items-center tabular-nums text-xs any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 hover:underline"
       data-testid={testId}
     >
       {count}

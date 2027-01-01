@@ -6,6 +6,7 @@ import { render, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { CopyButton } from "@/components/erpify/CopyButton";
+import { Logo } from "@/components/erpify/Logo";
 import { Input } from "@/components/ui/input";
 import { BanksActiveFilters } from "@/app/backoffice/banks/_components/BanksActiveFilters";
 import { BankAccountsActiveFilters } from "@/app/backoffice/bank-accounts/_components/BankAccountsActiveFilters";
@@ -44,6 +45,14 @@ it("a copy button with no text is 44px wide as well as tall on coarse pointers",
   renderWithIntl(<CopyButton value="x" iconOnly className="size-10" />);
   expect(screen.getByRole("button")).toHaveClass(
     "any-pointer-coarse:h-11",
+    "any-pointer-coarse:min-w-11",
+  );
+});
+
+it("the logo is 44px both ways on coarse pointers when it is a link", () => {
+  renderWithIntl(<Logo href="/" iconOnly />);
+  expect(screen.getByRole("link")).toHaveClass(
+    "any-pointer-coarse:min-h-11",
     "any-pointer-coarse:min-w-11",
   );
 });
@@ -94,6 +103,12 @@ it.each([
   ["the way out of an expired session", "text-primary text-sm font-medium underline", 1],
   ["the sign-in link after a second factor", "text-foreground text-sm font-medium underline", 1],
   ["a page the dashboard offers", "dashboard__quick-access-link text-foreground", 1],
+  ["the id of an error, which copies itself", "correlation-id-chip__token group", 1],
+  ["a text field that grows with its text", "min-h-8 w-full min-w-0 resize-none", 1],
+  ["the link of a member of the organization", "text-foreground min-w-0 underline-offset-2", 1],
+  ["a link from one record to another", "text-[var(--erpify-brand)]", 3],
+  ["the link of a bank account on a card", "bank-accounts-cards__holder", 1],
+  ["the link of a bank account in a stacked row", "bank-accounts-stacked__link", 1],
   ["a section of the sidebar", "sidebar-item w-full", 1],
   ["a page under a section", "w-full flex items-center gap-2.5 p-2", 2],
 ] as const)("%s is 44px tall on coarse pointers", (_what, shape, atLeast) => {

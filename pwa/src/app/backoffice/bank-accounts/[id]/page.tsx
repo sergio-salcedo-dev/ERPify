@@ -463,7 +463,7 @@ function BankAccountDetailReady({
             <dd className="mt-1 text-sm">
               <Link
                 href={safeHref(bankRoutes.detail(bankId))}
-                className="text-[var(--erpify-brand)] hover:underline"
+                className="text-[var(--erpify-brand)] hover:underline inline-flex items-center any-pointer-coarse:min-h-11"
                 data-testid="bank-accounts-detail__bank-link"
               >
                 {t("detail.viewBank")}

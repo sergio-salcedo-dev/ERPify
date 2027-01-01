@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { ImageDisplay, StatusBadge, TruncatedText } from "@/components/erpify";
+import { ImageDisplay, StatusBadge, TruncatedText, TouchTarget } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
 import { cn } from "@/components/cn";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
@@ -85,14 +85,16 @@ export function BanksStackedList({
             )}
           >
             {onToggleSelect ? (
-              <input
-                type="checkbox"
-                aria-label={t("list.select", { name: bank.name })}
-                checked={selected}
-                onChange={() => onToggleSelect(bank.id)}
-                className="banks-stacked__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
-                data-testid={`banks-stacked__select-${bank.id}`}
-              />
+              <TouchTarget className="relative z-10">
+                <input
+                  type="checkbox"
+                  aria-label={t("list.select", { name: bank.name })}
+                  checked={selected}
+                  onChange={() => onToggleSelect(bank.id)}
+                  className="banks-stacked__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                  data-testid={`banks-stacked__select-${bank.id}`}
+                />
+              </TouchTarget>
             ) : null}
             <ImageDisplay
               imageId={bank.logoImageId}

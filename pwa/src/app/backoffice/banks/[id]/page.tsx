@@ -429,7 +429,7 @@ function BankDetailReady({
                 {" · "}
                 <Link
                   href={safeHref(bankRoutes.accounts(bank.id))}
-                  className="text-[var(--erpify-brand)] hover:underline"
+                  className="inline-flex items-center text-[var(--erpify-brand)] any-pointer-coarse:min-h-11 hover:underline"
                 >
                   {t("accounts.view")}
                 </Link>

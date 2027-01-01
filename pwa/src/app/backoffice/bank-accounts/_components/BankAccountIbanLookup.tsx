@@ -123,7 +123,7 @@ export function BankAccountIbanLookup() {
           }}
           aria-label={t("lookup.submit")}
           title={t("lookup.submit")}
-          className="mt-6 aria-disabled:cursor-progress aria-disabled:opacity-60"
+          className="mt-5 aria-disabled:cursor-progress aria-disabled:opacity-60"
           data-testid="bank-accounts-iban-lookup__submit"
         >
           <Search className="size-4" aria-hidden="true" />

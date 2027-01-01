@@ -16,6 +16,7 @@ import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import type { ListDensity } from "./DensityToggle";
+import { TouchTarget } from "./TouchTarget";
 
 export const SelectionMode = {
   NONE: "none",
@@ -88,7 +89,7 @@ interface DataTableProps<T> {
 }
 
 const ROW_HEIGHTS: Record<ListDensity, string> = {
-  compact: "h-9",
+  compact: "h-9 any-pointer-coarse:h-11",
   comfortable: "h-11",
 };
 
@@ -133,7 +134,7 @@ function alignClass(align: DataTableColumn<unknown>["align"]): string | undefine
  * which trip the "interactive handler on a non-interactive element" lint rule.
  */
 const INTERACTIVE_DESCENDANT_SELECTOR =
-  "a[href], button, input, select, textarea, [role='button'], [role='link'], [role='menuitem'], [role='checkbox']";
+  "a[href], button, input, label, select, textarea, [role='button'], [role='link'], [role='menuitem'], [role='checkbox']";
 
 function isFromInteractiveControl(target: EventTarget | null, row: Element): boolean {
   if (!(target instanceof Element) || target === row) return false;
@@ -223,14 +224,16 @@ function SelectionCell({
   const t = useSurfaceTranslations("components");
   return (
     <td className="px-3">
-      <input
-        type={selectionMode === SelectionMode.SINGLE ? "radio" : "checkbox"}
-        aria-label={t("table.selectRow", { row: rowId })}
-        checked={isSelected}
-        onChange={() => onRowSelect(rowId)}
-        onClick={(e) => e.stopPropagation()}
-        className="border-border accent-primary size-4 cursor-pointer rounded"
-      />
+      <TouchTarget>
+        <input
+          type={selectionMode === SelectionMode.SINGLE ? "radio" : "checkbox"}
+          aria-label={t("table.selectRow", { row: rowId })}
+          checked={isSelected}
+          onChange={() => onRowSelect(rowId)}
+          onClick={(e) => e.stopPropagation()}
+          className="border-border accent-primary size-4 cursor-pointer rounded"
+        />
+      </TouchTarget>
     </td>
   );
 }
@@ -607,14 +610,16 @@ function SelectAllCheckbox({
   }, [someSelected]);
 
   return (
-    <input
-      ref={ref}
-      type="checkbox"
-      aria-label={t("table.selectAll")}
-      checked={allSelected}
-      onChange={onChange}
-      className="border-border accent-primary size-4 cursor-pointer rounded"
-    />
+    <TouchTarget>
+      <input
+        ref={ref}
+        type="checkbox"
+        aria-label={t("table.selectAll")}
+        checked={allSelected}
+        onChange={onChange}
+        className="border-border accent-primary size-4 cursor-pointer rounded"
+      />
+    </TouchTarget>
   );
 }
 

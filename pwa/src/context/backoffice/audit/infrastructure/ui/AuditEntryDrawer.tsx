@@ -176,7 +176,9 @@ function AuditEntryDrawerBody({
               </span>
             </span>
             <span className="inline-flex items-center gap-1">
-              <code className="text-text-subtle font-mono text-xs">{entry.occurredOn}</code>
+              <code className="text-text-subtle min-w-0 font-mono text-xs break-all">
+                {entry.occurredOn}
+              </code>
               <CopyButton
                 value={entry.occurredOn}
                 iconOnly
@@ -190,7 +192,7 @@ function AuditEntryDrawerBody({
         </Field>
         <Field label={t("entry.id")}>
           <span className="inline-flex items-center gap-1">
-            <code className="font-mono text-xs">{entry.id}</code>
+            <code className="min-w-0 font-mono text-xs break-all">{entry.id}</code>
             <CopyButton
               value={entry.id}
               iconOnly
@@ -278,7 +280,7 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
       {entry.resourceId ? (
         <>
           {entry.resourceType ? <span className="text-text-subtle">·</span> : null}
-          <code className="font-mono text-xs">{entry.resourceId}</code>
+          <code className="min-w-0 font-mono text-xs break-all">{entry.resourceId}</code>
           <CopyButton
             value={entry.resourceId}
             iconOnly
@@ -354,7 +356,7 @@ function Section({
 
 function Field({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return (
-    <div className="grid grid-cols-[8rem_1fr] items-start gap-2">
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-2">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="text-foreground text-sm break-words">{children}</dd>
     </div>

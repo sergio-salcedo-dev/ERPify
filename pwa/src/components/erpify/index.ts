@@ -55,6 +55,7 @@ export { StatusBadge } from "./StatusBadge";
 export type { StatusBadgeVariant } from "./StatusBadge";
 export { ThemeToggle } from "./ThemeToggle";
 export type { ThemeToggleProps } from "./ThemeToggle";
+export { TouchTarget } from "./TouchTarget";
 export { TruncatedText } from "./TruncatedText";
 export type { TruncatedTextLines, TruncatedTextProps } from "./TruncatedText";
 export { useIsTruncated } from "./useIsTruncated";

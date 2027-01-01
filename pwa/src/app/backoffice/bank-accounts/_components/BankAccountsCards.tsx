@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { StatusBadge, TruncatedText, type ListDensity } from "@/components/erpify";
+import { StatusBadge, TruncatedText, type ListDensity, TouchTarget } from "@/components/erpify";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -66,14 +66,16 @@ export function BankAccountsCards({
             >
               <div className="bank-accounts-cards__controls flex min-w-0 items-center gap-2 px-4 group-data-[size=sm]/card:px-3">
                 {onToggleSelect ? (
-                  <input
-                    type="checkbox"
-                    aria-label={t("list.select", { name: account.holderName })}
-                    checked={selected}
-                    onChange={() => onToggleSelect(account.id)}
-                    className="bank-accounts-cards__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
-                    data-testid={`bank-accounts-cards__select-${account.id}`}
-                  />
+                  <TouchTarget className="relative z-10">
+                    <input
+                      type="checkbox"
+                      aria-label={t("list.select", { name: account.holderName })}
+                      checked={selected}
+                      onChange={() => onToggleSelect(account.id)}
+                      className="bank-accounts-cards__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                      data-testid={`bank-accounts-cards__select-${account.id}`}
+                    />
+                  </TouchTarget>
                 ) : null}
                 <TruncatedText
                   value={account.bankShortName}
@@ -93,7 +95,7 @@ export function BankAccountsCards({
               <div className="bank-accounts-cards__title px-4 group-data-[size=sm]/card:px-3">
                 <Link
                   href={detailHref}
-                  className="bank-accounts-cards__holder text-foreground block font-semibold [overflow-wrap:anywhere] hover:underline focus-visible:underline focus-visible:outline-none"
+                  className="bank-accounts-cards__holder text-foreground block font-semibold any-pointer-coarse:flex any-pointer-coarse:min-h-11 any-pointer-coarse:items-center [overflow-wrap:anywhere] hover:underline focus-visible:underline focus-visible:outline-none"
                   data-testid={`bank-accounts-cards__holder-${account.id}`}
                 >
                   {account.holderName}

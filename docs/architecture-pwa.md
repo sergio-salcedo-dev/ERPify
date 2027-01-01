@@ -57,7 +57,7 @@ pwa/src/context/
 `src/components/` holds presentational components only:
 
 - `ui/` — Shadcn primitives.
-- `erpify/` — entity-agnostic backoffice design-system primitives, barrel-exported from `@/components/erpify`.
+- `erpify/` — entity-agnostic backoffice design-system primitives, barrel-exported from `@/components/erpify`. A list checkbox sits inside `<TouchTarget>`, which makes its tap area 44 px on coarse pointers without moving the row.
 
 Pure cross-cutting helpers/hooks live as capability modules under `src/context/shared/<capability>/` (the former `src/lib/` bucket was dissolved) — never business logic.
 
