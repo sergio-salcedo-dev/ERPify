@@ -43,4 +43,10 @@ backup.prod: ## Prod backup: verified pg_dump and the stored images it names (kn
 restore.prod: ## Restore a backup (STAMP=<stamp>, omit to list) — DESTRUCTIVE, for the restore drill / pre-prod check (knobs: BACKUP_DIR, RESTORE_YES, ALLOW_PROD_RESTORE, IMAGE_ARCHIVE_OVERRIDE, LIVE_STATE_OVERRIDE)
 	@STAMP="$(STAMP)" bash $(PROJECT_ROOT)/scripts/deploy/restore-prod.sh
 
-.PHONY: prod.env.check deploy.local deploy.local.down deploy.local.trust backup.prod restore.prod
+restore.open: ## Open the application a restore left closed, once nobody it let back in is owed anything (knobs: BACKUP_DIR, PROD_ENV_FILE)
+	@bash $(PROJECT_ROOT)/scripts/deploy/open-prod.sh
+
+restore.hold.check: ## Fail while a restore holds the application closed (asked before every production start)
+	@bash $(PROJECT_ROOT)/scripts/deploy/open-prod.sh --check
+
+.PHONY: prod.env.check deploy.local deploy.local.down deploy.local.trust backup.prod restore.prod restore.open restore.hold.check

@@ -94,11 +94,13 @@ final readonly class EnrolTotpFactor
         $user->ensureActive();
 
         $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
 
         return $this->transactionManager->transactional(
-            function () use ($userId, $now): TotpEnrolment {
+            function () use ($userId, $now, $proven): TotpEnrolment {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
+                $user->ensurePasswordIsStill($proven);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId);
 

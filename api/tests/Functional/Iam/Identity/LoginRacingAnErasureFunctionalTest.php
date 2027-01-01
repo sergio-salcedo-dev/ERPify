@@ -176,7 +176,14 @@ final class LoginRacingAnErasureFunctionalTest extends KernelTestCase
             $lock,
         );
 
-        $startSession->start($this->subjectId, $this->seatOrganization(), 'phpunit', null, false);
+        $startSession->start(
+            $this->subjectId,
+            $this->seatOrganization(),
+            'hashed-password-placeholder',
+            'phpunit',
+            null,
+            false,
+        );
     }
 
     private function seedCommittedSubject(): void

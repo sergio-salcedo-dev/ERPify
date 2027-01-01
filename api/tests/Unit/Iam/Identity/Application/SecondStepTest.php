@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Application\SignInGrant;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +49,18 @@ final class SecondStepTest extends TestCase
         $this->assertTrue($statement->concerns(\strtolower(self::ID)));
         $this->assertTrue($statement->concerns(self::ID));
         $this->assertFalse($statement->concerns('0190f500-0000-7000-8000-0000000000ac'));
+    }
+
+    #[Test]
+    public function aStatementSaysWhichPasswordWasProvenWithItAndKeepsTheRest(): void
+    {
+        $password = HashedPassword::fromHash('proven');
+        $statement = SecondStep::accepted(self::ID);
+
+        $this->assertNull($statement->password);
+        $this->assertSame($password, $statement->behind($password)->password);
+        $this->assertTrue($statement->behind($password)->codeAccepted);
+        $this->assertTrue($statement->behind($password)->concerns(self::ID));
     }
 
     #[Test]

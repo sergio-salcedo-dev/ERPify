@@ -15,6 +15,8 @@
 #   account      <id>      -              <status>
 #   membership   <account> <organization> <status, then the roles in order>
 #   invitation   <id>      <organization> <status, or `open until <instant>` while its link works>  <account that accepted it>
+#   secured      <account> -              <last instant somebody secured it, UTC>
+#   factor-reset <account> -              <last instant its second factor was reset, UTC>
 #   end
 #
 # shellcheck shell=bash
@@ -47,7 +49,13 @@ SELECT concat_ws(chr(9), $$invitation$$, id, organization_id,
        WHEN expires_at > now() AT TIME ZONE $$UTC$$ THEN $$open until $$ || to_char(expires_at, $$YYYY-MM-DD HH24:MI:SS$$)
        ELSE $$EXPIRED$$ END,
   CASE WHEN status = $$ACCEPTED$$ THEN invited_user_id END)
-FROM iam_invitation;
+FROM iam_invitation
+UNION ALL
+SELECT concat_ws(chr(9), CASE action WHEN $$ACCOUNT_SECURED$$ THEN $$secured$$ ELSE $$factor-reset$$ END, resource_id, $$-$$,
+  to_char(max(occurred_on) AT TIME ZONE $$UTC$$, $$YYYY-MM-DD HH24:MI:SS.US$$))
+FROM audit_log
+WHERE action IN ($$ACCOUNT_SECURED$$, $$SECOND_FACTOR_RESET$$) AND resource_id IN (SELECT id FROM identity_user)
+GROUP BY action, resource_id;
 \endif
 SELECT $$end$$;'
 
@@ -66,7 +74,9 @@ access_state() {
   state="$(access_ask "$ACCESS_STATE")" && [[ $'\n'"$state" == *$'\n'end ]] && printf '%s\n' "$state"
 }
 
-# What differs, as facts: two databases say what, and never why. Prints nothing when they say the same, and returns 3
+# What differs, as facts: two databases say what, and never why. An account secured, or its second factor reset, is the
+# exception: the trail says what was done, and whoever it was taken from holds again what the backup has, so the command
+# goes with it. Prints nothing when they say the same, and returns 3
 # when they have no organization in common: the replaced database was then not this installation's (a new host, a
 # rehearsal), and everybody in the dump would read as erased since.
 # $1 = state before the restore, $2 = state after it
@@ -75,7 +85,8 @@ access_differences() {
     function value(file, key) { return (file, key) in values ? values[file, key] : "absent" }
     function say(section, line) { said[section] = said[section] "    " line "\n" }
     FNR == 1 { file++ }
-    $1 == "organization" || $1 == "account" || $1 == "membership" || $1 == "invitation" {
+    $1 == "organization" || $1 == "account" || $1 == "membership" || $1 == "invitation" ||
+    $1 == "secured" || $1 == "factor-reset" {
       key = $1 SUBSEP $2 SUBSEP $3
       if (!(key in known)) { known[key]; keys[++count] = key }
       values[file, key] = $4
@@ -86,11 +97,19 @@ access_differences() {
       for (i = 1; i <= count; i++)
         if (keys[i] ~ /^organization/ && (1, keys[i]) in values && (2, keys[i]) in values) common = 1
       if (!common) exit 3
+      done["secured"] = "secured"; command["secured"] = "identity:account:secure"
+      done["factor-reset"] = "second factor reset"; command["factor-reset"] = "identity:second-factor:reset"
       for (i = 1; i <= count; i++) {
         key = keys[i]; before = value(1, key); now = value(2, key)
         if (before == now) continue
         if (key ~ /^account/ && (before == "" || now == "")) continue
         split(key, part, SUBSEP)
+        if (part[1] in command) {
+          if (before == "absent" || (now != "absent" && now >= before)) continue
+          if (!((2, "account" SUBSEP part[2] SUBSEP "-") in values)) continue
+          say("taken", "account " part[2] ": " done[part[1]] " on " before " UTC. Repeat " command[part[1]] " " (part[1] == "secured" ? part[2] : "<its address>") " --force")
+          continue
+        }
         subject = part[1] " " part[2] (part[3] == "-" ? "" : " in " part[3] " (" name[part[3]] ")") ": "
         if (part[1] == "invitation") {
           if (before !~ /^open/ && now !~ /^open/) continue
@@ -101,7 +120,9 @@ access_differences() {
         else if (now == "absent") say("replaced", subject before)
         else say("both", subject before " -> " now)
       }
-      sections = split("backup both invitation replaced", order, " ")
+      sections = split("taken backup both invitation replaced", order, " ")
+      title["taken"] = "Secured, or its second factor reset, after the backup: whoever that was done against has again the password or the\n" \
+        "  factor it took from them:"
       title["backup"] = "In the backup and not in the replaced database: erased or removed since, or lost there, or created after it if that\n" \
         "  database was the older one, or came itself from an older backup:"
       title["both"] = "In both, and different (replaced database -> now):"

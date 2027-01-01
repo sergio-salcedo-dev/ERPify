@@ -32,6 +32,8 @@ use Symfony\Component\Process\Process;
  * (RestoreProdRecoveryModeGateTest), and a command cut by a signal is not run here.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the schemas and rows a real server is asked about are written out
  */
 #[CoversNothing]
 final class RestoreOverNewerSchemaGateTest extends KernelTestCase
@@ -180,6 +182,30 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
         }
         $this->assertStringNotContainsString('account ' . $invited, $said);
         $this->assertSame('', $this->differences($after, $after));
+    }
+
+    /** The last time of each account that is still there, in whichever organizations it was written down. */
+    #[Test]
+    public function theAccountsSecuredAreReadFromTheTrail(): void
+    {
+        [$organization, $person, $erased] = [Uuid::generate(), Uuid::generate(), Uuid::generate()];
+        self::nameAnOrganization($this->live, 'Anywhere', $organization);
+        self::plantAnAccount($this->live, $person, 'ACTIVE');
+        self::plantAnAuditRow($this->live, 'ACCOUNT_SECURED', $person, '2026-12-02 10:00:00+00', $organization);
+        self::plantAnAuditRow($this->live, 'ACCOUNT_SECURED', $person, '2026-12-03 12:00:00+02', null);
+        self::plantAnAuditRow($this->live, 'ACCOUNT_SECURED', $erased, '2026-12-03 12:00:00+02', null);
+        self::plantAnAuditRow($this->live, 'SECOND_FACTOR_RESET', $person, '2026-12-01 10:00:00+00', $organization);
+
+        \preg_match_all('/^(?:secured|factor-reset)\t.*$/m', $this->whatIsLive('ACCESS_STATE'), $acts);
+        \sort($acts[0]);
+
+        $this->assertSame(
+            [
+                "factor-reset\t" . $person . "\t-\t2026-12-01 10:00:00.000000",
+                "secured\t" . $person . "\t-\t2026-12-03 10:00:00.000000",
+            ],
+            $acts[0],
+        );
     }
 
     /** Asked of the dump before it is migrated, so of both shapes. */
@@ -372,6 +398,26 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
             'status' => $status,
             'expires_at' => '9999-12-31',
             ...$ofTheOlderSchema,
+        ]);
+    }
+
+    private static function plantAnAuditRow(
+        Connection $connection,
+        string $action,
+        string $person,
+        string $occurredOn,
+        ?string $organization,
+    ): void {
+        $connection->insert('audit_log', [
+            'id' => Uuid::generate(),
+            'level' => 'security',
+            'action' => $action,
+            'actor_type' => 'system',
+            'resource_type' => 'User',
+            'resource_id' => $person,
+            'metadata' => '{}',
+            'occurred_on' => $occurredOn,
+            'organization_id' => $organization,
         ]);
     }
 

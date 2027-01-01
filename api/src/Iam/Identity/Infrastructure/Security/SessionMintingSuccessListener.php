@@ -111,6 +111,7 @@ final readonly class SessionMintingSuccessListener
             $opened = $this->startSession->start(
                 $userId,
                 $chosen->id,
+                $user->getPassword(),
                 $device,
                 $request->getClientIp(),
                 $choiceOwed,
@@ -169,7 +170,7 @@ final readonly class SessionMintingSuccessListener
 
         return match ($throwable->reason()) {
             SubjectAdmission::Suspended => new AccountSuspended(),
-            SubjectAdmission::Gone, SubjectAdmission::Admissible => $throwable,
+            SubjectAdmission::Gone, SubjectAdmission::PasswordReplaced, SubjectAdmission::Admissible => $throwable,
         };
     }
 }

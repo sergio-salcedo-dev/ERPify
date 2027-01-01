@@ -457,7 +457,28 @@ as it was), and an automatic **writer restart on any failure** so a botched
 restore never leaves the app headless — with one deliberate exception, the
 **erasure ledger**: after `pg_restore` the script replays the ledger over the
 restored database in a one-off container (`documents:erasure:replay-ledger`) and
-restarts the writers only when that succeeds (see gate 3).
+keeps the writers stopped when that fails (see gate 3).
+
+**A restore that lets somebody back in ends with the application closed.** `php`, `messenger_worker` and
+`scheduler_worker` stay stopped, and nobody can enter, when the script lists who is back, when it could not make that
+list, and while the list of an earlier restore is still there. It starts them only when the comparison says that nobody
+is back, which includes an account secured with `identity:account:secure`, or whose second factor was reset, after the backup. A drill is held to the same rule. Closed, the script exits 0 and prints where the list is, how to run a command
+meanwhile, and the command that opens it:
+
+```bash
+BACKUP_DIR=<dir> make restore.open      # refuses while an undone-*.txt is there, or the last restore did not finish
+```
+
+`restore.open` starts the whole stack, `pwa` too, so it also serves after a `make docker.down`. To work on the list meanwhile, a stack that was
+taken down needs its database and nothing else, and nobody can enter with that:
+`docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml up --detach --wait database`.
+
+What says that it is closed is `.restore-held`, in `BACKUP_DIR`, with the compose project it holds. Two stacks can share a `BACKUP_DIR`
+only while neither is held: the other one starts as always, and is neither opened nor restored until the first is finished. `make docker.up`, `docker.restart`,
+`docker.workers.start` and `docker.reset` for the production stack, and `deploy.sh`, refuse while it is there (`deploy.sh --check-only` says it and ends with an error); running
+the restore again never opens it over a list nobody dealt with. They look in the `BACKUP_DIR` they are given, so a restore
+with another one needs the same one there. **`docker compose up`, `start` or `restart` written by hand opens the
+application**, and so does `up` of the `pwa` alone, which starts `php`. A reboot does not: a container that was stopped stays stopped.
 
 **A dump older than the live schema restores.** The live one is dropped whole, not table by table from the dump's
 list, so a key or a function that a later release added is not in the way; the one-off php container then migrates the
@@ -478,6 +499,7 @@ people that were created since. Nothing reports it as missing. Three things outl
 **What each organization did since is undone in all of them**, and the rows of the trail that recorded it go as well:
 
 - people erased, or removed from an organization, can enter again with the password and the picture they had, and so can suspended ones;
+- an account secured because somebody else had its password has that password again, and a second factor reset since is there again;
 - an ADMIN role taken away is back;
 - a withdrawn invitation works again until it expires, for whoever has the link.
 
@@ -487,21 +509,19 @@ suspension or a change of role.
 
 **The script lists what differs.** With the writers stopped, and before it empties anything, it reads from the live
 database who may enter: accounts, memberships with their state and roles, invitations and organizations, by id and with no name or address of a
-person. When the restored database is migrated it reads the same again, and prints the difference before it starts the writers. The list has
-facts and no command, because two databases say what differs and never why. What to do about it is *After a restore*, below.
+person. When the restored database is migrated it reads the same again, and prints the difference. The list has
+facts and no command, because two databases say what differs and never why. The exception is an account secured, or whose factor was reset, after the
+backup: the trail says what was done, so the command goes with it. What to do about it is *After a restore*, below.
 
 - The list is `undone-<stamp>.txt` in `BACKUP_DIR`, mode 0600, one dated block per restore of that stamp. It holds ids of people who were
   erased. **Whoever restores deletes it when nothing in it is owed**; the nightly backup deletes it after `RETENTION_DAYS`, as it does the
-  dumps, which hold the same people whole. While any is there, a later restore names it and does not say that nobody came back.
+  dumps, which hold the same people whole, but not while the application is closed. While any is there, a later restore names it and does not say that nobody came back.
 - A new host, or a database with none of the organizations of the dump, has nothing to compare with, and the script says so.
 - **If the live database cannot be read, the script stops before changing anything**, and starts the writers again. When it is lost and there is
   nothing to save, `LIVE_STATE_OVERRIDE=live_unreadable` restores without the list.
 - A run that ended in recovery mode is run again, and the second one compares with what the first saved (`.restore-live-state`, same mode and
   same expiry). That holds only while no writer has started since. When one has, or the stack was taken down, or a restore ended
   without its list, what was saved becomes `undone-unlisted-<date>.txt`, which no run compares with: it is owed, and read by hand (below).
-
-The writers start before anybody has gone through the list, so for that time everybody in it can enter
-(open in `PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
 Before restoring, compare what is about to be lost: `SELECT id, name, created_at FROM organization` in the live database
 against the moment of the stamp. If an organization is younger than the stamp, restore the dump on a scratch host and
@@ -511,7 +531,7 @@ bring back what is needed from there.
 by a run that fails: an earlier restore may be holding them over a database with no ledger replayed, and a rollback
 returns to that same database. And a run interrupted inside `pg_restore`, or whose connection to
 the server is lost there, cannot know whether it committed. Both end
-the same way: clear the cause and run the restore again until it completes, which starts the writers.
+the same way: clear the cause and run the restore again until it completes.
 
 **The images come back with the rows.** Before anything stops, the script reads the archive back against the dump
 and unpacks it beside the live store, where it verifies every file again (the volume needs room for a second copy;
@@ -618,7 +638,7 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger
 
-# 4) only then bring the writers back up
+# 4) only when whoever is back was dealt with (After a restore, below), bring the writers back up
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   start php messenger_worker scheduler_worker
 ```
@@ -626,19 +646,30 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
 Unlike `make restore.prod`, this raw sequence has no safety net: if step 1
 fails, the writers stay stopped — rerun step 4 yourself to bring them back; if
 step 2 or 3 fails they must stay stopped (recovery mode, below); nothing compares
-the images with the digests of their rows; and nothing lists who is back.
+the images with the digests of their rows; and nothing lists who is back, or stops anybody from starting them.
 
 #### After a restore
 
-In this order: no erasure before its address, its organizations and its invitations were looked at, and no invitation before the erasures. Each command is
-`docker compose <the files of the stack> exec php bin/console <command>`, and each statement goes to `ENV=prod make db.shell`.
-`<id>` is a person, `<org>` an organization, both as the list has them.
+The application is closed, and steps 1 to 6 are done so. In this order: no erasure before its address, its organizations and its invitations were
+looked at, and no invitation before the erasures. Each command runs in a container of its own, which publishes no port and ends with it
+(the script prints this line with the values of the stack):
+
+```bash
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  run --rm --no-deps -T php php bin/console <command>
+```
+
+Each statement goes to `ENV=prod make db.shell`: the database is up. `<id>` is a person, `<org>` an organization, both as the list has them.
+Without a terminal (`-T`) no command can ask: give `--force` where it is shown, and leave `-T` out for the ones that ask for an address.
+
+**Three things need the application open**, and wait for step 8: a change of role other than taking `ADMIN` away, putting somebody suspended back in
+service, and the acceptance of an invitation. Nobody is left able to enter for that: whoever has more than they should is suspended first.
 
 **If the list begins with THIS RESTORE GOES FORWARD**, or the database replaced had itself come from an older backup, whoever is "in the backup
-and not in the replaced database" may only have joined in between. Steps 1 to 3 and 6 hold. In 4, 5 and 7 act on what somebody confirms, and never on the list.
+and not in the replaced database" may only have joined in between. Steps 1 to 3, 7 and 8 hold. In 4, 5, 6 and 9 act on what somebody confirms, and never on the list.
 
 1. **Tell the administrators of every organization the moment restored to**, and ask what they did after it: erasures, removals,
-   suspensions, roles, invitations. **Ask them to invite nobody until you say so** (step 6). Under "gone now" are the people and
+   suspensions, roles, invitations. **Ask them to invite nobody until you say so** (step 8). Under "gone now" are the people and
    organizations to add again. An organization is made with `organization:provision` and has **a new id**: it is that one, and not the
    list's, which every command below needs.
 2. **An organization none of whose administrators should be one** (each `ACTIVE, ADMIN` it has now was removed, demoted or suspended since) has nobody to
@@ -649,9 +680,16 @@ and not in the replaced database" may only have joined in between. Steps 1 to 3 
    ```
 
    If that address is of somebody to erase in step 5, it has an account and is refused: use another.
-3. **Suspensions and roles**, by an administrator of each organization, from its Users page: no command does either, except taking `ADMIN` away.
-   The list has both values: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an administrator and is not now. **Suspend here whoever waits for
-   a later step**, too. What shuts somebody out of an organization is the suspension of their membership there, and nothing in an account does:
+3. **Suspensions and roles.** The list has both values: `ACTIVE, ADMIN -> ACTIVE, VIEWER` is somebody who was an administrator and is not now.
+
+   ```bash
+   identity:membership:suspend <id> --organization=<org>           # also ends their sessions there
+   identity:membership:demote <id> --organization=<org>            # takes ADMIN away, leaves their other roles or VIEWER
+   ```
+
+   **Suspend here whoever waits for a later step**, too, and whoever has any other role they should not have: an administrator of that organization
+   corrects the role and lifts the suspension from its Users page, in step 8. The suspension of the only administrator is refused: step 2 comes first.
+   What shuts somebody out of an organization is the suspension of their membership there, and nothing in an account does:
    `account … INVITED -> ACTIVE` needs nothing by itself. Whoever had a deactivated account in a backup of an older release comes back with it in service
    and suspended in each organization they were in: `ACTIVE -> SUSPENDED` in the list, where it was lifted since.
 4. **Withdraw the invitations** that say `open until` now and were withdrawn, accepted or deleted since. Before any erasure, which deletes the
@@ -686,11 +724,32 @@ and not in the replaced database" may only have joined in between. Steps 1 to 3 
 
    The demotion of the only administrator is refused: step 2 comes first. When a stranger is that administrator, follow
    **A mistyped address** in [`deployment-guide.md`](./deployment-guide.md).
-6. **Now invite again**, and tell the administrators that they can: everybody under "gone now", and **whoever works in another organization since**. The backup
+6. **Take back again the accounts that had been secured**, and **repeat what no list has, from the off-host log** (gate 3, below). The list has the first
+   ones under "Secured, or its second factor reset", unless the live database could not be read: then they are in the log too.
+
+   ```bash
+   identity:account:secure <id> --force                                       # its password is again the one somebody else had
+   identity:second-factor:reset <its address> --force                         # the factor taken away is there again; --confirm-locked if it is locked
+   bank-account:gdpr:erase-subject <id> --organization=<org> --force
+   audit:gdpr:erase <id> --force
+   ```
+
+   The address is `SELECT email FROM identity_user WHERE id = '<id>';`. The first exits 2 for an account that had no password yet at the backup, and the
+   second says so when there is no factor to reset: neither leaves anything to do. An owner who had set a new password since needs the forgotten-password link once more: tell them.
+7. **Delete the list and open.** `undone-<stamp>.txt` can go when nobody in it can enter who should not: each line was done, was confirmed to need nothing, or
+   is of somebody suspended who waits for step 8 or 9. **Write those last ones in the off-host log first**, id and organization: nothing else will have them.
+
+   ```bash
+   BACKUP_DIR=<dir> make restore.open
+   ```
+
+   Then sign in, and check that a record of the recovery point is there.
+8. **Now invite again**, and tell the administrators that they can, and that the roles and suspensions of step 3 are theirs to correct. Invite everybody under
+   "gone now", and **whoever works in another organization since**. The backup
    has the second ones only where they were removed, and removing them there erases the account of somebody no other organization has. In
    the list they have a line under "In the backup…" for one organization and one under "gone now" for another, with the same id; with two ids, if they were
    erased in between. The administrator of the later one knows the address; whether it has an account here is `SELECT id FROM identity_user WHERE email = lower('<address>');`,
-   and if that is somebody of step 5, step 5 is not done. Invite them with the roles they had there, and **wait until they accept** before step 7:
+   and if that is somebody of step 5, step 5 is not done. Invite them with the roles they had there, and **wait until they accept** before step 9:
 
    ```sql
    SELECT id, address, expires_at FROM iam_invitation WHERE organization_id = '<later org>' AND status = 'SENT';
@@ -704,17 +763,14 @@ and not in the replaced database" may only have joined in between. Steps 1 to 3 
    Somebody who has an account accepts with the password they had at the backup. It is done when
    this names the later one: `SELECT organization_id, status, roles FROM membership WHERE user_id = '<id>';`.
    `identity:membership:grant` does not serve: it refuses an account that another organization has.
-7. **Repeat the removals from one organization.** Check each against the off-host log or with the administrator of
+9. **Repeat the removals from one organization.** They were suspended there in step 3, so nobody enters meanwhile; somebody who works nowhere else since can be
+   removed before opening. Check each against the off-host log or with the administrator of
    that organization first: the list cannot tell somebody removed from somebody a loss of data took, and this cannot be undone.
 
    ```bash
    identity:membership:demote <id> --organization=<org>            # first, for whoever is ADMIN: the removal refuses one
    identity:membership:remove <id> --organization=<org> --force    # says whether the account stayed
    ```
-
-8. **What no list has, from the off-host log** (gate 3, below): `bank-account:gdpr:erase-subject <id> --organization=<org> --force` and
-   `audit:gdpr:erase <id> --force`.
-9. **Delete the list** (`undone-<stamp>.txt`), when each line of it is done or was confirmed to need nothing.
 
 **An `undone-unlisted-<date>.txt`** is what a restore read and never listed: the `account`, `membership` and `invitation` lines of the database it replaced, tab-separated, or `unread`
 when there was nothing to read. Whoever is in this and not in the file came back; then the same steps:
@@ -748,7 +804,7 @@ Run the whole loop on the `erpify.local` rehearsal (project `erpify-prodlocal`)
 - [ ] **Restore** — `RESTORE_YES=1 STAMP=<stamp> make restore.prod`. Watch the up-front verification pass (PGDMP + full `pg_restore` read-back, then the image archive against the digests of the dump).
 - [ ] **Verify the recovery point** — `GET /api/v1/backoffice/banks/{id}` for the seeded bank → 200; the post-backup mutation is gone.
 - [ ] **Verify the picture's bytes** — sign in again, `GET /api/v1/images/{imageId}` piped to `sha256sum` gives the digest kept before the backup.
-- [ ] **Confirm writers are up** — `docker compose … ps` shows `php`/`messenger_worker` running again.
+- [ ] **Confirm how it ended** — nobody came back in this loop, so `docker compose … ps` shows `php`/`messenger_worker` running again. To rehearse the other ending, invite and accept somebody after the backup, or remove somebody: it ends closed, `BACKUP_DIR=<dir> ENV=prod make docker.up` refuses, and after deleting `undone-<stamp>.txt` `BACKUP_DIR=<dir> make restore.open` opens it.
 - [ ] **(prod dry-run)** Optionally rehearse the production path: with a real `SERVER_NAME`, confirm the run refuses without `ALLOW_PROD_RESTORE=1` and demands the typed `restore <project> <stamp>` phrase.
 
 Only after this loop passes is the backup/restore procedure trusted for real
@@ -793,14 +849,14 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      0.19 skips an unreadable snapshot file and still exits 0), then replays every scope: the row `Erased`, the key
      tombstoned, the sealed object queued for deletion, an object under a scope this database never held
      deleted.
-   - **Only a successful replay restarts the writers.** A ledger that cannot be read in full, or a scope still not
+   - **Only a successful replay lets the writers start**, at once when nobody is back and otherwise with `make restore.open` (*Restore*, above). A ledger that cannot be read in full, or a scope still not
      erased afterwards, leaves the stack in **recovery mode**: writers and the scheduler stay stopped, so nothing
      is served, scanned or swept over resurrected data, and the exit trap says so rather than restarting them.
      Make the ledger readable and re-run the restore (it is repeatable).
    - **The override is the only other way past.** The ledger is a single copy (a deleted entry leaves no trace;
      losing it fails closed). `ERASURE_LEDGER_OVERRIDE=<ledger_unreachable|ledger_corrupt|ledger_lost> STAMP=<stamp>
      make restore.prod` records a database flag, asks (in production) for the typed phrase
-     `override erasure ledger <project> <stamp>`, and starts the writers **accepting that keys destroyed since the
+     `override erasure ledger <project> <stamp>`, and goes on to the list of who is back **accepting that keys destroyed since the
      backup may be live again**. While the flag is set every Documents read, listing and custody trail answers
      **410 `gone`**, whatever `documents.read_enabled` says, and the completion tick writes an `error` line while it
      stands. **Nothing clears it by itself:** a person runs `documents:erasure:clear-override`, which refuses unless the
@@ -824,7 +880,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      `identity:membership:remove <id> --organization=<organization id> --force` for each, in the order of *After a restore*, above: it erases the account
      of somebody who joined another organization since. It says which of its two ends it was: the account stays, or it was erased. **Log two more acts the same way**, each with
      the id of its organization, and repeat them: `identity:membership:demote <id> --organization=<organization id>` and
-     `iam:invitation:revoke <invitation id> --organization=<organization id>`. After a removal, 2 means one of: a
+     `iam:invitation:revoke <invitation id> --organization=<organization id>`. **And two that name no organization**, with the person's id and the date:
+     `identity:account:secure <id>` and the reset of a second factor, from the screen or with `identity:second-factor:reset`, which takes the address. After a removal, 2 means one of: a
      person's id that is malformed, no such account, an organization that holds nothing of the person, a person no
      organization has (erase the account instead), or one who administers it in the backup, from whom the role has to be taken first
      (`identity:membership:demote`; when they are the only administrator there, follow the whole sequence of **A mistyped address** in
@@ -839,10 +896,7 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
      (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run, after its own list of
-     what differs (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is. It
-     starts the writers as soon as the Documents ledger replay succeeds, and *After a restore* needs them running: its commands run in the `php`
-     container, and suspensions and roles are made from the screen. Stopping them again closes the window and stops that work too (open in
-     `PRODUCTION_SECURITY_CHECKLIST.md` §7).
+     what differs (*Restore*, above), which cannot be made when the live database is lost: then the log is all there is.
 
 Declared objectives, to be accepted rather than assumed: **RPO 24 hours** on the nights the heartbeat
 arrived (nightly dump), RTO unknown until gate 1. A shorter RPO needs WAL archiving, whose base backup is a

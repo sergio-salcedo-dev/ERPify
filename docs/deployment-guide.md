@@ -1084,6 +1084,39 @@ or a run that needs `--force`). It is governance, not the customer's recovery pa
 ([`adr/administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D5): the record names the
 process, never the operator.
 
+### Securing a compromised account
+
+Somebody else has the password of an account, or a session of it. An administrator can suspend the person in their own
+organization; the operator stops the account in all of them at once, by its id (the last part of the address of the
+person's page; for an account that no organization has, `identity:membership:missing` lists it):
+
+```bash
+ENV=prod make sf c='identity:account:secure <userId>'             # asks; --force skips the question, --dry-run changes nothing
+```
+
+It ends every session and makes the password, the reset links already sent and the recovery secret useless. Roles and
+memberships stay. The owner then sets a new password with the forgotten-password link, so:
+
+1. **The mailbox comes first.** Whoever reads it can ask for that link too. Have the owner secure it before the command, or
+   run the command again after they have.
+2. **Read what it says of the second factor.** It keeps it, because it is what stops somebody who reads the mail. If the
+   owner did not enrol it, or has lost it, run `identity:second-factor:reset`, with `--confirm-locked` if it says it is locked.
+3. **Tell the owner yourself.** It sends no mail.
+4. **Look at what the account did while somebody else had it.** The command undoes none of it. In the audit trail of each of its
+   organizations, the rows with that person as the actor: invitations sent, which are a way back in for whoever sent them
+   (`iam:invitation:revoke <invitation id> --organization=<org>`); roles given, and people added
+   (`identity:membership:demote` or `suspend <userId> --organization=<org>`); and people or documents erased, which cannot be undone. Look **after** the
+   command: an act of an administrator that had proved the password just before can still end just after it.
+5. **Write the id and the date in the off-host operator log.** A backup from before brings the old password back, and then
+   the command has to be repeated ([`vps-deployment.md`](./vps-deployment.md) § After a restore).
+
+A browser of whoever had it can go on receiving the realtime notices of the organization it was in for up to 15 minutes: which bank or account
+changed, and no IBAN or holder name. It opens nothing else.
+
+It records `ACCOUNT_SECURED` as `system` in the trail of each organization of the person. Exit codes: `0` secured; `1` it
+failed, and it says whether nothing changed or that is not known; `2` nothing was attempted (no such account, one that
+never had a password, or a run that needs `--force`).
+
 ## CI/CD
 
 - GitHub Actions workflows under `.github/workflows/`:

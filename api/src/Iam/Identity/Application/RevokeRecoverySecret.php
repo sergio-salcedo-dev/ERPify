@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -92,12 +91,12 @@ final readonly class RevokeRecoverySecret
         $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
 
         $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
 
-        $revoked = $this->transactionManager->transactional(function () use ($userId): bool {
+        $revoked = $this->transactionManager->transactional(function () use ($userId, $proven): bool {
             // The identity's row before the secret's, the order every path over the pair takes.
-            if (!$this->users->findByIdForUpdate($userId) instanceof User) {
-                throw UserNotFound::withId($userId);
-            }
+            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+            $user->ensurePasswordIsStill($proven);
 
             $secret = $this->secrets->findByUserIdForUpdate($userId);
 

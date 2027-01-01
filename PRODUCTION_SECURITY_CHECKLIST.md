@@ -1140,7 +1140,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       the subject's `identity_user` row lock (`IdentityRowLock`, `FOR KEY SHARE`), which `FulfilIdentityErasure`
       holds `FOR UPDATE` from its administrator re-check to its commit, ahead of the trail pass; so each row
       either commits first and is redacted, or waits and finds no subject. A login holds the same row
-      (`SessionSubjectLock::holdForAdmission()`, `FOR SHARE`, reading the status it waited for) before it writes
+      (`SessionSubjectLock::holdForSignIn()`, `FOR SHARE`, reading the status and the password it waited for) before it writes
       its session, so a session and its `SessionStarted` are purged and rewritten with the rest or never
       written — and a status write in flight is waited for, so a suspension's revoke-everything never runs before
       a session minted alongside it (`LoginRacingASuspensionFunctionalTest`, which observes the wait in
@@ -1239,7 +1239,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       subjects with surviving orphan rows; the story is prospective.
 - [x] **`event_store` retains a person's real id past their own erasure.** Every dispatched event is
       appended with its real `aggregate_id`, and no erasure path touches the table. As the `aggregate_id`:
-      `PasswordResetCompleted`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
+      `PasswordResetCompleted`, `PasswordInvalidated`, `UserSuspended`, `UserDeactivated`, `UserRolesChanged`, `UserLocked`,
       `PasswordResetRequested`, plus `AllSessionsRevoked` and `OtherSessionsRevoked` — those last two are
       coarse facts about the USER, so their `aggregate_id` is the `userId` and their payload is empty, the
       same shape as the leak this entry closes, and so is `InvitationAccepted`, whose envelope names who joined. The other
@@ -1285,7 +1285,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       also why no separate record is owed for the count surviving on the confirmation path. **No longer
       three copies:** `identity:gdpr:erase-subject` and `bank-account:gdpr:erase-subject` inherit the
       sequence from `ConfirmedErasureCommand` and cannot order it wrong (so do `identity:second-factor:reset`,
-      which destroys a factor's key rather than a subject, and `identity:membership:remove`); `audit:gdpr:erase` keeps its own,
+      which destroys a factor's key rather than a subject, `identity:account:secure` and `identity:membership:remove`); `audit:gdpr:erase` keeps its own,
       because it reads the row count between the refusal and the question, and
       `ConfirmationGuardAdjacencyGateTest` holds the union of both routes to the same two guards — a text
       sweep over the shape, which never judges the semantics.
@@ -1819,7 +1819,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:remove` and
+      `identity:second-factor:reset`, `identity:account:secure`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:suspend`, `identity:membership:remove` and
       `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
@@ -2578,7 +2578,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       `make php.lint.volume-backup`). What stays open: **(a)** an avatar erased after a backup lives on in that
       backup for as long as it is kept (14 days locally, about three months offsite with the provisional tiers),
       in clear inside the local `BACKUP_DIR` as the rows of the dump are; **(b)** restoring such a stamp returns the
-      identity row and the picture together, the application serves both as soon as the writers start, and the
+      identity row and the picture together, the application serves both as soon as it is opened, and the
       erasure ledger does not cover it, because it records Documents erasures only. Re-running
       `identity:gdpr:erase-subject` deletes both again (exercised in a rehearsal), but it depends on the off-host
       operator log and on a person, as the keystore item below says for the row. A **removal from one organization** comes
@@ -2861,7 +2861,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`NarrowedRealtimeCookieListener`). Each is
       best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
-      **Residual:** revoking *other* sessions, a suspension, a role taken away or a membership
+      **Residual:** revoking *other* sessions, `identity:account:secure`, a suspension, a role taken away or a membership
       that ends reaches another browser only with that browser's next request to the API. One that makes none,
       or a holder who kept the cookie on purpose, goes on receiving the private updates of the organization it
       was issued for, and can also replay the history the hub retains of it (its last 10000 updates, shared by
@@ -2964,22 +2964,28 @@ mitigated state. Accepting one means recording who accepted it and against which
       can spend the month's events and hide every later issue until the quota resets. Each sweep reads the
       organisation's dropped-event stats first, because nothing else would notice the quota running out. Re-assess
       before the first customer, on leaving the free plan, or the first time a sweep finds the quota spent.
-- [ ] **After a restore, people whose access was taken away can enter until somebody takes it away again.** A dump holds
+- [ ] **After a restore, whoever had lost their access is kept out only by the work of a person.** A dump holds
       every organization, so a restore wanted by one brings back in all of them whoever was erased, removed or suspended since,
       ADMIN roles taken away and invitations withdrawn, together with the loss of the rows that recorded it. `restore-prod.sh`
       compares the database it replaces with the restored one and lists what differs; what to do about it, in an order that
-      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`). What stays open:
-      **(a)** the writers start **before** the list is dealt with, so everybody in it can enter meanwhile, and the
-      suspensions wait for an administrator of each organization. Keeping the writers stopped until then closes it and makes the restore
-      last as long as that work. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
-      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does; an offsite hook that copies the
+      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`).
+      **The application stays stopped until that person says it is done** (the owner's decision, 2027-01-01). Three readings of it
+      are the implementer's, and nobody has accepted them: that it also stays stopped when nobody can say who is back, that an account
+      secured or whose second factor was reset since the backup counts as somebody who is, and that `make restore.open` refuses while a list is there. So nobody of the list can enter
+      meanwhile, and the installation is down for all its organizations as long as that work takes. What stays open:
+      **(a)** The hold is a file in `BACKUP_DIR` that the make targets and `deploy.sh` read. `docker compose up`, `start` or `restart` by hand
+      opens the application over the list, and so does a target given another `BACKUP_DIR` or another `COMPOSE_PROJECT_NAME`; one run by somebody who cannot read that directory warns and goes on.
+      Nor does anything check the work: whoever deletes a list without doing it opens to everybody in it. What waits for the application to be open (roles
+      to correct, people to remove once they accepted elsewhere) is suspended and then lives in the off-host log alone. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
+      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does, and with no limit while the application is held closed; an offsite hook that copies the
       whole directory takes them along. The dumps beside it hold the same people whole for the same time. **(c)** When the live
       database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** The list
-      has accounts, memberships, invitations and organizations. Undone too, and not in it: changes of password, second factors,
+      has accounts, memberships, invitations, organizations, and the accounts taken back with `identity:account:secure` or whose second factor was reset.
+      An account whose owner changed a stolen password alone is not in it, and neither is the rest of what is undone: changes of password, second factors enrolled or disabled,
       recovery secrets, open password resets and sessions, avatars and logos removed or replaced, bank accounts erased, and trails erased with
-      `audit:gdpr:erase`. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
-      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet; the owner
-      decides (a) with the hold described in the next item. **What reopens it:** the first restore of an installation with customers.
+      `audit:gdpr:erase`. When those are all that came back, the script says that nobody did and opens. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
+      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet.
+      **What reopens it:** the first restore of an installation with customers.
 - [ ] **A restore from an older backup resurrects keys destroyed since, and nothing detects it.** The
       crypto-shredding keystore lives in the database being restored: `DbalKeystore::destroy()` sets
       `destroyed_at` and nulls `wrapped_dek` on the row, and a dump taken before that instant carries the row
@@ -2994,9 +3000,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Open — owner: Sergio; accept it in writing (who, when, against which customer) or close it before the
       first customer.** The only mitigation today is the operator procedure in `docs/vps-deployment.md`
       § Disaster-recovery readiness, gate 3, which depends on a person remembering and has three residuals:
-      `restore-prod.sh` restarts `php` and `messenger_worker` itself and has no hold option, so the API serves
-      resurrected data for the seconds before the operator stops them again (a `RESTORE_HOLD` option on the
-      script would close that window and is a decision, not yet made); in a total loss the pre-restore audit
+      the application is held closed when somebody is back (the item above), but a restore that brings back only a bank account or a
+      trail finds nobody, opens, and serves them until the operator erases them again; in a total loss the pre-restore audit
       rows cannot be copied out, so the list of erasures to repeat is **incomplete by construction** and rests
       on an off-VPS operator log that is itself personal data about erased people; and the reconciler stays
       green throughout. **Closing it needs a ledger of destroyed scope ids that survives outside the restore
@@ -3876,7 +3881,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       what a customer over it is told, are a price and not a defence. **Accepted by:** nobody yet; the owner would be
       accepting that one organization can fill the volume of all. **What reopens it:** the first customer who shares the
       installation, or an image a holder keeps many of.
-- [ ] **What the companies that share one installation still share (mt-11).** The software allows a second organization since
+- [ ] **What the companies that share one installation still share.** The software allows a second organization since
       2026-12-30: nothing is owed its isolation. This is everything known that sharing leaves open, in one place, **to be put to the
       owner before a second real organization is created.** No way is known for one company to read or change the business data of
       another. The items after this one hold the detail.
@@ -3917,7 +3922,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       What the database stops of an older version, and what is only a rule: [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
       **What reopens it:** anything new that the companies share.
       **Accepted by:** nobody yet; it is the owner's to accept.
-- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
+- [ ] **What row-level security does not hold.** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
       `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log`, `event_store` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
@@ -3961,7 +3966,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet; it is the owner's to accept. **What the owner would be accepting:** that whoever holds the
       host reads every organization, that these policies stop a forgotten predicate and not an injection of SQL, and that
       the workers hold a password that reads and writes every organization's rows.
-- [ ] **What the isolation of people, sessions and invitations does not hold (mt-8).**
+- [ ] **What the isolation of people, sessions and invitations does not hold.**
       **One proven id shows its rows whoever is in context.** A session, an invitation and a membership are each looked for
       before the organization is known, so a policy for reads alone shows the rows of the session, the invitation or the
       person the connection has proven. It neither writes nor locks. Code that proved an id a client chose would show that
@@ -3973,7 +3978,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       before it reads anybody, and by the harness that sends each one another organization's person.
       **What reopens it:** a new caller of a read by a proven key.
       **Accepted by:** nobody yet; it is the owner's to accept.
-- [ ] **What roles, suspension and several memberships for one person do not close (mt-12).**
+- [ ] **What roles, suspension and several memberships for one person do not close.**
       **The refusal of an act on somebody's whole account tells one bit.** An
       administrator who tries to unlock, reset or erase them is answered 409 `account-not-manageable`: the
       person is known elsewhere. It names no organization, and nothing in the list or the detail announces it. Each refusal is a
@@ -3991,12 +3996,28 @@ mitigated state. Accepting one means recording who accepted it and against which
       Writing the lock in each trail would close it and tell each organization of an attack that was perhaps on another; that is the owner's to decide.
       **A stolen session reaches every organization of the person.** The switch asks for no password and no code, so the
       cookie of somebody with several is worth all of them, for as long as that session had left. Suspending the person in one
-      organization ends their sessions in that one and no other; only the person ends all, with a password change.
-      **Nobody but the person can stop an account everywhere.** A compromised account of somebody of several organizations is
-      stopped by each of them for itself. The operator has a command that takes them out of one organization
-      (`identity:membership:remove`) and one that erases them, and none that suspends. A suspension stops neither the link of a
-      forgotten password nor a recovery secret: they open no session for somebody suspended everywhere, but whoever holds the
-      mailbox can change the password of the account, and with it work wherever the person is not suspended.
+      organization ends their sessions in that one and no other; the person ends all with a password change, and the operator
+      with `identity:account:secure`.
+      **Only the operator stops an account everywhere, and not against whoever reads its mail.** An administrator of one of
+      the organizations stops it in theirs; for all of them somebody has to ask the operator, who runs
+      `identity:account:secure <userId>`. It ends every session and makes the password, the reset links already sent and the
+      recovery secret useless, and suspends nobody. What it leaves open:
+      - Whoever holds the mailbox asks for a new link and sets the password. Only a second factor stands in the way, which is
+        why the command keeps it and says whether there is one.
+      - A second factor that the intruder enrolled is kept too, and then it is the owner who cannot set the password until the
+        operator runs `identity:second-factor:reset`.
+      - **An administrator's act that proved the password just before still ends just after**: a change of roles or of status, a
+        removal, an erasure of an account, of a document or of a series, the reset of somebody's second factor, and an invitation with `ADMIN`. The
+        proof is of the actor and the lock is of the target, so none asks again. Asking would lock two accounts in each act, and two
+        administrators acting on each other would wait in a circle. Nothing of it is a way to stay signed in, and it is the same as an act
+        that ended just before; what it can leave is an invitation or an administrator, which is why the procedure looks at the trail
+        afterwards (`docs/deployment-guide.md` § Securing a compromised account). **Accepted by:** nobody yet.
+      - Realtime updates go on reaching a browser that makes no request, for 15 minutes at most (the Mercure item of this section).
+      - The owner is not told by mail, since the one address there is may be the intruder's to read, and the trail names the
+        installation and not who ran it.
+      - Running it again ends the password the owner had set in between.
+      Suspending the person everywhere instead would need a state of the account that does not exist; whether to have one is the
+      owner's to decide.
       **The alert to the administrators can reach only some of them.** One that reached somebody when its time ended (5 seconds
       while another organization waits, 15 the whole tick) is done, and the others are not told: a slow mail server is enough.
       They are taken in a fresh order each time, and all of them can read the row of the alert in the trail.
@@ -4040,7 +4061,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Accepted by:** nobody yet. That each organization manages only its own access is the owner's decision (2026-12-29);
       the 409, the one bit it tells and the invitation that survives are the director's, under the owner's delegation, and the owner was not asked about
       them. The others are stated by the change that found them.
-- [ ] **What removing somebody from an organization tells, and does not close (mt-14).**
+- [ ] **What removing somebody from an organization tells, and does not close.**
       **The organization's own trail tells whether the account went.** The answer and the screen are the same in both cases.
       The trail is not: an erased account leaves `GDPR_SUBJECT_ERASED` and `GDPR_ERASURE_EXECUTED`, and somebody who works
       elsewhere leaves the second alone. An administrator who reads it after the act learns that the person is known to

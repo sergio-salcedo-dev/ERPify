@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Application\JoinOrganization;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
@@ -48,8 +49,11 @@ final class JoinOrganizationTest extends TestCase
 
     public function testTheTrailOfWhoeverJoinsNamesThemAndCarriesTheInvitation(): void
     {
-        $personId = $this->asNewcomer(new InMemoryUserRepository(), Role::EDITOR);
-        $this->assertNotNull($personId);
+        $statement = $this->asNewcomer(new InMemoryUserRepository(), Role::EDITOR);
+        $this->assertInstanceOf(SecondStep::class, $statement);
+        $this->assertFalse($statement->codeAccepted);
+        $this->assertSame('the-chosen-hash', $statement->password?->toString(), 'what the session will rest on');
+        $personId = $statement->userId;
 
         $this->assertSame(['USER_JOINED', 'USER_ROLES_GRANTED'], \array_column($this->audit->records, 'action'));
 
@@ -115,12 +119,28 @@ final class JoinOrganizationTest extends TestCase
         }
     }
 
+    /** Its password was replaced after it was proven: whoever proved the old one joins nothing. */
+    public function testTheAccountThatJoinsStillHasThePasswordThatWasProven(): void
+    {
+        $users = new InMemoryUserRepository(UserMother::create());
+        $proven = SecondStep::notRequired(UserMother::DEFAULT_ID);
+
+        foreach ([$proven, $proven->behind(HashedPassword::fromHash('the one before'))] as $statement) {
+            try {
+                $this->join($users)->asAccount($this->address(), $statement, self::INVITATION_ID);
+                $this->fail("a password that is no longer the account's was enough");
+            } catch (InvalidCurrentPassword) {
+                $this->assertNothingHappened($users);
+            }
+        }
+    }
+
     public function testNothingOfTheAccountIsWritten(): void
     {
         $user = UserMother::create();
         $users = new InMemoryUserRepository($user);
 
-        $this->assertSame(UserMother::DEFAULT_ID, $this->asAccount($users, Role::VIEWER));
+        $this->asAccount($users, Role::VIEWER);
 
         $this->assertSame([], $users->saved);
         $this->assertSame(IdentityStatus::ACTIVE, $user->status());
@@ -149,7 +169,7 @@ final class JoinOrganizationTest extends TestCase
         $this->assertSame([], $this->audit->records);
     }
 
-    private function asNewcomer(InMemoryUserRepository $users, Role ...$roles): ?string
+    private function asNewcomer(InMemoryUserRepository $users, Role ...$roles): ?SecondStep
     {
         return $this->join($users)->asNewcomer(
             $this->address(),
@@ -159,11 +179,12 @@ final class JoinOrganizationTest extends TestCase
         );
     }
 
-    private function asAccount(InMemoryUserRepository $users, Role ...$roles): string
+    private function asAccount(InMemoryUserRepository $users, Role ...$roles): void
     {
-        return $this->join($users)->asAccount(
+        $this->join($users)->asAccount(
             $this->address(),
-            UserMother::DEFAULT_ID,
+            SecondStep::notRequired(UserMother::DEFAULT_ID)
+                ->behind(HashedPassword::fromHash(UserMother::DEFAULT_HASH)),
             self::INVITATION_ID,
             ...$roles,
         );

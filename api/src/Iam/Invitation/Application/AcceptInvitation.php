@@ -113,16 +113,16 @@ final readonly class AcceptInvitation
                             $secret,
                         );
 
-                        $personId = $this->admit($invitation, $invitationId, $address, $proven);
+                        $joined = $this->admit($invitation, $invitationId, $address, $proven);
 
-                        $invitation->accept($personId);
+                        $invitation->accept($joined->userId);
                         $this->invitations->save($invitation);
                         $this->eventBus->publish(...$invitation->pullDomainEvents());
 
                         return new AcceptedInvitation(
                             $address->toString(),
                             $invitation->organizationId(),
-                            $proven instanceof SecondStep ? $proven : SecondStep::notRequired($personId),
+                            $joined,
                         );
                     },
                 ),
@@ -156,11 +156,13 @@ final readonly class AcceptInvitation
         #[SensitiveParameter]
         Email $address,
         Closure|SecondStep $proven,
-    ): string {
+    ): SecondStep {
         $roles = $invitation->roles();
 
         if ($proven instanceof SecondStep) {
-            return $this->joinOrganization->asAccount($address, $proven->userId, $invitationId, ...$roles);
+            $this->joinOrganization->asAccount($address, $proven, $invitationId, ...$roles);
+
+            return $proven;
         }
 
         return $this->joinOrganization->asNewcomer($address, $proven, $invitationId, ...$roles)

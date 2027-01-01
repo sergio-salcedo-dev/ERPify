@@ -278,8 +278,9 @@ the database, so two customers can never see each other's data.
 
 **Not delivered:**
 
-- **The screen of the platform operator**, to list and register organizations. It waits
-  for the owner's answer on who that operator is and how they sign in.
+- **The screen of the platform operator**, to list and register organizations. It is
+  postponed (the owner, 2027-01-01). What it has to be, what is still open about that operator
+  and what reopens it are in [`adr/tenancy-model.md`](adr/tenancy-model.md) D8.
 - **One organization restored, exported or deleted on its own.** A backup is of the
   whole installation, and an organization cannot be renamed or suspended either.
 - **Limits per organization** on storage, requests or people. One can fill the disk of

@@ -31,8 +31,10 @@ final class UserProviderUpgradePasswordTest extends TestCase
         $user = UserMother::create();
         $repository = new InMemoryUserRepository($user);
 
-        $this->provider($repository)->upgradePassword(new SecurityUser($user), 're-encoded-at-the-configured-cost');
+        $signingIn = new SecurityUser($user);
+        $this->provider($repository)->upgradePassword($signingIn, 're-encoded-at-the-configured-cost');
 
+        $this->assertSame('re-encoded-at-the-configured-cost', $signingIn->getPassword(), 'or its session is refused');
         $this->assertSame([UserMother::DEFAULT_ID], $repository->replacePasswordHashCalls);
         $this->assertSame('re-encoded-at-the-configured-cost', $user->passwordHash()?->toString());
     }
@@ -48,7 +50,10 @@ final class UserProviderUpgradePasswordTest extends TestCase
         $current = UserMother::create(password: HashedPassword::fromHash('set-by-a-reset-after-the-login-verified'));
         $repository = new InMemoryUserRepository($current);
 
-        $this->provider($repository)->upgradePassword(new SecurityUser($proved), 're-encoded-at-the-configured-cost');
+        $signingIn = new SecurityUser($proved);
+        $this->provider($repository)->upgradePassword($signingIn, 're-encoded-at-the-configured-cost');
+
+        $this->assertSame(UserMother::DEFAULT_HASH, $signingIn->getPassword(), 'nothing was stored in its place');
 
         $this->assertSame('set-by-a-reset-after-the-login-verified', $current->passwordHash()?->toString());
     }

@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
 use Erpify\Iam\Identity\Application\Resource\SessionNotOpenedResource;
 use Erpify\Iam\Identity\Application\Resource\TotpFactorEnabledResource;
+use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
@@ -68,7 +69,11 @@ final readonly class ConfirmTotpFactorController
 
         $this->secondFactorConfirmThrottle->ensureWithinBudget($identityId);
 
-        $confirmed = $this->confirmTotpFactor->enableWithCode($identityId, $request->code);
+        $confirmed = $this->confirmTotpFactor->enableWithCode(
+            $identityId,
+            HashedPassword::fromHash((string) $user->getPassword()),
+            $request->code,
+        );
         $enabledAt = $confirmed->factor->enabledAt()
             ?? throw new LogicException('A confirmed factor must carry its instant.');
 

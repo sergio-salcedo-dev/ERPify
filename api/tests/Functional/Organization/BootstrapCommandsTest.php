@@ -6,12 +6,10 @@ namespace Erpify\Tests\Functional\Organization;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Cli\CreateAdministratorCommand;
-use Erpify\Iam\Invitation\Application\AcceptanceProof;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\IssuedInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
@@ -25,6 +23,7 @@ use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\LosesTheConnectionAtCommit;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\AccountProof;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -147,7 +146,7 @@ final class BootstrapCommandsTest extends KernelTestCase
         $this->expectException(InvalidToken::class);
         $this->service(AcceptInvitation::class)->accept(
             $invited->acceptToken,
-            AcceptanceProof::ofAccount(static fn (string $id): SecondStep => SecondStep::notRequired($id)),
+            AccountProof::given($this->service(UserRepository::class)),
         );
     }
 

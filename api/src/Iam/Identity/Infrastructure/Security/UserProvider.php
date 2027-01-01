@@ -67,8 +67,6 @@ final readonly class UserProvider implements UserProviderInterface, PasswordUpgr
             throw new UserNotFoundException();
         }
 
-        $securityUser = new SecurityUser($user);
-
         // The credential is re-hydrated HERE, eagerly, so a stored hash the value object refuses becomes a
         // not-found at the boundary that owns "may this identity authenticate" for every path that reaches
         // a provider (`ReauthenticateDevice` mints a token through `Security::login()` and does not) — rather than an
@@ -81,14 +79,12 @@ final readonly class UserProvider implements UserProviderInterface, PasswordUpgr
         // an unreadable credential means the identity cannot prove anything, while an unreadable role, under a
         // grant-only policy, means only that one grant is unavailable.
         try {
-            $securityUser->getPassword();
+            return new SecurityUser($user);
         } catch (InvalidHashedPassword) {
             $this->timingFloor->equalise();
 
             throw new UserNotFoundException();
         }
-
-        return $securityUser;
     }
 
     #[Override]
@@ -125,7 +121,9 @@ final readonly class UserProvider implements UserProviderInterface, PasswordUpgr
             return;
         }
 
-        $this->rehashPassword->rehash($userId, $verified, $newHashedPassword);
+        if ($this->rehashPassword->rehash($userId, $verified, $newHashedPassword)) {
+            $user->reencodedAs($newHashedPassword);
+        }
     }
 
     #[Override]

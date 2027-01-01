@@ -89,11 +89,17 @@ final readonly class ProveCurrentPassword
 
         $userId = $user->getId() ?? throw new LogicException('A persisted identity must have an id.');
 
-        return match ($this->verifySecondStep->verify($userId, $code)) {
+        $secondStep = match ($this->verifySecondStep->verify($userId, $code)) {
             SecondStepVerdict::NotRequired => SecondStep::notRequired($userId),
             SecondStepVerdict::Accepted => SecondStep::accepted($userId),
             SecondStepVerdict::Missing, SecondStepVerdict::Refused => throw new InvalidSecondFactorCode(),
             SecondStepVerdict::Unavailable => throw new InvalidCurrentPassword(),
         };
+
+        // The second step reads this same identity again under its lock, so its password may no longer be the one that
+        // was matched above. From here on, what the caller reads off it is the password that was proven.
+        $user->ensurePasswordIsStill($current);
+
+        return $secondStep->behind($current);
     }
 }

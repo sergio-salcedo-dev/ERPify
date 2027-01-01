@@ -44,9 +44,10 @@ A fresh install has no login until an organization and its first admin exist. Ru
 make sf c='organization:provision <name>'                        # an organization and the invitation of its first administrator (asks for the email; --without-administrator, the first only)
 make sf c='organization:administrator:create'                    # ADMIN identity + organization membership (asks for the email and, hidden, for the password; --organization=<id> once there are several)
 make sf c='identity:second-factor:reset <email>'                 # reset a lost second factor when no other administrator can (asks; --force, --dry-run, --confirm-locked)
+make sf c='identity:account:secure <userId>'                     # take a compromised account back, in every organization at once (asks; --force, --dry-run)
 ```
 
-Both can be arguments, `<email> <password>`, which leaves them visible in the process list.
+The email and the password of `organization:administrator:create` can be arguments, `<email> <password>`, which leaves them visible in the process list.
 
 There is no public sign-up and no generic user-create command; subsequent members arrive by invitation, which emails an accept link and creates nobody until it is accepted:
 

@@ -476,3 +476,37 @@ so a malformed or absent id answers `403 invalid-current-password` to a caller w
 
 *Amendment (2026-12-29).* `POST /backoffice/users/{id}/remove` joins it on the same terms: it ends in that erasure when no
 other organization has the person.
+
+## D12 — The operator takes a compromised account back without choosing what its password will be
+
+`identity:account:secure` ends every session of an account and makes its password, its reset links and its recovery secret
+useless, in every organization and in one transaction. Its owner comes back through the forgotten-password link. (Decided by
+the owner on 2027-01-01. The points below are the implementer's, and nobody has accepted them.)
+
+- **The password is replaced by a random value nobody keeps**, so the account stays `ACTIVE` with a credential that fits
+  nothing. Discarded: a "locked by the operator" state, which is new state on the identity and the owner's to decide; and
+  suspending every membership, which tells each organization something about another and leaves the reset open.
+- **The second factor stays.** The reset asks for it, so it is the one thing between the account and somebody who reads the
+  mail. The command says whether there is one, and the operator has a command to reset a factor that is not the owner's.
+- **No mail, and no link sent by the command.** The only address may be the intruder's to read.
+- **The locks are the account, the recovery secret, then the sessions**, which is the order of a redemption (D10).
+- **A proof has to be of the password that is stored when the act takes its turn.** A request proves the password before it
+  locks the account, so one that was waiting could mint a recovery secret or enrol a factor over a password already gone.
+  Minting and revoking a recovery secret, enrolling, confirming and disabling a factor, new recovery codes, the change of password and the
+  acceptance of an invitation with an existing account ask it again under the lock and answer `403 invalid-current-password`.
+- **A session is minted for one password**, the one the request proved or has just set, and the mint compares it with the stored
+  one under the identity's row lock. The sign-in, the change of password, the reset, the redemption, the confirmation of a factor and
+  the acceptance all end signed in after the transaction that proved it, and another request can replace the password in between:
+  the one that arrives late gets no session, and a sign-in the uniform `401`. `SecurityUser` keeps that password, because the aggregate it wraps is
+  read again by every lock of the same request. *Discarded:* ending sessions again a moment later, which leaves the one minted
+  after that; and comparing in each of the six flows, which the next one would forget.
+  Accepted with it: of two sign-ins at the same moment that both have to re-encode the hash (only after its cost changes), the slower
+  gets that `401` and the next try goes in. A lost re-encoding looks the same as a password replaced, so it is not told apart.
+- **What an administrator had already proved is not stopped.** Roles, status, removal, erasure (of accounts and documents), the reset of
+  another's factor and an invitation with `ADMIN` lock the target and not the actor. Left open, with what it costs to close it:
+  `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+- **The realtime cookie is not withdrawn.** The hub asks nobody, so a browser that makes no request goes on receiving for 15 minutes
+  at most; the first request of the ended session takes the cookie away.
+- **A restore brings the old password back**, so an account secured after the backup counts as somebody the restore lets in: it is
+  listed with this command and the application stays closed. A second factor reset after it is treated the same way.
+- **One row of the trail per organization of the person**, as `system`; of somebody with none, one that is nobody's.

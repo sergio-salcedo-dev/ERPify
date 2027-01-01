@@ -50,6 +50,8 @@ final readonly class RehashPasswordBestEffort
     /**
      * Both hashes arrive as the strings the hasher produced and become value objects inside the guarded block,
      * so even a refusal of the value object is one more failure this swallows rather than a 500 on a login.
+     *
+     * @return bool whether the store holds the new one now, which is then what the sign-in has to go on with
      */
     public function rehash(
         string $userId,
@@ -57,12 +59,12 @@ final readonly class RehashPasswordBestEffort
         string $verifiedHash,
         #[SensitiveParameter]
         string $rehashedHash,
-    ): void {
+    ): bool {
         try {
             $verified = HashedPassword::fromHash($verifiedHash);
             $rehashed = HashedPassword::fromHash($rehashedHash);
 
-            $this->transactionManager->transactional(
+            return $this->transactionManager->transactional(
                 fn (): bool => $this->users->replacePasswordHashIfUnchanged($userId, $verified, $rehashed),
             );
         } catch (Throwable $throwable) {
@@ -70,6 +72,8 @@ final readonly class RehashPasswordBestEffort
                 'Login succeeded; password rehash at the configured cost skipped (rehash failed).',
                 ['exception_class' => $throwable::class],
             );
+
+            return false;
         }
     }
 }

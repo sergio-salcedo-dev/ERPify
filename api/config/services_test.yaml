@@ -36,6 +36,18 @@ services:
                 name: kernel.event_listener
                 event: kernel.controller
 
+    # The same once a sign-in matched, and while the mail of a replaced credential is sent.
+    Erpify\Tests\Double\Http\WhileSigningIn:
+        tags:
+            -
+                name: kernel.event_listener
+                event: Symfony\Component\Security\Http\Event\LoginSuccessEvent
+                priority: !php/const Erpify\Tests\Double\Http\WhileSigningIn::PRIORITY
+                dispatcher: security.event_dispatcher.main
+            -
+                name: kernel.event_listener
+                event: Symfony\Component\Mailer\Event\MessageEvent
+
     # Override the service the doctrine-bundle DebugMiddleware actually consumes
     # so DoctrineContext can read every query through our static-state subclass.
     doctrine.debug_data_holder:

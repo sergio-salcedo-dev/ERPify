@@ -38,7 +38,8 @@ use SensitiveParameter;
  *      ({@see ProveCurrentPassword}). The order is the security property, not a preference: answering 409 to
  *      someone who has not re-proved the credential would turn a stolen session into an oracle over whether a
  *      recovery secret exists to go looking for.
- *   3. Then lock the identity's row and wall it again, since its status may have moved since the proof. It is
+ *   3. Then lock the identity's row and ask it again, since its status or its password may have moved since the
+ *      proof, and a secret minted over a password that is gone would bring back whoever it was taken from. It is
  *      the FIRST of the two locks the mint's unit takes, and that order — user, then secret — is shared with
  *      redemption, which is what makes the absence of an ABBA deadlock between the two demonstrable rather than
  *      hoped for.
@@ -101,11 +102,13 @@ final readonly class MintRecoverySecret
         $user->ensureActive();
 
         $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        $proven = $user->passwordHash() ?? throw new InvalidCurrentPassword();
 
         $generated = $this->transactionManager->transactional(
-            function () use ($userId, $now): GeneratedRecoverySecret {
+            function () use ($userId, $now, $proven): GeneratedRecoverySecret {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
+                $user->ensurePasswordIsStill($proven);
 
                 if ($this->secrets->findByUserIdForUpdate($userId) instanceof RecoverySecret) {
                     throw new RecoverySecretAlreadyExists();

@@ -468,7 +468,7 @@ final class AcceptInvitationTest extends TestCase
         return AcceptanceProof::ofAccount(function (string $userId): SecondStep {
             $this->proven[] = $userId;
 
-            return SecondStep::accepted($userId);
+            return SecondStep::accepted($userId)->behind(HashedPassword::fromHash(UserMother::DEFAULT_HASH));
         });
     }
 
