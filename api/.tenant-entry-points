@@ -55,6 +55,7 @@ identity:second-factor:reset               => platform :: acts on the account of
 identity:membership:missing                => platform :: lists the accounts no organization has
 identity:membership:grant                  => tenant-bound :: --organization
 identity:membership:demote                 => tenant-bound :: --organization
+identity:membership:suspend                => tenant-bound :: --organization
 identity:membership:remove                 => tenant-bound :: --organization
 identity:integrity:inspect                 => platform :: reports stored identities the application could not have written
 identity:password-reset-tokens:prune       => platform :: retention over the accounts' own tokens

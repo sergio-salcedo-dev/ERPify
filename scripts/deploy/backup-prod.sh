@@ -77,6 +77,8 @@ chmod 700 "$BACKUP_DIR"
 # BACKUP_DIR was relocated the usual way (a link to a bigger disk) retention would match nothing, report
 # success, and let the directory grow until the free-space preflight starts aborting backups days later.
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd -P)"
+# shellcheck source=scripts/deploy/lib/hold.sh
+source "$REPO_ROOT/scripts/deploy/lib/hold.sh"
 
 # Prevent overlapping runs (a cron tick overrunning into the next, or a manual
 # run racing cron — or a restore racing a backup; restore-prod.sh takes the same
@@ -200,7 +202,11 @@ fi
 # reading zero lines and the run reporting success over a retention that degraded to a no-op. `-print0` is
 # what makes a filename containing a newline impossible to split into two paths, the second of which would
 # resolve relative to the repo root.
-find "$BACKUP_DIR" -maxdepth 1 \( -name 'db-*.dump' -o -name 'images-*.tar' -o -name 'undone-*.txt' -o -name .restore-live-state \) -mtime +"$RETENTION_DAYS" -print0 |
+#
+# What a restore listed goes with them, unless the application is still closed for it (lib/hold.sh).
+expiring=(-name 'db-*.dump' -o -name 'images-*.tar')
+[[ -e "$RESTORE_HOLD" ]] || expiring+=(-o -name 'undone-*.txt' -o -name "$(basename "$RESTORE_LIVE_STATE")")
+find "$BACKUP_DIR" -maxdepth 1 \( "${expiring[@]}" \) -mtime +"$RETENTION_DAYS" -print0 |
   while IFS= read -r -d '' expired_artifact; do
     rm -f -- "$expired_artifact"
     log_info "Expired $expired_artifact"

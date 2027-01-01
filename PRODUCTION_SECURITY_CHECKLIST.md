@@ -1819,7 +1819,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
       `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
-      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:remove` and
+      `identity:second-factor:reset`, `identity:membership:grant`, `identity:membership:demote`, `identity:membership:suspend`, `identity:membership:remove` and
       `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
@@ -2578,7 +2578,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       `make php.lint.volume-backup`). What stays open: **(a)** an avatar erased after a backup lives on in that
       backup for as long as it is kept (14 days locally, about three months offsite with the provisional tiers),
       in clear inside the local `BACKUP_DIR` as the rows of the dump are; **(b)** restoring such a stamp returns the
-      identity row and the picture together, the application serves both as soon as the writers start, and the
+      identity row and the picture together, the application serves both as soon as it is opened, and the
       erasure ledger does not cover it, because it records Documents erasures only. Re-running
       `identity:gdpr:erase-subject` deletes both again (exercised in a rehearsal), but it depends on the off-host
       operator log and on a person, as the keystore item below says for the row. A **removal from one organization** comes
@@ -2964,22 +2964,26 @@ mitigated state. Accepting one means recording who accepted it and against which
       can spend the month's events and hide every later issue until the quota resets. Each sweep reads the
       organisation's dropped-event stats first, because nothing else would notice the quota running out. Re-assess
       before the first customer, on leaving the free plan, or the first time a sweep finds the quota spent.
-- [ ] **After a restore, people whose access was taken away can enter until somebody takes it away again.** A dump holds
+- [ ] **After a restore, whoever had lost their access is kept out only by the work of a person.** A dump holds
       every organization, so a restore wanted by one brings back in all of them whoever was erased, removed or suspended since,
       ADMIN roles taken away and invitations withdrawn, together with the loss of the rows that recorded it. `restore-prod.sh`
       compares the database it replaces with the restored one and lists what differs; what to do about it, in an order that
-      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`). What stays open:
-      **(a)** the writers start **before** the list is dealt with, so everybody in it can enter meanwhile, and the
-      suspensions wait for an administrator of each organization. Keeping the writers stopped until then closes it and makes the restore
-      last as long as that work. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
-      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does; an offsite hook that copies the
+      erases last, is a procedure a person follows (`docs/vps-deployment.md` § After a restore; gate `make php.lint.volume-backup`).
+      **The application stays stopped until that person says it is done** (the owner's decision, 2027-01-01): whenever
+      somebody is back, or nobody can say who is, and until `make restore.open`, which refuses while a list is there. So nobody of the list can enter
+      meanwhile, and the installation is down for all its organizations as long as that work takes. What stays open:
+      **(a)** The hold is a file in `BACKUP_DIR` that the make targets and `deploy.sh` read. `docker compose up`, `start` or `restart` by hand
+      opens the application over the list, and so does a target given another `BACKUP_DIR`; one run by somebody who cannot read that directory warns and goes on.
+      Nor does anything check the work: whoever deletes a list without doing it opens to everybody in it. What waits for the application to be open (roles
+      to correct, people to remove once they accepted elsewhere) is suspended and then lives in the off-host log alone. **(b)** The list, and what it was made from until then, hold the ids of erased people, in
+      `BACKUP_DIR` (`undone-*.txt`, `.restore-live-state`), mode 0600, until whoever restores deletes it, or for `RETENTION_DAYS` if nobody does, and with no limit while the application is held closed; an offsite hook that copies the
       whole directory takes them along. The dumps beside it hold the same people whole for the same time. **(c)** When the live
       database cannot be read there is no list, and only the off-host log and what the administrators remember are left. **(d)** The list
       has accounts, memberships, invitations and organizations. Undone too, and not in it: changes of password, second factors,
       recovery secrets, open password resets and sessions, avatars and logos removed or replaced, bank accounts erased, and trails erased with
-      `audit:gdpr:erase`. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
-      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet; the owner
-      decides (a) with the hold described in the next item. **What reopens it:** the first restore of an installation with customers.
+      `audit:gdpr:erase`. When those are all that came back, the script says that nobody did and opens. Nor does it say why two databases differ: somebody erased, somebody a loss of data took and, when the
+      backup is the newer one, somebody who had not joined yet are the same line. **Accepted by:** nobody yet.
+      **What reopens it:** the first restore of an installation with customers.
 - [ ] **A restore from an older backup resurrects keys destroyed since, and nothing detects it.** The
       crypto-shredding keystore lives in the database being restored: `DbalKeystore::destroy()` sets
       `destroyed_at` and nulls `wrapped_dek` on the row, and a dump taken before that instant carries the row
@@ -2994,9 +2998,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Open — owner: Sergio; accept it in writing (who, when, against which customer) or close it before the
       first customer.** The only mitigation today is the operator procedure in `docs/vps-deployment.md`
       § Disaster-recovery readiness, gate 3, which depends on a person remembering and has three residuals:
-      `restore-prod.sh` restarts `php` and `messenger_worker` itself and has no hold option, so the API serves
-      resurrected data for the seconds before the operator stops them again (a `RESTORE_HOLD` option on the
-      script would close that window and is a decision, not yet made); in a total loss the pre-restore audit
+      the application is held closed when somebody is back (the item above), but a restore that brings back only a bank account or a
+      trail finds nobody, opens, and serves them until the operator erases them again; in a total loss the pre-restore audit
       rows cannot be copied out, so the list of erasures to repeat is **incomplete by construction** and rests
       on an off-VPS operator log that is itself personal data about erased people; and the reconciler stays
       green throughout. **Closing it needs a ledger of destroyed scope ids that survives outside the restore

@@ -12,13 +12,17 @@
 # backup restores on the erpify.local rehearsal (project erpify-prodlocal)
 # before you ever need it for real. The dump is fully verified up front, so a
 # corrupt backup is caught before any live data is touched, and the run refuses
-# to proceed without an explicit confirmation. The writers are restarted on any
-# exit, so a failed restore never leaves the app headless — EXCEPT in recovery mode,
-# which keeps the writers and the scheduler stopped: when the erasure ledger could
-# not be replayed over the restored database (until it is readable, or the documented
-# override is set), when that database could not be migrated or given its roles, when
-# the image store was not put beside that database, when a run was cut short inside
-# pg_restore, and when the writers were already stopped before it.
+# to proceed without an explicit confirmation. A restore that changed nothing
+# starts the writers again. One that replaced the database leaves the application in
+# one of three ways:
+# * open, when the comparison below says that nobody is back;
+# * closed, when somebody is or nobody can say: `make restore.open` opens it once the
+#   list is dealt with (open-prod.sh);
+# * in recovery mode, which another restore ends: when the erasure ledger could not be
+#   replayed over the restored database (until it is readable, or the documented
+#   override is set), when that database could not be migrated or given its roles, when
+#   the image store was not put beside it, when a run was cut short inside pg_restore
+#   or before its list, and when it failed over writers that were already stopped.
 #
 # Images: the archive is read back against the dump, unpacked beside the live
 # store and verified there BEFORE anything is stopped, and takes the store's place
@@ -98,6 +102,8 @@ esac
 # Normalise to an absolute path so the lock file, the dump and every logged path
 # name the same directory whatever the caller passed in.
 BACKUP_DIR="$(cd "$BACKUP_DIR" && pwd -P)"
+# shellcheck source=scripts/deploy/lib/hold.sh
+source "$REPO_ROOT/scripts/deploy/lib/hold.sh"
 
 # Serialize against backup-prod.sh via the shared lock: a cron backup must not
 # dump the DB while this restore is reloading it (which would produce a silently
@@ -155,9 +161,9 @@ images_staged=0
 writers=()
 writers_stopped=0
 hold_reason=""
-live_state="$BACKUP_DIR/.restore-live-state"
+live_state="$RESTORE_LIVE_STATE"
 live_state_is_new=0
-database_replaced=0
+hold_is_new=0
 # To a name no run reads back and every run names as still owed.
 set_live_state_aside() {
   local aside
@@ -182,13 +188,7 @@ restart_writers() {
     log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
   fi
   # Once the application runs, what was live before says nothing of today.
-  if [[ -f "$live_state" ]]; then
-    if [[ "$database_replaced" == "1" ]]; then
-      set_live_state_aside
-    elif [[ "$live_state_is_new" == "1" ]]; then
-      rm -f "$live_state"
-    fi
-  fi
+  [[ "$live_state_is_new" == "0" ]] || rm -f "$live_state"
 }
 on_exit() {
   set +e
@@ -325,21 +325,9 @@ elif (( status != 0 )); then
 fi
 
 # —— Restore (stop writers → DB → images → replay the erasure ledger → start writers) ——
-# Once the writers are down, every exit path MUST bring them back: a failure
-# mid-restore (pg_restore error, Ctrl-C) otherwise leaves the
-# app headless. The trap restarts them on any exit; `compose start` is
-# idempotent, so the happy path clearing the flag below just makes it a no-op.
-#
-# ONE exit is the exception, and it is the point of the ledger: once pg_restore
-# has SUCCEEDED, a database that the erasure ledger has not been replayed over may
-# hold a document whose key was destroyed after the backup and is live again here.
-# Until the replay succeeds (or an operator sets the documented override) the
-# stack stays in RECOVERY MODE: writers and the scheduler — whose sweeps delete
-# objects and complete erasures — stay stopped, so nothing is served, scanned or
-# swept over that database. The image store is put in place inside the same window,
-# since a database beside another stamp's pictures is not a recovery point either.
-#
-# `hold_reason` says why the writers may not come back, and is set in two places.
+# Once the writers are down, an exit that changed nothing MUST bring them back: a
+# failure otherwise leaves the app headless. The trap does it, unless `hold_reason`
+# says why they may not come back. It is set in two places.
 # * Before stopping: writers that are ALREADY stopped are not this run's to start on
 #   a failure. An earlier restore may be holding them over a database with no ledger
 #   replayed, and a pg_restore that fails rolls back to THAT database.
@@ -347,17 +335,16 @@ fi
 #   transaction may have committed, so an interrupted pg_restore has an unknown
 #   outcome. Only its own refusal (exit 75 below) proves the rollback, and then the
 #   writers come back like after any other failure, unless they were stopped before.
-# The replay clears it, or the override. A target whose writers were created and
-# never started (a move to another Postgres major) is started by that same success.
-writers=(php messenger_worker)
-# The prod stack runs the Documents sweeps in their own scheduler; the rehearsal
-# overlay has none (its messenger_worker consumes the schedule), so ask Compose.
-# Captured first, then searched: under pipefail a `grep -q` that exits on its first match can hand
-# `compose config` a SIGPIPE, and the pipeline would then report "not found" for a service that is there.
-services="$(compose config --services)"
-if grep -qx scheduler_worker <<< "$services"; then
-  writers+=(scheduler_worker)
-fi
+#
+# From there each step names what is still missing, and the writers stay stopped over
+# that database until nothing is: the ledger, because a key destroyed after the backup
+# is live again in it; its pictures, because another stamp's are no recovery point; and
+# the list, because whoever was erased, removed or suspended since can enter again the
+# moment php answers. Nothing is served, scanned or swept over it meanwhile.
+# RESTORE_HOLD says the same on the disk, for a run that is killed and for whoever
+# starts the stack next.
+mapfile -t writers < <(restore_writers)
+(( ${#writers[@]} > 0 )) || { log_error "Compose could not say which services the stack has. Nothing was changed."; exit 1; }
 
 inherited_hold=""
 # A one-off container (the ledger replay is one) carries its service's name and is no writer.
@@ -417,11 +404,16 @@ fi
 # One transaction, whatever schema the live database has (lib/database.sh): an error leaves it as it was.
 log_info "Restoring database from $db_file …"
 hold_reason="the outcome of pg_restore is unknown"
+if [[ ! -e "$RESTORE_HOLD" ]]; then
+  : > "$RESTORE_HOLD" || { hold_reason="$inherited_hold"; log_error "could not write in $BACKUP_DIR. Nothing was changed."; exit 1; }
+  hold_is_new=1
+fi
 status=0
 aloud compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
   [[ "$live_state_is_new" == "0" ]] || rm -f "$live_state"
+  [[ "$hold_is_new" == "0" ]] || rm -f "$RESTORE_HOLD"
   log_error "pg_restore failed and rolled back: the database is what it was before this run."
   exit 1
 elif (( status != 0 )); then
@@ -429,7 +421,6 @@ elif (( status != 0 )); then
   exit 1
 fi
 # From here the database is the dump's, whatever the ledger says.
-database_replaced=1
 hold_reason="the image store was not put beside the restored database"
 # Asked now: what comes next writes events of its own.
 backup_latest="$(access_ask "$ACCESS_LATEST")" || backup_latest=""
@@ -474,7 +465,6 @@ hold_reason="the erasure ledger was not replayed over this database"
 # a scope it names is still not erased afterwards.
 log_info "Replaying the erasure ledger over the restored database (writers and sweeps stay stopped) …"
 if aloud compose run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger; then
-  hold_reason=""
   log_success "Erasure ledger replayed."
 elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
   # The documented override: the ledger is a single copy off this host, and losing it fails closed. This lets the
@@ -499,7 +489,6 @@ elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
   fi
   aloud compose run --rm --no-deps -T php php bin/console documents:erasure:set-override "$ERASURE_LEDGER_OVERRIDE" \
     || { log_error "the override could not be recorded — the stack stays in recovery mode."; exit 1; }
-  hold_reason=""
   log_warn "Override recorded. Write the reference above, your identity and today's date in the off-host operator log."
 else
   log_error "RECOVERY MODE: the erasure ledger could not be replayed over the restored database."
@@ -509,12 +498,13 @@ else
 fi
 
 # —— Who is back ————————————————————————————————————————————————————————————————
-# Written and printed before the writers start: neither a full disk, a lost terminal nor a start that fails may hide it,
-# and no failure here is a reason to keep them stopped.
+# Neither a full disk nor a lost terminal may hide it. Whatever fails here, the answer is that nobody knows who is back.
+hold_reason="the list of who is back was not made"
 set +e
 # `compared`: 0, yes; 3, there was nothing to compare with; 1, it failed.
 undone_file="$BACKUP_DIR/undone-$STAMP.txt"
-mapfile -t owed < <(find "$BACKUP_DIR" -maxdepth 1 -name 'undone-*.txt' | sort)
+mapfile -t owed < <(restore_lists)
+earlier_hold="$(< "$RESTORE_HOLD")"
 compared=0
 undone=""
 if [[ "$(tail -n 1 "$live_state")" != end ]]; then
@@ -568,7 +558,7 @@ elif (( compared == 3 )); then
   log_warn "Who is back could not be compared: the replaced database was not read, or holds none of these organizations."
 elif (( compared == 1 )); then
   log_warn "Who is back could not be compared."
-elif (( ${#owed[@]} == 0 )); then
+elif (( ${#owed[@]} == 0 )) && [[ "$earlier_hold" != "$RESTORE_LISTED" ]]; then
   log_success "Nobody came back: whoever may enter now could enter the database this one replaced."
 else
   log_warn "Nothing differs from the database this one replaced, which says nothing of the restores before it."
@@ -576,6 +566,18 @@ fi
 if (( ${#owed[@]} > 0 )); then
   log_warn "Earlier restores left lists that nobody has deleted, so what they say is still owed:"
   printf '    %s\n' "${owed[@]}"
+fi
+# The hold first: with the saved state gone, it is what says that a list was owed.
+closed_because=""
+if [[ -n "$undone" ]]; then
+  closed_because="the people of the list above can enter again"
+elif (( compared != 0 )); then
+  closed_because="nobody can say who can enter again"
+elif (( ${#owed[@]} > 0 )) || [[ "$earlier_hold" == "$RESTORE_LISTED" ]]; then
+  closed_because="nobody has said that an earlier restore was dealt with"
+fi
+if [[ -n "$closed_because" ]]; then
+  echo "$RESTORE_LISTED" > "$RESTORE_HOLD" || { log_error "could not write in $BACKUP_DIR (is it full?)."; exit 1; }
 fi
 # With no organization in common nobody was listed either, and it may be this installation's after it lost all of them.
 if (( compared == 1 )) || { (( compared == 3 )) && grep -q '^organization' "$live_state"; }; then
@@ -589,6 +591,26 @@ log_warn "  iam:invitation:revoke, identity:membership:demote, identity:membersh
 log_warn "  each with --organization=<organization id>; identity:gdpr:erase-subject and audit:gdpr:erase, with the id alone."
 log_warn "An entry whose command exits non-zero is NOT done: keep it open until you know why (same document, gate 3)."
 
+if [[ -n "$closed_because" ]]; then
+  writers_stopped=0
+  log_success "Restore of $STAMP complete."
+  log_warn "THE APPLICATION IS CLOSED: ${writers[*]} stay stopped, because $closed_because."
+  mapfile -t owed < <(restore_lists)
+  if (( ${#owed[@]} > 0 )); then
+    log_warn "Delete each of these once nothing in it is owed:"
+    printf '    %s\n' "${owed[@]}"
+  else
+    log_warn "There is no list: the off-host operator log and the administrators of each organization are what you have."
+  fi
+  log_warn "Until then, run each command of that procedure in a container of its own, which publishes nothing:"
+  log_warn "  docker compose -p $COMPOSE_PROJECT_NAME --env-file $ENV_FILE $(prod_compose_files "$ENV_FILE") run --rm --no-deps -T php php bin/console <command>"
+  log_warn "And then open it:"
+  log_warn "  BACKUP_DIR=$BACKUP_DIR PROD_ENV_FILE=$ENV_FILE COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME make restore.open"
+  exit 0
+fi
+
+hold_reason=""
+rm -f "$RESTORE_HOLD" || exit 1
 log_info "Starting writers (${writers[*]}) …"
 aloud compose start "${writers[@]}" || exit 1
 writers_stopped=0

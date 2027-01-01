@@ -288,19 +288,17 @@ final class RestoreProdComparisonGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $result['exit'], $result['output']);
         $this->assertStringContainsString('account ' . self::PERSON . ': ACTIVE', $result['output']);
         $this->assertStringContainsString('copy it from here', $result['output']);
-        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+        $this->assertNotContains('start php messenger_worker scheduler_worker', $this->calls());
         \rmdir($this->listPath());
     }
 
     #[Test]
-    public function writersThatDoNotStartHideNeitherTheListNorTheReminder(): void
+    public function writersThatDoNotStartDoNotHideTheReminder(): void
     {
-        $result = $this->restoreWithAnErasedAccount(['FAKE_START_EXIT' => '1']);
+        $result = $this->restore(['FAKE_START_EXIT' => '1']);
 
         $this->assertNotSame(0, $result['exit']);
-        $this->assertStringContainsString('account ' . self::PERSON . ': ACTIVE', $result['output']);
         $this->assertStringContainsString('identity:gdpr:erase-subject', $result['output']);
-        $this->assertStringContainsString($this->listPath(), $result['output']);
     }
 
     /** Above all when there is no list. */

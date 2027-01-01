@@ -103,7 +103,8 @@ endif
 ifeq ($(filter $(ENV),prod staging),)
 DOCKER_UP_GUARDS := docker.mem.check docker.mem.hostcheck
 else
-DOCKER_UP_GUARDS := prod.env.check
+DOCKER_START_GUARD := restore.hold.check
+DOCKER_UP_GUARDS := $(DOCKER_START_GUARD) prod.env.check
 DOCKER_UP_QUIESCE := docker.workers.quiesce
 endif
 
@@ -158,7 +159,7 @@ docker.build: ## Rebuild images (--pull --no-cache)
 
 docker.reset: $(DOCKER_UP_GUARDS) docker.down docker.up.wait ## Reset all services
 
-docker.restart: ## Restart all services
+docker.restart: $(DOCKER_START_GUARD) ## Restart all services
 	$(DOCKER_COMPOSE) restart
 
 docker.logs: ## Follow compose logs (all services)
@@ -181,7 +182,7 @@ docker.info: ## Show this checkout's resolved stack identity (project + host por
 docker.workers.stop: ## Stop the background workers, before a migration or an image change
 	$(DOCKER_COMPOSE) stop $(DOCKER_WORKERS)
 
-docker.workers.start: ## Start the background workers docker.workers.stop stopped
+docker.workers.start: $(DOCKER_START_GUARD) ## Start the background workers docker.workers.stop stopped
 	$(DOCKER_COMPOSE) start $(DOCKER_WORKERS)
 
 docker.down: ## Stop stack and remove orphans

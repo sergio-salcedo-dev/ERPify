@@ -406,6 +406,7 @@ php.lint.volume-backup: ## Production volumes are backed up and restored, or say
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdRecoveryModeGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdComparisonGateTest
 	@$(PHP_TEST) bin/phpunit --filter=RestoreProdLiveStateGateTest
+	@$(PHP_TEST) bin/phpunit --filter=RestoreProdHoldGateTest
 	@$(PHP_TEST) bin/phpunit --filter=LostTerminalGateTest
 
 ## —— Prod-container compile gate ———————————————————————————————————————————

@@ -72,7 +72,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
             else echo False; fi
             ;;
           stop) script_pid > "$FAKE_STOPPED" ;;
-          start)
+          start | up)
             [[ -z "${FAKE_START_EXIT:-}" ]] || exit "$FAKE_START_EXIT"
             rm -f "$FAKE_STOPPED"
             echo "fake-container $(date +%s%N)" > "$FAKE_STARTED"
@@ -149,6 +149,10 @@ abstract class ProdBackupScriptTestCase extends TestCase
         printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nfake 1 1 %s 1%% /\n' "$free"
         SH;
 
+    /** What both databases answer unless a case says otherwise: one organization, and nobody came back to it. */
+    private const string NOTHING_HAPPENED = "latest\t2026-12-01\n"
+        . "organization\t019b0000-0000-7000-8000-0000000000f1\t-\tFirst\nend\n";
+
     protected string $directory = '';
 
     #[Override]
@@ -160,8 +164,8 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \mkdir($this->directory . '/container-tmp');
         \mkdir($this->directory . '/access');
         \file_put_contents($this->directory . '/started', "fake-container 1\n");
-        \file_put_contents($this->directory . '/access/live', "end\n");
-        \file_put_contents($this->directory . '/access/of-the-dump', "end\n");
+        \file_put_contents($this->directory . '/access/live', self::NOTHING_HAPPENED);
+        \file_put_contents($this->directory . '/access/of-the-dump', self::NOTHING_HAPPENED);
         \mkdir($this->directory . '/volume/images', 0o777, true);
         \file_put_contents($this->directory . '/env', "SERVER_NAME=erpify.local\n");
         \file_put_contents($this->directory . '/live-keys', '');

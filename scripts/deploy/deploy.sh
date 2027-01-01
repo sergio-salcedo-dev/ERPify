@@ -177,6 +177,7 @@ run_profile() {
     # Prod/staging make calls load secrets via `--env-file` (make/config.mk);
     # fail fast if the secret file is missing or incomplete before touching the stack.
     if [[ $DRY_RUN -eq 0 && ( "$DEPLOY_ENV" == "prod" || "$DEPLOY_ENV" == "staging" ) ]]; then
+        run_cmd "Preflight: no restore holds the application" "make restore.hold.check" || exit 1
         run_cmd "Preflight: validating prod secrets" "make prod.env.check" || exit 1
     fi
 

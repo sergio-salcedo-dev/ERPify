@@ -43,7 +43,6 @@ final class LostTerminalGateTest extends ProdBackupScriptTestCase
         $result = $this->runScript('restore-prod.sh', ['S1'], ['FAKE_READER_LOST_AT' => $lostAt], self::INTO_A_PIPE);
 
         $this->assertSame(0, $result['exit']);
-        $this->assertContains(self::STARTED, $this->calls());
         $this->assertStringContainsString('account ' . self::PERSON, $this->list());
         $this->assertFileDoesNotExist($this->statePath());
     }
@@ -56,6 +55,25 @@ final class LostTerminalGateTest extends ProdBackupScriptTestCase
         yield 'since the writers stopped' => [' stop '];
         yield 'since the database was replaced' => ['DROP SCHEMA'];
         yield 'since the ledger was replayed' => ['replay-ledger'];
+    }
+
+    #[Test]
+    #[DataProvider('provideARestoreThatOwesNobodyOpensWithNobodyReadingCases')]
+    public function aRestoreThatOwesNobodyOpensWithNobodyReading(string $lostAt): void
+    {
+        $result = $this->runScript('restore-prod.sh', ['S1'], ['FAKE_READER_LOST_AT' => $lostAt], self::INTO_A_PIPE);
+
+        $this->assertSame(0, $result['exit']);
+        $this->assertContains(self::STARTED, $this->calls());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideARestoreThatOwesNobodyOpensWithNobodyReadingCases(): iterable
+    {
+        yield 'since the writers stopped' => [' stop '];
+        yield 'since the ledger was replayed' => ['replay-ledger'];
         yield 'since the writers started' => [' start '];
     }
 
@@ -67,7 +85,6 @@ final class LostTerminalGateTest extends ProdBackupScriptTestCase
         $result = $this->runScript('restore-prod.sh', ['S1'], [], 'bash "$@" >&- 2>&-');
 
         $this->assertSame(0, $result['exit']);
-        $this->assertContains(self::STARTED, $this->calls());
         $this->assertStringContainsString('account ' . self::PERSON, $this->list());
     }
 
@@ -77,7 +94,6 @@ final class LostTerminalGateTest extends ProdBackupScriptTestCase
         $result = $this->restoreWithAnErasedAccount(['FAKE_COMPARISON_SIGNAL' => 'HUP']);
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertContains(self::STARTED, $this->calls());
         $this->assertStringContainsString('account ' . self::PERSON, $this->list());
     }
 

@@ -318,6 +318,7 @@ tests/Unit/Gate/ConsoleFailureMessageGateTest.php :: home
 tests/Unit/Gate/ProdDebugPinGateTest.php :: home
 tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
 tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
+tests/Unit/Gate/RestoreProdHoldGateTest.php :: home
 tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
 tests/Unit/Gate/DependabotLanesGateTest.php :: home
 tests/Unit/Gate/DependencyAuditGateTest.php :: home
