@@ -77,6 +77,32 @@ describe("AuditInvestigationScreen", () => {
     expect(screen.getAllByText("Access denied").length).toBeGreaterThan(0);
   });
 
+  it("says that the linked entry is not on this page, until the reader closes the notice", () => {
+    searchParamsStr = "level=security&entry=019f0691-0000-7000-8000-000000000000";
+    timelineState = stateWith({});
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    expect(screen.getByTestId("audit-investigation__entry-missing")).toHaveTextContent(
+      "The entry in this link is not on this page of results. It may be on another page, be left out by the filters, or no longer exist.",
+    );
+    expect(screen.getByText(/The entry in this link/).tagName).toBe("OUTPUT");
+    expect(screen.queryByTestId("audit-entry-drawer")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("audit-investigation__entry-missing-dismiss"));
+    expect(replaceMock.mock.calls[0][0]).toContain("level=security");
+    expect(replaceMock.mock.calls[0][0]).not.toContain("entry=");
+  });
+
+  it.each([ViewStatus.LOADING, ViewStatus.ERROR])(
+    "does not say that the linked entry is missing while the timeline is %s",
+    (state) => {
+      searchParamsStr = "entry=019f0691-0000-7000-8000-000000000000";
+      timelineState = stateWith({ state, entries: [] });
+      renderWithIntl(<AuditInvestigationScreen />);
+      expect(screen.queryByTestId("audit-investigation__entry-missing")).toBeNull();
+    },
+  );
+
   it("shows the filtered-to-zero empty state when a ready result is empty", () => {
     searchParamsStr = "level=security";
     timelineState = stateWith({ entries: [] });
@@ -107,6 +133,32 @@ describe("AuditInvestigationScreen", () => {
     fireEvent.click(screen.getByTestId(`audit-timeline__row-${ENTRY.id}`));
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock.mock.calls[0][0]).not.toContain("view=");
+  });
+
+  it("moves the focus to the screen on a page step, because the pressed control leaves with the rows", () => {
+    const goNext = vi.fn();
+    timelineState = stateWith({
+      paginationActions: { hasPrev: false, hasNext: true, goPrev: vi.fn(), goNext },
+    });
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(goNext).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("audit-investigation")).toHaveFocus();
+  });
+
+  it.each([
+    ["the time header", "Time", {}],
+    ["the clear button of an empty result", "Clear filters", { entries: [] }],
+  ])("moves the focus to the screen from %s, which leaves it", (_what, name, state) => {
+    timelineState = stateWith(state);
+    renderWithIntl(<AuditInvestigationScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("audit-investigation")).toHaveFocus();
   });
 
   it("writes the toggled sort direction rather than the current one", () => {

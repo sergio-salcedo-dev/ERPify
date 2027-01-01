@@ -125,8 +125,10 @@ describe("UserSecondFactorControl", () => {
 
     expect(await screen.findByTestId("user-second-factor__locked")).toBeInTheDocument();
     expect(screen.getByTestId("user-second-factor__reset")).toBeDisabled();
+    const acknowledge = screen.getByTestId<HTMLInputElement>("user-second-factor__confirm-locked");
+    expect(acknowledge.labels?.[0]).toHaveClass("any-pointer-coarse:min-h-11");
 
-    fireEvent.click(screen.getByTestId("user-second-factor__confirm-locked"));
+    fireEvent.click(acknowledge);
     await openAndType();
     fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
 

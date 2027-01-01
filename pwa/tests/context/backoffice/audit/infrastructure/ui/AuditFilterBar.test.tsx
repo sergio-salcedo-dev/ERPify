@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
 import { AuditFilterBar } from "@/context/backoffice/audit/infrastructure/ui/AuditFilterBar";
@@ -58,6 +59,92 @@ describe("AuditFilterBar", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it.each([
+    ["actorId", "audit-filter-bar__actor-id"],
+    ["resourceId", "audit-filter-bar__resource-id"],
+  ] as const)("says that an incomplete %s is not filtering", (axis, testId) => {
+    renderBar({ [axis]: "019f0691-2aeb" });
+
+    const input = screen.getByTestId(testId);
+    expect(input).toHaveAccessibleDescription("Not applied: enter a complete ID.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("keeps the reason while the field is visited, and drops it while it is being typed in", () => {
+    renderBar({ actorId: "019f0691-2aeb" });
+    const input = screen.getByTestId("audit-filter-bar__actor-id");
+
+    fireEvent.focus(input);
+    expect(input).toHaveAccessibleDescription("Not applied: enter a complete ID.");
+
+    fireEvent.change(input, { target: { value: "019f0691-2aeb-7" } });
+    expect(input).not.toHaveAttribute("aria-invalid");
+
+    fireEvent.blur(input);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("opens the panel over an incomplete id, and does not count it as a filter", () => {
+    renderBar({ actorId: "019f0691-2aeb" });
+
+    const toggle = screen.getByTestId("audit-filter-bar__toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Filters");
+    expect(screen.queryByTestId("audit-filter-bar__count")).toBeNull();
+    expect(screen.getByTestId("audit-filter-bar__reset")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["reset", { level: "security" }],
+    ["correlation-clear", { correlationId: "019f0691-2aeb-7377-ba2d-1c9666c9ab90" }],
+  ] as const)("keeps the focus in the bar when %s takes its own button away", (control, patch) => {
+    function Bar() {
+      const [filter, setFilter] = useState<AuditFilter>({ ...EMPTY_AUDIT_FILTER, ...patch });
+      return (
+        <AuditFilterBar
+          filter={filter}
+          onPatch={(next) => setFilter({ ...filter, ...next })}
+          onReset={() => setFilter(EMPTY_AUDIT_FILTER)}
+        />
+      );
+    }
+    renderWithIntl(<Bar />);
+    const button = screen.getByTestId(`audit-filter-bar__${control}`);
+    button.focus();
+    fireEvent.click(button);
+
+    expect(button).not.toBeInTheDocument();
+    expect(screen.getByTestId("audit-filter-bar")).toHaveFocus();
+  });
+
+  it("says nothing about a complete id", () => {
+    renderBar({ actorId: "019f0427-61f7-71d6-ae8f-b91d41227c29" });
+    expect(screen.getByTestId("audit-filter-bar__actor-id")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it.each([
+    ["from", "audit-filter-bar__from"],
+    ["to", "audit-filter-bar__to"],
+  ] as const)("says that a %s date that does not exist is not filtering", (axis, testId) => {
+    renderBar({ [axis]: "31/02/2026" });
+    expect(screen.getByTestId(testId)).toHaveAccessibleDescription(
+      "Not applied: enter a valid date.",
+    );
+  });
+
+  it("says why a range that ends before it starts finds nothing", () => {
+    renderBar({ from: "10/03/2026", to: "01/03/2026" });
+    expect(screen.getByTestId("audit-filter-bar__to")).toHaveAccessibleDescription(
+      "This date is before the start of the range.",
+    );
+    expect(screen.getByTestId("audit-filter-bar__from")).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("accepts a range of a single day", () => {
+    renderBar({ from: "10/03/2026", to: "10/03/2026" });
+    expect(screen.getByTestId("audit-filter-bar__to")).not.toHaveAttribute("aria-invalid");
   });
 
   it("commits actor type immediately on select", () => {

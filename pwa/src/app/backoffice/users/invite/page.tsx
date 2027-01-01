@@ -40,7 +40,7 @@ export default function InviteUserPage() {
         <header className="users-invite__header space-y-2" data-testid="users-invite__header">
           <Link
             href={safeHref(userRoutes.list)}
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
             aria-label={copy("back")}
             title={copy("back")}
             data-testid="users-invite__back-link"

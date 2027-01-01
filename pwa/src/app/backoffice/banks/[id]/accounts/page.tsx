@@ -50,6 +50,27 @@ function invalidUuidProblem(): ProblemDetails {
   };
 }
 
+/** The page behind a server link, or the first page of the bank's accounts. */
+function readAccounts(bankId: string, link: string | null, pageSize: BankAccountsPageSize) {
+  return link === null
+    ? container
+        .get<SearchBankAccounts>("BackOfficeSearchBankAccounts")
+        .run(bankId, { filters: [], sort: null, limit: pageSize })
+    : container
+        .get<BankAccountSearchNavigator>("BackOfficeBankAccountSearchNavigator")
+        .follow(link);
+}
+
+/** The link out of an emptied page, or null when it leads nowhere new. */
+function untriedLinkOf(
+  links: PageEnvelope["links"],
+  current: string | null,
+  tried: ReadonlySet<string>,
+): string | null {
+  const link = links.prev ?? links.next;
+  return link && link !== current && !tried.has(link) ? link : null;
+}
+
 export default function BankAccountsPage() {
   const t = useTranslations("bankAccounts");
   const routes = useTranslations("routes");
@@ -78,7 +99,13 @@ export default function BankAccountsPage() {
   // Monotonic request token: a slow in-flight response whose token is no longer
   // current is discarded, so a fast page click never lets an older result win.
   const seqRef = useRef(0);
+  // True while the reader waits for a load they can see.
+  const awaitedRef = useRef(false);
+  // The links already followed out of an emptied page since the last one with rows: an API that keeps
+  // answering with empty pages is asked once for each.
+  const recoveryLinksRef = useRef<Set<string>>(new Set());
   const mountedRef = useRef(true);
+  const containerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -89,29 +116,35 @@ export default function BankAccountsPage() {
   const loadAccounts = useCallback(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
+      const isSuperseded = (): boolean => !mountedRef.current || seq !== seqRef.current;
       // A silent reload (realtime / post-delete reconcile) skips the LOADING flash
       // and keeps the current rows on a transient failure.
       if (!options?.silent) {
+        awaitedRef.current = true;
         setState(ViewStatus.LOADING);
         setProblem(null);
       }
       // A malformed id is a request-target error — never hit the network with it.
       if (!isUuid(id)) {
-        if (!mountedRef.current || seq !== seqRef.current) return;
         setProblem(invalidUuidProblem());
         setState(ViewStatus.ERROR);
         return;
       }
       try {
-        const result =
-          activeLink === null
-            ? await container
-                .get<SearchBankAccounts>("BackOfficeSearchBankAccounts")
-                .run(id, { filters: [], sort: null, limit: pageSize })
-            : await container
-                .get<BankAccountSearchNavigator>("BackOfficeBankAccountSearchNavigator")
-                .follow(activeLink);
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        const result = await readAccounts(id, activeLink, pageSize);
+        if (isSuperseded()) return;
+        if (result.accounts.length > 0) {
+          recoveryLinksRef.current.clear();
+        } else {
+          // The last row of a later page is gone: go to a page that still has some.
+          const recoveryLink = untriedLinkOf(result.links, activeLink, recoveryLinksRef.current);
+          if (recoveryLink !== null) {
+            recoveryLinksRef.current.add(recoveryLink);
+            setActiveLink(recoveryLink);
+            return;
+          }
+        }
+        awaitedRef.current = false;
         setAccounts(result.accounts);
         setPagination({
           hasNext: result.hasNext,
@@ -122,14 +155,16 @@ export default function BankAccountsPage() {
         setProblem(null);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (!mountedRef.current || seq !== seqRef.current) return;
+        if (isSuperseded()) return;
         // A dead cursor is not an error of the list: drop it and let the load effect read the first page.
         // Only a followed link restarts, so a request that carried no cursor cannot loop.
         if (activeLink !== null && isDeadCursor(err)) {
           setActiveLink(null);
           return;
         }
-        if (options?.silent) return;
+        // A refresh that took the place of a load the reader is waiting for owes them its outcome.
+        if (!awaitedRef.current) return;
+        awaitedRef.current = false;
         setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
@@ -150,9 +185,30 @@ export default function BankAccountsPage() {
     setActiveLink(null);
   }
 
-  const navigateTo = useCallback((link: string) => {
+  // A load replaces the rows, and with them the control that asked for it and the row a failed delete
+  // speaks of: the focus moves to the page and the old error is dropped.
+  const leaveRows = (): void => {
+    containerRef.current?.focus();
+    setDeleteError(null);
+  };
+  const navigateTo = (link: string | null | undefined): void => {
+    if (!link) return;
+    leaveRows();
     setActiveLink(link);
-  }, []);
+  };
+  const reload = (): void => {
+    leaveRows();
+    // Fire-and-forget: loadAccounts handles its own errors.
+    void loadAccounts();
+  };
+
+  // Armed by a delete: once its row is gone, the focus that was inside it goes to the page.
+  const pendingDeleteFocusRef = useRef(false);
+  useEffect(() => {
+    if (!pendingDeleteFocusRef.current) return;
+    pendingDeleteFocusRef.current = false;
+    containerRef.current?.focus();
+  }, [accounts]);
 
   // Real-time sync (Mercure): another client's create/update/delete on this
   // bank's accounts reconciles by a SILENT refetch of the current page — the
@@ -182,6 +238,8 @@ export default function BankAccountsPage() {
         t("list.deleted"),
         deleted ? { description: deleted.holderName } : undefined,
       );
+      pendingDeleteFocusRef.current = true;
+      setAccounts((current) => current.filter((account) => account.id !== deletedId));
       loadAccounts({ silent: true });
     },
     [accounts, loadAccounts, t],
@@ -212,9 +270,7 @@ export default function BankAccountsPage() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => {
-              loadAccounts();
-            }}
+            onClick={reload}
             aria-label={t("list.refresh")}
             title={t("list.refreshHint")}
             data-testid="bank-accounts__delete-error-refresh"
@@ -256,7 +312,9 @@ export default function BankAccountsPage() {
 
   return (
     <div
-      className="bank-accounts mx-auto w-full max-w-[90rem] space-y-4 sm:space-y-6"
+      ref={containerRef}
+      tabIndex={-1}
+      className="bank-accounts mx-auto w-full max-w-[90rem] space-y-4 outline-none sm:space-y-6"
       data-testid="bank-accounts"
       data-state={boundaryState}
     >
@@ -320,23 +378,35 @@ export default function BankAccountsPage() {
         errorWords={errorWords}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              loadAccounts();
-            }}
-            title={t("list.retryName")}
-            aria-label={t("list.retryName")}
-            data-testid="bank-accounts__retry"
-          >
-            {t("list.retry")}
-          </Button>
+          // Reading again cannot mend an address that names no bank.
+          isInvalidBankId ? undefined : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={reload}
+              title={t("list.retryName")}
+              aria-label={t("list.retryName")}
+              data-testid="bank-accounts__retry"
+            >
+              {t("list.retry")}
+            </Button>
+          )
         }
         emptyVariant="first-run"
         emptyHeading={t("ofBank.emptyHeading")}
         emptyDescription={t("ofBank.emptyDescription")}
+        emptyAction={
+          <Link
+            href={safeHref(bankAccountRoutes.new(id))}
+            className={cn(buttonVariants())}
+            aria-label={t("ofBank.create")}
+            title={t("ofBank.create")}
+            data-testid="bank-accounts__empty-new"
+          >
+            {routes("newAccount")}
+          </Link>
+        }
       >
         {(data) => (
           <>
@@ -345,15 +415,12 @@ export default function BankAccountsPage() {
               pageSize={pageSize}
               hasPrev={pagination?.hasPrev ?? false}
               hasNext={pagination?.hasNext ?? false}
-              onPrev={() => {
-                const link = pagination?.links.prev;
-                if (link) navigateTo(link);
+              onPrev={() => navigateTo(pagination?.links.prev)}
+              onNext={() => navigateTo(pagination?.links.next)}
+              onPageSizeChange={(next) => {
+                leaveRows();
+                setPageSize(next);
               }}
-              onNext={() => {
-                const link = pagination?.links.next;
-                if (link) navigateTo(link);
-              }}
-              onPageSizeChange={setPageSize}
             />
           </>
         )}

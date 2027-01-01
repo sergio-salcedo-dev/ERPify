@@ -49,15 +49,15 @@ describe("toAuditFilters", () => {
     expect(toAuditFilters(filterOf({ resourceId: "not-a-uuid" }))).toEqual([]);
   });
 
-  it("maps the date range to inclusive gte/lte bounds on occurredOn", () => {
+  it("keeps both days of the range whole, the last second of the last one included", () => {
     const filters = toAuditFilters(filterOf({ from: "12/06/2026", to: "13/06/2026" }));
     const from = filters.find((f) => f.field === "occurredOn" && f.operator === "gte");
-    const to = filters.find((f) => f.field === "occurredOn" && f.operator === "lte");
+    const to = filters.find((f) => f.field === "occurredOn" && f.operator === "lt");
     expect(typeof from?.value).toBe("string");
     expect(typeof to?.value).toBe("string");
-    // Wall-clock parts are timezone-invariant (start-of-day / end-of-day local).
+    // Wall-clock parts are timezone-invariant (local midnights).
     expect(from?.value as string).toMatch(/^2026-06-12T00:00:00/);
-    expect(to?.value as string).toMatch(/^2026-06-13T23:59:59/);
+    expect(to?.value as string).toMatch(/^2026-06-14T00:00:00/);
   });
 
   it("drops a half-typed / impossible date", () => {

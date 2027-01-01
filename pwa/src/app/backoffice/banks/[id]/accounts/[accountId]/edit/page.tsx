@@ -3,8 +3,9 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, RefreshCw } from "lucide-react";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -22,7 +23,7 @@ export default function EditBankAccountPage() {
   const params = useParams<{ id: string; accountId: string }>();
   const bankId = params?.id ?? "";
   const accountId = params?.accountId ?? "";
-  const { state, account, problem, setAccount, containerRef, requestRefresh } =
+  const { state, account, problem, setAccount, containerRef, requestRefresh, retryLoad } =
     useBankAccountEditLoader({
       accountId,
       expectedBankId: bankId,
@@ -39,7 +40,7 @@ export default function EditBankAccountPage() {
     >
       <Link
         href={safeHref(bankAccountRoutes.list(bankId))}
-        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
         aria-label={t("form.back")}
         title={t("form.back")}
         data-testid="bank-accounts-edit__back-link"
@@ -83,7 +84,22 @@ export default function EditBankAccountPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-edit__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="bank-accounts-edit__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 

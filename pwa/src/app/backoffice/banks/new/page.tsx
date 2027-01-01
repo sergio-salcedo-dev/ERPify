@@ -27,7 +27,7 @@ export default async function NewBankPage() {
       <header className="banks-new__header space-y-2" data-testid="banks-new__header">
         <Link
           href={bankRoutes.list}
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
           aria-label={t("detail.back")}
           title={t("detail.back")}
           data-testid="banks-new__back-link"

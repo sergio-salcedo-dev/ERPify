@@ -118,16 +118,19 @@ export function UserSecondFactorControl({
           >
             <p className="text-foreground text-sm font-medium">{t("factor.locked")}</p>
             <p className="text-foreground text-sm">{t("factor.lockedWhy")}</p>
-            <div className="flex items-start gap-2">
+            <div className="flex items-start gap-2 any-pointer-coarse:items-center">
               <input
                 id={acknowledgeId}
                 type="checkbox"
-                className="mt-0.5 size-4"
+                className="mt-0.5 size-4 shrink-0"
                 checked={lockAcknowledged}
                 onChange={(event) => setLockAcknowledged(event.target.checked)}
                 data-testid="user-second-factor__confirm-locked"
               />
-              <label htmlFor={acknowledgeId} className="text-foreground text-sm">
+              <label
+                htmlFor={acknowledgeId}
+                className="text-foreground text-sm any-pointer-coarse:flex any-pointer-coarse:min-h-11 any-pointer-coarse:items-center"
+              >
                 {t("factor.acknowledge")}
               </label>
             </div>

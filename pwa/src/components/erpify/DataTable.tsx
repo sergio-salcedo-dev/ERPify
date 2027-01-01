@@ -173,7 +173,7 @@ function DataTableHeadCell<T>({ column, sort, onHeaderSort }: Readonly<DataTable
         <button
           type="button"
           onClick={() => onHeaderSort(column.id)}
-          className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+          className="hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 transition-colors"
         >
           {column.header}
           <SortIcon sorted={isSorted} direction={isSorted ? sort?.direction : undefined} />

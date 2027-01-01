@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Ban, TriangleAlert, Trash2 } from "lucide-react";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
@@ -98,6 +99,13 @@ export function DeleteResourceButton({
   const [internalOpen, setInternalOpen] = useState(false);
   const open = isControlled ? openProp : internalOpen;
   const [submitting, setSubmitting] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   function setOpen(next: boolean): void {
     if (isControlled) {
@@ -120,6 +128,8 @@ export function DeleteResourceButton({
       onSuccess?.();
     } catch (err) {
       if (err instanceof HttpError) {
+        // Someone else deleted the record first and its screen has already gone: what was asked for is true.
+        if (!mountedRef.current && err.problem.status === HttpStatus.NOT_FOUND) return;
         setOpen(false);
         onError(err.problem);
         toastNotifier.error(t("delete.failed", { noun: entityNoun }));

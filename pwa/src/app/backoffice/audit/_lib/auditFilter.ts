@@ -1,4 +1,5 @@
-import { AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
+import { ActorType, AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
+import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 
 /**
  * The audit timeline's UI filter state. Every field lives in URL params, never localStorage: an
@@ -49,28 +50,38 @@ export function isAuditLevelValue(value: string): boolean {
   return AUDIT_LEVEL_VALUES.includes(value);
 }
 
+/** The actor types the panel's select offers, in order. */
+export const AUDIT_ACTOR_TYPES: ReadonlyArray<string> = [
+  ActorType.User,
+  ActorType.ApiKey,
+  ActorType.System,
+  ActorType.Anonymous,
+];
+
+/** True when `value` is an actor type the select can show. */
+export function isAuditActorType(value: string): boolean {
+  return AUDIT_ACTOR_TYPES.includes(value);
+}
+
 /**
- * Count of populated panel-hosted filters (actor + resource + action). Level and the date range live
+ * How many panel-hosted filters (actor + resource + action) narrow the list. Level and the date range live
  * in the always-visible bar, so the count badge on the "Filters" toggle only counts what a collapsed
- * panel hides.
+ * panel hides. An incomplete id narrows nothing, so it is not counted.
  */
 export function countPanelFilters(filter: AuditFilter): number {
   let count = 0;
   if (filter.actorType.trim()) count += 1;
-  if (filter.actorId.trim()) count += 1;
+  if (isUuid(filter.actorId.trim())) count += 1;
   if (filter.resourceType.trim()) count += 1;
-  if (filter.resourceId.trim()) count += 1;
+  if (isUuid(filter.resourceId.trim())) count += 1;
   if (filter.action.trim()) count += 1;
   return count;
 }
 
-/** True when ANY filter axis is populated — drives empty-state copy and the "Clear filters" path. */
+/**
+ * True when ANY filter axis is populated, with a value that is not applied yet included: it is still there to
+ * be cleared. Drives empty-state copy and the "Clear filters" path.
+ */
 export function hasActiveAuditFilter(filter: AuditFilter): boolean {
-  return (
-    Boolean(filter.level.trim()) ||
-    Boolean(filter.from.trim()) ||
-    Boolean(filter.to.trim()) ||
-    Boolean(filter.correlationId.trim()) ||
-    countPanelFilters(filter) > 0
-  );
+  return Object.values(filter).some((value: string) => value.trim() !== "");
 }

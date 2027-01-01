@@ -4,8 +4,8 @@
  *
  * The operator string IS the wire token (`filters[N][operator]`), so each
  * value must match the PHP enum's backing string exactly. The PHP enum carries
- * seven operators; this mirror exposes only the five with a real PWA consumer
- * or test (`gt`/`lt` are omitted until one exists — YAGNI).
+ * seven operators; this mirror exposes only the six with a real PWA consumer
+ * or test (`gt` is omitted until one exists — YAGNI).
  */
 
 export const FilterOperator = {
@@ -13,6 +13,7 @@ export const FilterOperator = {
   In: "in",
   Contains: "contains",
   Gte: "gte",
+  Lt: "lt",
   Lte: "lte",
 } as const;
 

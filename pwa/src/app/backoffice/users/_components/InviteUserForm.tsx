@@ -91,6 +91,9 @@ export function InviteUserForm() {
   const fieldError = useFieldError();
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  // Set by an invitation that was sent. The form stays busy until the list replaces it: enabled again,
+  // the button would take a second click and send the same invitation twice.
+  const [sent, setSent] = useState(false);
   const mayGrantAdmin = useCan(Permission.USERS_GRANT_ADMIN);
   const offeredRoles = mayGrantAdmin ? ALL_ROLES : ALL_ROLES.filter((role) => role !== Role.ADMIN);
 
@@ -116,6 +119,7 @@ export function InviteUserForm() {
     defaultValues: { email: "", roles: [], currentPassword: "", code: "" },
   });
 
+  const isBusy = isSubmitting || sent;
   const selectedRoles = watch("roles");
   const grantsAdmin = Array.isArray(selectedRoles) && selectedRoles.includes(Role.ADMIN);
 
@@ -196,6 +200,7 @@ export function InviteUserForm() {
           : { email: values.email, roles: values.roles },
       );
       setProblem(null);
+      setSent(true);
       toastNotifier.success(t("invite.sent"), { description: values.email });
       router.push(safeHref(userRoutes.list));
       router.refresh();
@@ -239,7 +244,7 @@ export function InviteUserForm() {
         type="button"
         variant="outline"
         size="sm"
-        disabled={isSubmitting}
+        disabled={isBusy}
         onClick={() => {
           // Fire-and-forget: the submit handler resolves every outcome internally.
           onSubmit();
@@ -310,7 +315,7 @@ export function InviteUserForm() {
           {offeredRoles.map((role) => (
             <label
               key={role}
-              className="border-border hover:bg-accent flex items-center gap-2 rounded-md border p-2 text-sm"
+              className="border-border hover:bg-accent flex items-center gap-2 rounded-md border p-2 any-pointer-coarse:min-h-11 text-sm"
             >
               <input
                 type="checkbox"
@@ -366,17 +371,17 @@ export function InviteUserForm() {
       <footer className="invite-user-form__footer flex flex-col-reverse items-stretch gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
         <Link
           href={safeHref(userRoutes.list)}
-          aria-disabled={isSubmitting || undefined}
+          aria-disabled={isBusy || undefined}
           aria-label={t("invite.cancelLabel")}
           title={t("invite.cancelLabel")}
-          tabIndex={isSubmitting ? -1 : undefined}
+          tabIndex={isBusy ? -1 : undefined}
           onClick={(event) => {
-            if (isSubmitting) event.preventDefault();
+            if (isBusy) event.preventDefault();
           }}
           className={cn(
             buttonVariants({ variant: "ghost", size: "sm" }),
             "w-full sm:w-auto",
-            isSubmitting && "pointer-events-none opacity-50",
+            isBusy && "pointer-events-none opacity-50",
           )}
         >
           {t("invite.cancel")}
@@ -384,14 +389,14 @@ export function InviteUserForm() {
         <Button
           type="submit"
           size="sm"
-          disabled={isSubmitting || !hydrated}
-          data-icon={isSubmitting ? "inline-start" : undefined}
+          disabled={isBusy || !hydrated}
+          data-icon={isBusy ? "inline-start" : undefined}
           aria-label={t("invite.submit")}
           title={t("invite.submit")}
           className="w-full sm:w-auto"
           data-testid="invite-user-form__submit"
         >
-          {isSubmitting ? (
+          {isBusy ? (
             <>
               <Spinner className="size-3.5" testId="invite-user-form__submit-spinner" />
               {t("invite.sending")}

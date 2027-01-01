@@ -92,6 +92,9 @@ export function BankAccountForm({
   const ibanRule = useIbanError();
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  // Set by a save that succeeded. The form stays busy until the next page replaces it: enabled again,
+  // the button would take a second click and send the same account twice.
+  const [saved, setSaved] = useState(false);
   const isCreating = mode === PersistenceAction.CREATING;
   const returnHref = returnTo ?? bankAccountRoutes.list(bankId);
 
@@ -139,7 +142,7 @@ export function BankAccountForm({
   const aliasError = errorOf(errors.alias, () => t("form.aliasTooLong", { max: ALIAS_MAX_LENGTH }));
   const currencyError = errorOf(errors.currency, () => t("form.currencyInvalid"));
 
-  const submitting = isSubmitting;
+  const submitting = isSubmitting || saved;
 
   const handleHttpError = (err: HttpError): void => {
     // Per-field violations arrive on 422 (`validation-failed`, incl. the unique
@@ -193,6 +196,7 @@ export function BankAccountForm({
           currency: values.currency,
         });
         setProblem(null);
+        setSaved(true);
         toastNotifier.success(t("form.created"), { description: values.holderName });
         router.push(safeHref(returnHref));
         router.refresh();
@@ -212,6 +216,7 @@ export function BankAccountForm({
         currency: values.currency,
       });
       setProblem(null);
+      setSaved(true);
       toastNotifier.success(t("form.saved"), { description: values.holderName });
       router.push(safeHref(returnHref));
       router.refresh();

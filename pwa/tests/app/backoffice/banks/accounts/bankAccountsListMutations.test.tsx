@@ -14,6 +14,7 @@ const BANK_ID = "11111111-1111-7111-8111-111111111111";
 
 const searchRun = vi.hoisted(() => vi.fn());
 const deleteRun = vi.hoisted(() => vi.fn());
+const followRun = vi.hoisted(() => vi.fn());
 const realtime = vi.hoisted(() => ({
   handlers: undefined as BankAccountRealtimeHandlers | undefined,
 }));
@@ -27,7 +28,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: {
     get: (token: string) => {
       if (token === "BackOfficeSearchBankAccounts") return { run: searchRun };
-      if (token === "BackOfficeBankAccountSearchNavigator") return { follow: vi.fn() };
+      if (token === "BackOfficeBankAccountSearchNavigator") return { follow: followRun };
       if (token === "BackOfficeDeleteBankAccount") return { run: deleteRun };
       throw new Error(`Unexpected DI token ${token}`);
     },
@@ -87,6 +88,14 @@ function page(accounts: BankAccount[]): BankAccountSearchPage {
     links: { next: null, prev: null },
   };
 }
+
+const GONE_PROBLEM: ProblemDetails = {
+  type: "bank-account-not-found",
+  title: "Account not found",
+  status: 404,
+  instance: "01H-404-instance",
+  "correlation-id": "01H-404",
+};
 
 const NOT_CLOSED_PROBLEM: ProblemDetails = {
   type: "bank-account-not-closed",
@@ -170,6 +179,102 @@ describe("BankAccountsPage — mutations hub", () => {
     expect(screen.queryByTestId("bank-accounts__delete-error-refresh")).toBeNull();
     expect(screen.getByTestId(`bank-accounts-table__row-${CLOSED.id}`)).toBeInTheDocument();
     expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete account — see error details");
+  });
+
+  it("takes the deleted row out at once and keeps the focus on the list", async () => {
+    renderWithIntl(<BankAccountsPage />);
+    await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
+    // The reconcile after the delete never answers: the row must not wait for it.
+    searchRun.mockReturnValue(new Promise(() => undefined));
+
+    await openRowDelete(CLOSED.id);
+    fireEvent.click(await screen.findByTestId("bank-accounts-row__delete-confirm"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId(`bank-accounts-table__row-${CLOSED.id}`)).toBeNull(),
+    );
+    expect(screen.getByTestId(`bank-accounts-table__row-${ACTIVE.id}`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("bank-accounts")).toHaveFocus());
+  });
+
+  it("drops the delete error once its Refresh is pressed", async () => {
+    deleteRun.mockRejectedValue(new HttpError(GONE_PROBLEM));
+    renderWithIntl(<BankAccountsPage />);
+    await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
+    await openRowDelete(CLOSED.id);
+    fireEvent.click(await screen.findByTestId("bank-accounts-row__delete-confirm"));
+
+    searchRun.mockResolvedValue(page([ACTIVE]));
+    fireEvent.click(await screen.findByTestId("bank-accounts__delete-error-refresh"));
+
+    expect(screen.queryByTestId("bank-accounts__delete-error")).toBeNull();
+    expect(screen.getByTestId("bank-accounts")).toHaveFocus();
+    expect(await screen.findByTestId(`bank-accounts-table__row-${ACTIVE.id}`)).toBeInTheDocument();
+  });
+
+  it("drops the delete error of a row the reader has paged away from", async () => {
+    const next = `/api/v1/backoffice/banks/${BANK_ID}/accounts?after=opaque`;
+    searchRun.mockResolvedValue({
+      ...page([CLOSED]),
+      hasNext: true,
+      links: { next, prev: null },
+    });
+    followRun.mockResolvedValue(page([ACTIVE]));
+    deleteRun.mockRejectedValue(new HttpError(NOT_CLOSED_PROBLEM));
+    renderWithIntl(<BankAccountsPage />);
+    await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
+    await openRowDelete(CLOSED.id);
+    fireEvent.click(await screen.findByTestId("bank-accounts-row__delete-confirm"));
+    await screen.findByTestId("bank-accounts__delete-error");
+
+    fireEvent.click(screen.getByTestId("bank-accounts-pagination__next"));
+
+    expect(await screen.findByTestId(`bank-accounts-table__row-${ACTIVE.id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId("bank-accounts__delete-error")).toBeNull();
+  });
+
+  it("shows the failure of a realtime refresh that took the place of the first load", async () => {
+    searchRun
+      .mockReset()
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockRejectedValueOnce(new Error("network down"));
+    renderWithIntl(<BankAccountsPage />);
+
+    act(() => realtime.handlers?.onReconnect?.());
+
+    expect(await screen.findByTestId("bank-accounts__retry")).toBeInTheDocument();
+  });
+
+  it("goes back a page when the only row of a later page is deleted, and asks for it once", async () => {
+    const next = `/api/v1/backoffice/banks/${BANK_ID}/accounts?after=opaque`;
+    const prev = `/api/v1/backoffice/banks/${BANK_ID}/accounts?before=opaque`;
+    const emptied = { ...page([]), hasPrev: true, links: { next: null, prev } };
+    searchRun.mockResolvedValue({ ...page([ACTIVE]), hasNext: true, links: { next, prev: null } });
+    followRun
+      .mockResolvedValueOnce({ ...emptied, accounts: [CLOSED] })
+      .mockResolvedValueOnce(emptied)
+      .mockResolvedValue(page([ACTIVE]));
+    renderWithIntl(<BankAccountsPage />);
+    fireEvent.click(await screen.findByTestId("bank-accounts-pagination__next"));
+    await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
+
+    await openRowDelete(CLOSED.id);
+    fireEvent.click(await screen.findByTestId("bank-accounts-row__delete-confirm"));
+
+    expect(await screen.findByTestId(`bank-accounts-table__row-${ACTIVE.id}`)).toBeInTheDocument();
+    expect(followRun.mock.calls.map(([link]) => link)).toEqual([next, next, prev]);
+  });
+
+  it("does not ask for ever when the page before an empty one is empty too", async () => {
+    const prev = `/api/v1/backoffice/banks/${BANK_ID}/accounts?before=opaque`;
+    const emptied = { ...page([]), hasPrev: true, links: { next: null, prev } };
+    searchRun.mockResolvedValue(emptied);
+    followRun.mockResolvedValue(emptied);
+    renderWithIntl(<BankAccountsPage />);
+
+    await waitFor(() => expect(followRun).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(followRun).toHaveBeenCalledTimes(1);
   });
 
   it("refetches the list silently on a realtime delta", async () => {

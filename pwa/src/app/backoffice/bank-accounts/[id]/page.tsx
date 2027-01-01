@@ -9,6 +9,7 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import { FindBankAccount } from "@/context/backoffice/bankaccount/application/FindBankAccount";
 import { DeleteBankAccount } from "@/context/backoffice/bankaccount/application/DeleteBankAccount";
 import type { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
+import { BankAccountProblemType } from "@/context/backoffice/bankaccount/domain/BankAccountProblemType";
 import {
   bankAccountTopics,
   useBankAccountRealtime,
@@ -16,7 +17,6 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
@@ -36,6 +36,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -76,12 +77,16 @@ export default function BankAccountDetailPage() {
   // Set once a remote delete lands: suppress the detail UI (so the now-deleted id
   // never refetches into a "not found" flash) while we redirect to the list.
   const [redirecting, setRedirecting] = useState(false);
+  // The same fact for the handlers, which a render has not reached yet: one deletion can be learnt twice,
+  // from the answer to the reader's own request and from the event it raises, and is told once.
+  const redirectingRef = useRef(false);
 
-  // Always holds the id currently shown. An in-flight silent refetch started for a
-  // previous id (a realtime `updated`/reconnect resolving after the route id
-  // changed via back/forward) checks this and drops its result instead of
-  // clobbering the newer account.
-  const currentIdRef = useRef(id);
+  // Every load takes the next number, and only the latest may write: a retry and a realtime refresh can
+  // overlap, and the older answer may arrive last. Leaving the account takes one too.
+  const loadSequenceRef = useRef(0);
+  // True while the reader waits for a load they can see.
+  const awaitedRef = useRef(false);
+  const focusFallback = useFocusFallback(containerRef);
 
   // Reset state when the id changes to avoid a synchronous setState in an effect.
   const [prevId, setPrevId] = useState(id);
@@ -93,53 +98,70 @@ export default function BankAccountDetailPage() {
     setRevealed(false);
   }
 
-  // Keep the "current id" ref in sync so a silent refetch that resolves after the
-  // route id changed can detect the change and drop its now-stale result.
-  useEffect(() => {
-    currentIdRef.current = id;
-  }, [id]);
-
   // Suppress the detail UI and navigate to the list. Shared by the realtime
   // remote-delete path and the user-initiated delete so the gone id never
   // refetches into a "not found" flash while the redirect is in flight.
-  const redirectToList = useCallback((): void => {
+  function redirectToList(): void {
+    redirectingRef.current = true;
     setRedirecting(true);
     router.push(bankAccountRoutes.list);
-  }, [router]);
+  }
 
-  const handleDeleted = useCallback((): void => {
-    toastNotifier.info(t("list.deleted"), {
-      description: t("detail.deletedElsewhere"),
-    });
+  function handleDeleted(): void {
+    if (redirectingRef.current) return;
+    toastNotifier.success(
+      t("list.deleted"),
+      account ? { description: account.holderName } : undefined,
+    );
     redirectToList();
-  }, [redirectToList, t]);
+  }
 
-  // Loads the account by id. `silent` skips the LOADING flash and keeps the
-  // current account on a transient failure (realtime reconcile / update refetch);
-  // `isCancelled` lets a superseded load (id changed mid-flight) drop its result.
+  function handleDeletedElsewhere(): void {
+    if (redirectingRef.current) return;
+    toastNotifier.info(
+      t("list.deleted"),
+      account
+        ? { description: t("detail.deletedElsewhere", { name: account.holderName }) }
+        : undefined,
+    );
+    redirectToList();
+  }
+
+  // Loads the account by id. `silent` skips the LOADING flash and keeps the current account on a transient
+  // failure: a realtime refresh nobody asked for.
   const loadAccount = useCallback(
-    async (options?: { silent?: boolean; isCancelled?: () => boolean }): Promise<void> => {
-      if (!id || redirecting) return;
+    async (options?: { silent?: boolean }): Promise<void> => {
+      if (!id || redirectingRef.current) return;
+      loadSequenceRef.current += 1;
+      const sequence = loadSequenceRef.current;
+      const isStale = (): boolean => sequence !== loadSequenceRef.current || redirectingRef.current;
+      if (!options?.silent) awaitedRef.current = true;
       try {
-        const useCase = container.get<FindBankAccount>("BackOfficeFindBankAccount");
-        const result = await useCase.run(id);
-        if (options?.isCancelled?.() || currentIdRef.current !== id) return;
+        const result = await container.get<FindBankAccount>("BackOfficeFindBankAccount").run(id);
+        if (isStale()) return;
         setAccount(result);
         setState(ViewStatus.READY);
       } catch (err) {
-        if (options?.isCancelled?.() || options?.silent) return;
-        if (err instanceof HttpError) {
-          setProblem(err.problem);
+        if (isStale()) return;
+        const failed = problemOf(err);
+        // A refresh that took the place of a load the reader is waiting for owes them its outcome.
+        if (awaitedRef.current) {
           setState(
-            err.problem.status === HttpStatus.NOT_FOUND ? ViewStatus.NOT_FOUND : ViewStatus.ERROR,
+            failed.status === HttpStatus.NOT_FOUND ? ViewStatus.NOT_FOUND : ViewStatus.ERROR,
           );
+        } else if (failed.type === BankAccountProblemType.NOT_FOUND) {
+          // A record that no longer exists must not stay on screen as if it did. Only the API's own answer
+          // says so: a proxy answers 404 too while the API restarts.
+          focusFallback.hold();
+          setState(ViewStatus.NOT_FOUND);
+        } else {
           return;
         }
-        setProblem(problemOf(err));
-        setState(ViewStatus.ERROR);
+        setProblem(failed);
       }
+      awaitedRef.current = false;
     },
-    [id, redirecting],
+    [id, focusFallback],
   );
 
   // Real-time sync from OTHER clients over the per-account detail topic:
@@ -154,8 +176,8 @@ export default function BankAccountDetailPage() {
       }
     },
     onDeleted: (event) => {
-      if (event.id === id && !redirecting) {
-        handleDeleted();
+      if (event.id === id) {
+        handleDeletedElsewhere();
       }
     },
     onReconnect: () => {
@@ -164,15 +186,23 @@ export default function BankAccountDetailPage() {
   });
 
   useEffect(() => {
-    let cancelled = false;
+    const sequence = loadSequenceRef;
     // Fire-and-forget: loadAccount handles its own errors, so the floating
     // promise is intentional.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadAccount({ isCancelled: () => cancelled });
+    loadAccount();
     return () => {
-      cancelled = true;
+      sequence.current += 1;
     };
   }, [loadAccount]);
+
+  function retryLoad(): void {
+    // The retry button leaves with the error, so the focus moves to the page first.
+    containerRef.current?.focus();
+    setState(ViewStatus.LOADING);
+    // Fire-and-forget: loadAccount handles its own errors.
+    void loadAccount();
+  }
 
   return (
     <div
@@ -230,7 +260,22 @@ export default function BankAccountDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={problem}
+            variant="panel"
+            action={
+              <Button
+                type="button"
+                onClick={retryLoad}
+                data-testid="bank-accounts-detail__retry"
+                aria-label={t("list.retry")}
+                title={t("detail.retryHint")}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {t("list.retry")}
+              </Button>
+            }
+          />
         </div>
       ) : null}
 
@@ -240,7 +285,7 @@ export default function BankAccountDetailPage() {
           revealed={revealed}
           onReveal={() => setRevealed(true)}
           onHide={() => setRevealed(false)}
-          onDeleted={redirectToList}
+          onDeleted={handleDeleted}
         />
       ) : null}
     </div>
@@ -258,7 +303,7 @@ function BankAccountDetailReady({
   revealed: boolean;
   onReveal: () => void;
   onHide: () => void;
-  /** Runs after a successful delete — the owner suppresses the UI and redirects. */
+  /** Runs after a successful delete — the owner says so, suppresses the UI and redirects. */
   onDeleted: () => void;
 }>) {
   const t = useTranslations("bankAccounts");
@@ -323,7 +368,7 @@ function BankAccountDetailReady({
                 data-icon="inline-start"
                 className="text-destructive hover:text-destructive"
                 data-testid="bank-accounts-detail__delete-button"
-                aria-label={t("actions.deleteAccount")}
+                aria-label={t("actions.deleteNamed", { name: account.holderName })}
                 title={t("actions.deleteNamed", { name: account.holderName })}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
@@ -333,10 +378,7 @@ function BankAccountDetailReady({
             onConfirmDelete={(accountId) =>
               container.get<DeleteBankAccount>("BackOfficeDeleteBankAccount").run(accountId)
             }
-            onSuccess={() => {
-              toastNotifier.success(t("list.deleted"), { description: account.holderName });
-              onDeleted();
-            }}
+            onSuccess={onDeleted}
             onError={setDeleteProblem}
             guard={{
               active: !isClosed,
@@ -499,7 +541,7 @@ function BackLink() {
   return (
     <Link
       href={bankAccountRoutes.list}
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
       aria-label={t("detail.back")}
       title={t("detail.back")}
       data-testid="bank-accounts-detail__back-link"

@@ -1,20 +1,25 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/components/cn";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CorrelationIdChip, DateField, FormField } from "@/components/erpify";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
-import { ActorType, AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
+import { AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
 import {
+  AUDIT_ACTOR_TYPES,
   AUDIT_LEVEL_VALUES,
   countPanelFilters,
   hasActiveAuditFilter,
   type AuditFilter,
 } from "@/app/backoffice/audit/_lib/auditFilter";
+import { toAuditFilters } from "@/app/backoffice/audit/_lib/auditSearchCriteria";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { useAuditLabels } from "./useAuditLabels";
 
 const FILTER_DEBOUNCE_MS = 250;
@@ -51,15 +56,45 @@ interface TextDraft {
   action: string;
 }
 
-const ACTOR_TYPES: ReadonlyArray<string> = [
-  ActorType.User,
-  ActorType.ApiKey,
-  ActorType.System,
-  ActorType.Anonymous,
-];
+/**
+ * Why a value in a box is not filtering, or why it can find nothing. The criteria leave out an id or a
+ * date that is not complete, so without these words the box shows a filter that the list does not have.
+ * The box being typed in is not judged until the reader leaves it.
+ */
+function useNotAppliedReasons(
+  draft: TextDraft,
+  edited: keyof TextDraft | null,
+): Partial<Record<keyof TextDraft, string>> {
+  const t = useTranslations("audit");
+  const dates = useDateTimeProvider();
+  const from = dates.parseDdMmYyyy(draft.from.trim());
+  const to = dates.parseDdMmYyyy(draft.to.trim());
+  const reasons: Partial<Record<keyof TextDraft, string>> = {};
+
+  for (const axis of ["actorId", "resourceId"] as const) {
+    const id = draft[axis].trim();
+    if (id && !isUuid(id)) reasons[axis] = t("filter.idIncomplete");
+  }
+  if (draft.from.trim() && !from) reasons.from = t("filter.dateInvalid");
+  if (draft.to.trim() && !to) reasons.to = t("filter.dateInvalid");
+  if (from && to && to < from && edited !== "from") reasons.to = t("filter.rangeReversed");
+
+  if (edited) delete reasons[edited];
+  return reasons;
+}
 
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none";
+
+/*
+ * The reason under a box appears when the box loses the focus, which is when the mouse goes down on the next
+ * control. Its height is reserved, so that control is still under the pointer when the button comes up. On one
+ * row the dates give the space back with a margin and the toolbar holds it, which keeps the row centred on the
+ * boxes; a wrapped row stays clear of the reason above it.
+ */
+const DATE_BOX_CLASS = "w-36 min-h-25 any-pointer-coarse:min-h-27 sm:-mb-9";
+const TOOLBAR_RESERVE_CLASS = "sm:gap-y-8 sm:pb-9";
+const ID_BOX_CLASS = "min-h-21 any-pointer-coarse:min-h-23";
 
 interface AuditFilterBarProps {
   filter: AuditFilter;
@@ -99,7 +134,13 @@ export function AuditFilterBar({
   const levelSegments = useLevelSegments();
   const panelId = useId();
   const panelCount = countPanelFilters(filter);
-  const [open, setOpen] = useState<boolean>(panelCount > 0);
+  // An incomplete id opens the panel too, or its reason would be hidden.
+  const [open, setOpen] = useState<boolean>(
+    panelCount > 0 || Boolean(filter.actorId || filter.resourceId),
+  );
+  const barRef = useRef<HTMLElement>(null);
+  // "Clear filters" and the button of the correlation leave the screen with what they clear.
+  const focusFallback = useFocusFallback(barRef);
 
   // Local mirror of the text axes: typing stays instant while the URL write (and cursor reset) is
   // debounced. Re-seeded via the getDerivedState-during-render idiom when the URL changes externally
@@ -111,6 +152,9 @@ export function AuditFilterBar({
     setPrevExternalKey(externalKey);
     setDraft(textDraftOf(filter));
   }
+
+  const [edited, setEdited] = useState<keyof TextDraft | null>(null);
+  const notApplied = useNotAppliedReasons(draft, edited);
 
   const debounced = useDebouncedValue(draft, FILTER_DEBOUNCE_MS);
   // A value whose delay has just elapsed can still be waiting to render when Reset clears the boxes.
@@ -127,10 +171,14 @@ export function AuditFilterBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced, settled]);
 
-  const setText = (field: keyof TextDraft, value: string): void =>
+  const setText = (field: keyof TextDraft, value: string): void => {
+    setEdited(field);
     setDraft((prev) => ({ ...prev, [field]: value }));
+  };
+  const stopEditing = (): void => setEdited(null);
 
   const handleReset = (): void => {
+    focusFallback.hold();
     setDraft(
       textDraftOf({
         ...filter,
@@ -146,15 +194,22 @@ export function AuditFilterBar({
   };
 
   const canReset = hasActiveAuditFilter(filter);
-  const toggleLabel = useFilterToggleLabel(panelCount, canReset);
+  const toggleLabel = useFilterToggleLabel(panelCount, toAuditFilters(filter).length > 0);
 
   return (
     <section
-      className="audit-filter-bar"
+      ref={barRef}
+      tabIndex={-1}
+      className="audit-filter-bar outline-none"
       aria-label={t("filter.name")}
       data-testid="audit-filter-bar"
     >
-      <div className="audit-filter-bar__toolbar flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+      <div
+        className={cn(
+          "audit-filter-bar__toolbar flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center",
+          TOOLBAR_RESERVE_CLASS,
+        )}
+      >
         {leading ? (
           <div className="audit-filter-bar__leading flex items-center">{leading}</div>
         ) : null}
@@ -175,7 +230,7 @@ export function AuditFilterBar({
                 aria-checked={active}
                 onClick={() => onPatch({ level: segment.value })}
                 className={cn(
-                  "rounded px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded px-3 py-1 text-xs font-medium transition-colors any-pointer-coarse:min-h-11",
                   active
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -188,23 +243,27 @@ export function AuditFilterBar({
           })}
         </div>
 
-        <div className="audit-filter-bar__dates flex items-end gap-2">
-          <DateField
-            name="audit-filter-from"
-            label={t("filter.from")}
-            value={draft.from}
-            onChange={(next) => setText("from", next)}
-            testId="audit-filter-bar__from"
-            className="w-36"
-          />
-          <DateField
-            name="audit-filter-to"
-            label={t("filter.to")}
-            value={draft.to}
-            onChange={(next) => setText("to", next)}
-            testId="audit-filter-bar__to"
-            className="w-36"
-          />
+        <div className="audit-filter-bar__dates flex items-start gap-2">
+          <div className={DATE_BOX_CLASS} onBlur={stopEditing}>
+            <DateField
+              name="audit-filter-from"
+              label={t("filter.from")}
+              value={draft.from}
+              onChange={(next) => setText("from", next)}
+              error={notApplied.from}
+              testId="audit-filter-bar__from"
+            />
+          </div>
+          <div className={DATE_BOX_CLASS} onBlur={stopEditing}>
+            <DateField
+              name="audit-filter-to"
+              label={t("filter.to")}
+              value={draft.to}
+              onChange={(next) => setText("to", next)}
+              error={notApplied.to}
+              testId="audit-filter-bar__to"
+            />
+          </div>
         </div>
 
         <Button
@@ -243,7 +302,10 @@ export function AuditFilterBar({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => onPatch({ correlationId: "" })}
+              onClick={() => {
+                focusFallback.hold();
+                onPatch({ correlationId: "" });
+              }}
               aria-label={t("filter.clearCorrelation")}
               title={t("filter.clearCorrelation")}
               data-testid="audit-filter-bar__correlation-clear"
@@ -288,18 +350,24 @@ export function AuditFilterBar({
                 data-testid="audit-filter-bar__actor-type"
               >
                 <option value="">{t("filter.anyActor")}</option>
-                {ACTOR_TYPES.map((type) => (
+                {AUDIT_ACTOR_TYPES.map((type) => (
                   <option key={type} value={type}>
                     {labels.actorType(type).text}
                   </option>
                 ))}
               </select>
             </FormField>
-            <FormField name="audit-filter-actor-id" label={t("filter.actorId")}>
+            <FormField
+              name="audit-filter-actor-id"
+              label={t("filter.actorId")}
+              error={notApplied.actorId}
+              className={ID_BOX_CLASS}
+            >
               <Input
                 type="text"
                 value={draft.actorId}
                 onChange={(event) => setText("actorId", event.target.value)}
+                onBlur={stopEditing}
                 placeholder={t("filter.actorIdExample")}
                 data-testid="audit-filter-bar__actor-id"
               />
@@ -322,11 +390,17 @@ export function AuditFilterBar({
                 data-testid="audit-filter-bar__resource-type"
               />
             </FormField>
-            <FormField name="audit-filter-resource-id" label={t("filter.resourceId")}>
+            <FormField
+              name="audit-filter-resource-id"
+              label={t("filter.resourceId")}
+              error={notApplied.resourceId}
+              className={ID_BOX_CLASS}
+            >
               <Input
                 type="text"
                 value={draft.resourceId}
                 onChange={(event) => setText("resourceId", event.target.value)}
+                onBlur={stopEditing}
                 placeholder={t("filter.resourceIdExample")}
                 data-testid="audit-filter-bar__resource-id"
               />

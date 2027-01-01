@@ -10,7 +10,9 @@
     "emptyDescription": "Todavía no hay entradas en el registro de auditoría.",
     "retry": "Reintentar",
     "noMatchHeading": "Sin resultados",
-    "noMatchDescription": "Ninguna entrada coincide con estos filtros."
+    "noMatchDescription": "Ninguna entrada coincide con estos filtros.",
+    "entryMissing": "La entrada de este enlace no está en esta página de resultados. Puede estar en otra página, quedar fuera de los filtros o haber dejado de existir.",
+    "entryMissingDismiss": "Descartar"
   },
   "level": {
     "name": "Nivel",
@@ -39,7 +41,10 @@
     "resourceType": "Tipo de recurso",
     "resourceTypeExample": "p. ej. BankAccount",
     "resourceId": "ID del recurso",
-    "resourceIdExample": "UUID del recurso"
+    "resourceIdExample": "UUID del recurso",
+    "idIncomplete": "No se aplica: escribe un ID completo.",
+    "dateInvalid": "No se aplica: escribe una fecha válida.",
+    "rangeReversed": "Esta fecha es anterior al inicio del intervalo."
   },
   "export": {
     "action": "Exportar CSV",

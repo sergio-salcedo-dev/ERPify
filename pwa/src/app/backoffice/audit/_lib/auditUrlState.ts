@@ -3,7 +3,13 @@
 import { useCallback, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
-import { EMPTY_AUDIT_FILTER, isAuditLevelValue, type AuditFilter } from "./auditFilter";
+import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
+import {
+  EMPTY_AUDIT_FILTER,
+  isAuditActorType,
+  isAuditLevelValue,
+  type AuditFilter,
+} from "./auditFilter";
 
 const DIR_PARAM = "dir";
 const ENTRY_PARAM = "entry";
@@ -70,17 +76,21 @@ export function useAuditUrlState(): AuditUrlState {
   const filter = useMemo<AuditFilter>(() => {
     const params = new URLSearchParams(paramsKey);
     const read = (key: keyof AuditFilter): string => params.get(key)?.trim() ?? "";
+    // These three have no text box to show a wrong value in, so one from a hand-made link is dropped
+    // rather than filtering, or seeming to filter, out of sight.
     const level = read("level");
+    const actorType = read("actorType");
+    const correlationId = read("correlationId");
     return {
       level: isAuditLevelValue(level) ? level : "",
       from: read("from"),
       to: read("to"),
-      actorType: read("actorType"),
+      actorType: isAuditActorType(actorType) ? actorType : "",
       actorId: read("actorId"),
       resourceType: read("resourceType"),
       resourceId: read("resourceId"),
       action: read("action"),
-      correlationId: read("correlationId"),
+      correlationId: isUuid(correlationId) ? correlationId : "",
     };
   }, [paramsKey]);
 

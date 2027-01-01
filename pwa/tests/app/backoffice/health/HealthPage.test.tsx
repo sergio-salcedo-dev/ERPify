@@ -67,6 +67,19 @@ describe("HealthPage", () => {
     );
   });
 
+  it("keeps the refresh focusable while it checks, and starts no second check", async () => {
+    backofficeRun.mockReturnValue(new Promise(() => undefined));
+    databaseRun.mockReturnValue(new Promise(() => undefined));
+    renderWithIntl(<HealthPage />);
+
+    const refresh = screen.getByTestId("backoffice-health__refresh");
+    expect(refresh).toBeEnabled();
+    expect(refresh).toHaveAttribute("aria-disabled", "true");
+
+    fireEvent.click(refresh);
+    expect(backofficeRun).toHaveBeenCalledTimes(1);
+  });
+
   it("re-runs both checks and shows the checking roll call on refresh", async () => {
     backofficeRun.mockResolvedValue(
       HealthCheck.fromPrimitives({
@@ -138,7 +151,9 @@ describe("what a failed health check reports", () => {
     );
     renderWithIntl(<HealthPage />);
 
-    await waitFor(() => expect(screen.getByTestId("backoffice-health__refresh")).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByTestId("backoffice-health__refresh")).not.toHaveAttribute("aria-disabled"),
+    );
     expect(telemetry.warn).toHaveBeenCalledTimes(warned);
     expect(telemetry.error).toHaveBeenCalledTimes(errored);
   });
@@ -176,7 +191,7 @@ describe("HealthPage in Spanish", () => {
       );
     });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Estado del sistema");
-    expect(screen.getByRole("button", { name: "Actualizar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Actualizar" })).not.toHaveAttribute("aria-disabled");
     expect(misdeclaredWords()).toEqual([]);
   });
 

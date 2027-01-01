@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/components/erpify";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
+import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { DateTimeProvider } from "@/context/shared/date-time-provider/domain/DateTimeProvider";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
@@ -48,7 +49,8 @@ function buildGroups(
  * The single audit investigation screen: filter bar + timeline + drawer, driven entirely by URL
  * state (shareable, no PII in storage). Read-only — there is no mutation surface (D5). The drawer
  * opens for the row deep-linked by `?entry` and lifts that row's diff on demand; a deep link to a row
- * outside the loaded page silently no-ops (the slim row is resolved from the page, not refetched).
+ * outside the loaded page opens nothing and says so (the slim row is resolved from the page, not
+ * refetched), and it opens once the reader reaches the page that holds it.
  */
 export function AuditInvestigationScreen() {
   const t = useTranslations("audit");
@@ -81,10 +83,26 @@ export function AuditInvestigationScreen() {
     hasActiveFilter,
   });
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  /** For a control that leaves the screen with what it changes: the focus moves to the screen first. */
+  const focusScreenAnd = (act: () => void): void => {
+    containerRef.current?.focus();
+    act();
+  };
+
   const toggleSort = (): void =>
-    url.setDirection(url.direction === SortDirection.DESC ? SortDirection.ASC : SortDirection.DESC);
+    focusScreenAnd(() =>
+      url.setDirection(
+        url.direction === SortDirection.DESC ? SortDirection.ASC : SortDirection.DESC,
+      ),
+    );
 
   const activeEntry = url.entry ? (entries.find((entry) => entry.id === url.entry) ?? null) : null;
+
+  const isEntryMissing =
+    url.entry !== null &&
+    activeEntry === null &&
+    (state === ViewStatus.READY || state === ViewStatus.EMPTY);
 
   // Lift the open row's diff on demand — a sibling read to the slim timeline, so the keyset list never
   // carries a JSONB blob per row.
@@ -104,7 +122,12 @@ export function AuditInvestigationScreen() {
     url.patchFilter({ resourceType: entry.resourceType ?? "", resourceId: entry.resourceId ?? "" });
 
   return (
-    <div className="audit-investigation flex flex-col gap-4">
+    <div
+      ref={containerRef}
+      tabIndex={-1}
+      className="audit-investigation flex flex-col gap-4 outline-none"
+      data-testid="audit-investigation"
+    >
       <header className="audit-investigation__header flex flex-col gap-1">
         <h1 className="text-foreground text-2xl font-semibold tracking-tight">
           {t("screen.heading")}
@@ -123,6 +146,26 @@ export function AuditInvestigationScreen() {
 
       <AuditExport query={exportQuery} />
 
+      {isEntryMissing ? (
+        <div
+          className="audit-investigation__entry-missing border-border bg-card flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-sm"
+          data-testid="audit-investigation__entry-missing"
+        >
+          <output className="min-w-0 flex-1 basis-60">{t("screen.entryMissing")}</output>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => focusScreenAnd(url.closeEntry)}
+            aria-label={t("screen.entryMissingDismiss")}
+            title={t("screen.entryMissingDismiss")}
+            data-testid="audit-investigation__entry-missing-dismiss"
+          >
+            {t("screen.entryMissingDismiss")}
+          </Button>
+        </div>
+      ) : null}
+
       <AsyncBoundary
         state={state}
         data={entries}
@@ -134,7 +177,14 @@ export function AuditInvestigationScreen() {
         emptyHeading={t("screen.emptyHeading")}
         emptyDescription={t("screen.emptyDescription")}
         errorAction={
-          <Button type="button" variant="outline" size="sm" onClick={() => reload()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => focusScreenAnd(reload)}
+            title={t("screen.retry")}
+            data-testid="audit-timeline__retry"
+          >
             {t("screen.retry")}
           </Button>
         }
@@ -146,7 +196,12 @@ export function AuditInvestigationScreen() {
               heading={t("screen.noMatchHeading")}
               description={t("screen.noMatchDescription")}
               action={
-                <Button type="button" variant="outline" size="sm" onClick={url.reset}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => focusScreenAnd(url.reset)}
+                >
                   {t("filter.clear")}
                 </Button>
               }
@@ -169,9 +224,9 @@ export function AuditInvestigationScreen() {
                 pageSize={pageSize}
                 hasPrev={paginationActions.hasPrev}
                 hasNext={paginationActions.hasNext}
-                onPrev={paginationActions.goPrev}
-                onNext={paginationActions.goNext}
-                onPageSizeChange={setPageSize}
+                onPrev={() => focusScreenAnd(paginationActions.goPrev)}
+                onNext={() => focusScreenAnd(paginationActions.goNext)}
+                onPageSizeChange={(next) => focusScreenAnd(() => setPageSize(next))}
               />
             </>
           )

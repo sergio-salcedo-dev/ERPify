@@ -232,7 +232,7 @@ export function ChangePasswordForm() {
         {suspended ? (
           <Link
             href={safeHref(Routes.LOGIN)}
-            className="change-password-form__sign-in text-foreground text-sm font-medium underline underline-offset-4"
+            className="change-password-form__sign-in text-foreground inline-flex items-center text-sm any-pointer-coarse:min-h-11 font-medium underline underline-offset-4"
             aria-label={t("password.signIn")}
             title={t("password.signIn")}
             data-testid="change-password-form__sign-in"

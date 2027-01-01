@@ -77,7 +77,7 @@ export function UserDetailView() {
     >
       <Link
         href={userRoutes.list}
-        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 text-xs"
         aria-label={t("back")}
         title={t("back")}
         data-testid="users-detail__back-link"

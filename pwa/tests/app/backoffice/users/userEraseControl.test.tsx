@@ -132,6 +132,35 @@ describe("UserEraseControl", () => {
     expect(screen.getByTestId("user-erase__trigger")).toBeInTheDocument();
   });
 
+  it("continues to the password with Enter once the email matches, and not before", async () => {
+    renderControl();
+    fireEvent.click(await screen.findByTestId("user-erase__trigger"));
+    const input = await screen.findByTestId<HTMLInputElement>("user-erase__confirm-input");
+    // Enter in a box submits the form it belongs to.
+    const pressEnter = (): boolean => fireEvent.submit(input.form as HTMLFormElement);
+
+    fireEvent.change(input, { target: { value: "mallory" } });
+    pressEnter();
+    expect(screen.queryByTestId("user-erase-proof__password")).toBeNull();
+
+    fireEvent.change(input, { target: { value: TARGET_EMAIL } });
+    pressEnter();
+    expect(await screen.findByTestId("user-erase-proof__password")).toBeInTheDocument();
+    expect(eraseRun).not.toHaveBeenCalled();
+  });
+
+  it("accepts the email a phone typed or filled in, with a space after it and nothing capitalised", async () => {
+    renderControl();
+    fireEvent.click(await screen.findByTestId("user-erase__trigger"));
+    const input = await screen.findByTestId("user-erase__confirm-input");
+    expect(input).toHaveAttribute("autocapitalize", "none");
+    expect(input).toHaveAttribute("spellcheck", "false");
+
+    fireEvent.change(input, { target: { value: `${TARGET_EMAIL} ` } });
+
+    expect(screen.getByTestId("user-erase__confirm")).toBeEnabled();
+  });
+
   it("offers no trigger on the operator's own identity, whatever case the id is spelled in", async () => {
     // The API refuses a self-targeted erasure; a trigger that can only fail is not offered.
     me.mockResolvedValue({ ...ADMIN, id: TARGET_ID.toUpperCase() });

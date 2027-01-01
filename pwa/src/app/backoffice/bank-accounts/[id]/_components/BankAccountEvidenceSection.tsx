@@ -36,6 +36,7 @@ import { documentReadUrl } from "@/context/shared/documents/infrastructure/docum
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
@@ -213,6 +214,8 @@ export function BankAccountEvidenceSection({
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
+  // A failed refresh puts an error where the list and its button were.
+  const focusFallback = useFocusFallback(sectionRef);
   // How the last erasure ended, read when its dialog closes: a ref, because it is consulted after
   // the render that closed the dialog has committed.
   const eraseOutcome = useRef<
@@ -233,6 +236,7 @@ export function BankAccountEvidenceSection({
   // reload after an attach can overlap, and an older answer arriving last would otherwise show a
   // list that is no longer true. Unmounting bumps it too, so nothing writes after the section left.
   const loadSequence = useRef(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     loadSequence.current += 1;
@@ -243,6 +247,8 @@ export function BankAccountEvidenceSection({
       if (!isStale()) setList({ status: "ready", items });
     } catch (error) {
       if (!isStale()) setList(listStateFrom(error));
+    } finally {
+      if (!isStale()) setRefreshing(false);
     }
   }, [accountId]);
 
@@ -366,7 +372,7 @@ export function BankAccountEvidenceSection({
       tabIndex={-1}
       className="bank-accounts-evidence outline-none border-border bg-card space-y-4 rounded-lg border p-4"
       aria-labelledby="bank-accounts-detail-evidence-heading"
-      aria-busy={busy !== null || list.status === "loading"}
+      aria-busy={busy !== null || refreshing || list.status === "loading"}
       data-testid="bank-accounts-detail__evidence"
     >
       <div className="bank-accounts-evidence__header space-y-1">
@@ -392,11 +398,18 @@ export function BankAccountEvidenceSection({
         list={list}
         canDownload={canDownload}
         onErase={canErase ? openErase : undefined}
+        refreshing={refreshing}
         onRetry={() => {
+          // The retry button leaves with the error, so the focus moves to the section first.
+          sectionRef.current?.focus();
           setList({ status: "loading" });
           void load();
         }}
-        onRefresh={() => void load()}
+        onRefresh={() => {
+          focusFallback.hold();
+          setRefreshing(true);
+          void load();
+        }}
       />
 
       <EraseEvidenceDialog
@@ -427,10 +440,12 @@ function EvidenceList({
   list,
   canDownload,
   onErase,
+  refreshing,
   onRetry,
   onRefresh,
 }: Readonly<{
   list: ListState;
+  refreshing: boolean;
   canDownload: boolean;
   /** Offered per row, for a document not yet erased, only to a caller who may erase documents. */
   onErase?: (item: BankAccountEvidence) => void;
@@ -486,6 +501,7 @@ function EvidenceList({
           items={list.items}
           canDownload={canDownload}
           onErase={onErase}
+          refreshing={refreshing}
           onRefresh={onRefresh}
         />
       );
@@ -496,9 +512,11 @@ function ReadyEvidenceList({
   items,
   canDownload,
   onErase,
+  refreshing,
   onRefresh,
 }: Readonly<{
   items: readonly BankAccountEvidence[];
+  refreshing: boolean;
   canDownload: boolean;
   onErase?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
@@ -516,7 +534,7 @@ function ReadyEvidenceList({
           title={t("evidence.refreshHint")}
           data-testid="bank-accounts-detail__evidence-refresh"
         >
-          <RefreshCw className="size-3.5" aria-hidden="true" />
+          <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} aria-hidden="true" />
           {t("evidence.refresh")}
         </Button>
       </div>

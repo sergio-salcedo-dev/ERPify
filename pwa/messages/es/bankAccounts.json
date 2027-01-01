@@ -42,7 +42,6 @@
     "more": "Más acciones",
     "moreNamed": "Más acciones para la cuenta de {name}",
     "delete": "Eliminar",
-    "deleteAccount": "Eliminar cuenta",
     "deleteNamed": "Eliminar la cuenta de {name}",
     "refresh": "Actualizar",
     "refreshHint": "Actualizar esta cuenta"
@@ -133,8 +132,9 @@
     "notFound": "Cuenta no encontrada",
     "notFoundDescription": "No hemos encontrado ninguna cuenta con ese ID. Puede que se haya eliminado.",
     "errorId": "ID del error:",
+    "retryHint": "Reintentar la carga de esta cuenta",
     "viewBank": "Ver banco",
-    "deletedElsewhere": "Se ha eliminado y ya no está disponible."
+    "deletedElsewhere": "{name} se ha eliminado y ya no está disponible."
   },
   "liveEvidence": {
     "unknown": "Esta cuenta aún tiene documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.",

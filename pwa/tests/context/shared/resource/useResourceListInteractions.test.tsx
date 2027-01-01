@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { useQueryState } from "@/context/shared/resource/application/createQueryState";
 import { useResourceList } from "@/context/shared/resource/application/useResourceList";
+import { SortDirection } from "@/context/shared/search/domain/SortDirection";
 import type { ResourceSearchPage } from "@/context/shared/resource/domain/CrudRepository";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -90,9 +91,10 @@ function Harness({ rowFocusTestIds }: Readonly<{ rowFocusTestIds?: (id: string) 
     rowFocusTestIds,
     bulkDeleteTestId: BULK_DELETE,
   });
+  const sortByName = () => query.setSort({ field: "name", direction: SortDirection.ASC });
   return (
     <div>
-      <button type="button" data-testid="outside">
+      <button type="button" data-testid="outside" onClick={sortByName}>
         outside
       </button>
       <div ref={listContainerRef} tabIndex={-1} data-testid="list">
@@ -121,12 +123,28 @@ function Harness({ rowFocusTestIds }: Readonly<{ rowFocusTestIds?: (id: string) 
             </button>
           </div>
         ))}
-        <button type="button" data-testid="prev" onClick={list.paginationActions.goPrev}>
-          prev
+        <button type="button" data-testid="toolbar-sort" onClick={sortByName}>
+          sort from the toolbar
         </button>
-        <button type="button" data-testid="next" onClick={list.paginationActions.goNext}>
-          next
+        <button type="button" data-testid="toolbar-prev" onClick={list.paginationActions.goPrev}>
+          prev from the toolbar
         </button>
+        {list.state === "ready" ? (
+          <>
+            <button type="button" data-testid="prev" onClick={list.paginationActions.goPrev}>
+              prev
+            </button>
+            <button type="button" data-testid="next" onClick={list.paginationActions.goNext}>
+              next
+            </button>
+            <button type="button" data-testid="page-size" onClick={() => query.setPageSize(50)}>
+              page size
+            </button>
+            <button type="button" data-testid="header-sort" onClick={sortByName}>
+              sort from the header
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           data-testid="bulk-error"
@@ -143,15 +161,17 @@ function Harness({ rowFocusTestIds }: Readonly<{ rowFocusTestIds?: (id: string) 
         >
           refresh
         </button>
-        <button
-          type="button"
-          data-testid="retry"
-          onClick={() => {
-            void list.reload();
-          }}
-        >
-          retry
-        </button>
+        {list.state === "error" ? (
+          <button
+            type="button"
+            data-testid="retry"
+            onClick={() => {
+              void list.reload();
+            }}
+          >
+            retry
+          </button>
+        ) : null}
         <button type="button" data-testid="silent-reload" onClick={() => list.silentReload()}>
           silent reload
         </button>
@@ -204,10 +224,68 @@ describe("useResourceList — previous page", () => {
     // Both clicks land before the L3 load settles; the prev one would otherwise
     // re-follow this page's prev link and overrule the navigation in flight.
     fireEvent.click(screen.getByTestId("next"));
-    fireEvent.click(screen.getByTestId("prev"));
+    fireEvent.click(screen.getByTestId("toolbar-prev"));
 
     await waitFor(() => expect(text("ids")).toBe("g"));
     expect(follow.mock.calls.map(([link]) => link)).toEqual(["L2", "L3"]);
+  });
+});
+
+describe("useResourceList — focus while the rows are replaced", () => {
+  it.each(["next", "page-size", "header-sort"])(
+    "moves the focus to the list when %s leaves the screen with the rows",
+    async (control) => {
+      await renderReady();
+      screen.getByTestId(control).focus();
+      fireEvent.click(screen.getByTestId(control));
+
+      expect(screen.queryByTestId(control)).toBeNull();
+      expect(screen.getByTestId("list")).toHaveFocus();
+      await waitFor(() => expect(text("state")).toBe("ready"));
+    },
+  );
+
+  it.each(["toolbar-sort", "outside"])(
+    "leaves the focus on %s, which stays on screen",
+    async (control) => {
+      await renderReady();
+      screen.getByTestId(control).focus();
+      fireEvent.click(screen.getByTestId(control));
+
+      await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+      expect(screen.getByTestId(control)).toHaveFocus();
+      await waitFor(() => expect(text("state")).toBe("ready"));
+      expect(screen.getByTestId(control)).toHaveFocus();
+    },
+  );
+
+  it("moves the focus to the list on a step back", async () => {
+    await renderReady();
+    fireEvent.click(screen.getByTestId("next"));
+
+    await waitFor(() => expect(text("ids")).toBe("d,e,f"));
+    screen.getByTestId("prev").focus();
+    fireEvent.click(screen.getByTestId("prev"));
+
+    expect(screen.getByTestId("list")).toHaveFocus();
+  });
+
+  it("moves the focus to the list on a retry", async () => {
+    search.mockRejectedValueOnce(new Error("network down"));
+    render(<Harness />);
+    (await screen.findByTestId("retry")).focus();
+    fireEvent.click(screen.getByTestId("retry"));
+
+    expect(screen.getByTestId("list")).toHaveFocus();
+    await waitFor(() => expect(text("state")).toBe("ready"));
+  });
+
+  it("leaves the focus alone when there is no page to step to", async () => {
+    await renderReady();
+    screen.getByTestId("prev").focus();
+    fireEvent.click(screen.getByTestId("prev"));
+
+    expect(screen.getByTestId("prev")).toHaveFocus();
   });
 });
 

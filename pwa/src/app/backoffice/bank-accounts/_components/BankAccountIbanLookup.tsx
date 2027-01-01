@@ -40,8 +40,8 @@ export function BankAccountIbanLookup() {
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [notFound, setNotFound] = useState(false);
 
-  // Guards against a stale response landing after a newer one: RHF's `isSubmitting` disables the
-  // affordances but does not stop a second submit already in flight from resolving out of order
+  // Guards against a stale response landing after a newer one: RHF's `isSubmitting` holds the
+  // affordances back but does not stop a second submit already in flight from resolving out of order
   // (e.g. Enter on IBAN A, edit to IBAN B, Enter again before A's response arrives). Only the
   // outcome of the LATEST request is ever applied.
   const latestRequestId = useRef(0);
@@ -98,10 +98,17 @@ export function BankAccountIbanLookup() {
           className="min-w-56"
         >
           <Input
-            {...register("iban")}
+            // What the last search said spoke of another IBAN.
+            {...register("iban", {
+              onChange: () => {
+                setNotFound(false);
+                setProblem(null);
+              },
+            })}
             placeholder={t("lookup.placeholder")}
             autoComplete="off"
-            disabled={isSubmitting}
+            // Read-only and not disabled: a disabled box drops the focus, and the reader goes on here.
+            readOnly={isSubmitting}
             data-testid="bank-accounts-iban-lookup__input"
           />
         </FormField>
@@ -109,10 +116,14 @@ export function BankAccountIbanLookup() {
           type="submit"
           variant="outline"
           size="icon"
-          disabled={isSubmitting}
+          // Not `disabled`, which would drop the focus of whoever pressed it.
+          aria-disabled={isSubmitting || undefined}
+          onClick={(event) => {
+            if (isSubmitting) event.preventDefault();
+          }}
           aria-label={t("lookup.submit")}
           title={t("lookup.submit")}
-          className="mt-6"
+          className="mt-6 aria-disabled:cursor-progress aria-disabled:opacity-60"
           data-testid="bank-accounts-iban-lookup__submit"
         >
           <Search className="size-4" aria-hidden="true" />

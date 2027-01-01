@@ -6,6 +6,7 @@ import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { useFocusFallback } from "@/context/shared/keyboard/application/useFocusFallback";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -95,6 +96,10 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     };
   }, []);
 
+  const listContainerRef = useRef<HTMLDivElement>(null);
+  // A control that asks for other rows (a page step, the page size, a column header, a retry) leaves the screen
+  // with the current ones; one that stays, in the toolbar or outside the list, keeps the focus.
+  const focusFallback = useFocusFallback(listContainerRef);
   const reloadingRef = useRef(false);
   // True only while a load that replaces the rows with a skeleton runs. A silent refresh leaves the page and its
   // prev/next controls on screen, so it must not make them deaf.
@@ -129,6 +134,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
       if (!options?.silent) {
+        focusFallback.hold();
         setState(ViewStatus.LOADING);
         setProblem(null);
       }
@@ -181,6 +187,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         if (seq === seqRef.current) {
           reloadingRef.current = false;
           loadingVisiblyRef.current = false;
+          focusFallback.release();
           // One at most, and only after this load settled, so a burst of triggers collapses into a single
           // follow-up read instead of a queue of them.
           if (pendingSilentReload) {
@@ -215,16 +222,17 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   // link). The `&&` only ever tightens the flag — never enables what it denied.
   const hasPrev = (pagination?.hasPrev ?? false) && pagination?.links.prev != null;
   const hasNext = (pagination?.hasNext ?? false) && pagination?.links.next != null;
-  const goPrev = useCallback(() => {
-    if (loadingVisiblyRef.current) return;
-    const link = pagination?.links.prev;
-    if (link) navigateTo(link);
-  }, [pagination, navigateTo]);
-  const goNext = useCallback(() => {
-    if (loadingVisiblyRef.current) return;
-    const link = pagination?.links.next;
-    if (link) navigateTo(link);
-  }, [pagination, navigateTo]);
+  const stepTo = useCallback(
+    (link: string | null | undefined) => {
+      if (loadingVisiblyRef.current || !link) return;
+      navigateTo(link);
+    },
+    [navigateTo],
+  );
+  const goPrev = useCallback(() => stepTo(pagination?.links.prev), [pagination, stepTo]);
+  const goNext = useCallback(() => stepTo(pagination?.links.next), [pagination, stepTo]);
+
+  const reload = (): Promise<void> => loadItems();
 
   // Recover from an emptied page beyond the first: follow a remaining step so
   // the user lands on real rows instead of the filtered-to-zero panel.
@@ -269,7 +277,6 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   // neighbor instead of falling back to <body>.
   const pendingFocusIdRef = useRef<string | null>(null);
   const pendingBulkFocusRef = useRef(false);
-  const listContainerRef = useRef<HTMLDivElement>(null);
   const [refreshed, setRefreshed] = useState(false);
 
   const deleteItem = (id: string): void => {
@@ -539,7 +546,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     clearSelection,
     markDeleted,
     navigateTo,
-    reload: loadItems,
+    reload,
     silentReload,
     deleteItem,
     deleteFailed,

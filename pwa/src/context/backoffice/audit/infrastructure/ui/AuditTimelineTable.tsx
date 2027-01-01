@@ -158,7 +158,7 @@ export function AuditTimelineTable({
               <button
                 type="button"
                 onClick={onToggleSort}
-                className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+                className="hover:text-foreground inline-flex items-center gap-1 any-pointer-coarse:min-h-11 transition-colors"
                 title={t("table.sortByTime")}
               >
                 {t("table.time")}
