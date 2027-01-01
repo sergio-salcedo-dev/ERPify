@@ -116,7 +116,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
             <button
               type="button"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="p-2 text-muted-foreground"
+              className="inline-flex items-center justify-center any-pointer-coarse:size-11 p-2 text-muted-foreground"
               aria-label={isMenuOpen ? t("navbar.close") : t("navbar.open")}
               data-testid="navbar__mobile-menu-toggle"
             >

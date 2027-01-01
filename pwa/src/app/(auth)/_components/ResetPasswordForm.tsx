@@ -27,6 +27,7 @@ import { useOnlineStatus } from "@/context/shared/connectivity/infrastructure/us
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 import { OfflineNotice } from "@/context/shared/connectivity/infrastructure/ui/OfflineNotice";
 import { SecondStepCodeForm } from "./SecondStepCodeForm";
+import { UnconfirmedSession } from "./UnconfirmedSession";
 
 const RESET_REPOSITORY_KEY = "BackOfficeResetPasswordRepository";
 const PASSWORD_FIELD = "password";
@@ -210,31 +211,23 @@ export function ResetPasswordForm() {
 
   if (sessionUnconfirmed) {
     return (
-      <div className="space-y-4" data-testid="reset-password-form__unconfirmed">
-        <h1 className="text-foreground text-xl font-semibold">{t("reset.unconfirmed.title")}</h1>
-        <p role="alert" className="text-warning-strong text-sm">
-          {t("reset.unconfirmed.body")}
-        </p>
-        <button
-          type="button"
-          className="text-sm underline underline-offset-2"
-          onClick={() => void confirmSession()}
-          aria-label={t("reset.unconfirmed.continue")}
-          title={t("reset.unconfirmed.continue")}
-          data-testid="reset-password-form__continue"
-        >
-          {t("reset.unconfirmed.continue")}
-        </button>
+      <UnconfirmedSession
+        testIdPrefix="reset-password-form"
+        title={t("reset.unconfirmed.title")}
+        body={t("reset.unconfirmed.body")}
+        continueText={t("reset.unconfirmed.continue")}
+        onContinue={() => void confirmSession()}
+      >
         <Link
           href={safeHref(Routes.LOGIN)}
-          className="block text-sm underline underline-offset-2"
+          className="text-sm underline underline-offset-2 inline-flex items-center any-pointer-coarse:min-h-11"
           aria-label={t("wall.signIn")}
           title={t("wall.signInHint")}
           data-testid="reset-password-form__sign-in"
         >
           {t("wall.signIn")}
         </Link>
-      </div>
+      </UnconfirmedSession>
     );
   }
 

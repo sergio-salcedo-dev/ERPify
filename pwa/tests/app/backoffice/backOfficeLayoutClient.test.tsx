@@ -1029,6 +1029,22 @@ describe("BackOfficeLayoutClient", () => {
     expect(within(menu).getByText(SESSION.user.email)).toBeInTheDocument();
   });
 
+  it("leaves room for the touch-sized top bar on a tablet by hiding only what is said elsewhere", async () => {
+    renderLayout();
+
+    const hidden = "max-lg:any-pointer-coarse:hidden";
+    const bar = screen.getByTestId("bo-layout__topbar-title").parentElement as HTMLElement;
+    const leaving = [...bar.querySelectorAll<HTMLElement>("*")].filter((element) =>
+      element.classList.contains(hidden),
+    );
+    expect(leaving.map((element) => element.dataset.testid)).toEqual([
+      "bo-layout__topbar-title",
+      "bo-layout__topbar-notifications",
+    ]);
+    const menu = await openAccountMenu();
+    expect(within(menu).getByTestId("bo-layout__sidebar-notifications--menu")).toBeInTheDocument();
+  });
+
   it("builds the account monogram from the address' local part, not the whole address", () => {
     // A one-letter local part is the only input that separates the two rules: `initials()` reads a
     // single word as a name and takes its first two characters, so the whole address yields "A@".

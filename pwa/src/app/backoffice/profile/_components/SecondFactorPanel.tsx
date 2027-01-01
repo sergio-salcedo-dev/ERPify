@@ -363,7 +363,7 @@ export function SecondFactorPanel() {
           </p>
           <Link
             href={safeHref(Routes.LOGIN)}
-            className="text-foreground text-sm font-medium underline underline-offset-4"
+            className="text-foreground text-sm font-medium underline underline-offset-4 inline-flex items-center any-pointer-coarse:min-h-11"
             aria-label={t("password.signIn")}
             title={t("password.signIn")}
             data-testid="second-factor__sign-in"

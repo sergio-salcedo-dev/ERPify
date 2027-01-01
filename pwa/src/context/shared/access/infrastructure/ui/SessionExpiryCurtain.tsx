@@ -101,7 +101,7 @@ export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNod
       <Link
         href={Routes.LOGIN}
         data-testid="session-expiry__sign-in"
-        className="text-primary text-sm font-medium underline underline-offset-4"
+        className="text-primary text-sm font-medium underline underline-offset-4 inline-flex items-center any-pointer-coarse:min-h-11"
       >
         {t("expired.signIn")}
       </Link>

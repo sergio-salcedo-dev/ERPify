@@ -75,7 +75,7 @@ export function ForgotPasswordForm() {
         <div className="text-sm">
           <Link
             href={safeHref(Routes.LOGIN)}
-            className="text-brand"
+            className="text-brand inline-flex items-center any-pointer-coarse:min-h-11"
             data-testid="forgot-password__confirmation-sign-in"
           >
             {t("forgot.backToSignIn")}
@@ -120,7 +120,7 @@ export function ForgotPasswordForm() {
         {t("forgot.submit")}
       </ConnectivityButton>
       <div className="text-sm">
-        <Link href={safeHref(Routes.LOGIN)} className="text-brand">
+        <Link href={safeHref(Routes.LOGIN)} className="text-brand inline-flex items-center any-pointer-coarse:min-h-11">
           {t("forgot.backToSignIn")}
         </Link>
       </div>
