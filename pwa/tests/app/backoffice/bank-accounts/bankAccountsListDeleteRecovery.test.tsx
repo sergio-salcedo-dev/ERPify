@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import type { BankAccountRealtimeHandlers } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -50,7 +51,7 @@ function problem(type: string, status: number, title: string): ProblemDetails {
 
 const NOT_FOUND = problem("bank-account-not-found", 404, "Bank account not found");
 const NOT_CLOSED = problem("bank-account-not-closed", 409, "Account is not closed");
-const SERVER_ERROR = problem("about:blank", 500, "Internal Server Error");
+const SERVER_ERROR = problem("internal-server-error", 500, "Internal Server Error");
 
 /**
  * The table view mounts the stacked list beside the table (CSS picks one per
@@ -215,7 +216,23 @@ describe("BankAccountsListPage — delete outcomes", () => {
     expect(screen.queryByTestId("bank-accounts-list__delete-error-edit")).toBeNull();
   });
 
-  it("offers no recovery action for an untyped failure", async () => {
+  it.each(UNKNOWN_OUTCOMES)(
+    "%s: says the outcome is unknown and offers the refresh",
+    async (_, failure) => {
+      deleteRun.mockRejectedValue(new HttpError(failure));
+      await renderInCardsView();
+      await confirmDeleteOf(BETA_RESERVE.id);
+
+      const surface = await screen.findByTestId("bank-accounts-list__delete-error");
+      expect(surface).toHaveTextContent("It is not known whether the account was deleted");
+      expect(surface).toHaveTextContent("check whether it is still there");
+
+      fireEvent.click(within(surface).getByTestId("bank-accounts-list__delete-error-refresh"));
+      await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    },
+  );
+
+  it("offers no recovery action for a failure the application answered", async () => {
     deleteRun.mockRejectedValue(new HttpError(SERVER_ERROR));
     await renderInCardsView();
 

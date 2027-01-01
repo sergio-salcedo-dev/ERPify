@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -140,6 +141,25 @@ describe("BanksListPage — bulk actions", () => {
       description: "1 of 2 could not be deleted. See error details.",
     });
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "%s in a bulk: does not say the rows could not be deleted, and offers the refresh",
+    async (_, failure) => {
+      failBetaDelete(new HttpError(failure));
+      await renderWithRows();
+      selectRows(ACME, BETA);
+      await confirmBulkDelete();
+
+      const surface = await screen.findByTestId("banks-list__delete-error");
+      expect(surface).toHaveTextContent("It is not known whether every deletion was carried out");
+      expect(surface).toHaveTextContent("check which ones are still there");
+      expect(screen.getByTestId("banks-list__delete-error-refresh")).toBeInTheDocument();
+      expect(toastNotifier.error).toHaveBeenCalledWith(
+        "It is not known whether every deletion was carried out",
+      );
+      expect(toastNotifier.error).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("a bulk 409 bank-in-use orients to the per-row guard instead of deep-linking one bank", async () => {
     failBetaDelete(new HttpError(IN_USE_PROBLEM));

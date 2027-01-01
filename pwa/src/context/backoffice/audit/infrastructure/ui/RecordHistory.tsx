@@ -390,7 +390,11 @@ function RecordHistoryEntry({
       {/* Read on the first opening and kept while hidden, so hiding and showing reads nothing. */}
       <div id={panelId} hidden={!expanded}>
         {everExpanded ? (
-          <RecordHistoryChanges entryId={entry.id} testIdPrefix={testIdPrefix} />
+          <RecordHistoryChanges
+            entryId={entry.id}
+            toggleId={toggleId}
+            testIdPrefix={testIdPrefix}
+          />
         ) : null}
       </div>
     </li>
@@ -404,16 +408,23 @@ function RecordHistoryEntry({
  */
 function RecordHistoryChanges({
   entryId,
+  toggleId,
   testIdPrefix,
-}: Readonly<{ entryId: string; testIdPrefix: string }>) {
+}: Readonly<{ entryId: string; toggleId: string; testIdPrefix: string }>) {
   const t = useSurfaceTranslations("history");
   const { detail, problem, retry } = useAuditEventDetail(entryId);
+
+  // The button leaves with the failure it answers, so the entry's own control takes the focus first.
+  const readAgain = (): void => {
+    document.getElementById(toggleId)?.focus();
+    retry();
+  };
 
   if (problem) {
     return (
       <AuditChangesFailure
         problem={problem}
-        onRetry={retry}
+        onRetry={readAgain}
         testId={`${testIdPrefix}__changes-${entryId}`}
       />
     );

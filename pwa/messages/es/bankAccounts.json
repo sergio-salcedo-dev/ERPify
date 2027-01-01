@@ -166,14 +166,21 @@
     "saveName": "Guardar cambios de la cuenta",
     "saving": "Guardando…",
     "created": "Cuenta creada",
-    "saved": "Cambios guardados"
+    "saved": "Cambios guardados",
+    "createUnknown": "No se sabe si se ha creado la cuenta",
+    "createUnknownDetail": "No ha llegado ninguna confirmación, y puede que la cuenta ya exista. Búscala en la lista antes de volver a crearla.",
+    "saveUnknown": "No se sabe si se han guardado los cambios",
+    "saveUnknownDetail": "No ha llegado ninguna confirmación, y puede que los cambios se hayan guardado. Puedes volver a guardar: se envían los mismos valores."
   },
   "lifecycle": {
     "description": "Cambia el estado de la cuenta. Solo se puede eliminar una cuenta cerrada.",
     "label": "Estado de la cuenta",
     "change": "Cambiar estado",
     "changeNamed": "Cambiar el estado de la cuenta de {name}",
-    "changed": "Estado actualizado"
+    "changed": "Estado actualizado",
+    "unknown": "No se sabe si el estado ha cambiado",
+    "unknownDetail": "No ha llegado ninguna confirmación. Vuelve a intentarlo: repetir el cambio no causa ningún problema.",
+    "unsaved": "Aún sin guardar. Usa «Cambiar estado»: al guardar los datos de arriba no se guarda."
   },
   "evidence": {
     "heading": "Documentos justificativos",
@@ -264,7 +271,8 @@
     "confirm": "Borrar definitivamente",
     "helper": "Borrar pide tu contraseña, para que nadie pueda hacerlo solo con tener tu sesión abierta.",
     "erased": "Documento borrado",
-    "failed": "No se ha podido borrar el documento: consulta los detalles del error"
+    "failed": "No se ha podido borrar el documento: consulta los detalles del error",
+    "unknown": "No se sabe si el documento se ha borrado: consulta los detalles"
   },
   "eraseFailure": {
     "gone": "Este documento ya no existe. La lista se ha recargado.",

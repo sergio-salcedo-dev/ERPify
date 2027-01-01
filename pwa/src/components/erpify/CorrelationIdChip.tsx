@@ -67,7 +67,7 @@ export function CorrelationIdChip({
         title={t("copy.correlationId", { id })}
         data-copy-status={status}
         className={cn(
-          "correlation-id-chip__token group inline-flex max-w-full min-w-0 items-center gap-1.5 rounded font-mono transition-colors",
+          "correlation-id-chip__token group inline-flex any-pointer-coarse:min-h-11 max-w-full min-w-0 items-center gap-1.5 rounded font-mono transition-colors",
           "border-border bg-muted/40 text-muted-foreground border hover:bg-muted hover:text-foreground",
           "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
           isSm ? "px-2 py-1" : "px-2 py-0.5",

@@ -16,7 +16,7 @@ import { RolesBadges } from "@/app/backoffice/users/_components/RolesBadges";
 const renderEmailCell = (row: OrganizationMember) => (
   <Link
     href={safeHref(userRoutes.detail(row.userId))}
-    className="text-foreground block min-w-0 underline-offset-2 hover:underline"
+    className="text-foreground min-w-0 underline-offset-2 hover:underline flex items-center any-pointer-coarse:min-h-11"
     data-testid={`organization-members__link-${row.userId}`}
   >
     <TruncatedText value={row.email} className="min-w-0" />

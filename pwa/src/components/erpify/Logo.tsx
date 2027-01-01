@@ -81,7 +81,7 @@ export function Logo({
     return (
       <Link
         href={href}
-        className={wrapperClass}
+        className={cn(wrapperClass, "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11")}
         aria-label={iconOnly ? BRAND : undefined}
         data-testid={testId}
       >

@@ -244,6 +244,11 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
       await dialogGone();
       await waitFor(() => expect(listRun).toHaveBeenCalledTimes(2));
       expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith(
+        type === "erasure-outcome-unknown"
+          ? "It is not known whether the document was erased — see error details"
+          : "Couldn't erase the document — see error details",
+      );
     },
   );
 

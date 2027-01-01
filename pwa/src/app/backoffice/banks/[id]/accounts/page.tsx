@@ -15,12 +15,13 @@ import {
   bankAccountTopics,
   useBankAccountRealtime,
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-import { AsyncBoundary, MutationError } from "@/components/erpify";
+import { AsyncBoundary, MutationError, useUnknownDeleteWords } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -258,41 +259,48 @@ export default function BankAccountsPage() {
     [id, handleAccountDeleted, handleAccountDeleteFailed],
   );
 
+  const unknownDeleteWords = useUnknownDeleteWords(deleteError?.problem, {
+    noun: t("noun.one"),
+  });
+
   // Typed recovery in the persistent error surface: a stale 404 heals via a
   // refresh; a 409 `bank-account-not-closed` deep-links to the account's edit
-  // form so the user can set it to CLOSED first. Other types carry no action.
+  // form so the user can set it to CLOSED first. A delete nobody can
+  // say finished offers the refresh too. Other types carry no action.
   const deleteRecoveryAction = ((): ReactNode => {
     if (!deleteError) return undefined;
-    switch (deleteError.problem.type) {
-      case BankAccountProblemType.NOT_FOUND:
-        return (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={reload}
-            aria-label={t("list.refresh")}
-            title={t("list.refreshHint")}
-            data-testid="bank-accounts__delete-error-refresh"
-          >
-            {t("list.refresh")}
-          </Button>
-        );
-      case BankAccountProblemType.NOT_CLOSED:
-        return (
-          <Link
-            href={safeHref(bankAccountRoutes.edit(id, deleteError.itemId))}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label={t("actions.editAccount")}
-            title={t("actions.editToClose")}
-            data-testid="bank-accounts__delete-error-edit"
-          >
-            {t("actions.editAccount")}
-          </Link>
-        );
-      default:
-        return undefined;
+    if (
+      deleteError.problem.type === BankAccountProblemType.NOT_FOUND ||
+      isOutcomeUnknown(deleteError.problem)
+    ) {
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={reload}
+          aria-label={t("list.refresh")}
+          title={t("list.refreshHint")}
+          data-testid="bank-accounts__delete-error-refresh"
+        >
+          {t("list.refresh")}
+        </Button>
+      );
     }
+    if (deleteError.problem.type === BankAccountProblemType.NOT_CLOSED) {
+      return (
+        <Link
+          href={safeHref(bankAccountRoutes.edit(id, deleteError.itemId))}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          aria-label={t("actions.editAccount")}
+          title={t("actions.editToClose")}
+          data-testid="bank-accounts__delete-error-edit"
+        >
+          {t("actions.editAccount")}
+        </Link>
+      );
+    }
+    return undefined;
   })();
 
   // The malformed id is this page's own finding, so it is told in the reader's language, like a failure
@@ -365,6 +373,7 @@ export default function BankAccountsPage() {
       {deleteError ? (
         <MutationError
           problem={deleteError.problem}
+          words={unknownDeleteWords}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="bank-accounts__delete-error"

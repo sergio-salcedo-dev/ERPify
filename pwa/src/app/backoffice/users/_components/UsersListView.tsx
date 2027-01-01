@@ -15,6 +15,7 @@ import {
   LIST_DENSITY_STORAGE_KEY,
   ListDisplayToggles,
   MutationError,
+  unknownOutcomeWords,
   RecordSheet,
   isListDensity,
 } from "@/components/erpify";
@@ -27,6 +28,7 @@ import { useStoredPreference } from "@/context/shared/storage/infrastructure/use
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
+import type { InvitationAct, OnInvitationActionFailed } from "../_lib/invitationActs";
 import { UsersTable } from "./UsersTable";
 import { UsersCards } from "./UsersCards";
 import { UsersStackedList } from "./UsersStackedList";
@@ -141,21 +143,24 @@ export function UsersListView() {
   // Persistent surface for a failed row mutation, anchored above the list — the confirmation dialog closes
   // itself and never renders the failure. Kept apart from `useResourceList`'s delete-error state: that one
   // carries the focus-recovery bookkeeping of an optimistic removal, and nothing is removed here before the re-read.
-  const [invitationProblem, setInvitationProblem] = useState<ProblemDetails | null>(null);
+  const [invitationFailure, setInvitationFailure] = useState<{
+    problem: ProblemDetails;
+    act: InvitationAct;
+  } | null>(null);
 
   // Both invitation actions reconcile by re-reading: `silentReload` refreshes in place, without the loading skeleton
   // stealing the view, and the row of a revoked invitation is not in what comes back. Deferred rather than dropped when a read is already running: confirming during
   // a debounced filter fetch would otherwise report the revocation over a row still reading Invited.
   const onInvitationChanged = (): void => {
-    setInvitationProblem(null);
+    setInvitationFailure(null);
     silentReload({ whenBusy: "defer" });
   };
 
   // A failure re-reads too. The row the action was offered on may simply be stale — the invitee accepted, or
   // another operator revoked first — and leaving it untouched would keep offering an action that answers 404
   // on every retry. Reconciling turns a confusing repeat into a visible state change beside the error.
-  const onInvitationActionFailed = (problem: ProblemDetails): void => {
-    setInvitationProblem(problem);
+  const onInvitationActionFailed: OnInvitationActionFailed = (problem, act) => {
+    setInvitationFailure({ problem, act });
     silentReload({ whenBusy: "defer" });
   };
 
@@ -174,11 +179,11 @@ export function UsersListView() {
     query.pageSize !== bannerQuery.pageSize
   ) {
     setBannerQuery({ filter, sort: query.sort, pageSize: query.pageSize });
-    setInvitationProblem(null);
+    setInvitationFailure(null);
   }
 
   const goToPage = (navigate: () => void): void => {
-    setInvitationProblem(null);
+    setInvitationFailure(null);
     navigate();
   };
 
@@ -262,10 +267,16 @@ export function UsersListView() {
         />
       ) : null}
 
-      {invitationProblem ? (
+      {invitationFailure ? (
         <MutationError
-          problem={invitationProblem}
-          onDismiss={() => setInvitationProblem(null)}
+          problem={invitationFailure.problem}
+          words={unknownOutcomeWords(
+            invitationFailure.problem,
+            invitationFailure.act === "revoke"
+              ? { title: t("revoke.unknown"), detail: t("revoke.unknownDetail") }
+              : { title: t("resend.unknown"), detail: t("resend.unknownDetail") },
+          )}
+          onDismiss={() => setInvitationFailure(null)}
           testId="users-list__invitation-error"
         />
       ) : null}

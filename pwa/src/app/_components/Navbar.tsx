@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Menu, X, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -18,6 +18,18 @@ interface NavbarProps {
 export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
   const t = useTranslations("landing");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      toggleRef.current?.focus();
+      setIsMenuOpen(false);
+    };
+    globalThis.document.addEventListener("keydown", closeOnEscape);
+    return () => globalThis.document.removeEventListener("keydown", closeOnEscape);
+  }, [isMenuOpen]);
   const showDevTools = isDevToolsAvailable();
   const { status } = useSession();
   // "Sign in" is offered only once the session is known not to be an active one. While
@@ -114,7 +126,10 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
           <div className="navbar__mobile-toggle md:hidden flex items-center gap-1">
             <ThemeToggle testId="navbar__theme--mobile" className="navbar__theme--mobile" />
             <button
+              ref={toggleRef}
               type="button"
+              aria-expanded={isMenuOpen}
+              aria-controls={isMenuOpen ? menuId : undefined}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="inline-flex items-center justify-center any-pointer-coarse:size-11 p-2 text-muted-foreground"
               aria-label={isMenuOpen ? t("navbar.close") : t("navbar.open")}
@@ -128,7 +143,10 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
 
       {/* Mobile Menu */}
       {isMenuOpen && (
-        <div className="navbar__mobile-menu md:hidden bg-card border-b border-border px-4 pt-2 pb-6 space-y-4 animate-in fade-in-0 slide-in-from-top-2 duration-200">
+        <div
+          id={menuId}
+          className="navbar__mobile-menu md:hidden bg-card border-b border-border px-4 pt-2 pb-6 space-y-4 animate-in fade-in-0 slide-in-from-top-2 duration-200"
+        >
           <Link
             href={safeHref(Routes.STATUS)}
             className="navbar__link flex items-center any-pointer-coarse:min-h-11 text-muted-foreground font-medium"

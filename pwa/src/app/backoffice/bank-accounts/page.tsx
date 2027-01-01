@@ -18,6 +18,7 @@ import {
   LIST_DENSITY_STORAGE_KEY,
   ListDisplayToggles,
   MutationError,
+  useUnknownDeleteWords,
   SelectionMode,
   isListDensity,
 } from "@/components/erpify";
@@ -25,6 +26,7 @@ import type { DataTableSelection, DataTableSort, ListDensity } from "@/component
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
 import { bankAccountRoutes } from "./_lib/bankAccountRoutes";
@@ -180,48 +182,54 @@ export default function BankAccountsListPage() {
   const showFiltersToolbar =
     boundaryState === ViewStatus.READY || hasActiveFilter(filter) || !isDefaultSort(tableSort);
 
+  const unknownDeleteWords = useUnknownDeleteWords(deleteError?.problem, {
+    noun: t("noun.one"),
+    many: deleteError?.scope === "bulk",
+  });
+
   // Typed recovery in the persistent error surface: a stale `bank-account-not-found`
   // heals in place via a refresh; a `bank-account-not-closed` deep-links to that
-  // account's standalone edit form so the user can set it to CLOSED first. Other
-  // types carry no action.
+  // account's standalone edit form so the user can set it to CLOSED first. A delete
+  // nobody can say finished offers the refresh too. Other types carry no action.
   const deleteRecoveryAction = ((): ReactNode => {
     if (!deleteError) return undefined;
-    switch (deleteError.problem.type) {
-      case BankAccountProblemType.NOT_FOUND:
-        return (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              // Fire-and-forget: the handler resolves all errors internally.
-              void handleDeleteErrorRefresh();
-            }}
-            aria-label={t("list.refresh")}
-            title={t("list.refreshHint")}
-            data-testid="bank-accounts-list__delete-error-refresh"
-          >
-            {t("list.refresh")}
-          </Button>
-        );
-      case BankAccountProblemType.NOT_CLOSED: {
-        const account = items.find((candidate) => candidate.id === deleteError.itemId);
-        if (!account) return undefined;
-        return (
-          <Link
-            href={safeHref(bankAccountRoutes.edit(account.id))}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label={t("actions.editAccount")}
-            title={t("actions.editToClose")}
-            data-testid="bank-accounts-list__delete-error-edit"
-          >
-            {t("actions.editAccount")}
-          </Link>
-        );
-      }
-      default:
-        return undefined;
+    if (
+      deleteError.problem.type === BankAccountProblemType.NOT_FOUND ||
+      isOutcomeUnknown(deleteError.problem)
+    ) {
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            // Fire-and-forget: the handler resolves all errors internally.
+            void handleDeleteErrorRefresh();
+          }}
+          aria-label={t("list.refresh")}
+          title={t("list.refreshHint")}
+          data-testid="bank-accounts-list__delete-error-refresh"
+        >
+          {t("list.refresh")}
+        </Button>
+      );
     }
+    if (deleteError.problem.type === BankAccountProblemType.NOT_CLOSED) {
+      const account = items.find((candidate) => candidate.id === deleteError.itemId);
+      if (!account) return undefined;
+      return (
+        <Link
+          href={safeHref(bankAccountRoutes.edit(account.id))}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          aria-label={t("actions.editAccount")}
+          title={t("actions.editToClose")}
+          data-testid="bank-accounts-list__delete-error-edit"
+        >
+          {t("actions.editAccount")}
+        </Link>
+      );
+    }
+    return undefined;
   })();
 
   return (
@@ -300,6 +308,7 @@ export default function BankAccountsListPage() {
       {deleteError ? (
         <MutationError
           problem={deleteError.problem}
+          words={unknownDeleteWords}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="bank-accounts-list__delete-error"

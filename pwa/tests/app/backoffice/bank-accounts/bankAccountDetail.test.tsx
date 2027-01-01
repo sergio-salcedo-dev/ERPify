@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -99,6 +100,27 @@ describe("BankAccountDetailPage", () => {
     );
     expect(deleteRun).not.toHaveBeenCalled();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "%s on delete: says the outcome is unknown and offers the refresh",
+    async (_, failure) => {
+      run.mockResolvedValue(CLOSED_ACCOUNT);
+      deleteRun.mockRejectedValue(new HttpError(failure));
+      renderWithIntl(<BankAccountDetailPage />);
+      fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
+      fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
+
+      const surface = await screen.findByTestId("bank-accounts-detail__delete-error");
+      expect(surface).toHaveTextContent("It is not known whether the account was deleted");
+      expect(surface).toHaveTextContent("check whether it is still there");
+
+      fireEvent.click(screen.getByTestId("bank-accounts-detail__delete-error-refresh"));
+      await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+      expect(screen.getByTestId("bank-accounts-detail")).toHaveFocus();
+      expect(await screen.findByTestId("bank-accounts-detail__holder")).toBeInTheDocument();
+      expect(screen.queryByTestId("bank-accounts-detail__delete-error")).toBeNull();
+    },
+  );
 
   it("offers no evidence link on a live-evidence refusal to a caller who cannot read evidence", async () => {
     run.mockResolvedValue(CLOSED_ACCOUNT);

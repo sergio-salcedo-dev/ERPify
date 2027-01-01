@@ -7,11 +7,11 @@ import type { User } from "@/context/backoffice/user/domain/User";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
-import { useIsTruncated } from "@/components/erpify";
+import { useIsTruncated, TouchTarget } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
+import type { OnInvitationActionFailed } from "../_lib/invitationActs";
 import { userRoutes } from "../_lib/userRoutes";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { RolesBadges } from "./RolesBadges";
@@ -23,7 +23,7 @@ interface UsersCardsProps {
   onToggleSelect?: (id: string) => void;
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
-  onInvitationActionFailed: (problem: ProblemDetails) => void;
+  onInvitationActionFailed: OnInvitationActionFailed;
   /** Takes the focus after a revocation, whose row is gone. */
   focusOnRevoked: RefObject<HTMLElement | null>;
 }
@@ -91,14 +91,16 @@ export function UsersCards({
             >
               <div className="users-cards__controls flex min-w-0 items-center gap-2 px-4 group-data-[size=sm]/card:px-3">
                 {onToggleSelect ? (
-                  <input
-                    type="checkbox"
-                    aria-label={t("list.select", { email: user.email })}
-                    checked={selected}
-                    onChange={() => onToggleSelect(user.id)}
-                    className="users-cards__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
-                    data-testid={`users-cards__select-${user.id}`}
-                  />
+                  <TouchTarget className="relative z-10">
+                    <input
+                      type="checkbox"
+                      aria-label={t("list.select", { email: user.email })}
+                      checked={selected}
+                      onChange={() => onToggleSelect(user.id)}
+                      className="users-cards__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                      data-testid={`users-cards__select-${user.id}`}
+                    />
+                  </TouchTarget>
                 ) : null}
                 <UserStatusBadge status={user.status} testId={`users-cards__status-${user.id}`} />
                 <UserRowActions

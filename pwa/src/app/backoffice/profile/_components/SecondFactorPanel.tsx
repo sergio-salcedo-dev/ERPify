@@ -7,6 +7,7 @@ import { ShieldCheck } from "lucide-react";
 import {
   CopyButton,
   MutationError,
+  unknownOutcomeWords,
   Spinner,
   StatusBadge,
   serverFieldError,
@@ -389,6 +390,10 @@ export function SecondFactorPanel() {
       {problem ? (
         <MutationError
           problem={problem}
+          words={unknownOutcomeWords(problem, {
+            title: t("factor.unknown"),
+            detail: t("factor.unknownDetail"),
+          })}
           onDismiss={() => {
             setProblem(null);
             setEnrolmentClosed(false);

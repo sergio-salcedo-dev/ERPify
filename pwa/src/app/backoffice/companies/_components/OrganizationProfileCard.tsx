@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { AsyncBoundary, CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -73,28 +74,42 @@ export function OrganizationProfileCard({
 }: Readonly<{ profile: OrganizationProfileState }>) {
   const t = useTranslations("organization");
   const { state, organization, problem, reload } = profile;
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // The button leaves with the error it answers, so the focus moves before it does.
+  const readAgain = (): void => {
+    rootRef.current?.focus();
+    reload();
+  };
 
   return (
-    <AsyncBoundary
-      state={state}
-      data={organization ?? undefined}
-      error={problem ?? undefined}
-      loading={<ProfileSkeleton />}
-      errorAction={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={reload}
-          title={t("profile.retryHint")}
-          aria-label={t("profile.retryHint")}
-          data-testid="organization-profile__retry"
-        >
-          {t("retry")}
-        </Button>
-      }
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="organization__profile outline-none"
+      data-testid="organization__profile"
     >
-      {(loaded) => <ProfileFields organization={loaded} />}
-    </AsyncBoundary>
+      <AsyncBoundary
+        state={state}
+        data={organization ?? undefined}
+        error={problem ?? undefined}
+        loading={<ProfileSkeleton />}
+        errorAction={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={readAgain}
+            title={t("profile.retryHint")}
+            aria-label={t("profile.retryHint")}
+            data-testid="organization-profile__retry"
+          >
+            {t("retry")}
+          </Button>
+        }
+      >
+        {(loaded) => <ProfileFields organization={loaded} />}
+      </AsyncBoundary>
+    </div>
   );
 }

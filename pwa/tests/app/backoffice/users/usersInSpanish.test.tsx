@@ -85,7 +85,7 @@ describe("the administrative acts over a user, in Spanish", () => {
   });
 
   it("says a suspension is of this organization and leaves the account alone", async () => {
-    renderInSpanish(<UserStatusControl user={MEMBER} onChanged={vi.fn()} />);
+    renderInSpanish(<UserStatusControl user={MEMBER} onChanged={vi.fn()} onReload={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Suspender" }));
 
     expect(
@@ -96,7 +96,7 @@ describe("the administrative acts over a user, in Spanish", () => {
   });
 
   it("says a role change replaces the whole set, and names the roles", async () => {
-    renderInSpanish(<UserRolesControl user={MEMBER} onChanged={vi.fn()} />);
+    renderInSpanish(<UserRolesControl user={MEMBER} onChanged={vi.fn()} onReload={vi.fn()} />);
 
     expect(await screen.findByLabelText("Lector")).toBeChecked();
     fireEvent.click(screen.getByLabelText("Administrador"));

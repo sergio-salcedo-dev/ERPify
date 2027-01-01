@@ -4,7 +4,13 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { ImageDisplay, StatusBadge, TruncatedText, useIsTruncated } from "@/components/erpify";
+import {
+  ImageDisplay,
+  StatusBadge,
+  TruncatedText,
+  useIsTruncated,
+  TouchTarget,
+} from "@/components/erpify";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
@@ -98,14 +104,16 @@ export function BanksCards({
             >
               <div className="banks-cards__controls flex min-w-0 items-center gap-2 px-4 group-data-[size=sm]/card:px-3">
                 {onToggleSelect ? (
-                  <input
-                    type="checkbox"
-                    aria-label={t("list.select", { name: bank.name })}
-                    checked={selected}
-                    onChange={() => onToggleSelect(bank.id)}
-                    className="banks-cards__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
-                    data-testid={`banks-cards__select-${bank.id}`}
-                  />
+                  <TouchTarget className="relative z-10">
+                    <input
+                      type="checkbox"
+                      aria-label={t("list.select", { name: bank.name })}
+                      checked={selected}
+                      onChange={() => onToggleSelect(bank.id)}
+                      className="banks-cards__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                      data-testid={`banks-cards__select-${bank.id}`}
+                    />
+                  </TouchTarget>
                 ) : null}
                 {/*
                  * `relative z-10` lifts the code above the overlay so hover

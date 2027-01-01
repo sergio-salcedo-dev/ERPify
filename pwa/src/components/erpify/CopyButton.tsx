@@ -88,7 +88,7 @@ export function CopyButton({
       data-testid={testId}
       aria-label={ariaLabel}
       title={tooltip}
-      className={cn("copy-button", className)}
+      className={cn("copy-button", iconOnly && "any-pointer-coarse:min-w-11", className)}
     >
       <Icon className="size-3.5" aria-hidden="true" />
       {iconOnly ? <span className="sr-only">{ariaLabel}</span> : <span>{currentLabel}</span>}

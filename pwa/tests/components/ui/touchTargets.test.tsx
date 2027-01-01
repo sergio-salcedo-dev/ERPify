@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { CopyButton } from "@/components/erpify/CopyButton";
+import { DataTable } from "@/components/erpify/DataTable";
+import { Logo } from "@/components/erpify/Logo";
 import { Input } from "@/components/ui/input";
 import { BanksActiveFilters } from "@/app/backoffice/banks/_components/BanksActiveFilters";
 import { BankAccountsActiveFilters } from "@/app/backoffice/bank-accounts/_components/BankAccountsActiveFilters";
@@ -39,6 +42,22 @@ it.each(["app/backoffice/BackOfficeLayoutClient.tsx", "app/_components/Navbar.ts
   },
 );
 
+it("a copy button with no text is 44px wide as well as tall on coarse pointers", () => {
+  renderWithIntl(<CopyButton value="x" iconOnly className="size-10" />);
+  expect(screen.getByRole("button")).toHaveClass(
+    "any-pointer-coarse:h-11",
+    "any-pointer-coarse:min-w-11",
+  );
+});
+
+it("the logo is 44px both ways on coarse pointers when it is a link", () => {
+  renderWithIntl(<Logo href="/" iconOnly />);
+  expect(screen.getByRole("link")).toHaveClass(
+    "any-pointer-coarse:min-h-11",
+    "any-pointer-coarse:min-w-11",
+  );
+});
+
 it("Input keeps h-8 and grows to 44px on coarse pointers", () => {
   render(<Input aria-label="x" />);
   expect(screen.getByLabelText("x")).toHaveClass("h-8", "any-pointer-coarse:h-11");
@@ -71,6 +90,25 @@ it.each([
   expect(screen.getByTestId(testId)).not.toHaveClass("size-4");
 });
 
+// The select-all area is 44 px on a coarse pointer, so a lower header lets it hang over the first row.
+it.each(["compact", "comfortable"] as const)(
+  "a %s table has a header and rows of 44px on coarse pointers",
+  (density) => {
+    render(
+      <DataTable
+        caption="Rows"
+        columns={[{ id: "name", header: "Name", cell: (row: { id: string }) => row.id }]}
+        data={[{ id: "a" }]}
+        rowKey={(row) => row.id}
+        density={density}
+      />,
+    );
+    const [header, row] = screen.getAllByRole("row");
+    expect(header).toHaveClass("any-pointer-coarse:h-11");
+    expect([...row.classList].some((name) => /(?:^|:)h-11$/.test(name))).toBe(true);
+  },
+);
+
 // A text link or a label has no height of its own, so its class shape is what finds it. These are the shapes
 // that grow; a link inside a sentence, or one of another shape, is not looked at.
 it.each([
@@ -85,6 +123,12 @@ it.each([
   ["the way out of an expired session", "text-primary text-sm font-medium underline", 1],
   ["the sign-in link after a second factor", "text-foreground text-sm font-medium underline", 1],
   ["a page the dashboard offers", "dashboard__quick-access-link text-foreground", 1],
+  ["the id of an error, which copies itself", "correlation-id-chip__token group", 1],
+  ["a text field that grows with its text", "min-h-8 w-full min-w-0 resize-none", 1],
+  ["the link of a member of the organization", "text-foreground min-w-0 underline-offset-2", 1],
+  ["a link from one record to another", "text-[var(--erpify-brand)]", 3],
+  ["the link of a bank account on a card", "bank-accounts-cards__holder text-foreground", 1],
+  ["the link of a bank account in a stacked row", "bank-accounts-stacked__link", 1],
   ["a section of the sidebar", "sidebar-item w-full", 1],
   ["a page under a section", "w-full flex items-center gap-2.5 p-2", 2],
 ] as const)("%s is 44px tall on coarse pointers", (_what, shape, atLeast) => {

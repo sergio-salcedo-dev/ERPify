@@ -530,7 +530,10 @@ describe("RecordHistory — an entry's changes", () => {
     const failed = await screen.findByTestId("banks-history__changes-e1--failed");
     expect(within(failed).getByRole("alert")).toHaveAttribute("data-problem-status", "503");
 
-    fireEvent.click(screen.getByTestId("banks-history__changes-e1-retry"));
+    const retry = screen.getByTestId("banks-history__changes-e1-retry");
+    retry.focus();
+    fireEvent.click(retry);
+    expect(screen.getByTestId("banks-history__toggle-e1")).toHaveFocus();
 
     expect(await screen.findByTestId("banks-history__diff-e1")).toBeInTheDocument();
     expect(findById).toHaveBeenCalledTimes(2);

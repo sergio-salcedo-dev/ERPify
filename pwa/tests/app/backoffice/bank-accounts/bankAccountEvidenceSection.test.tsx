@@ -315,7 +315,9 @@ describe("BankAccountEvidenceSection", () => {
       await screen.findByTestId("bank-accounts-detail__evidence-attach-error"),
     ).toHaveTextContent(/will not upload it twice/);
     listRun.mockResolvedValue([READY]);
-    fireEvent.click(screen.getByTestId("bank-accounts-detail__evidence-retry-attach"));
+    const again = screen.getByTestId("bank-accounts-detail__evidence-retry-attach");
+    again.focus();
+    fireEvent.click(again);
 
     await waitFor(() =>
       expect(retryAttach).toHaveBeenCalledWith(ACCOUNT_ID, DOCUMENT_ID, "ownership-certificate"),
@@ -327,6 +329,37 @@ describe("BankAccountEvidenceSection", () => {
     expect(
       screen.queryByTestId("bank-accounts-detail__evidence-attach-error"),
     ).not.toBeInTheDocument();
+    // The button that was pressed left with the failure.
+    await waitFor(() =>
+      expect(screen.getByTestId("bank-accounts-detail__evidence-attach-button")).toHaveFocus(),
+    );
+  });
+
+  it("gives the focus back to the attach button after a first filing, without moving the page", async () => {
+    let settle: (item: BankAccountEvidence) => void = () => {};
+    listRun.mockResolvedValueOnce([]).mockResolvedValueOnce([READY]);
+    attachRun.mockReturnValue(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+    renderSection();
+    await screen.findByTestId("bank-accounts-detail__evidence-empty");
+    const button = screen.getByTestId("bank-accounts-detail__evidence-attach-button");
+    button.focus();
+
+    pick(pdf);
+    await waitFor(() => expect(button).toBeDisabled());
+    // A browser takes the focus from a button that is disabled; jsdom leaves it there.
+    button.blur();
+    const focus = vi.spyOn(button, "focus");
+    settle(READY);
+
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(
+      screen.getByTestId(`bank-accounts-detail__evidence-name-${READY.id}`),
+    ).toBeInTheDocument();
   });
 
   it("does not claim an attach of unknown outcome failed, and reloads the list", async () => {

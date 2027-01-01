@@ -413,6 +413,7 @@ describe("OrganizationPage", () => {
     });
     expect(screen.getByTestId(ROW)).toBeInTheDocument();
     expect(screen.queryByTestId("organization-members__skeleton")).not.toBeInTheDocument();
+    expect(screen.getByTestId("organization-members__page")).toHaveAttribute("aria-busy", "true");
 
     arrive(page([SECOND_MEMBER], "/api/v1/organization/members?after=third", "/p"));
 
@@ -420,6 +421,28 @@ describe("OrganizationPage", () => {
       await screen.findByTestId(`organization-members__row-${SECOND_MEMBER.userId}`),
     ).toBeInTheDocument();
     expect(screen.getByTestId("organization-members-pagination__next")).toHaveFocus();
+    expect(screen.getByTestId("organization-members__page")).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("keeps the focus in the part that is read again when its retry leaves with the error", async () => {
+    me.mockResolvedValue(ADMIN);
+    profile
+      .mockRejectedValueOnce(problem(503, "service-unavailable"))
+      .mockReturnValueOnce(new Promise(() => {}));
+    members
+      .mockRejectedValueOnce(problem(503, "service-unavailable"))
+      .mockReturnValueOnce(new Promise(() => {}));
+    renderPage();
+
+    const retryMembers = await screen.findByTestId("organization-members__retry");
+    retryMembers.focus();
+    fireEvent.click(retryMembers);
+    expect(screen.getByRole("region", { name: "Members" })).toHaveFocus();
+
+    const retryProfile = screen.getByTestId("organization-profile__retry");
+    retryProfile.focus();
+    fireEvent.click(retryProfile);
+    expect(screen.getByTestId("organization__profile")).toHaveFocus();
   });
 
   it("discards a slow first page that resolves after the page size changed", async () => {

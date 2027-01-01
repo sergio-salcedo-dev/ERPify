@@ -27,6 +27,7 @@ import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFi
 import {
   FormField,
   MutationError,
+  unknownOutcomeWords,
   SLOT,
   SlottedMessage,
   Spinner,
@@ -295,6 +296,10 @@ export function ChangePasswordForm() {
       {problem ? (
         <MutationError
           problem={problem}
+          words={unknownOutcomeWords(problem, {
+            title: t("password.unknown"),
+            detail: t("password.unknownDetail"),
+          })}
           onDismiss={() => setProblem(null)}
           testId="change-password-form__mutation-error"
         />

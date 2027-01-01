@@ -5,6 +5,7 @@ import type { ResourceListCopy } from "@/context/shared/resource/application/Res
 /** What the users list says about its own actions. */
 export function useUsersListCopy(): ResourceListCopy {
   const t = useTranslations("users");
+  const tComponents = useTranslations("components");
   return useMemo(
     () => ({
       deleted: () => t("list.deleted"),
@@ -12,10 +13,11 @@ export function useUsersListCopy(): ResourceListCopy {
       bulkBlocked: () => t("list.bulkBlocked"),
       bulkPartial: () => t("list.bulkPartial"),
       bulkPartialDetail: (failed, total) => t("list.bulkPartialDetail", { failed, total }),
+      bulkUnknown: () => tComponents("delete.unknownMany"),
       selected: (count) => t("list.selected", { count }),
       selectionCleared: () => t("list.selectionCleared"),
       refreshed: () => t("list.refreshed"),
     }),
-    [t],
+    [t, tComponents],
   );
 }

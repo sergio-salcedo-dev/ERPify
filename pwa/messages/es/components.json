@@ -85,7 +85,13 @@
     "cancelHint": "Cancelar la eliminación",
     "confirmHint": "Confirmar la eliminación: {noun} {name}",
     "deleting": "Eliminando…",
-    "failed": "Error al eliminar {noun}: consulta los detalles"
+    "failed": "Error al eliminar {noun}: consulta los detalles",
+    "unknown": "No se sabe si se ha completado la eliminación ({noun}): consulta los detalles",
+    "unknownTitle": "No se sabe si se ha completado la eliminación ({noun})",
+    "unknownDetail": "No ha llegado ninguna confirmación, y puede que la eliminación se haya completado. Actualiza y comprueba si sigue ahí antes de volver a intentarlo.",
+    "unknownMany": "No se sabe si se han completado todas las eliminaciones",
+    "unknownManyDetail": "Falta la confirmación de al menos una. Actualiza la lista y comprueba cuáles siguen ahí antes de volver a intentarlo.",
+    "failedElsewhere": "No se ha podido completar la eliminación ({noun})"
   },
   "bulk": {
     "label": "Acciones en lote",

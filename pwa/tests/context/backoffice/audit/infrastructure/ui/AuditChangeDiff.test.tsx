@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { AuditChangeDiff } from "@/context/backoffice/audit/infrastructure/ui/AuditChangeDiff";
 import {
   AuditWriteOperation,
@@ -18,6 +19,20 @@ describe("AuditChangeDiff", () => {
     expect(screen.getByText("BBVA")).toBeInTheDocument();
     expect(screen.getByText("BBVA S.A.")).toBeInTheDocument();
     expect(screen.getByText("Changed")).toBeInTheDocument();
+  });
+
+  it.each([
+    [Locale.EN, "Yes", "No"],
+    [Locale.ES, "Sí", "No"],
+  ])("words a flag in %s instead of printing the literal of the code", (locale, yes, no) => {
+    renderWithIntl(
+      <AuditChangeDiff changes={{ active: { old: false, new: true } }} testId="diff" />,
+      locale,
+    );
+
+    expect(screen.getByText(yes)).toBeInTheDocument();
+    expect(screen.getByText(no)).toBeInTheDocument();
+    expect(screen.queryByText(/^(?:true|false)$/)).toBeNull();
   });
 
   it("renders untrusted values as escaped text and never executes markup", () => {

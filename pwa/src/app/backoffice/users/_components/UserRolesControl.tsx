@@ -3,7 +3,12 @@
 import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
-import { MutationError, serverViolationError, languageOfFieldError } from "@/components/erpify";
+import {
+  unknownOutcomeWords,
+  MutationError,
+  serverViolationError,
+  languageOfFieldError,
+} from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserRoles } from "@/context/backoffice/user/application/ChangeUserRoles";
 import type { User } from "@/context/backoffice/user/domain/User";
@@ -14,6 +19,7 @@ import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
@@ -29,6 +35,7 @@ import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { ReloadUserButton } from "./ReloadUserButton";
 
 /** `"roles[0]"` / `"roles"` → the base field the violation belongs to. */
 function baseField(field: string): string {
@@ -48,6 +55,8 @@ interface UserRolesControlProps {
   user: User;
   /** Hands the re-granted identity back; the detail decides how it refreshes from there. */
   onChanged: (user: User) => void;
+  /** Reads the user again, which is what settles a change whose outcome is unknown. */
+  onReload: () => void;
 }
 
 /**
@@ -68,7 +77,7 @@ interface UserRolesControlProps {
  * On the operator's own identity it offers no form: the API refuses a self-targeted change outright, so the
  * section states that another administrator makes it instead of presenting checkboxes that can only fail.
  */
-export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlProps>) {
+export function UserRolesControl({ user, onChanged, onReload }: Readonly<UserRolesControlProps>) {
   const t = useTranslations("users");
   const labels = useUserLabels();
   const fieldError = useFieldError();
@@ -194,6 +203,15 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
         {problem ? (
           <MutationError
             problem={problem}
+            words={unknownOutcomeWords(problem, {
+              title: t("roles.unknown"),
+              detail: t("roles.unknownDetail"),
+            })}
+            action={
+              isOutcomeUnknown(problem) ? (
+                <ReloadUserButton onReload={onReload} testId="user-roles__reload" />
+              ) : undefined
+            }
             onDismiss={() => setProblem(null)}
             testId="user-roles__error"
           />

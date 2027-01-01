@@ -99,6 +99,8 @@
     "sealed": "cifrado (no disponible)",
     "empty": "— (vacío)",
     "emptyString": "(texto vacío)",
+    "yes": "Sí",
+    "no": "No",
     "copyValue": "Copiar valor",
     "type": {
       "text": "texto",

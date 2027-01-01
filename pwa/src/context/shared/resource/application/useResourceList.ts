@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -12,7 +13,11 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { PageEnvelope } from "@/context/shared/search/domain";
-import type { CrudRepository, ResourceSearchCriteria } from "../domain/CrudRepository";
+import type {
+  CrudRepository,
+  ResourceSearchCriteria,
+  ResourceSearchPage,
+} from "../domain/CrudRepository";
 import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator";
 import type { QueryState } from "./createQueryState";
 import type { ResourceListCopy } from "./ResourceListCopy";
@@ -130,6 +135,23 @@ export function useResourceList<T extends { id: string }, F, TInput>(
 
   const { filter, sort, pageSize } = query;
 
+  const showPage = useCallback((page: ResourceSearchPage<T>): void => {
+    if (!bulkDeleteInFlightRef.current) {
+      deletedIdsRef.current = new Set();
+    }
+    if (page.items.length > 0) recoveryLinksRef.current.clear();
+    setItems(page.items);
+    setPagination({
+      hasNext: page.hasNext,
+      hasPrev: page.hasPrev,
+      count: page.count,
+      links: page.links,
+    });
+    // Selection is scoped to the visible page: ids absent from the new
+    // page drop out, so the bulk count never counts rows the user cannot see.
+    setSelectedIds((prev) => keepListed(prev, page.items));
+  }, []);
+
   const loadItems = useCallback(
     async (options?: { silent?: boolean }) => {
       const seq = ++seqRef.current;
@@ -150,20 +172,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
             ? await repository().search(criteria)
             : await navigator().follow(activeLink);
         if (!mountedRef.current || seq !== seqRef.current) return;
-        if (!bulkDeleteInFlightRef.current) {
-          deletedIdsRef.current = new Set();
-        }
-        if (result.items.length > 0) recoveryLinksRef.current.clear();
-        setItems(result.items);
-        setPagination({
-          hasNext: result.hasNext,
-          hasPrev: result.hasPrev,
-          count: result.count,
-          links: result.links,
-        });
-        // Selection is scoped to the visible page: ids absent from the new
-        // result drop out, so the bulk count never counts rows the user cannot see.
-        setSelectedIds((prev) => keepListed(prev, result.items));
+        showPage(result);
         setState(ViewStatus.READY);
       } catch (err) {
         if (!mountedRef.current || seq !== seqRef.current) return;
@@ -467,7 +476,9 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     const rejections = ids.flatMap((id, index) => {
       const result = results[index];
       if (result.status === "fulfilled") deletedIdsRef.current.add(id);
-      return result.status === "rejected" ? [{ id, reason: result.reason as unknown }] : [];
+      if (result.status === "fulfilled") return [];
+      const reason = result.reason as unknown;
+      return [{ id, reason, problem: problemOf(reason) }];
     });
     const succeeded = ids.length - rejections.length;
     if (succeeded > 0) {
@@ -477,15 +488,17 @@ export function useResourceList<T extends { id: string }, F, TInput>(
       setDeleteError(null);
       return;
     }
-    const first = rejections[0];
-    setDeleteError({
-      problem: problemOf(first.reason),
-      itemId: first.id,
-      scope: "bulk",
-    });
-    toastNotifier.error(copy.bulkPartial(), {
-      description: copy.bulkPartialDetail(rejections.length, ids.length),
-    });
+    // A row nobody can say was deleted comes first: the count of failures would claim it is still there.
+    const unknown = rejections.find((rejection) => isOutcomeUnknown(rejection.problem));
+    const shown = unknown ?? rejections[0];
+    setDeleteError({ problem: shown.problem, itemId: shown.id, scope: "bulk" });
+    if (unknown) {
+      toastNotifier.error(copy.bulkUnknown());
+    } else {
+      toastNotifier.error(copy.bulkPartial(), {
+        description: copy.bulkPartialDetail(rejections.length, ids.length),
+      });
+    }
 
     const restorableIds = rejections
       .filter(({ reason }) => !isNotFoundError(reason))

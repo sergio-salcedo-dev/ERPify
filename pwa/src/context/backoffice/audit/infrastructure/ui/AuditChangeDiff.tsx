@@ -223,7 +223,7 @@ function ChangeValue({ change, kind }: Readonly<{ change: AuditFieldChange; kind
 
 /**
  * One scalar, rendered as escaped React text. `null` reads as a sentinel «— (empty)»; the empty
- * string reads as «(empty string)» — the two are never collapsed. A long value wraps in
+ * string reads as «(empty string)» — the two are never collapsed. A flag is worded in the reader's language. A long value wraps in
  * `TruncatedText` (full string stays in the DOM) and offers a copy affordance.
  */
 function ScalarValue({ value }: Readonly<{ value: AuditFieldValue }>) {
@@ -242,6 +242,7 @@ function ScalarValue({ value }: Readonly<{ value: AuditFieldValue }>) {
   if (value === "") {
     return <span className="text-muted-foreground italic">{t("diff.emptyString")}</span>;
   }
+  if (typeof value === "boolean") return <span>{value ? t("diff.yes") : t("diff.no")}</span>;
   const text = String(value);
   if (text.length > LONG_VALUE_LENGTH) {
     return (

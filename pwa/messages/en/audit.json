@@ -96,7 +96,9 @@
     "correlation": "Correlation",
     "changes": "Changes",
     "metadata": "Metadata",
-    "dormant": "Available in the detail view"
+    "loading": "Loading…",
+    "unread": "Could not be read",
+    "withheld": "Not shown in this view"
   },
   "metadata": {
     "none": "No metadata",

@@ -17,6 +17,7 @@ import {
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { RevokeInvitation } from "@/context/backoffice/user/application/RevokeInvitation";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
@@ -80,7 +81,7 @@ export function RevokeInvitationButton({
       revokedRef.current = false;
       onOpenChange(false);
       onError(err.problem);
-      toastNotifier.error(t("revoke.failed"));
+      toastNotifier.error(isOutcomeUnknown(err.problem) ? t("revoke.unknown") : t("revoke.failed"));
     } finally {
       inFlightRef.current = false;
       setRevoking(false);

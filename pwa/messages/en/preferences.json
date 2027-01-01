@@ -18,12 +18,12 @@
     },
     "saving": "Saving…",
     "saved": "Saved to your account.",
-    "failed": "Not saved. Your previous theme was restored.",
-    "saveFailed": "Couldn't save your theme — the previous one was restored"
+    "failed": "We couldn't confirm that it was saved. Your previous theme was restored.",
+    "saveFailed": "Couldn't confirm that your theme was saved — the previous one was restored"
   },
   "language": {
     "title": "Language",
     "description": "Choose the language ERPify uses. When you are signed in, it is saved to your account and follows you to every device you sign in on.",
-    "saveFailed": "The language changed in this browser, but it could not be saved to your account. The next time you open ERPify it may change back."
+    "saveFailed": "The language changed in this browser, but we could not confirm that it was saved to your account. The next time you open ERPify it may change back."
   }
 }

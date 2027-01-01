@@ -1,6 +1,8 @@
 "use client";
 
+import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
+import { cn } from "@/components/cn";
 import { AsyncBoundary, KeysetPagination, type KeysetPaginationLabels } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useOrganizationMembers } from "@/context/backoffice/organization/application/useOrganizationMembers";
@@ -25,8 +27,13 @@ function MembersSkeleton() {
   );
 }
 
-/** The member list with its loading, empty and error states and its keyset pagination. */
-export function OrganizationMembers() {
+/**
+ * The member list with its loading, empty and error states and its keyset pagination. `sectionRef` is the
+ * section it is in, which takes the focus of a retry: the button leaves with the error it answers.
+ */
+export function OrganizationMembers({
+  sectionRef,
+}: Readonly<{ sectionRef: RefObject<HTMLElement | null> }>) {
   const t = useTranslations("organization");
   const labels: KeysetPaginationLabels = {
     nav: t("pages.label"),
@@ -47,7 +54,10 @@ export function OrganizationMembers() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={list.reload}
+          onClick={() => {
+            sectionRef.current?.focus();
+            list.reload();
+          }}
           title={t("members.retryHint")}
           aria-label={t("members.retryHint")}
           data-testid="organization-members__retry"
@@ -60,7 +70,14 @@ export function OrganizationMembers() {
       emptyDescription={t("members.emptyHint")}
     >
       {(members) => (
-        <>
+        <div
+          aria-busy={list.turning}
+          className={cn(
+            "organization-members__page flex flex-col gap-3 transition-opacity",
+            list.turning && "opacity-60",
+          )}
+          data-testid="organization-members__page"
+        >
           <OrganizationMembersTable members={members} />
           <KeysetPagination<MembersPageSize>
             testId="organization-members-pagination"
@@ -73,7 +90,7 @@ export function OrganizationMembers() {
             onNext={list.goNext}
             onPageSizeChange={list.setPageSize}
           />
-        </>
+        </div>
       )}
     </AsyncBoundary>
   );

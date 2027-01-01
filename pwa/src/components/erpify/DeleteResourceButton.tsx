@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Ban, TriangleAlert, Trash2 } from "lucide-react";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
@@ -99,6 +100,8 @@ export function DeleteResourceButton({
   const [internalOpen, setInternalOpen] = useState(false);
   const open = isControlled ? openProp : internalOpen;
   const [submitting, setSubmitting] = useState(false);
+  // State reaches the button a render later than a second press can.
+  const inFlight = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -115,8 +118,28 @@ export function DeleteResourceButton({
     }
   }
 
+  function notifyFailure(problem: ProblemDetails): void {
+    const unknown = isOutcomeUnknown(problem);
+    if (mountedRef.current) {
+      toastNotifier.error(
+        unknown
+          ? t("delete.unknown", { noun: entityNoun })
+          : t("delete.failed", { noun: entityNoun }),
+      );
+      return;
+    }
+    // Whoever left has no error details to look at, so the notice says which record it speaks of.
+    toastNotifier.error(
+      unknown
+        ? t("delete.unknownTitle", { noun: entityNoun })
+        : t("delete.failedElsewhere", { noun: entityNoun }),
+      { description: resourceLabel },
+    );
+  }
+
   async function handleConfirm(): Promise<void> {
-    if (submitting) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     try {
       await onConfirmDelete(id);
@@ -132,11 +155,12 @@ export function DeleteResourceButton({
         if (!mountedRef.current && err.problem.status === HttpStatus.NOT_FOUND) return;
         setOpen(false);
         onError(err.problem);
-        toastNotifier.error(t("delete.failed", { noun: entityNoun }));
+        notifyFailure(err.problem);
         return;
       }
       throw err;
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }

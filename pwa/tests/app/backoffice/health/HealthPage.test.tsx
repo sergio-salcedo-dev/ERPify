@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 import { misdeclaredWords } from "../../../_spokenLanguage";
 import HealthPage from "@/app/backoffice/health/page";
@@ -127,6 +127,20 @@ describe("HealthPage", () => {
       );
     });
     expect(screen.getByText(PROBLEM.title)).toBeInTheDocument();
+  });
+
+  it("says which component each problem belongs to", async () => {
+    backofficeRun.mockRejectedValue(new HttpError(PROBLEM));
+    databaseRun.mockRejectedValue(new HttpError({ ...PROBLEM, title: "No connection" }));
+
+    renderWithIntl(<HealthPage />);
+
+    const database = await screen.findByTestId("backoffice-health__problem-database");
+    expect(within(database).getByRole("heading", { name: "Database" })).toBeInTheDocument();
+    expect(database).toHaveTextContent("No connection");
+    const api = screen.getByTestId("backoffice-health__problem-backoffice");
+    expect(within(api).getByRole("heading", { name: "BackOffice API" })).toBeInTheDocument();
+    expect(api).toHaveTextContent(PROBLEM.title);
   });
 });
 

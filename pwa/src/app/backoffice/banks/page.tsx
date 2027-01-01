@@ -16,6 +16,7 @@ import {
   LIST_DENSITY_STORAGE_KEY,
   ListDisplayToggles,
   MutationError,
+  useUnknownDeleteWords,
   RecordSheet,
   SelectionMode,
   isListDensity,
@@ -24,6 +25,7 @@ import type { DataTableSelection, DataTableSort, ListDensity } from "@/component
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
@@ -194,52 +196,61 @@ export default function BanksListPage() {
   const showFiltersToolbar =
     boundaryState === ViewStatus.READY || hasActiveFilter(filter) || !isDefaultSort(tableSort);
 
+  const unknownDeleteWords = useUnknownDeleteWords(deleteError?.problem, {
+    noun: t("noun.one"),
+    many: deleteError?.scope === "bulk",
+  });
+
   // Typed recovery in the persistent error surface, keyed off the problem type:
   // a stale `bank-not-found` heals in place via a refresh; a single `bank-in-use`
   // deep-links to that bank's accounts surface, while a bulk in-use rejection
   // restores each flagged row (its own optimistic guard) and points the user
-  // there. Other types carry no action.
+  // there. A delete nobody can
+  // say finished offers the refresh too. Other types carry no action.
   const deleteRecoveryAction = ((): ReactNode => {
-    switch (deleteError?.problem.type) {
-      case BankProblemType.NOT_FOUND:
-        return (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              // Fire-and-forget: the handler resolves all errors internally.
-              void handleDeleteErrorRefresh();
-            }}
-            aria-label={t("list.refresh")}
-            title={t("list.refreshHint")}
-            data-testid="banks-list__delete-error-refresh"
-          >
-            {t("list.refresh")}
-          </Button>
-        );
-      case BankProblemType.IN_USE:
-        return deleteError.scope === "single" ? (
-          <Link
-            href={safeHref(bankRoutes.accounts(deleteError.itemId))}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label={t("accounts.viewName")}
-            title={t("accounts.viewHint")}
-            data-testid="banks-list__delete-error-view-accounts"
-          >
-            {t("accounts.view")}
-          </Link>
-        ) : (
-          <span
-            className="text-muted-foreground text-sm"
-            data-testid="banks-list__delete-error-in-use-hint"
-          >
-            {t("list.inUseHint")}
-          </span>
-        );
-      default:
-        return undefined;
+    if (!deleteError) return undefined;
+    if (
+      deleteError.problem.type === BankProblemType.NOT_FOUND ||
+      isOutcomeUnknown(deleteError.problem)
+    ) {
+      return (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            // Fire-and-forget: the handler resolves all errors internally.
+            void handleDeleteErrorRefresh();
+          }}
+          aria-label={t("list.refresh")}
+          title={t("list.refreshHint")}
+          data-testid="banks-list__delete-error-refresh"
+        >
+          {t("list.refresh")}
+        </Button>
+      );
     }
+    if (deleteError.problem.type === BankProblemType.IN_USE) {
+      return deleteError.scope === "single" ? (
+        <Link
+          href={safeHref(bankRoutes.accounts(deleteError.itemId))}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          aria-label={t("accounts.viewName")}
+          title={t("accounts.viewHint")}
+          data-testid="banks-list__delete-error-view-accounts"
+        >
+          {t("accounts.view")}
+        </Link>
+      ) : (
+        <span
+          className="text-muted-foreground text-sm"
+          data-testid="banks-list__delete-error-in-use-hint"
+        >
+          {t("list.inUseHint")}
+        </span>
+      );
+    }
+    return undefined;
   })();
 
   return (
@@ -338,6 +349,7 @@ export default function BanksListPage() {
       {deleteError ? (
         <MutationError
           problem={deleteError.problem}
+          words={unknownDeleteWords}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="banks-list__delete-error"

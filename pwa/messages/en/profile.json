@@ -33,7 +33,9 @@
     "signIn": "Go to the sign-in page",
     "again": "Change password again",
     "againHint": "Change your password again",
-    "evictFirst": "Think someone else is signed in? Sign out other devices first in {link}, then change your password here."
+    "evictFirst": "Think someone else is signed in? Sign out other devices first in {link}, then change your password here.",
+    "unknown": "It is not known whether your password was changed",
+    "unknownDetail": "No confirmation arrived, and the new password may already be the valid one. Try again: if your current password is refused, the change was made."
   },
   "sessions": {
     "heading": "Sessions",
@@ -42,6 +44,9 @@
     "revoke": "Sign out other devices",
     "revokeHint": "Sign out every other device, keeping this one signed in",
     "revoked": "The other devices are signed out",
+    "unknown": "It is not known whether the other devices were signed out",
+    "unknownDetail": "No confirmation arrived. Check the list below before you try again.",
+    "unknownUnread": "No confirmation arrived, and the list could not be read either. Retry it below, and check it before you sign them out again.",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
     "retry": "Retry",
@@ -86,8 +91,12 @@
       "cancelLabel": "Keep the recovery secret",
       "revoking": "Revoking…",
       "done": "Recovery secret revoked",
-      "confirm": "Revoke it"
-    }
+      "confirm": "Revoke it",
+      "unknown": "It is not known whether the recovery secret was revoked",
+      "unknownDetail": "No confirmation arrived, and the secret you saved may no longer work. Reload the page to see whether you still have one."
+    },
+    "unknown": "It is not known whether the recovery secret was created",
+    "unknownDetail": "No confirmation arrived, and a secret you have not seen may exist now. Try again: if you are told that you already have one, revoke it in your profile and create another."
   },
   "enrolment": {
     "title": "Create your recovery secret to continue",
@@ -166,7 +175,9 @@
       "savedLabel": "I have saved my recovery codes",
       "savedHint": "Hide the recovery codes",
       "keep": "Keep them in a password manager, or on paper somewhere only you can reach. Only their fingerprints are stored, so nobody can show them to you again."
-    }
+    },
+    "unknown": "It is not known whether two-step verification was changed",
+    "unknownDetail": "No confirmation arrived, and the change may have been made. Reload the page to see whether it is on. If you asked for new recovery codes, the ones you saved may no longer work: ask for new ones again."
   },
   "concealed": {
     "body": "Hidden because this page’s session ended. It is not lost.",

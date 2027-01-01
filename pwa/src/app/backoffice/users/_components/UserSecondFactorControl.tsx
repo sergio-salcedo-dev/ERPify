@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MutationError } from "@/components/erpify";
+import { unknownOutcomeWords, MutationError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ResetUserSecondFactor } from "@/context/backoffice/user/application/ResetUserSecondFactor";
@@ -13,6 +13,7 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { SecondFactorProblemType } from "@/context/shared/access/domain/SecondFactor";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import {
@@ -20,6 +21,7 @@ import {
   isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
+import { ReloadUserButton } from "./ReloadUserButton";
 
 interface UserSecondFactorControlProps {
   user: User;
@@ -87,6 +89,7 @@ export function UserSecondFactorControl({
   }
 
   const locked = user.secondFactorLocked || lockReported;
+  const outcomeUnknown = problem !== null && isOutcomeUnknown(problem);
 
   // A refused proof is the dialog's to show on its field, so it is handed back; every other failure is surfaced here
   // and the dialog closes behind it.
@@ -108,7 +111,7 @@ export function UserSecondFactorControl({
         setLockAcknowledged(false);
       }
       setProblem(err.problem);
-      toastNotifier.error(t("factor.failed"));
+      toastNotifier.error(isOutcomeUnknown(err.problem) ? t("factor.unknown") : t("factor.failed"));
     }
   };
 
@@ -152,21 +155,15 @@ export function UserSecondFactorControl({
         {problem ? (
           <MutationError
             problem={problem}
+            words={unknownOutcomeWords(problem, {
+              title: t("factor.unknown"),
+              detail: t("factor.unknownDetail"),
+            })}
             onDismiss={() => setProblem(null)}
             testId="user-second-factor__error"
             action={
-              problem.type === SecondFactorProblemType.NOT_ENROLLED ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onChanged}
-                  aria-label={t("factor.reloadLabel")}
-                  title={t("factor.reloadLabel")}
-                  data-testid="user-second-factor__reload"
-                >
-                  {t("factor.reload")}
-                </Button>
+              outcomeUnknown || problem.type === SecondFactorProblemType.NOT_ENROLLED ? (
+                <ReloadUserButton onReload={onChanged} testId="user-second-factor__reload" />
               ) : undefined
             }
           />

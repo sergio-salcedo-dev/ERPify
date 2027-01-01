@@ -2,6 +2,7 @@ import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const mocks = vi.hoisted(() => ({
   inviteRun: vi.fn(),
@@ -162,6 +163,21 @@ describe("InviteUserForm", () => {
     expect(await screen.findByText("This email is already in use.")).toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, sends the reader to the list before inviting again",
+    async (_case, failure) => {
+      mocks.inviteRun.mockRejectedValue(new HttpError(failure));
+      renderForm();
+
+      fillValidInvitation();
+      fireEvent.submit(screen.getByTestId("invite-user-form"));
+
+      const surface = await screen.findByTestId("invite-user-form__mutation-error");
+      expect(surface).toHaveTextContent("It is not known whether the invitation was sent");
+      expect(surface).toHaveTextContent("Look for them in the list of users");
+    },
+  );
 
   it("marks the email field and offers a retry when the address is taken mid-flight", async () => {
     mocks.inviteRun.mockRejectedValue(conflict());

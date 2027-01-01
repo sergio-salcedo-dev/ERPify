@@ -6,9 +6,9 @@ import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { DataTable, RelativeDate, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
+import type { OnInvitationActionFailed } from "../_lib/invitationActs";
 import { userRoutes } from "../_lib/userRoutes";
 import type { UserColumnKey } from "../_lib/userColumns";
 import { useUserColumnLabels } from "../_lib/useUserLabels";
@@ -26,7 +26,7 @@ interface UsersTableProps {
   onUserPeek?: (id: string) => void;
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
-  onInvitationActionFailed: (problem: ProblemDetails) => void;
+  onInvitationActionFailed: OnInvitationActionFailed;
   /** Takes the focus after a revocation, whose row is gone. */
   focusOnRevoked: RefObject<HTMLElement | null>;
 }
@@ -59,7 +59,7 @@ function buildUsersColumns(
   headers: Readonly<Record<UserColumnKey | "actions", string>>,
   visible: UserColumnKey[],
   onInvitationChanged: () => void,
-  onInvitationActionFailed: (problem: ProblemDetails) => void,
+  onInvitationActionFailed: OnInvitationActionFailed,
   focusOnRevoked: RefObject<HTMLElement | null>,
 ): DataTableColumn<User>[] {
   const shown = new Set(visible);

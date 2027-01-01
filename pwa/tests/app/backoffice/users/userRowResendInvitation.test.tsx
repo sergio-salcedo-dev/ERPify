@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const search = vi.hoisted(() => vi.fn());
 const follow = vi.hoisted(() => vi.fn());
@@ -256,6 +257,25 @@ describe("Users row resend-invitation action", () => {
       "Couldn't resend the invitation — see error details",
     );
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not claim the resend failed and says how to find out",
+    async (_case, failure) => {
+      resend.mockRejectedValue(new HttpError(failure));
+      renderList();
+      await screen.findByTestId(INVITED_ROW);
+
+      fireEvent.click(await openRowMenuItem("users-table", "resend", INVITED_USER.id));
+      fireEvent.click(await screen.findByTestId("user-resend-invitation__confirm"));
+
+      const surface = await screen.findByTestId("users-list__invitation-error");
+      expect(surface).toHaveTextContent("It is not known whether the invitation was resent");
+      expect(surface).toHaveTextContent("Ask the person whether they have received it");
+      expect(toastNotifier.error).toHaveBeenCalledWith(
+        "It is not known whether the invitation was resent",
+      );
+    },
+  );
 
   it("resends from the cards view", async () => {
     resend.mockResolvedValue(undefined);

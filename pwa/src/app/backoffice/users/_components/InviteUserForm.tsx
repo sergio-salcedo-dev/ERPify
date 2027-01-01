@@ -23,6 +23,7 @@ import { useCan } from "@/context/shared/access/application/useCan";
 import {
   FormField,
   MutationError,
+  unknownOutcomeWords,
   Spinner,
   serverFieldError,
   serverViolationError,
@@ -274,6 +275,10 @@ export function InviteUserForm() {
       {problem ? (
         <MutationError
           problem={problem}
+          words={unknownOutcomeWords(problem, {
+            title: t("invite.unknown"),
+            detail: t("invite.unknownDetail"),
+          })}
           onDismiss={() => setProblem(null)}
           action={recoveryAction}
           testId="invite-user-form__mutation-error"

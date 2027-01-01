@@ -2,6 +2,7 @@ import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 
 const changeRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -103,10 +104,14 @@ async function openAndConfirm(password: string = PASSWORD): Promise<void> {
   fireEvent.click(screen.getByTestId("user-status__confirm"));
 }
 
-function renderControl(target: User, onChanged: (u: User) => void = vi.fn()) {
+function renderControl(
+  target: User,
+  onChanged: (u: User) => void = vi.fn(),
+  onReload: () => void = vi.fn(),
+) {
   return renderWithIntl(
     <AuthProvider>
-      <UserStatusControl user={target} onChanged={onChanged} />
+      <UserStatusControl user={target} onChanged={onChanged} onReload={onReload} />
     </AuthProvider>,
   );
 }
@@ -161,7 +166,7 @@ describe("UserStatusControl", () => {
     changeRun.mockResolvedValueOnce(user(UserStatus.SUSPENDED));
     const control = (status: UserStatus) => (
       <AuthProvider>
-        <UserStatusControl user={user(status)} onChanged={vi.fn()} />
+        <UserStatusControl user={user(status)} onChanged={vi.fn()} onReload={vi.fn()} />
       </AuthProvider>
     );
     const { rerender } = renderWithIntl(control(UserStatus.ACTIVE));
@@ -191,6 +196,33 @@ describe("UserStatusControl", () => {
     expect(onChanged).not.toHaveBeenCalled();
     // The failure belongs to the persistent surface, so the dialog closes behind it.
     expect(screen.queryByTestId("user-status__dialog")).not.toBeInTheDocument();
+  });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, says that nobody knows whether the status changed and offers to read the user again",
+    async (_case, failure) => {
+      const onReload = vi.fn();
+      changeRun.mockRejectedValueOnce(new HttpError(failure));
+      renderControl(user(UserStatus.ACTIVE), vi.fn(), onReload);
+
+      await openAndConfirm();
+
+      const surface = await screen.findByTestId("user-status__error");
+      expect(surface).toHaveTextContent("It is not known whether the status was changed");
+      expect(surface).toHaveTextContent("check their status before you try again");
+      fireEvent.click(screen.getByTestId("user-status__reload"));
+      expect(onReload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("offers no reload for a change that was refused", async () => {
+    changeRun.mockRejectedValueOnce(new HttpError(problem()));
+    renderControl(user(UserStatus.ACTIVE));
+
+    await openAndConfirm();
+
+    expect(await screen.findByTestId("user-status__error")).toHaveTextContent(problem().title);
+    expect(screen.queryByTestId("user-status__reload")).not.toBeInTheDocument();
   });
 
   it("asks for the operator's password before any request leaves, and Cancel sends nothing", async () => {
@@ -292,7 +324,7 @@ describe("UserStatusControl", () => {
 
     rerender(
       <AuthProvider>
-        <UserStatusControl user={user()} onChanged={vi.fn()} />
+        <UserStatusControl user={user()} onChanged={vi.fn()} onReload={vi.fn()} />
       </AuthProvider>,
     );
 
@@ -305,7 +337,11 @@ describe("UserStatusControl", () => {
     expect(await screen.findByTestId("user-status__save")).toHaveAccessibleName("Suspend");
     rerender(
       <AuthProvider>
-        <UserStatusControl user={user(UserStatus.SUSPENDED)} onChanged={vi.fn()} />
+        <UserStatusControl
+          user={user(UserStatus.SUSPENDED)}
+          onChanged={vi.fn()}
+          onReload={vi.fn()}
+        />
       </AuthProvider>,
     );
 

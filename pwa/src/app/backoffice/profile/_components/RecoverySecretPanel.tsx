@@ -8,6 +8,7 @@ import {
   CopyButton,
   FormField,
   MutationError,
+  unknownOutcomeWords,
   Spinner,
   StatusBadge,
 } from "@/components/erpify";
@@ -168,6 +169,10 @@ export function RecoverySecretPanel() {
       {mintProblem ? (
         <MutationError
           problem={mintProblem}
+          words={unknownOutcomeWords(mintProblem, {
+            title: t("secret.unknown"),
+            detail: t("secret.unknownDetail"),
+          })}
           onDismiss={() => setMintProblem(null)}
           testId="recovery-secret__mint-error"
         />
@@ -176,6 +181,10 @@ export function RecoverySecretPanel() {
       {revokeProblem ? (
         <MutationError
           problem={revokeProblem}
+          words={unknownOutcomeWords(revokeProblem, {
+            title: t("secret.revoke.unknown"),
+            detail: t("secret.revoke.unknownDetail"),
+          })}
           onDismiss={dismissRevokeProblem}
           testId="recovery-secret__revoke-error"
         />

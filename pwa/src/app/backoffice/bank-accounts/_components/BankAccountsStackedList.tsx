@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { StatusBadge, TruncatedText, type ListDensity } from "@/components/erpify";
+import { StatusBadge, TruncatedText, type ListDensity, TouchTarget } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
 import { cn } from "@/components/cn";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -78,14 +78,16 @@ export function BankAccountsStackedList({
           >
             <div className="flex items-center gap-3">
               {onToggleSelect ? (
-                <input
-                  type="checkbox"
-                  aria-label={t("list.select", { name: account.holderName })}
-                  checked={selected}
-                  onChange={() => onToggleSelect(account.id)}
-                  className="bank-accounts-stacked__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
-                  data-testid={`bank-accounts-stacked__select-${account.id}`}
-                />
+                <TouchTarget className="relative z-10">
+                  <input
+                    type="checkbox"
+                    aria-label={t("list.select", { name: account.holderName })}
+                    checked={selected}
+                    onChange={() => onToggleSelect(account.id)}
+                    className="bank-accounts-stacked__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                    data-testid={`bank-accounts-stacked__select-${account.id}`}
+                  />
+                </TouchTarget>
               ) : null}
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-2">
@@ -108,11 +110,11 @@ export function BankAccountsStackedList({
                   onKeyDown={(event) => handleKeyDown(event, index)}
                   data-stacked-row
                   data-testid={`bank-accounts-stacked__row-${account.id}`}
-                  className="bank-accounts-stacked__link focus-visible:ring-ring block min-w-0 rounded focus-visible:ring-2 focus-visible:outline-none"
+                  className="bank-accounts-stacked__link focus-visible:ring-ring flex min-w-0 items-center any-pointer-coarse:min-h-11 rounded focus-visible:ring-2 focus-visible:outline-none"
                 >
                   <TruncatedText
                     value={account.holderName}
-                    className="bank-accounts-stacked__holder mt-0.5 text-sm font-medium"
+                    className="bank-accounts-stacked__holder mt-0.5 min-w-0 text-sm font-medium"
                     focusScopeSelector="[data-stacked-row]"
                   />
                 </Link>

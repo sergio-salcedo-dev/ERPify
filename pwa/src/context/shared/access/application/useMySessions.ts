@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
@@ -18,7 +19,7 @@ export interface MySessionsState {
   hasOtherSessions: boolean;
   revoking: boolean;
   revokeProblem: ProblemDetails | null;
-  /** Resolves to whether they were signed out; a refusal is published as `revokeProblem`. */
+  /** Resolves to whether they are known to be signed out; anything else is published as `revokeProblem`. */
   revokeOthers: () => Promise<boolean>;
   dismissRevokeProblem: () => void;
   reload: () => void;
@@ -28,7 +29,8 @@ export interface MySessionsState {
  * Loads the signed-in user's active sessions and exposes a "sign out other
  * devices" action that revokes every session but the current one, then refreshes
  * the list. Load and revoke failures are surfaced as RFC 9457 problems for the
- * UI to render; a revoke never touches the current session.
+ * UI to render; a revoke never touches the current session. When nobody can say
+ * whether the revoke was carried out, the list is read again too: it is what tells.
  */
 export function useMySessions(): MySessionsState {
   const repository = (): SessionsRepository =>
@@ -48,16 +50,20 @@ export function useMySessions(): MySessionsState {
     };
   }, []);
 
+  const seqRef = useRef(0);
+
   const load = useCallback(async () => {
-    setState(ViewStatus.LOADING);
+    const seq = ++seqRef.current;
+    // A list already on screen stays there until the newer one arrives.
+    setState((current) => (current === ViewStatus.READY ? current : ViewStatus.LOADING));
     setProblem(null);
     try {
       const result = await repository().list();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== seqRef.current) return;
       setSessions(result);
       setState(result.length === 0 ? ViewStatus.EMPTY : ViewStatus.READY);
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== seqRef.current) return;
       setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     }
@@ -69,7 +75,12 @@ export function useMySessions(): MySessionsState {
     load();
   }, [load]);
 
+  // State reaches the button a render later than a second press can.
+  const runningRef = useRef(false);
+
   const revokeOthers = useCallback(async (): Promise<boolean> => {
+    if (runningRef.current) return false;
+    runningRef.current = true;
     setRevoking(true);
     setRevokeProblem(null);
     try {
@@ -77,9 +88,14 @@ export function useMySessions(): MySessionsState {
       if (mountedRef.current) await load();
       return true;
     } catch (error) {
-      if (mountedRef.current) setRevokeProblem(problemOf(error));
+      if (!mountedRef.current) return false;
+      const failure = problemOf(error);
+      // Told once the list has answered: until then the one on screen is from before the request.
+      if (isOutcomeUnknown(failure)) await load();
+      if (mountedRef.current) setRevokeProblem(failure);
       return false;
     } finally {
+      runningRef.current = false;
       if (mountedRef.current) setRevoking(false);
     }
   }, [load]);

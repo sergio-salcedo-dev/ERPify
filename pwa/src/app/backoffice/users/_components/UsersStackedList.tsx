@@ -4,12 +4,12 @@ import type { RefObject } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
-import { TruncatedText } from "@/components/erpify";
+import { TruncatedText, TouchTarget } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
+import type { OnInvitationActionFailed } from "../_lib/invitationActs";
 import { userRoutes } from "../_lib/userRoutes";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { UserRowActions } from "./UserRowActions";
@@ -24,7 +24,7 @@ interface UsersStackedListProps {
   onUserPeek?: (id: string) => void;
   density?: "compact" | "comfortable";
   onInvitationChanged: () => void;
-  onInvitationActionFailed: (problem: ProblemDetails) => void;
+  onInvitationActionFailed: OnInvitationActionFailed;
   /** Takes the focus after a revocation, whose row is gone. */
   focusOnRevoked: RefObject<HTMLElement | null>;
   className?: string;
@@ -80,14 +80,16 @@ export function UsersStackedList({
             )}
           >
             {onToggleSelect ? (
-              <input
-                type="checkbox"
-                aria-label={t("list.select", { email: user.email })}
-                checked={selected}
-                onChange={() => onToggleSelect(user.id)}
-                className="users-stacked__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
-                data-testid={`users-stacked__select-${user.id}`}
-              />
+              <TouchTarget className="relative z-10">
+                <input
+                  type="checkbox"
+                  aria-label={t("list.select", { email: user.email })}
+                  checked={selected}
+                  onChange={() => onToggleSelect(user.id)}
+                  className="users-stacked__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
+                  data-testid={`users-stacked__select-${user.id}`}
+                />
+              </TouchTarget>
             ) : null}
             <UserAvatar
               user={user}

@@ -15,6 +15,8 @@ export interface ResourceListCopy {
   /** A bulk delete removed some rows and not others, and how many it left. */
   bulkPartial: () => string;
   bulkPartialDetail: (failed: number, total: number) => string;
+  /** A bulk delete left at least one row nobody can say was deleted. */
+  bulkUnknown: () => string;
   selected: (count: number) => string;
   selectionCleared: () => string;
   refreshed: () => string;

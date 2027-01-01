@@ -224,7 +224,7 @@ describe("<UserPreferencesProvider>", () => {
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("light");
     await waitFor(() => expect(document.documentElement).toHaveClass("light"));
     expect(toastError).toHaveBeenCalledExactlyOnceWith(
-      "Couldn't save your theme — the previous one was restored",
+      "Couldn't confirm that your theme was saved — the previous one was restored",
     );
   });
 

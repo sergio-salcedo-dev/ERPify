@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { EmptyState, SLOT, SlottedMessage } from "@/components/erpify";
@@ -40,6 +41,7 @@ function Header() {
 export function OrganizationView() {
   const t = useTranslations("organization");
   const profile = useOrganizationProfile();
+  const membersRef = useRef<HTMLElement>(null);
 
   return (
     <div className="organization flex flex-col gap-6" data-testid="organization">
@@ -49,7 +51,9 @@ export function OrganizationView() {
 
       {profile.hasAnswered ? (
         <section
-          className="organization__members flex flex-col gap-3"
+          ref={membersRef}
+          tabIndex={-1}
+          className="organization__members flex flex-col gap-3 outline-none"
           aria-labelledby="organization__members-heading"
           data-testid="organization__members"
         >
@@ -84,7 +88,7 @@ export function OrganizationView() {
               />
             }
           >
-            <OrganizationMembers />
+            <OrganizationMembers sectionRef={membersRef} />
           </Can>
         </section>
       ) : null}

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { renderWithIntl } from "../../../_intl";
+import { UNKNOWN_OUTCOMES } from "../../../_unknownOutcomes";
 import { BankForm } from "@/app/backoffice/banks/_components/BankForm";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -90,6 +91,27 @@ describe("BankForm — persistent mutation-error surface", () => {
       expect(await screen.findByTestId("bank-form__mutation-error")).toBeInTheDocument();
     });
   });
+
+  it.each(UNKNOWN_OUTCOMES)(
+    "after a %s, does not say that a new record failed, nor that a save did",
+    async (_case, failure) => {
+      createRun.mockRejectedValue(new HttpError(failure));
+      updateRun.mockRejectedValue(new HttpError(failure));
+      const view = renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
+      fillValidValues();
+      submit();
+      const created = await screen.findByTestId("bank-form__mutation-error");
+      expect(created).toHaveTextContent("It is not known whether the bank was created");
+      expect(created).toHaveTextContent("Look for it in the list");
+      view.unmount();
+
+      renderWithIntl(<BankForm mode={PersistenceAction.UPDATING} initial={INITIAL} />);
+      submit();
+      const saved = await screen.findByTestId("bank-form__mutation-error");
+      expect(saved).toHaveTextContent("It is not known whether the changes were saved");
+      expect(saved).toHaveTextContent("You can save again");
+    },
+  );
 
   it("dismisses the surface on × without altering the form", async () => {
     createRun.mockRejectedValue(new HttpError(problem()));
