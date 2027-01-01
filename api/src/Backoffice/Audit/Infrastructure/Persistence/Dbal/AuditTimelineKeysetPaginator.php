@@ -36,7 +36,7 @@ final readonly class AuditTimelineKeysetPaginator
     }
 
     /**
-     * @param Connection                             $connection     the one `$baseQuery`, whose table is aliased `a`, runs on
+     * @param Connection                             $connection     the one `$baseQuery`, over `a`, runs on
      * @param string                                 $organizationId the one `$baseQuery` is scoped to
      * @param callable(array<string, mixed>): object $hydrate        maps one result row to a read model item
      *
