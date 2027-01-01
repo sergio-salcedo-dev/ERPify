@@ -176,6 +176,52 @@ describe("<MySessions>", () => {
     await waitFor(() => expect(screen.queryByTestId("my-sessions__row-s-2")).toBeNull());
   });
 
+  it("waits for the newer list before it sends the reader to it", async () => {
+    let answer: (rows: SessionSummary[]) => void = () => {};
+    list.mockResolvedValueOnce([CURRENT, OTHER]).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    revokeOthers.mockRejectedValue(failure(REQUEST_TIMEOUT, 0));
+    renderWithIntl(<MySessions />);
+    await screen.findByTestId("my-sessions__row-s-2");
+    expect(screen.getByTestId("my-sessions")).toHaveAttribute("aria-busy", "false");
+
+    fireEvent.click(screen.getByTestId("my-sessions__revoke-others"));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+
+    expect(screen.queryByTestId("my-sessions__revoke-error")).toBeNull();
+    expect(screen.getByTestId("my-sessions")).toHaveAttribute("aria-busy", "true");
+
+    await act(async () => answer([CURRENT]));
+    expect(screen.getByTestId("my-sessions__revoke-error")).toHaveTextContent(
+      "Check the list below before you try again.",
+    );
+    expect(screen.queryByTestId("my-sessions__row-s-2")).toBeNull();
+    expect(screen.getByTestId("my-sessions")).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("does not send the reader to a list that could not be read either, until it is", async () => {
+    list
+      .mockResolvedValueOnce([CURRENT, OTHER])
+      .mockRejectedValueOnce(failure(REQUEST_TIMEOUT, 0))
+      .mockResolvedValueOnce([CURRENT]);
+    revokeOthers.mockRejectedValue(failure(REQUEST_TIMEOUT, 0));
+    renderWithIntl(<MySessions />);
+    await screen.findByTestId("my-sessions__row-s-2");
+
+    fireEvent.click(screen.getByTestId("my-sessions__revoke-others"));
+
+    const error = await screen.findByTestId("my-sessions__revoke-error");
+    expect(error).toHaveTextContent("the list could not be read either");
+    expect(error).not.toHaveTextContent("Check the list below");
+
+    fireEvent.click(screen.getByTestId("my-sessions__retry"));
+    await screen.findByTestId("my-sessions__row-s-1");
+    expect(error).toHaveTextContent("Check the list below before you try again.");
+  });
+
   it("tells a refusal in the API's own words and does not read the list again", async () => {
     list.mockResolvedValue([CURRENT, OTHER]);
     revokeOthers.mockRejectedValue(failure("service-unavailable", 503));

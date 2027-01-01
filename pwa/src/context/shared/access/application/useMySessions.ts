@@ -90,8 +90,9 @@ export function useMySessions(): MySessionsState {
     } catch (error) {
       if (!mountedRef.current) return false;
       const failure = problemOf(error);
-      setRevokeProblem(failure);
+      // Told once the list has answered: until then the one on screen is from before the request.
       if (isOutcomeUnknown(failure)) await load();
+      if (mountedRef.current) setRevokeProblem(failure);
       return false;
     } finally {
       runningRef.current = false;

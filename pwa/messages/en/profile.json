@@ -44,6 +44,7 @@
     "revoked": "The other devices are signed out",
     "unknown": "It is not known whether the other devices were signed out",
     "unknownDetail": "No confirmation arrived. Check the list below before you try again.",
+    "unknownUnread": "No confirmation arrived, and the list could not be read either. Retry it below, and check it before you sign them out again.",
     "empty": "No active sessions",
     "emptyHint": "There are no active sessions to show.",
     "retry": "Retry",

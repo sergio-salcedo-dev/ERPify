@@ -7,6 +7,7 @@ import { announce } from "@/components/erpify/liveAnnouncer";
 import { Button } from "@/components/ui/button";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { isOutcomeUnknown } from "@/context/shared/http-client/domain/isOutcomeUnknown";
+import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useMySessions } from "../../application/useMySessions";
 import type { SessionSummary } from "../../domain/SessionSummary";
 
@@ -34,6 +35,11 @@ export function MySessions() {
   const sectionRef = useRef<HTMLElement>(null);
   const t = useTranslations("profile");
 
+  const unknownWords = {
+    title: t("sessions.unknown"),
+    detail: state === ViewStatus.ERROR ? t("sessions.unknownUnread") : t("sessions.unknownDetail"),
+  };
+
   const signOutOthers = async (): Promise<void> => {
     sectionRef.current?.focus();
     if (await revokeOthers()) announce(t("sessions.revoked"));
@@ -46,6 +52,7 @@ export function MySessions() {
       className="my-sessions space-y-4 outline-none"
       data-testid="my-sessions"
       aria-labelledby="my-sessions__title"
+      aria-busy={revoking}
     >
       <div className="my-sessions__header flex flex-wrap items-center justify-between gap-3">
         <h2
@@ -71,11 +78,7 @@ export function MySessions() {
       {revokeProblem ? (
         <MutationError
           problem={revokeProblem}
-          words={
-            isOutcomeUnknown(revokeProblem)
-              ? { title: t("sessions.unknown"), detail: t("sessions.unknownDetail") }
-              : undefined
-          }
+          words={isOutcomeUnknown(revokeProblem) ? unknownWords : undefined}
           onDismiss={dismissRevokeProblem}
           testId="my-sessions__revoke-error"
         />

@@ -44,6 +44,7 @@
     "revoked": "Se ha cerrado la sesión en los demás dispositivos",
     "unknown": "No se sabe si se ha cerrado la sesión en los demás dispositivos",
     "unknownDetail": "No ha llegado ninguna confirmación. Comprueba la lista de abajo antes de volver a intentarlo.",
+    "unknownUnread": "No ha llegado ninguna confirmación, y tampoco se ha podido leer la lista. Reintenta su carga más abajo y compruébala antes de volver a cerrarlas.",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
     "retry": "Reintentar",
