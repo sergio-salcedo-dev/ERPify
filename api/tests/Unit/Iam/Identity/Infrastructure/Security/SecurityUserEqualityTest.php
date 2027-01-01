@@ -9,6 +9,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 /**
@@ -62,6 +63,22 @@ final class SecurityUserEqualityTest extends TestCase
         $securityUser = new SecurityUser(UserMother::invited());
 
         $this->assertTrue($securityUser->isEqualTo(new SecurityUser(UserMother::invited())));
+    }
+
+    /**
+     * A session whose stored user holds no password of its own, which is what one written by a release that did not
+     * keep it reads back as: it ends, and answers no error on every request its cookie is sent with.
+     */
+    public function testAStoredCopyWithoutItsPasswordIsEqualToNothing(): void
+    {
+        $user = UserMother::create();
+        $reflection = new ReflectionClass(SecurityUser::class);
+        // As `unserialize()` leaves it: no constructor, and a property the payload does not name at its default.
+        $stored = $reflection->newInstanceWithoutConstructor();
+        $reflection->getProperty('user')->setValue($stored, $user);
+
+        $this->assertNull($stored->getPassword());
+        $this->assertFalse($stored->isEqualTo(new SecurityUser($user)));
     }
 
     /**

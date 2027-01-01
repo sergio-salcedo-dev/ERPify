@@ -6,6 +6,7 @@ use Rector\Arguments\Rector\ClassMethod\ArgumentAdderRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
 use Rector\DeadCode\Rector\ClassMethod\RemoveUselessUnionReturnDocblockRector;
+use Rector\DeadCode\Rector\Property\RemoveDefaultValueFromAssignedPropertyRector;
 use Rector\Doctrine\Orm37\Rector\MethodCall\DoctrineQueryBuilderSortDirectionRector;
 use Rector\Php83\Rector\Class_\ReadOnlyAnonymousClassRector;
 use Rector\Php84\Rector\MethodCall\NewMethodCallWithoutParenthesesRector;
@@ -87,6 +88,11 @@ return RectorConfig::configure()
         ReadOnlyAnonymousClassRector::class => [
             __DIR__ . '/../../tests/Unit/Shared/ErrorContract/Infrastructure/Http/EventListener/ExceptionResponderTest.php',
             __DIR__ . '/../../tests/Unit/Gate/AuditActionOperationAgreementRulesGateTest.php',
+        ],
+        // It counts only the constructor, and `unserialize()` runs none: without its default, the password of
+        // this session user is uninitialised in a session stored without it, and every request of it is a 500.
+        RemoveDefaultValueFromAssignedPropertyRector::class => [
+            __DIR__ . '/../../src/Iam/Identity/Infrastructure/Security/SecurityUser.php',
         ],
         // Non-convergent against php-cs-fixer's `fully_qualified_strict_types`, which is on: Rector adds
         // `@see \Fully\Qualified\SubjectTest`, the fixer shortens it — it may, because subject and test

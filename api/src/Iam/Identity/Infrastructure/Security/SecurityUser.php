@@ -25,7 +25,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 final class SecurityUser implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
 {
     /** Initialised, because a session written without it is read back without it, and is then equal to nothing. */
-    private ?string $password;
+    private ?string $password = null;
 
     /**
      * @param HashedPassword|null $signedInWith the password a sign-in proved or has just set, when it is not the one
